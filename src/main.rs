@@ -444,10 +444,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Once per iteration, after any redraws (idle callbacks run last): the
     // post-frame housekeeping, then a flush, which events queued outside a
     // redraw (timers, deferred callbacks) need too.
-    event_loop.run(None, &mut state, |state| {
+    // An error ends the loop (the seat lost: seatd or logind gone), but
+    // what follows still runs: the windows' sessions are saved.
+    let ended = event_loop.run(None, &mut state, |state| {
         state.after_frames();
         let _ = state.display_handle.flush_clients();
-    })?;
+    });
+    if let Err(err) = &ended {
+        tracing::error!(%err, "the event loop failed; exiting");
+    }
 
     ipc::close(&state);
     state.report_frames();
@@ -459,6 +464,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         backend.reset_gamma();
     }
 
+    ended?;
     if winit::host_lost() {
         return Err("lost the host compositor".into());
     }
