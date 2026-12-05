@@ -2059,7 +2059,8 @@ Key flows and invariants:
     running meanwhile. While stopped,
     `listen_for_x11` polls the listening socket without accepting; the first client connection
     triggers `x11_app_connecting` (removing the watcher in an idle callback) and `spawn_xwayland`
-    with `-auth`. When ready, `X11Wm` attaches and syncs buffered Wayland selections
+    with `-auth`, its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
+    (`xwayland_stderr`: why it failed, xkbcomp's warnings). When ready, `X11Wm` attaches and syncs buffered Wayland selections
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`). Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`

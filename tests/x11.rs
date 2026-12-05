@@ -3661,6 +3661,43 @@ fn a_broken_xwayland_stops_being_started() {
     let _ = std::fs::remove_dir_all(&bin);
 }
 
+/// What Xwayland writes to its stderr (why it failed, a missing GPU
+/// driver) goes to Pila's log, line by line, and a flood of it only so
+/// fast.
+#[test]
+fn xwaylands_messages_go_to_the_log() {
+    let bin = std::env::temp_dir().join(format!("pila-xwayland-talks-{}", std::process::id()));
+    std::fs::create_dir_all(&bin).unwrap();
+    let xwayland = bin.join("Xwayland");
+    std::fs::write(
+        &xwayland,
+        "#!/bin/sh\necho 'no screens found, says Xwayland' >&2\n\
+         i=0; while [ $i -lt 500 ]; do echo \"line $i\" >&2; i=$((i+1)); done\nexit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        &xwayland,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut pila = TestPila::start_with(Options {
+        env: vec![("PATH".into(), path)],
+        ..Options::default()
+    });
+    let display = reserved_display(&mut pila);
+    assert!(x11rb::connect(Some(&display)).is_err());
+    pila.wait_log("no screens found, says Xwayland");
+    pila.wait_log("Xwayland's messages dropped");
+    let log = pila.log();
+    assert!(!log.contains("line 499"), "every line of a flood logged");
+    let _ = std::fs::remove_dir_all(&bin);
+}
+
 /// Mod+right drag resizes an X11 window too: from the top-left quarter its
 /// top-left corner follows the pointer and the bottom-right one stays.
 #[test]

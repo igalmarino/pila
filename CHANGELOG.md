@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** what Xwayland writes to its error output (why it failed to start, a missing
+  driver) now goes to Pila's log, a flood of it only so fast.
 - **Fixed:** X11 menus, tooltips and combo lists that go through the window manager (Java apps,
   JetBrains IDEs) got a title bar and the keyboard, and showed in Mod+Tab, the overview and
   taskbars; they're now treated as popups.

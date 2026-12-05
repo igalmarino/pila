@@ -483,6 +483,8 @@ impl Pila {
             "-auth".to_string(),
             authority.path().to_string_lossy().into_owned(),
         ];
+        // Its stderr says why it fails (a broken install, no GPU driver).
+        let stderr = xwayland_stderr();
         let spawned = with_signals_unblocked(|| {
             XWayland::spawn_with_inherited_env_on_display(
                 &self.display_handle,
@@ -490,7 +492,7 @@ impl Pila {
                 std::iter::empty::<(String, String)>(),
                 auth,
                 Stdio::null(),
-                Stdio::null(),
+                stderr,
                 |_| (),
             )
         });
@@ -907,6 +909,64 @@ impl XWaylandKeyboardGrabHandler for Pila {
     fn keyboard_focus_for_xsurface(&self, surface: &WlSurface) -> Option<KeyboardFocus> {
         self.window_for_surface(surface)
             .and_then(|window| crate::state::focus_target(&window))
+    }
+}
+
+/// At most this many lines a second of Xwayland's stderr go to the log.
+const XWAYLAND_LINES_PER_SECOND: u32 = 20;
+
+/// Xwayland's stderr (`spawn_xwayland`): a pipe whose lines a thread logs
+/// until Xwayland exits (the writing end is its alone once it's spawned), a
+/// flood only so fast, saying how many lines were dropped. Without a pipe
+/// or a thread, nowhere: a pipe nobody read would stop Xwayland.
+fn xwayland_stderr() -> Stdio {
+    let (reader, writer) = match std::io::pipe() {
+        Ok(pipe) => pipe,
+        Err(err) => {
+            warn!(?err, "no pipe for Xwayland's messages");
+            return Stdio::null();
+        }
+    };
+    let spawned = std::thread::Builder::new()
+        .name("xwayland-messages".into())
+        .spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(reader);
+            let mut line = Vec::new();
+            let mut second = std::time::Instant::now();
+            let (mut logged, mut dropped) = (0, 0u64);
+            let report = |dropped: u64| {
+                if dropped > 0 {
+                    warn!(dropped, "Xwayland's messages dropped: too many");
+                }
+            };
+            loop {
+                line.clear();
+                match reader.read_until(b'\n', &mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                if second.elapsed() >= std::time::Duration::from_secs(1) {
+                    report(std::mem::take(&mut dropped));
+                    second = std::time::Instant::now();
+                    logged = 0;
+                }
+                if logged >= XWAYLAND_LINES_PER_SECOND {
+                    dropped += 1;
+                    continue;
+                }
+                logged += 1;
+                let text = String::from_utf8_lossy(&line);
+                info!("Xwayland: {}", text.trim_end());
+            }
+            report(dropped);
+        });
+    match spawned {
+        Ok(_) => Stdio::from(writer),
+        Err(err) => {
+            warn!(?err, "no thread for Xwayland's messages");
+            Stdio::null()
+        }
     }
 }
 
