@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** with several X11 menus or tooltips open at once, Pila kept restacking them and
+  redrawing without end (a busy loop until they closed).
 - **Fixed:** when the event loop fails (the seat lost, with seatd or logind gone), Pila still saves
   the windows' sessions, stops Xwayland and leaves the monitors' gamma as it found it before exiting,
   instead of exiting at once.

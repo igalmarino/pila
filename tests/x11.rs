@@ -5432,3 +5432,27 @@ fn the_still_pointer_follows_x11_windows_coming_and_going_under_it() {
         s.pointer_name.as_deref() == Some("w")
     });
 }
+
+/// Several X11 menus open at once leave Pila idle: keeping them above the
+/// windows restacks them in X, whose ConfigureNotify must not raise them
+/// again (each raise reorders the others, a loop of redraws that never
+/// settles).
+#[test]
+fn several_x11_menus_open_leave_pila_idle() {
+    let mut pila = TestPila::start();
+    let Some(x11) = X11::connect(&mut pila) else {
+        return;
+    };
+    x11.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    for (x, y) in [(700, 100), (900, 100), (700, 500), (900, 500)] {
+        x11.menu((x, y), (100, 80));
+    }
+    pila.wait_pixel(950.0, 540.0, [0, 255, 0, 255]);
+    let state = pila.settle();
+    let frames = |s: &Value| s["outputs"][0]["frames"].as_u64().unwrap();
+    let before = frames(&state);
+    pila.stays("no more frames", Duration::from_secs(1), |s| {
+        frames(s) == before
+    });
+}

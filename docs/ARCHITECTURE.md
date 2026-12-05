@@ -2099,7 +2099,9 @@ Key flows and invariants:
     the keyboard), else as a closed window does. Wine's menus and tooltips are typed NORMAL or
     DIALOG and take input, so one set on a window (`WM_TRANSIENT_FOR`) or with a
     `_NET_WM_USER_TIME` of 0 (read as the focus stealing check reads it) doesn't take the keyboard:
-    a launcher has neither.
+    a launcher has neither. One that moves (its ConfigureNotify) is followed where it goes but not
+    raised: its place in the stack stays Pila's (`keep_on_top` restacks the menus in X, and raising
+    each again on the notify that brings would reorder the others, without end).
     Maximize/fullscreen go through `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read).

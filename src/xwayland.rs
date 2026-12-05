@@ -1261,13 +1261,24 @@ impl XwmHandler for Pila {
         geometry: Rectangle<i32, Logical>,
         _above: Option<u32>,
     ) {
-        // Override-redirect windows move themselves; follow them.
+        // Override-redirect windows move themselves; follow them. Where it
+        // is in the stack stays Pila's: keeping menus above the windows
+        // restacks them in X (`keep_on_top`), and each ConfigureNotify that
+        // brings raising one again would reorder the others, a loop of
+        // restacks and redraws that never ends.
         if !surface.is_override_redirect() {
             return;
         }
-        if let Some(window) = self.window_for_x11(&surface) {
-            self.map_window(window, geometry.loc, false);
-            self.queue_redraw();
+        let Some(window) = self.window_for_x11(&surface) else {
+            return;
+        };
+        match self.space.element_location(&window) {
+            Some(loc) if loc == geometry.loc => {}
+            Some(_) => self.move_window(&window, geometry.loc),
+            None => {
+                self.map_window(window, geometry.loc, false);
+                self.queue_redraw();
+            }
         }
     }
 
