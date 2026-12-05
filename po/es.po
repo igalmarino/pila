@@ -13,6 +13,10 @@ msgstr ""
 msgid "A few keys to get going"
 msgstr "Algunas teclas para empezar"
 
+#: src/share_picker.rs
+msgid "All screens"
+msgstr "Todas las pantallas"
+
 #: src/shortcuts_view.rs
 msgid "All the shortcuts"
 msgstr "Todos los atajos"
@@ -200,6 +204,14 @@ msgstr "Mover una ventana"
 msgid "Move the window there"
 msgstr "Mover la ventana allí"
 
+#: src/config_reload.rs
+msgid "No screen would be on"
+msgstr "Ninguna pantalla quedaría encendida"
+
+#: src/not_responding.rs
+msgid "Not responding"
+msgstr "No responde"
+
 #: src/app_shortcuts.rs
 msgid "Not set"
 msgstr "Sin asignar"
@@ -231,10 +243,6 @@ msgstr "Salir de Pila"
 #: src/quit_dialog.rs
 msgid "Quit Pila?"
 msgstr "¿Salir de Pila?"
-
-#: src/share_picker.rs
-msgid "All screens"
-msgstr "Todas las pantallas"
 
 #: src/share_picker.rs
 msgid "Region"
@@ -405,6 +413,10 @@ msgstr "{keys} es de {owner}"
 msgid "{key} (tap)"
 msgstr "{key} (pulsar y soltar)"
 
+#: src/config_reload.rs
+msgid "{output} stays on: the config would turn every screen off."
+msgstr "{output} sigue encendida: la configuración apagaría todas las pantallas."
+
 #: src/missing_program.rs
 msgid "{program} isn't installed"
 msgstr "{program} no está instalado"
@@ -416,3 +428,7 @@ msgstr "{size}: suelta para compartirlo"
 #: src/share_region.rs
 msgid "{size}: let go to take it"
 msgstr "{size}: suelta para capturarlo"
+
+#: src/not_responding.rs
+msgid "{title} (not responding)"
+msgstr "{title} (no responde)"
