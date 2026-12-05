@@ -294,7 +294,8 @@ Key flows and invariants:
   the timer back at once forever; the pass still runs, and confirms a pending lock with every
   output off. `[[output]]` applies in full (`headless::apply_output_config`, with
   wlr-output-management's overrides), gamma, power and adaptive sync (every virtual output
-  can do it, reported back on its head as udev does) are kept in memory. Mod defaults
+  can do it, reported back on its head as udev does) are kept in memory (power as bare metal
+  has it: off while disabled, on once enabled again). Mod defaults
   to Super and nothing starts without `-c`/autostart. The control socket
   (`test_control.rs`, `$XDG_RUNTIME_DIR/<WAYLAND_DISPLAY>.control`, JSON lines; its
   commands are in the module doc) injects `TestInput` events through
@@ -320,8 +321,8 @@ Key flows and invariants:
   one), and the keyboard isn't on a layer surface that takes none; while locked, the keyboard
   and the pointer are on a lock surface or nothing; each window is in one place only (the
   `Space`, `parked`, `minimized` or `unmapped`), one in the focus history in one of the first
-  three; and the windows kept on top are above the others, X11 menus above all
-  (`Pila::keep_on_top`). One broken for 500 ms (a client may be slow to destroy a dismissed
+  three; the windows kept on top are above the others, X11 menus above all
+  (`Pila::keep_on_top`); and each output's off flag agrees with its backend (`stale_power`). One broken for 500 ms (a client may be slow to destroy a dismissed
   menu) is a panic. A new kind of grab, focus or place for a window Pila takes gets its
   invariant there.
 - **Nested-only** (`winit.rs`): named cursor shapes are drawn by the host (`apply_cursor`),
@@ -573,7 +574,11 @@ Key flows and invariants:
   pending callbacks, by `update_primary_outputs` when a surface loses its primary output, by
   `map_window`, or when the previous timer fires — and asks for a redraw after that second while
   such a surface waits, since nothing else may redraw; a surface whose primary output is
-  turned off counts as shown nowhere (`output_power::is_off`, `frames_from`), and with every
+  turned off counts as shown nowhere (`output_power::is_off`, `frames_from`: a flag in the
+  output's user data, for where no `Pila` is at hand, written by the backend wherever its
+  power changes, `output_power::set_off`, so it says what `Pila::output_off` says: on bare
+  metal `OutputSurface::power_changed`, as its CRTC is set up or cleared by power, enable or
+  disable, or a power-on waiting for the session fails), and with every
   output off the timer sends those callbacks itself (`send_hidden_frames`), nothing being
   drawn; a captured window's hidden surfaces,
   off-space ones included, get theirs from its capture instead: see "Screen capture"); frame
@@ -1783,7 +1788,8 @@ Key flows and invariants:
   `Pila::fit_to_outputs`), with gamma and adaptive sync set again and its recovery and first
   frame reset.
   Code using `drm_output` must handle `None`; a powered-off output stays mapped and counts
-  as showing the lock screen. Nested: fails. Clients and the actions go through
+  as showing the lock screen. Disabled, an output is off; enabled again, it comes on, whatever
+  its power was (its power objects failed as it was disabled). Nested: fails. Clients and the actions go through
   `Pila::set_output_power` (the backend, a lighter mode's refit, power objects told).
   `power-off-monitors` remembers what it turned off (`Outputs::off_until_input`), by name: an
   output that drops off and comes back meanwhile (DisplayPort monitors do, once off) is turned

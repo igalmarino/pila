@@ -1040,6 +1040,8 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
     );
 
     let gamma_lut = gamma_lut_property(&device.drm, id.crtc);
+    // No CRTC yet: off until it's enabled (`OutputSurface::power_changed`).
+    crate::output_power::set_off(&output, true);
     data.outputs.insert(
         id,
         OutputSurface {

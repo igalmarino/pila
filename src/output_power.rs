@@ -27,18 +27,33 @@ use crate::Pila;
 
 const VERSION: u32 = 1;
 
-/// In an output's user data: its display is off (`Pila::set_output_power`).
+/// In an output's user data: its display is off, as its backend reports it
+/// (`Pila::output_off`), written by the backend wherever that changes
+/// (`set_off`: powered off or on, a CRTC cleared or set up as an output is
+/// disabled or enabled, a power-on that waited for the session failing).
 /// Read where the output isn't at hand, as frame pacing (`frame.rs`): a
 /// surface whose primary output is off is shown nowhere.
 #[derive(Default)]
 struct Off(AtomicBool);
 
-/// Whether `output`'s display was turned off (`Pila::set_output_power`).
+/// Whether `output`'s display is off; the same as `Pila::output_off`, for
+/// where no `Pila` is at hand.
 pub fn is_off(output: &Output) -> bool {
     output
         .user_data()
         .get::<Off>()
         .is_some_and(|off| off.0.load(Ordering::Relaxed))
+}
+
+/// For the backends: `output`'s display is now off, or on (what their
+/// `output_power` reports from then on).
+pub fn set_off(output: &Output, off: bool) {
+    output
+        .user_data()
+        .insert_if_missing_threadsafe(Off::default);
+    if let Some(flag) = output.user_data().get::<Off>() {
+        flag.0.store(off, Ordering::Relaxed);
+    }
 }
 
 /// The live objects and their outputs (`Pila::outputs.power`).
@@ -73,12 +88,6 @@ impl Pila {
                 on, "couldn't set the output's power"
             );
             return false;
-        }
-        output
-            .user_data()
-            .insert_if_missing_threadsafe(Off::default);
-        if let Some(off) = output.user_data().get::<Off>() {
-            off.0.store(!on, Ordering::Relaxed);
         }
         if output.current_mode() != mode_before {
             // Back on with a lighter mode: the one it had didn't fit.

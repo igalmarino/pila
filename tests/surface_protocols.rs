@@ -969,6 +969,49 @@ fn a_window_on_an_output_turned_off_gets_frame_callbacks_about_once_a_second() {
     assert!((2..=4).contains(&done), "{done} frame callbacks in 2.5 s");
 }
 
+/// The monitors idled off (`power-off-monitors`), the lid closed (the
+/// built-in screen disabled), input (the monitor back on) and the lid
+/// opened: the built-in screen comes on lit, as bare metal sets its CRTC
+/// up, and a window on it gets its frame callbacks from its frames, not
+/// throttled as on an output that's off.
+#[test]
+fn a_window_on_a_screen_enabled_again_after_its_monitors_were_off_gets_every_frame() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("eDP-1:1280x800,DP-1:1280x800".into()),
+        ..Default::default()
+    });
+    let power = |s: &serde_json::Value, name: &str| {
+        s["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == name)
+            .map(|o| (o["enabled"] == true, o["power"] == true))
+    };
+    assert!(pila.msg(&["action", "power-off-monitors"]).status.success());
+    pila.wait("both off", |s| {
+        power(s, "eDP-1") == Some((true, false)) && power(s, "DP-1") == Some((true, false))
+    });
+    pila.request(json!({ "cmd": "lid", "closed": true }));
+    pila.wait("eDP-1 disabled", |s| !power(s, "eDP-1").unwrap().0);
+    pila.move_to(1500.0, 400.0);
+    pila.wait("DP-1 on", |s| power(s, "DP-1") == Some((true, true)));
+    pila.request(json!({ "cmd": "lid", "closed": false }));
+    pila.wait("eDP-1 enabled and on", |s| {
+        power(s, "eDP-1") == Some((true, true))
+    });
+    pila.move_to(300.0, 400.0);
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.wait("on eDP-1", |s| {
+        window_in(s, "a").is_some_and(|w| w["output"] == "eDP-1")
+    });
+    pila.settle();
+    let done = frame_callbacks_in_two_and_a_half_seconds(&client, window);
+    assert!(done > 10, "{done} frame callbacks in 2.5 s");
+}
+
 #[test]
 fn a_dmabuf_buffer_ready_to_read_applies_at_once() {
     let mut pila = TestPila::start();

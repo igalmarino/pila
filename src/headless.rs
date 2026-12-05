@@ -351,7 +351,7 @@ impl HeadlessData {
     pub fn set_output_power(&mut self, output: &Output, on: bool) -> bool {
         match self.find_mut(output) {
             Some(o) => {
-                o.power = on;
+                o.set_power(on);
                 o.drawn = false;
                 true
             }
@@ -411,6 +411,13 @@ impl HeadlessOutput {
     /// Not disabled (`[[output]]` or a display tool).
     pub fn enabled(&self) -> bool {
         self.global.is_some()
+    }
+
+    /// Its display on or off, and the flag frame pacing reads
+    /// (`output_power::set_off`) with it.
+    fn set_power(&mut self, on: bool) {
+        self.power = on;
+        crate::output_power::set_off(&self.output, !on);
     }
 
     fn ask_redraw(&mut self) {
@@ -769,6 +776,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         );
         o.redraw_needed = true;
         if !enabled {
+            // Dark, as bare metal clears its CRTC (or never set one up).
+            o.set_power(false);
             // Enabled until now: it has a global.
             if let Some(global) = o.global.take() {
                 o.drawn = false;
@@ -780,6 +789,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         }
         if !o.enabled() {
             o.global = Some(o.output.create_global::<Pila>(&display_handle));
+            // Lit, as bare metal sets its CRTC up, whatever its power was.
+            o.set_power(true);
             info!(name = o.output.name(), "output enabled");
         }
         let width = crate::scale::logical_width(&o.output, transform, scale);
@@ -853,6 +864,17 @@ pub fn broken_invariant(state: &Pila) -> Option<String> {
         .or_else(|| misplaced_window(state))
         .or_else(|| misstacked_window(state))
         .or_else(|| broken_input(state))
+        .or_else(|| stale_power(state))
+}
+
+/// Frame pacing's flag of an output that's off (`output_power::is_off`)
+/// says what the backend does (`Pila::output_off`).
+fn stale_power(state: &Pila) -> Option<String> {
+    state
+        .space
+        .outputs()
+        .find(|o| crate::output_power::is_off(o) != state.output_off(o))
+        .map(|o| format!("{}'s off flag disagrees with its backend", o.name()))
 }
 
 /// While locked, the keyboard and the pointer are on a lock surface or on

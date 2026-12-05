@@ -514,6 +514,7 @@ impl OutputSurface {
         self.drm_output = Some(drm_output);
         self.reset_crtc_state();
         self.needs_redraw();
+        self.power_changed();
     }
 
     /// A redraw is due, of whatever it brings (a redraw asked already keeps
@@ -527,7 +528,26 @@ impl OutputSurface {
     fn crtc_cleared(&mut self) {
         self.drm_output = None;
         self.reset_crtc_state();
-        self.power_on_when_active = false;
+        self.set_power_on_when_active(false);
+    }
+
+    /// Whether the output is powered on, or asked to come on when the
+    /// session is back (`UdevData::output_power`).
+    fn powered(&self) -> bool {
+        self.drm_output.is_some() || self.power_on_when_active
+    }
+
+    /// `power_on_when_active`, through which alone it changes.
+    fn set_power_on_when_active(&mut self, on: bool) {
+        self.power_on_when_active = on;
+        self.power_changed();
+    }
+
+    /// Its power may have changed (`powered`): the flag frame pacing reads
+    /// follows (`output_power::set_off`). Called wherever `drm_output` or
+    /// `power_on_when_active` changes, so the two never disagree.
+    fn power_changed(&self) {
+        crate::output_power::set_off(&self.output, !self.powered());
     }
 
     /// Everything about the CRTC's frames starts over; a commit still in
@@ -657,8 +677,10 @@ impl UdevData {
             .filter(|(id, _)| only.is_none_or(|node| node == id.node))
             .filter(|(id, _)| !devices.get(&id.node).is_some_and(|d| d.needs_activate))
             .filter_map(|(_, surface)| {
-                (std::mem::take(&mut surface.power_on_when_active) && surface.enabled())
-                    .then(|| surface.output.clone())
+                let waiting = surface.power_on_when_active && surface.enabled();
+                // A power-on that fails leaves it off, and said so.
+                surface.set_power_on_when_active(false);
+                waiting.then(|| surface.output.clone())
             })
             .collect();
         for output in waiting {
@@ -956,8 +978,7 @@ impl UdevData {
     /// unknown output.
     pub fn output_power(&self, output: &Output) -> Option<bool> {
         let id = self.output_id(output)?;
-        let surface = &self.outputs[&id];
-        Some(surface.drm_output.is_some() || surface.power_on_when_active)
+        Some(self.outputs[&id].powered())
     }
 
     /// Turn an output's display off (its CRTC is cleared, so the monitor
@@ -990,7 +1011,7 @@ impl UdevData {
             return false;
         }
         if !on {
-            surface.power_on_when_active = false;
+            surface.set_power_on_when_active(false);
         }
         if on == surface.drm_output.is_some() {
             return true;
@@ -998,7 +1019,7 @@ impl UdevData {
         if on && !session.is_active() {
             // No DRM master on another VT: setting the CRTC up would fail.
             // It comes on at `ActivateSession`.
-            surface.power_on_when_active = true;
+            surface.set_power_on_when_active(true);
             info!(name, "output comes on when the session is back");
             return true;
         }

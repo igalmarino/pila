@@ -38,7 +38,8 @@ instance (`--backend headless`; see *Backends* in `docs/ARCHITECTURE.md`) in par
     than a lock surface while locked, a window tracked in two places at once (space, parked,
     minimized, unmapped) or a focused window in none, or a regular window stacked above an
     always-on-top window (but an active fullscreen window, above those on its output:
-    `Pila::kept_on_top`) or X11 menu.
+    `Pila::kept_on_top`) or X11 menu, or an output whose off flag (`output_power::is_off`)
+    disagrees with its backend.
 
 - **X's stacking order (`x11.rs`, `wait_x_stacking_agrees`):** X11 tests compare X's own stacking
   of the X11 windows on screen (`QueryTree` of the root, a managed window by its frame) with
