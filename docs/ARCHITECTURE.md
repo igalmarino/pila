@@ -1064,7 +1064,12 @@ Key flows and invariants:
   hidden ones (minimized, another workspace) are fit as they come back. A mapped Top/Overlay surface with exclusive keyboard interactivity
   (`exclusive_layer`) keeps keyboard focus: `focus_window` then only raises. A Top/Overlay
   surface with on-demand interactivity gets the keyboard when it maps
-  (`takes_keyboard_on_map`, `MapChange::Mapped`), as on COSMIC; else on a click. Popups may
+  (`takes_keyboard_on_map`, `MapChange::Mapped`), as on COSMIC, but a Top one leaves it to an
+  Overlay surface that has it (`focused_layer`); else on a click. A focused layer surface
+  that commits without a buffer, or with no keyboard interactivity (a bar that took it on
+  demand while its menu was open: the menu's close hands the keyboard back to the bar before
+  the bar drops it), gives the keyboard to the most recent window (`handle_layer_commit`);
+  a menu of it still grabbing keeps it until it closes. Popups may
   have a layer-surface root (`unconstrain_popup`, popup `grab`); a window's are kept on the output
   their anchor point is on (a window may be across two), else the one it's mostly on, clear of
   exclusive zones unless the window is fullscreen (a layer surface's use the whole output). Smithay resets a layer

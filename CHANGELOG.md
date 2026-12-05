@@ -13,6 +13,10 @@
   `pila msg windows`, a new `not_responding` field): Pila asks the app when you close or focus
   one of its windows (xdg_wm_base's ping, X11's `_NET_WM_PING`), and an app that doesn't answer
   within 5 seconds is marked until it does. Force close ends it; Pila never does by itself.
+- **Fixed:** a panel or launcher that stops taking the keyboard (a bar that takes it only while
+  its menu is open, such as Noctalia's tray menu) gives it back to a window at once; what you
+  typed used to go to the panel until you clicked a window. And a Top-layer surface that takes
+  the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
 - **Fixed:** an app can no longer freeze the desktop with a surface tree no app needs: more than
   32 levels of subsurfaces, or more than 256 in a window, is now a protocol error (a thousand
   levels used to stop Pila for seconds).

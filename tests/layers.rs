@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::protocols::{LayerSpec, Surf};
+use common::protocols::{LayerSpec, Placement, Surf};
 use common::*;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer,
@@ -689,4 +689,107 @@ fn a_moved_window_without_a_title_bar_stops_at_a_top_bar() {
     pila.release("left");
     pila.key_release("Super");
     pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+}
+
+/// A focused layer surface that switches to no keyboard interactivity gives
+/// the keyboard back to a window at once, with no new buffer and no click.
+#[test]
+fn a_layer_that_stops_taking_the_keyboard_gives_it_back() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (launcher, layer) = client.layer_surface(
+        "launcher",
+        &LayerSpec {
+            layer: Layer::Overlay,
+            keyboard: KeyboardInteractivity::Exclusive,
+            ..LayerSpec::default()
+        },
+        BLUE,
+    );
+    client.wait_surface_configured(launcher);
+    pila.wait("the launcher has the keyboard", |s| {
+        s["keyboard_focus"] == "layer:launcher"
+    });
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+    client.wl_surface_of(launcher).commit();
+    client.flush();
+    pila.wait("the window has it back", |s| s["keyboard_focus"] == "a");
+}
+
+/// A bar that takes the keyboard on demand only while its menu is open (as
+/// Noctalia's tray menu does) and goes back to none once the menu closes
+/// leaves the keyboard to a window, not to itself.
+#[test]
+fn a_bar_back_to_no_keyboard_after_its_menu_gives_the_keyboard_back() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (bar, layer) = client.layer_surface("bar", &top_bar(30), BLUE);
+    client.wait_surface_configured(bar);
+    wait_layer(&mut pila, "bar");
+    layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+    client.wl_surface_of(bar).commit();
+    client.flush();
+    pila.settle();
+    client.roundtrip();
+    // A press on the bar opens its menu, which grabs.
+    pila.move_to(640.0, 15.0);
+    pila.press("left");
+    client.wait("the press", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
+    });
+    let placement = Placement {
+        size: (100, 200),
+        anchor_rect: (0, 30, 1, 1),
+        ..Placement::default()
+    };
+    let (menu, _) = client.popup("menu", Err(bar), &placement, true, BLUE);
+    client.wait_surface_configured(menu);
+    pila.release("left");
+    pila.wait("the grab", |s| s["keyboard_grabbed"] == true);
+    // A click outside closes it; the bar takes no keyboard again.
+    pila.click_at(5.0, 795.0);
+    client.wait_surface_closed(menu);
+    pila.wait("the grab is gone", |s| s["keyboard_grabbed"] == false);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+    client.wl_surface_of(bar).commit();
+    client.flush();
+    pila.wait("a window has the keyboard", |s| s["keyboard_focus"] == "a");
+}
+
+/// A Top surface that takes the keyboard on demand, shown while an Overlay
+/// one has it, leaves it there: what maps below the focused layer surface
+/// doesn't take the keyboard from it.
+#[test]
+fn a_top_layer_shown_on_demand_leaves_the_keyboard_to_an_overlay_one() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let on_demand = |layer, anchor| LayerSpec {
+        layer,
+        anchor,
+        size: (300, 40),
+        keyboard: KeyboardInteractivity::OnDemand,
+        ..LayerSpec::default()
+    };
+    let (launcher, _) =
+        client.layer_surface("launcher", &on_demand(Layer::Overlay, Anchor::Bottom), BLUE);
+    client.wait_surface_configured(launcher);
+    pila.wait("the launcher has the keyboard", |s| {
+        s["keyboard_focus"] == "layer:launcher"
+    });
+    let (dialog, _) = client.layer_surface("dialog", &on_demand(Layer::Top, Anchor::Top), GREEN);
+    client.wait_surface_configured(dialog);
+    wait_layer(&mut pila, "dialog");
+    pila.stays(
+        "the launcher keeps the keyboard",
+        std::time::Duration::from_millis(200),
+        |s| s["keyboard_focus"] == "layer:launcher",
+    );
 }

@@ -155,6 +155,13 @@ impl Pila {
         self.popup_root(&focus).unwrap_or(focus) == *surface
     }
 
+    /// The layer of the layer surface with the keyboard (or a menu of one).
+    fn focused_layer(&self) -> Option<Layer> {
+        let focus = self.keyboard_focus()?;
+        let root = self.popup_root(&focus).unwrap_or(focus);
+        Some(self.layer_for_surface(&root)?.1.layer())
+    }
+
     /// Give keyboard focus to a layer surface, unless another one holds
     /// exclusive focus. Windows keep their stacking order.
     pub fn focus_layer(&mut self, layer: &LayerSurface, serial: Serial) {
@@ -167,7 +174,8 @@ impl Pila {
 
     /// Called on every `wl_surface.commit`: lays out the surface's output,
     /// sends the initial configure, and moves keyboard focus when a surface
-    /// claims or gives up exclusive focus.
+    /// claims or gives up exclusive focus, maps taking it on demand, or
+    /// stops taking it.
     pub fn handle_layer_commit(&mut self, surface: &WlSurface) {
         let Some((output, layer)) = self.layer_for_surface(surface) else {
             return;
@@ -212,13 +220,26 @@ impl Pila {
                     self.focus_layer(&exclusive, serial);
                 }
             }
-            // The focused layer surface was hidden (committed without a buffer).
-            None if !has_buffer(surface) && self.has_keyboard_focus(surface) => {
+            // The focused layer surface was hidden (committed without a
+            // buffer), or takes no keyboard any more (a bar that took it on
+            // demand while its menu was open). A menu of it that still
+            // grabs keeps the keyboard until it closes.
+            None if self.has_keyboard_focus(surface)
+                && (!has_buffer(surface)
+                    || (layer.cached_state().keyboard_interactivity
+                        == KeyboardInteractivity::None
+                        && !self.keyboard_popup_grab())) =>
+            {
                 self.focus_recent_window();
             }
             // A launcher or dialog above the windows that takes the keyboard
-            // on demand gets it when it shows up (as on niri and COSMIC).
-            None if change == MapChange::Mapped && takes_keyboard_on_map(&layer) => {
+            // on demand gets it when it shows up, unless an Overlay surface
+            // has it and this one is on Top, below it.
+            None if change == MapChange::Mapped
+                && takes_keyboard_on_map(&layer)
+                && !(layer.layer() == Layer::Top
+                    && self.focused_layer() == Some(Layer::Overlay)) =>
+            {
                 self.focus_layer(&layer, serial);
             }
             None => {}
