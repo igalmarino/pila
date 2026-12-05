@@ -169,6 +169,29 @@ fn a_window_closing_during_mod_tab_doesnt_upset_the_order() {
     pila.key_release("Super");
 }
 
+/// The window Mod+Tab is on closes before the key is released: the focus
+/// goes elsewhere meanwhile, and the release leaves the keyboard on the
+/// window it puts on top, not on one under it.
+#[test]
+fn the_window_mod_tab_is_on_closing_leaves_the_focus_on_top() {
+    let (mut pila, client, handles) = windows(&["a", "b", "c"]);
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("b");
+    client.destroy(handles[1]);
+    client.flush();
+    pila.wait("b is gone", |s| window_in(s, "b").is_none());
+    pila.key_release("Super");
+    let state = pila.wait("the switch to end", |s| s["switch"].is_null());
+    let top = stacking(&state).last().cloned().unwrap();
+    assert_eq!(
+        state["focused"],
+        top.as_str(),
+        "the keyboard on the top window"
+    );
+    assert_eq!(history(&state)[0], top, "and the most recent");
+}
+
 #[test]
 fn holding_mod_and_tapping_tab_goes_further_back() {
     let (mut pila, _client, _) = windows(&["a", "b", "c"]);

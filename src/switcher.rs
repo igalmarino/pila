@@ -188,6 +188,17 @@ impl Pila {
             .cloned();
         self.restore_stacking(&switch.stacking, pick.as_ref());
         if let Some(window) = pick {
+            // The focus can have gone elsewhere meanwhile (the window the
+            // switch was on closed, another opened): it goes with the window
+            // put on top, or keys would go to one under it.
+            let root = self.modal_root(&window);
+            let focused_root = self.focused_window().map(|w| self.modal_root(&w));
+            if focused_root.as_ref() != Some(&root) {
+                self.focus_window(
+                    Some(window.clone()),
+                    smithay::utils::SERIAL_COUNTER.next_serial(),
+                );
+            }
             self.touch_focus_history(&window);
             // Stopping there is looking at it (`urgency.rs`).
             self.set_urgent(&window, false);
