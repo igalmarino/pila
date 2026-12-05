@@ -533,6 +533,14 @@ fn pixels(state: &mut Pila, request: &Value) -> Result<Value, String> {
         (phys(x - geo.loc.x as f64), phys(y - geo.loc.y as f64)).into(),
         (phys(w).max(1), phys(h).max(1)).into(),
     );
+    // A rotated output's buffer is drawn turned: where the rect is in it
+    // (its rows in the buffer's order then).
+    let transform = output.current_transform();
+    let shown = transform.transform_size(output.current_mode().map_or_else(
+        || geo.size.to_f64().to_physical(scale).to_i32_round(),
+        |mode| mode.size,
+    ));
+    let rect = transform.invert().transform_rect_in(rect, &shown);
     let Some(Backend::Headless(data)) = &mut state.backend else {
         return Err("not headless".into());
     };

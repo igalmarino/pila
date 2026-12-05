@@ -878,6 +878,55 @@ fn a_blur_keeps_to_the_clients_region_on_a_scaled_output() {
     assert_eq!(pila.pixel(318.0, 105.0), [255, 0, 0, 255]);
 }
 
+/// On a rotated output (800x1280 logical) the blur shows what's behind it
+/// where it is: the background is drawn unrotated offscreen and turned
+/// with the rest, so red and green halves come out on their sides.
+#[test]
+fn a_blur_shows_whats_behind_it_on_a_rotated_output() {
+    let mut pila = TestPila::with_config(&format!(
+        "{GLASS_RULE}\n[[output]]\nname = \"HEADLESS-1\"\ntransform = \"90\"\n"
+    ));
+    let client = pila.client();
+    for (name, anchor, color) in [
+        ("left", Anchor::Left, [255, 255, 0, 0]),
+        ("right", Anchor::Right, [255, 0, 255, 0]),
+    ] {
+        let (surf, _) = client.layer_surface(
+            name,
+            &LayerSpec {
+                layer: Layer::Bottom,
+                anchor: Anchor::Top | Anchor::Bottom | anchor,
+                size: (400, 0),
+                ..LayerSpec::default()
+            },
+            color,
+        );
+        client.wait_surface_configured(surf);
+    }
+    let (glass, _) = client.layer_surface(
+        "glass",
+        &LayerSpec {
+            layer: Layer::Top,
+            size: (200, 200),
+            ..LayerSpec::default()
+        },
+        [0, 0, 0, 0],
+    );
+    client.wait_surface_configured(glass);
+    let state = pila.settle();
+    assert_eq!(rect(&state["outputs"][0]["geometry"]), (0, 0, 800, 1280));
+    // Outside the glass: the halves as they are.
+    pila.wait_pixel(100.0, 640.0, [255, 0, 0, 255]);
+    pila.wait_pixel(700.0, 640.0, [0, 255, 0, 255]);
+    // Inside it (300..500 across): mixed over the edge, each side's own
+    // color further in.
+    wait_mixed(&mut pila, 400.0, 640.0);
+    let red_side = pila.pixel(305.0, 640.0);
+    let green_side = pila.pixel(495.0, 640.0);
+    assert!(red_side[0] > 150 && red_side[1] < 100, "{red_side:?}");
+    assert!(green_side[1] > 150 && green_side[0] < 100, "{green_side:?}");
+}
+
 /// A rule for a 200x200 window with no title bar, at `x`,`y`; `rest` are more
 /// lines of it.
 fn glass_window_rule(x: i32, y: i32, rest: &str) -> String {
