@@ -189,6 +189,22 @@ impl X11 {
         pid: Option<u32>,
         transient_for: Option<u32>,
     ) -> u32 {
+        let id = self.unmapped_override_redirect(at, size, kind, pid, transient_for);
+        self.conn.map_window(id).unwrap();
+        self.conn.flush().unwrap();
+        id
+    }
+
+    /// `override_redirect_of`, not mapped yet: for other properties set
+    /// before.
+    fn unmapped_override_redirect(
+        &self,
+        at: (i16, i16),
+        size: (u16, u16),
+        kind: Option<&str>,
+        pid: Option<u32>,
+        transient_for: Option<u32>,
+    ) -> u32 {
         let id = self.conn.generate_id().unwrap();
         self.conn
             .create_window(
@@ -228,8 +244,6 @@ impl X11 {
                 .change_property32(PropMode::REPLACE, id, property, AtomEnum::ATOM, &[kind])
                 .unwrap();
         }
-        self.conn.map_window(id).unwrap();
-        self.conn.flush().unwrap();
         id
     }
 
@@ -2713,6 +2727,88 @@ fn an_x11_launcher_doesnt_take_the_keyboard_while_locked() {
             .any(|w| w["override_redirect"] == true)
     });
     assert_eq!(pila.settle()["keyboard_focus"], "lock");
+}
+
+/// Wine's menus and tooltips are override-redirect windows typed NORMAL or
+/// DIALOG, with the globally active input model: those transient for a
+/// window (`WM_TRANSIENT_FOR`), or whose app asks not to be focused
+/// (`_NET_WM_USER_TIME` 0), leave the keyboard where it is, even in a
+/// Wayland window. A launcher like dmenu, with neither, still takes it.
+#[test]
+fn wines_override_redirect_popups_leave_the_keyboard_where_it_is() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let wine = x.window("WineApp", (300, 200), 0xff0000);
+    pila.wait_focus("WineApp");
+    let client = pila.client();
+    let _w = client.window("w").create();
+    pila.wait_focus("w");
+    // Globally active: WM_HINTS input False, and WM_TAKE_FOCUS.
+    let globally_active = |id: u32| {
+        let hints = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                id,
+                AtomEnum::WM_HINTS,
+                AtomEnum::WM_HINTS,
+                &hints,
+            )
+            .unwrap();
+        let (protocols, take_focus) = (x.atom("WM_PROTOCOLS"), x.atom("WM_TAKE_FOCUS"));
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                id,
+                protocols,
+                AtomEnum::ATOM,
+                &[take_focus],
+            )
+            .unwrap();
+    };
+    let override_redirect_count = |s: &Value| {
+        s["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["override_redirect"] == true)
+            .count()
+    };
+    let popups = [
+        ("_NET_WM_WINDOW_TYPE_NORMAL", true),
+        ("_NET_WM_WINDOW_TYPE_DIALOG", true),
+        ("_NET_WM_WINDOW_TYPE_NORMAL", false),
+        ("_NET_WM_WINDOW_TYPE_DIALOG", false),
+    ];
+    for (n, (kind, transient)) in popups.into_iter().enumerate() {
+        let popup = x.unmapped_override_redirect(
+            (50, 50 + 40 * n as i16),
+            (100, 30),
+            Some(kind),
+            Some(std::process::id()),
+            transient.then_some(wine),
+        );
+        globally_active(popup);
+        if !transient {
+            x.set_user_time(popup, 0);
+        }
+        x.conn.map_window(popup).unwrap();
+        x.conn.flush().unwrap();
+        pila.wait("the popup", |s| override_redirect_count(s) == n + 1);
+        pila.stays("the keyboard in w", Duration::from_millis(200), |s| {
+            s["keyboard_focus"] == "w"
+        });
+    }
+    // A launcher: neither transient nor asking not to be focused.
+    let launcher = x.unmapped_override_redirect((400, 0), (400, 30), None, None, None);
+    globally_active(launcher);
+    x.conn.map_window(launcher).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the launcher has the keyboard", |s| {
+        s["keyboard_focus"] == ""
+    });
 }
 
 /// An X11 menu (override-redirect, typed as one) leaves the keyboard where

@@ -2080,8 +2080,11 @@ Key flows and invariants:
     (`place_new_window_with`). Override-redirect windows map where X places them unfocused, except
     non-menu input windows like `dmenu` (`override_redirect_takes_keyboard`), which take keyboard
     focus (outside lock/exclusive layers and focus history) and return it on `unmapped_window`: to
-    another such window still mapped (a launcher's own popup closing over it), else as a closed
-    window does.
+    another such window still mapped (a launcher's own popup closing over it, marked as it took
+    the keyboard), else as a closed window does. Wine's menus and tooltips are typed NORMAL or
+    DIALOG and take input, so one set on a window (`WM_TRANSIENT_FOR`) or with a
+    `_NET_WM_USER_TIME` of 0 (read as the focus stealing check reads it) doesn't take the keyboard:
+    a launcher has neither.
     Maximize/fullscreen go through `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read).

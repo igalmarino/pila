@@ -947,9 +947,13 @@ pub fn skips_taskbar(window: &Window) -> bool {
 
 /// Whether an override-redirect window gets the keyboard when it's mapped:
 /// one with no menu-like window type (a launcher like dmenu, which grabs the
-/// keyboard in X) that takes input. Menus, tooltips and the like don't, as
-/// in wlroots (`wlr_xwayland_surface_override_redirect_wants_focus`).
-fn override_redirect_takes_keyboard(surface: &X11Surface) -> bool {
+/// keyboard in X) that takes input. Menus, tooltips and the like don't; nor
+/// does one set on a window (`WM_TRANSIENT_FOR`) or whose app asks not to be
+/// focused (`_NET_WM_USER_TIME` 0, `user_time`): Wine types its menus and
+/// tooltips NORMAL or DIALOG, with an input model that takes input, and each
+/// would take the keyboard, even from a Wayland window. A launcher has
+/// neither.
+fn override_redirect_takes_keyboard(surface: &X11Surface, user_time: Option<u32>) -> bool {
     let menu_like = matches!(
         surface.window_type(),
         Some(
@@ -964,8 +968,15 @@ fn override_redirect_takes_keyboard(surface: &X11Surface) -> bool {
                 | WmWindowType::Utility
         )
     );
-    !menu_like && surface.input_model() != WmInputModel::None
+    !menu_like
+        && surface.input_model() != WmInputModel::None
+        && surface.is_transient_for().is_none()
+        && user_time != Some(0)
 }
+
+/// In an override-redirect window's user data: it took the keyboard as it
+/// mapped (`override_redirect_takes_keyboard`), as a launcher does.
+struct TookKeyboard;
 
 /// Whether `surface`'s app holds an X11 keyboard grab on `seat` that holds
 /// Pila's keys.
@@ -1118,10 +1129,18 @@ impl XwmHandler for Pila {
     fn mapped_override_redirect_window(&mut self, _xwm: XwmId, surface: X11Surface) {
         // Menus and tooltips: exactly where X put them, on top, unfocused.
         let location = surface.last_configure().loc;
-        let takes_keyboard = override_redirect_takes_keyboard(&surface);
+        let user_time = self
+            .xwayland
+            .user_times
+            .as_ref()
+            .and_then(|times| times.of(surface.window_id()));
+        let takes_keyboard = override_redirect_takes_keyboard(&surface, user_time);
         let window = Window::new_x11_window(surface.clone());
         // Its looks, and whether it's blocked out of captures with its app.
         self.resolve_window_rules(&window);
+        if takes_keyboard {
+            window.user_data().insert_if_missing(|| TookKeyboard);
+        }
         self.map_window(window, location, false);
         self.queue_redraw();
         // A launcher (dmenu) grabs the keyboard in X, which only gets keys
@@ -1164,12 +1183,9 @@ impl XwmHandler for Pila {
                     self.space
                         .elements()
                         .rev()
+                        .filter(|w| w.user_data().get::<TookKeyboard>().is_some())
                         .filter_map(|w| w.x11_surface())
-                        .find(|x11| {
-                            x11.is_override_redirect()
-                                && **x11 != surface
-                                && override_redirect_takes_keyboard(x11)
-                        })
+                        .find(|x11| **x11 != surface)
                         .cloned()
                 })
                 .flatten()

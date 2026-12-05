@@ -47,6 +47,10 @@
 - **Fixed:** an X11 window Pila raises without focusing it (one behind that its app maximizes) is
   raised for X too: X kept it below, and handed drags and pointer queries to the window it thought
   was on top.
+- **Changed:** Wine's menus and tooltips no longer take the keyboard as they open, even from a
+  Wayland window: an X11 override-redirect window set on another window (`WM_TRANSIENT_FOR`) or
+  whose app asks not to be focused (`_NET_WM_USER_TIME` 0) leaves the keyboard where it is.
+  Launchers like dmenu, with neither, still get it.
 - **Fixed:** a virtual keyboard that holds a modifier (`wtype -M ctrl`) and goes away, ended or
   killed, no longer leaves that modifier held for every key you type after.
 - **Fixed:** an input method (fcitx5) that crashes, or lets go of the keyboard, between handing

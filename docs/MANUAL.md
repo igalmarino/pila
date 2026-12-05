@@ -1250,7 +1250,8 @@ focus.
 
 **X11 launchers:** Launchers like `dmenu` (`launcher = "dmenu_run"`) receive keyboard focus when
 opened (even over Wayland windows) and return focus on close, while X11 menus and tooltips don't
-steal focus.
+steal focus, nor do Wine's, which look like a launcher to X but are set on a window or ask not to
+be focused.
 
 **X11 window requests:** An X11 app can make its window always on top, show it on all workspaces,
 or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. An app bringing one of its windows
