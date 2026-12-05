@@ -52,6 +52,44 @@ fn locking_shows_only_the_lock_surface_and_gives_it_the_keyboard() {
     });
 }
 
+/// A lock asked for while nothing is shown, with no output at all (a
+/// lone monitor gone) or every one off (as idling turns them off), is
+/// confirmed at once: no frame will come to confirm it, and a locker
+/// waiting for it would leave the session unlocked when one comes back.
+#[test]
+fn a_lock_with_no_output_on_is_confirmed_at_once() {
+    for gone in [true, false] {
+        let mut pila = TestPila::start_with(Options {
+            outputs: Some("HEADLESS-1:1280x800,B:1024x768".into()),
+            ..Options::default()
+        });
+        let apps = pila.client();
+        apps.window("a").size(400, 300).create();
+        pila.wait_focus("a");
+        if gone {
+            for name in ["HEADLESS-1", "B"] {
+                pila.request(json!({ "cmd": "output_remove", "name": name }));
+            }
+            pila.wait("no output", |s| s["outputs"].as_array().unwrap().is_empty());
+        } else {
+            assert!(pila.msg(&["action", "power-off-monitors"]).status.success());
+            pila.wait("off", |s| s["outputs"][0]["power"] == false);
+        }
+        let locker = pila.client();
+        let lock = locker.lock_session();
+        locker.roundtrip();
+        if !gone {
+            locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+            locker.lock_surface(&lock, "B", LOCK_COLOR);
+        }
+        locker.wait_logged("lock", "Locked");
+        let state = pila.wait("locked", |s| {
+            s["locked"] == true && s["lock_pending"] == false
+        });
+        assert_ne!(state["keyboard_focus"], "a", "gone: {gone}");
+    }
+}
+
 #[test]
 fn shaking_the_pointer_grows_the_cursor_on_the_lock_screen_too() {
     let (mut pila, _apps, _locker, _lock) =

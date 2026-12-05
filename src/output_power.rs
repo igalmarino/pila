@@ -89,6 +89,7 @@ impl Pila {
         } else {
             // Nothing draws there until it's back; what's kept for it is big.
             self.blur.forget_output(&output.name());
+            self.confirm_lock_if_nothing_shown();
         }
         for (r, o) in &self.outputs.power {
             if o == output {

@@ -32,7 +32,7 @@ use smithay::{
         LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
     },
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::Pila;
 
@@ -215,6 +215,18 @@ impl Pila {
         }
     }
 
+    /// A pending lock with nothing shown anywhere (no output at all, or
+    /// every one off): confirmed now, as no frame will come to confirm it,
+    /// and a locker waiting for it would leave the session unlocked when an
+    /// output comes back. Called when the lock comes and when an output goes
+    /// or turns off.
+    pub fn confirm_lock_if_nothing_shown(&mut self) {
+        if self.lock_pending() && self.space.outputs().all(|o| self.output_off(o)) {
+            debug!("nothing shown anywhere: the lock confirmed at once");
+            self.confirm_lock();
+        }
+    }
+
     /// Forget the lock surface of an output that went away. The session stays
     /// locked; the remaining outputs keep theirs.
     pub fn drop_lock_surface(&mut self, output: &Output) {
@@ -375,6 +387,7 @@ impl SessionLockHandler for Pila {
         self.refresh_pointer_focus();
         // Every output goes black until its lock surface shows.
         self.queue_redraw();
+        self.confirm_lock_if_nothing_shown();
     }
 
     fn unlock(&mut self) {

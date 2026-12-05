@@ -1989,7 +1989,9 @@ Key flows and invariants:
   (`Action::examples`, a table a new kind of action doesn't build without), gesture,
   activation, taskbar and pager request and the window menu while locked. The lock is confirmed (`confirm_lock`)
   once every output that's on shows a full locked frame (bare metal: at its vblank,
-  `maybe_confirm_lock`; nested: submitted; headless: drawn), at once with none on. `unlock` unlocks at once: Smithay
+  `maybe_confirm_lock`; nested: submitted; headless: drawn), at once with none on or none at all
+  (`confirm_lock_if_nothing_shown`, when the lock comes and when an output goes or turns off: no
+  frame would come to confirm it). `unlock` unlocks at once: Smithay
   calls it only for the confirmed lock's `unlock_and_destroy`, any other being a protocol
   error. A dead locker leaves the session locked;
   a new locker may take over.

@@ -909,6 +909,7 @@ impl Pila {
         // what was under it on the gone output (while locked, a lock surface
         // just dropped), and the next click would go there.
         self.refresh_pointer_focus();
+        self.confirm_lock_if_nothing_shown();
     }
 
     /// Shift the outputs, all together, so that the layout starts at 0,0

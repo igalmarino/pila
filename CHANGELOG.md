@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** a screen locker started with no monitor connected could wait forever to be told the
+  session was locked (`swaylock -f` never went to the background); it's now told at once.
 - **Fixed:** the window menu could go on showing Maximize after its window was maximized meanwhile
   (by its app, with the window minimized), until something else redrew it.
 - **Changed:** a modal dialog no longer has a place of its own in the overview, nor an entry of
