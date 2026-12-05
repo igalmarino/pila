@@ -227,6 +227,29 @@ pub(super) fn initialize_on(
     }
 }
 
+/// `attempt` each of `items` in order, then once more (`again`) those that
+/// failed, if another worked meanwhile: a mode change that only fits once
+/// another output's went first (on a link two outputs share, one going up
+/// while the other goes down) works then, whatever their order. The items
+/// that failed for good, with their last error.
+pub(super) fn with_retry_after_others<T: Copy, E>(
+    items: &[T],
+    mut attempt: impl FnMut(T, bool) -> Result<(), E>,
+) -> Vec<(T, E)> {
+    let failed: Vec<(T, E)> = items
+        .iter()
+        .filter_map(|&item| attempt(item, false).err().map(|err| (item, err)))
+        .collect();
+    if failed.len() == items.len() {
+        // Nothing changed that could make room.
+        return failed;
+    }
+    failed
+        .into_iter()
+        .filter_map(|(item, _)| attempt(item, true).err().map(|err| (item, err)))
+        .collect()
+}
+
 /// Re-apply `[[output]]` (mode, scale, position) to the connected outputs
 /// after the config changed. Outputs keep their left-to-right order; those
 /// without a position go right of the ones placed before them. Whether every
@@ -300,8 +323,78 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         primary,
         ..
     } = &mut **data;
-    let mut placed: Vec<(Output, Point<i32, Logical>)> = Vec::new();
+    // Modes first, then places, which their sizes decide. One that fails
+    // is tried again after the others: on a link two outputs share, one
+    // going up may only fit once the other went down.
+    let wanted: Vec<(OutputId, DrmMode)> = configs
+        .iter()
+        .filter_map(|(id, config)| {
+            let surface = outputs.get(id)?;
+            let mode = pick_mode(&surface.output.name(), &surface.modes, Some(config))?;
+            (surface.output.current_mode() != Some(WlMode::from(mode))).then_some((*id, mode))
+        })
+        .collect();
     let mut remodeled: Vec<OutputId> = Vec::new();
+    let failed = with_retry_after_others(&wanted, |(id, mode), again| {
+        let Some(surface) = outputs.get_mut(&id) else {
+            return Ok::<(), String>(());
+        };
+        let name = surface.output.name();
+        let wl_mode = WlMode::from(mode);
+        // Powered off: the mode is set when the CRTC comes back.
+        let result = match (&surface.drm_output, devices.get_mut(&id.node)) {
+            (
+                Some(_),
+                Some(GpuDevice {
+                    drm, render_node, ..
+                }),
+            ) => match setup_renderer(gpus, primary, render_node) {
+                Some(OutputRenderer::Primary(mut renderer)) => drm
+                    .lock()
+                    .use_mode(
+                        &id.crtc,
+                        mode,
+                        renderer.as_mut(),
+                        &DrmOutputRenderElements::<_, PilaRenderElement>::default(),
+                    )
+                    .map_err(|err| format!("{err:?}")),
+                Some(OutputRenderer::Secondary(mut renderer)) => drm
+                    .lock()
+                    .use_mode(
+                        &id.crtc,
+                        mode,
+                        &mut renderer,
+                        &DrmOutputRenderElements::<_, secondary::PrimaryGpuElement>::default(),
+                    )
+                    .map_err(|err| format!("{err:?}")),
+                None => Err("no renderer".to_string()),
+            },
+            (Some(_), None) => Err("no DRM device".to_string()),
+            (None, _) => Ok(()),
+        };
+        result?;
+        surface.mode = mode;
+        surface
+            .output
+            .change_current_state(Some(wl_mode), None, None, None);
+        info!(
+            name,
+            mode = ?wl_mode.size,
+            refresh_mhz = wl_mode.refresh,
+            after_the_others = again,
+            "output mode changed"
+        );
+        surface.crtc_state.first_frame = true;
+        remodeled.push(id);
+        Ok(())
+    });
+    for ((id, _), err) in failed {
+        let name = outputs.get(&id).map(|s| s.output.name());
+        warn!(name, err, "failed to change the output mode");
+        applied = false;
+    }
+
+    let mut placed: Vec<(Output, Point<i32, Logical>)> = Vec::new();
     let mut vrr: Vec<(OutputId, bool)> = Vec::new();
     let mut right_edge = 0;
     for (id, config) in &configs {
@@ -311,67 +404,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
             reason = "the configs are made from these outputs"
         )]
         let surface = outputs.get_mut(&id).expect("listed above");
-        let name = surface.output.name();
         let config = Some(config);
-        if let Some(mode) = pick_mode(&name, &surface.modes, config) {
-            let wl_mode = WlMode::from(mode);
-            if surface.output.current_mode() != Some(wl_mode) {
-                // Powered off: the mode is set when the CRTC comes back.
-                let result =
-                    match (&surface.drm_output, devices.get_mut(&id.node)) {
-                        (
-                            Some(_),
-                            Some(GpuDevice {
-                                drm, render_node, ..
-                            }),
-                        ) => {
-                            match setup_renderer(gpus, primary, render_node) {
-                                Some(OutputRenderer::Primary(mut renderer)) => drm
-                                    .lock()
-                                    .use_mode(
-                                        &id.crtc,
-                                        mode,
-                                        renderer.as_mut(),
-                                        &DrmOutputRenderElements::<_, PilaRenderElement>::default(),
-                                    )
-                                    .map_err(|err| format!("{err:?}")),
-                                Some(OutputRenderer::Secondary(mut renderer)) => {
-                                    drm.lock()
-                                        .use_mode(
-                                            &id.crtc,
-                                            mode,
-                                            &mut renderer,
-                                            &DrmOutputRenderElements::<
-                                                _,
-                                                secondary::PrimaryGpuElement,
-                                            >::default(
-                                            ),
-                                        )
-                                        .map_err(|err| format!("{err:?}"))
-                                }
-                                None => Err("no renderer".to_string()),
-                            }
-                        }
-                        (Some(_), None) => Err("no DRM device".to_string()),
-                        (None, _) => Ok(()),
-                    };
-                match result {
-                    Ok(()) => {
-                        surface.mode = mode;
-                        surface
-                            .output
-                            .change_current_state(Some(wl_mode), None, None, None);
-                        info!(name, mode = ?wl_mode.size, refresh_mhz = wl_mode.refresh, "output mode changed");
-                        surface.crtc_state.first_frame = true;
-                        remodeled.push(id);
-                    }
-                    Err(err) => {
-                        warn!(name, ?err, "failed to change the output mode");
-                        applied = false;
-                    }
-                }
-            }
-        }
         let scale = config.and_then(|c| c.scale).unwrap_or(1.0);
         let transform = config
             .and_then(|c| c.transform)
@@ -1609,5 +1642,45 @@ mod tests {
         assert!(!pending.mark(2));
         assert_eq!(pending.take(), Some((None, 2)), "every GPU");
         assert!(pending.mark(2), "a new burst schedules a new scan");
+    }
+
+    /// A mode change that fails is tried again after the others, if one of
+    /// them worked: two outputs on a shared link, the first going up only
+    /// once the second went down.
+    #[test]
+    fn a_mode_change_that_failed_is_tried_again_after_the_others() {
+        let mut down = false;
+        let mut tries = Vec::new();
+        let failed = with_retry_after_others(&["up", "down"], |output, again| {
+            tries.push((output, again));
+            match output {
+                "up" if !down => Err("no bandwidth"),
+                "down" => {
+                    down = true;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        });
+        assert!(failed.is_empty());
+        assert_eq!(tries, [("up", false), ("down", false), ("up", true)]);
+
+        // One that fails again fails for good, with its last error.
+        let failed = with_retry_after_others(&[1, 2], |n, again| match (n, again) {
+            (1, false) => Err("first"),
+            (1, true) => Err("again"),
+            _ => Ok(()),
+        });
+        assert_eq!(failed, [(1, "again")]);
+
+        // With none that worked, nothing is tried twice.
+        let mut tries = 0;
+        let failed = with_retry_after_others(&[1, 2], |_, _| {
+            tries += 1;
+            Err(())
+        });
+        assert_eq!((failed.len(), tries), (2, 2));
+        let none: [u8; 0] = [];
+        assert!(with_retry_after_others(&none, |_, _| Err(())).is_empty());
     }
 }

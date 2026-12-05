@@ -29,6 +29,9 @@
 - **Changed:** on bare metal, a burst of monitor hotplug events (a dock, some drivers) probes the
   monitors once instead of once per event, each probe a pause of the desktop while the monitors'
   EDIDs are read.
+- **Fixed:** on bare metal, changing the modes of two monitors at once (`[[output]]` or a display
+  tool) no longer depends on their order: one going up that only fits once the other went down (a
+  dock sharing one link) is tried again after the others instead of failing.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
