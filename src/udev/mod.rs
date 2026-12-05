@@ -184,9 +184,6 @@ pub(super) enum OutputRenderer<'a> {
     Secondary(PrimaryRenderer<'a>),
 }
 
-/// The renderer to set outputs of the GPU `render_node` up with (its own;
-/// they're drawn with `draw_renderer`). `None` (logged once) if it can't be
-/// lent.
 /// Give the device's outputs back the modifiers (compression) a fallback
 /// took away when a mode didn't fit the link's bandwidth, now that an output
 /// went off, away or out of use and freed some. Only after such a fallback
@@ -221,6 +218,9 @@ pub(super) fn restore_modifiers(
     }
 }
 
+/// The renderer to set outputs of the GPU `render_node` up with (its own;
+/// they're drawn with `draw_renderer`). `None` (logged once) if it can't be
+/// lent.
 fn setup_renderer<'a>(
     gpus: &'a mut GpuManager<GpuApi>,
     primary: &DrmNode,
