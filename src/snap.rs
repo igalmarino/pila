@@ -514,7 +514,12 @@ impl Pila {
         &mut self,
         window: &Window,
     ) -> Option<Rectangle<i32, Logical>> {
-        let (side, before) = snap_state(window)?;
+        // Floating: nothing to go back to, whatever an earlier time in
+        // fullscreen left.
+        let Some((side, before)) = snap_state(window) else {
+            self.forget_snap_under_fullscreen(window);
+            return None;
+        };
         self.forget_snap(window);
         set_snap_under_fullscreen(window, Some((side, before)));
         Some(before)

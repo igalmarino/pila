@@ -17,8 +17,10 @@ use crate::{decoration, placement::centered_location, state::Pila};
 
 impl Pila {
     /// Drop maximized/fullscreen without restoring the old geometry (the
-    /// caller places the window itself, e.g. snapping it).
+    /// caller places the window itself, e.g. snapping it): nor the side it
+    /// had before fullscreen (`snap_after_fullscreen`).
     pub fn clear_fill_state(&mut self, window: &Window) {
+        self.forget_snap_under_fullscreen(window);
         if let Some(toplevel) = window.toplevel() {
             toplevel.with_pending_state(|state| {
                 state.states.unset(xdg_toplevel::State::Maximized);

@@ -258,6 +258,49 @@ fn a_snapped_window_leaving_fullscreen_is_snapped_again() {
     });
 }
 
+/// A snapped window that went fullscreen, was snapped from there and then
+/// floated isn't snapped again by its next time in fullscreen: the side it
+/// had is forgotten once it's placed otherwise.
+#[test]
+fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.combo("Super+Left");
+    pila.wait("snapped", |s| {
+        window_in(s, "a").unwrap()["geometry"]["w"] == 640
+    });
+    client.request(a, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+    });
+    // Snapped from fullscreen, then floated.
+    pila.combo("Super+Left");
+    pila.wait("snapped from fullscreen", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["fullscreen"] == false && a["geometry"]["w"] == 640
+    });
+    pila.combo("Super+Left");
+    pila.wait("floating", |s| {
+        window_in(s, "a").unwrap()["snapped"].is_null()
+    });
+    let floating = pila.geometry("a");
+    client.request(a, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen again", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+    });
+    client.request(a, |t| t.unset_fullscreen());
+    pila.wait("out of fullscreen", |s| {
+        window_in(s, "a").unwrap()["fullscreen"] == false
+    });
+    pila.settle();
+    let state = pila.state();
+    let a_state = window_in(&state, "a").unwrap();
+    assert!(a_state["snapped"].is_null(), "floating still: {a_state}");
+    assert_eq!(pila.geometry("a"), floating);
+}
+
 #[test]
 fn toplevel_bounds_are_the_usable_area() {
     let mut pila = TestPila::start();
