@@ -462,7 +462,9 @@ Key flows and invariants:
     its EBUSY retries like any other's).
     A failed render or queue resets the swapchain's buffer ages, as Smithay already
     counted the frame in, its damage tracker or its swapchain, so the retry draws whole. Per-CRTC runtime state (`CrtcState`) always resets wholesale via `CrtcState::default`
-    on `OutputSurface::crtc_cleared`, `crtc_set_up`, and `ActivateSession`. CRTC setup
+    on `OutputSurface::crtc_cleared`, `crtc_set_up`, and `ActivateSession` (there
+    `CrtcState::reset_with`: a frame Smithay still has on its way, its page flip event not read
+    yet, stays `frame_pending`, else the next frame would be queued behind it and freeze). CRTC setup
     (`enable_output`, `set_output_power`) uses `initialize_with_fallback` (up to 8 tries along
     `fallback_order`: lower refresh, then smaller modes; `output_power.rs` follows with
     `Pila::fit_to_outputs`), whereas explicit `apply_output_config` mode changes fail directly

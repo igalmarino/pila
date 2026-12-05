@@ -1309,6 +1309,22 @@ mod tests {
         assert!(!flip_predates_commit(Some(ms(9_950)), None, false));
     }
 
+    /// A frame Smithay still has on its way when the session comes back is
+    /// waited for, and its page flip event taken as its own, whatever its
+    /// stamp; with none on its way, nothing is waited for.
+    #[test]
+    fn a_frame_still_on_its_way_when_the_session_is_back_is_waited_for() {
+        let now = std::time::Instant::now();
+        let crtc = super::super::CrtcState::reset_with(true, now);
+        assert!(crtc.frame_pending && crtc.pending_since == Some(now));
+        assert!(crtc.first_frame && !crtc.recovery.blocks_render());
+        let stamped = Some(Duration::from_millis(5));
+        assert!(!flip_predates_commit(stamped, crtc.committed_at, false));
+
+        let crtc = super::super::CrtcState::reset_with(false, now);
+        assert!(!crtc.frame_pending && crtc.pending_since.is_none());
+    }
+
     #[test]
     fn the_lock_waits_for_every_output_on_to_show_it() {
         use LockFrame::*;

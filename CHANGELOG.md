@@ -24,6 +24,8 @@
 - **Fixed:** on bare metal, color settings an HDR session on another VT (a game in gamescope,
   another desktop) leaves on a monitor are put back when you return to Pila, as they already
   were when a monitor connects: Pila no longer looks washed out until the monitor is replugged.
+- **Fixed:** on bare metal, a frame still on its way to a monitor when you return to Pila's VT
+  can no longer freeze that monitor.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

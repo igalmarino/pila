@@ -355,7 +355,8 @@ struct OutputSurface {
 /// frame in flight, the vblanks seen, the waits and holds on its frames, its
 /// DRM failures. All of it starts over together whenever the CRTC is cleared
 /// or set up again (powered off or on, disabled, enabled, the session back
-/// from another VT): `CrtcState::default`, never field by field.
+/// from another VT): `CrtcState::default` (`CrtcState::reset_with` after a
+/// device reset), never field by field.
 struct CrtcState {
     /// A frame was queued and its vblank hasn't arrived yet.
     frame_pending: bool,
@@ -448,6 +449,25 @@ impl Default for CrtcState {
             torn: false,
             failed_scanout: None,
             scanout_failures: 0,
+        }
+    }
+}
+
+impl CrtcState {
+    /// The state of a CRTC whose device was reset (`UdevData::start_over`):
+    /// everything starts over, but a frame Smithay still has on its way
+    /// (`in_flight`), whose page flip event Pila hasn't read yet (both came
+    /// in one loop iteration, the session back within a refresh of leaving),
+    /// is still waited for. Taken as gone, the next frame would only be
+    /// queued behind it, and that event, then ignored as a stray one, would
+    /// never release either (`draw::frame_finish`): the output would freeze.
+    /// The event is taken as the frame's own: there's no commit time to
+    /// compare its stamp with (`draw::flip_predates_commit`).
+    fn reset_with(in_flight: bool, now: std::time::Instant) -> Self {
+        Self {
+            frame_pending: in_flight,
+            pending_since: in_flight.then_some(now),
+            ..Self::default()
         }
     }
 }
@@ -572,8 +592,8 @@ impl UdevData {
     }
 
     /// `id`'s CRTC after its device was reset (`activate(true)`: the session
-    /// back, `activate_again`): no frame is on its way, the vblanks start
-    /// over, failures before were for lack of DRM master; and another VT
+    /// back, `activate_again`): no frame is on its way but one Smithay still
+    /// has (`CrtcState::reset_with`), the vblanks start over, failures before were for lack of DRM master; and another VT
     /// may have changed its LUTs and color settings (an HDR session's
     /// `Colorspace`, `HDR_OUTPUT_METADATA`: `reset_color_properties`), put
     /// back unless the device is still inactive (`GpuDevice::needs_activate`:
@@ -582,7 +602,12 @@ impl UdevData {
         let Some(surface) = self.outputs.get_mut(&id) else {
             return;
         };
-        surface.crtc_state = CrtcState::default();
+        // Smithay's `reset_state` keeps a frame it has on its way.
+        let in_flight = surface
+            .drm_output
+            .as_ref()
+            .is_some_and(|o| o.with_pending_frame(|frame| frame.is_some()));
+        surface.crtc_state = CrtcState::reset_with(in_flight, std::time::Instant::now());
         surface.needs_redraw();
         let (connector, name) = (surface.connector, surface.output.name());
         let Some(device) = self.devices.get(&id.node).filter(|d| !d.needs_activate) else {
