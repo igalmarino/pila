@@ -178,8 +178,24 @@ impl Pila {
             let usable = !fullscreen;
             let output_geo = match output {
                 Some(output) => self.output_area(output, usable),
+                // A refit stays on the output it fills.
+                None if fullscreen && was_fullscreen => self.fullscreen_area(window),
                 None => self.output_geometry_for_window(window, usable),
             };
+            if fullscreen {
+                // Remembered: its commits at another size, before it takes
+                // this one, could be mostly over another output.
+                let filled = output.cloned().or_else(|| {
+                    self.space
+                        .outputs()
+                        .find(|o| {
+                            output_geo.is_some() && self.space.output_geometry(o) == output_geo
+                        })
+                        .cloned()
+                });
+                let on = window.user_data().get_or_insert(FullscreenOn::default);
+                *on.0.borrow_mut() = filled.map(|o| o.name());
+            }
             let Some(mut output_geo) = output_geo else {
                 // No output at all (unplugged, or off the bus): the state is
                 // kept, and filled once one comes (`fixup_windows` refits).
@@ -491,6 +507,10 @@ fn set_state(
 #[derive(Default)]
 struct FullscreenBlack(RefCell<SolidColorBuffer>);
 
+/// The output a fullscreen window was put on, by name (`Pila::fullscreen_area`).
+#[derive(Default)]
+struct FullscreenOn(RefCell<Option<String>>);
+
 /// Where a fullscreen window of `size` goes on an output of `area`: its
 /// corner when it fills it (or draws bigger), else centered, as xdg-shell
 /// asks of a surface smaller than the output (a game of a fixed size);
@@ -517,7 +537,7 @@ impl Pila {
         let Some(loc) = self.space.element_location(window) else {
             return;
         };
-        let Some(area) = self.output_geometry_for_window(window, false) else {
+        let Some(area) = self.fullscreen_area(window) else {
             return;
         };
         let wanted = fullscreen_location(area, window.geometry().size);
@@ -547,8 +567,24 @@ impl Pila {
             return None;
         }
         let geo = self.space.element_geometry(window)?;
-        let area = self.output_geometry_for_window(window, false)?;
+        let area = self.fullscreen_area(window)?;
         (!geo.contains_rect(area)).then_some(area)
+    }
+
+    /// The output a fullscreen window fills: the one it was put on, while
+    /// that's there, not the one its size now overlaps most (a frame at its
+    /// old size, drawn before it takes the new one, can be mostly over
+    /// another output).
+    pub(crate) fn fullscreen_area(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        let on = window
+            .user_data()
+            .get::<FullscreenOn>()
+            .and_then(|on| on.0.borrow().clone());
+        on.and_then(|name| {
+            let output = self.space.outputs().find(|o| o.name() == name)?;
+            self.space.output_geometry(output)
+        })
+        .or_else(|| self.output_geometry_for_window(window, false))
     }
 }
 

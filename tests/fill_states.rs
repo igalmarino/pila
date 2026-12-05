@@ -166,6 +166,52 @@ fn fullscreen_on_a_named_output() {
     assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
 }
 
+/// A fullscreen window sent to a smaller output that commits a frame more
+/// at its old size before taking the new one (an app busy drawing) stays
+/// on the output it was sent to: that frame, mostly over the other output,
+/// didn't take it back there.
+#[test]
+fn fullscreen_moved_to_a_smaller_output_stays_there_through_a_late_frame() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x720,B:2560x1440".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let output = |name: &str| {
+        client
+            .lock()
+            .outputs
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(o, _)| o.clone())
+            .expect("the output")
+    };
+    let (output_a, output_b) = (output("A"), output("B"));
+    client.request(a, |t| t.set_fullscreen(Some(&output_b)));
+    pila.wait("fullscreen on B", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (1280, 0, 2560, 1440)
+    });
+    pila.settle();
+    client.roundtrip();
+    client.set_auto_ack(a, false);
+    client.request(a, |t| t.set_fullscreen(Some(&output_a)));
+    client.wait_configure(a, "A's size", |c| c.size == (1280, 720));
+    // A frame at the old size, before the configure is acked.
+    client.draw(a, Some((2560, 1440)));
+    client.roundtrip();
+    pila.settle();
+    client.ack(a);
+    client.set_auto_ack(a, true);
+    let state = pila.wait("on A at its size", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]).2 == 1280
+    });
+    let window = window_in(&state, "a").unwrap();
+    assert_eq!(rect(&window["geometry"]), (0, 0, 1280, 720), "filling A");
+    assert_eq!(window["output"], "A");
+}
+
 #[test]
 fn maximized_windows_refit_when_the_output_changes_mode() {
     let mut pila = TestPila::start();
@@ -267,6 +313,7 @@ fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
     let client = pila.client();
     let a = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
+    let floating = pila.geometry("a");
     pila.combo("Super+Left");
     pila.wait("snapped", |s| {
         window_in(s, "a").unwrap()["geometry"]["w"] == 640
@@ -282,10 +329,10 @@ fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
         a["fullscreen"] == false && a["geometry"]["w"] == 640
     });
     pila.combo("Super+Left");
-    pila.wait("floating", |s| {
-        window_in(s, "a").unwrap()["snapped"].is_null()
+    pila.wait("floating where it was", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["snapped"].is_null() && rect(&a["geometry"]) == floating
     });
-    let floating = pila.geometry("a");
     client.request(a, |t| t.set_fullscreen(None));
     pila.wait("fullscreen again", |s| {
         rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
