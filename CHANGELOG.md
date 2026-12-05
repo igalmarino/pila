@@ -68,6 +68,11 @@
 - **Fixed:** an X11 window Pila raises without focusing it (one behind that its app maximizes) is
   raised for X too: X kept it below, and handed drags and pointer queries to the window it thought
   was on top.
+- **Changed:** monitors placed left of or above 0,0 (`[[output]] position = [-1920, 0]`, or by a
+  display tool) are shifted, all together, so the layout starts at 0,0: X11 apps on such a monitor
+  got no clicks, as X's screen starts there. Tools (`wlr-randr`, `pila msg outputs`) see the
+  shifted positions. Windows, and now the pointer too, stay where they were on a monitor that
+  moves.
 - **Changed:** Wine's menus and tooltips no longer take the keyboard as they open, even from a
   Wayland window: an X11 override-redirect window set on another window (`WM_TRANSIENT_FOR`) or
   whose app asks not to be focused (`_NET_WM_USER_TIME` 0) leaves the keyboard where it is.

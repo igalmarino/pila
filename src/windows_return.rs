@@ -222,10 +222,11 @@ impl Pila {
     /// Windows follow their output: one mostly on an output that moved
     /// since windows were last fit to the outputs (`Outputs::places`) moves
     /// as much, on the `Space` or off it (another workspace, minimized),
-    /// its restored place with it. Then each window on an output that moved
-    /// or changed size gets its title bar back inside the usable area if it
-    /// left it (`bar_inside`): an output that shrank. First thing in
-    /// `fixup_windows`, before it moves those left on no output.
+    /// its restored place with it, and so does the pointer. Then each window
+    /// on an output that moved or changed size gets its title bar back inside
+    /// the usable area if it left it (`bar_inside`): an output that shrank.
+    /// First thing in `fixup_windows` (after `start_layout_at_origin`),
+    /// before it moves those left on no output.
     pub(crate) fn follow_outputs(&mut self) {
         let now: HashMap<String, Rectangle<i32, Logical>> = self
             .space
@@ -246,6 +247,14 @@ impl Pila {
         let delta_for = |rect: Rectangle<i32, Logical>| {
             mostly_on(&before, rect).and_then(|name| changed.get(name).copied())
         };
+        // The pointer stays on the same spot of its output.
+        let pointer = self.pointer_location();
+        let spot = Rectangle::new(pointer.to_i32_floor(), (1, 1).into());
+        let moved = delta_for(spot).filter(|delta| *delta != Point::from((0, 0)));
+        if let (Some(delta), Some(handle)) = (moved, self.seat.get_pointer()) {
+            handle.set_location(pointer + delta.to_f64());
+            self.pointer_focus_stale = true;
+        }
         let windows: Vec<(Window, bool)> = self
             .space
             .elements()

@@ -635,6 +635,92 @@ fn applying_a_configuration_changes_the_outputs() {
         .any(|e| e == "Scale { scale: 2.0 }"));
 }
 
+/// A display tool placing A left of B at a negative x: the layout is shifted
+/// to start at 0,0 (as X's screen does), the heads say where the outputs
+/// are now, and a window on B, and the pointer, stay where they were on it.
+#[test]
+fn a_layout_starting_left_of_the_origin_is_shifted_to_it() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        config: "[[window-rule]]\napp-id = \"b\"\ntitle-bar = false\nposition = [100, 100]\n"
+            .into(),
+        ..Options::default()
+    });
+    pila.move_to(1500.0, 300.0);
+    let client = pila.client();
+    client.window("b").size(400, 300).create();
+    pila.wait("b on B", |s| {
+        window_in(s, "b").is_some_and(|w| rect(&w["geometry"]) == (1380, 100, 400, 300))
+    });
+    let (tool, manager) = manager(&pila);
+    let config = configuration(&tool, &manager);
+    let a_config = config.enable_head(&head(&tool, "A"), &tool.qh, "config_head".into());
+    a_config.set_position(-1280, 0);
+    let b_config = config.enable_head(&head(&tool, "B"), &tool.qh, "config_head".into());
+    b_config.set_position(0, 0);
+    config.apply();
+    tool.flush();
+    tool.wait_logged("config", "Succeeded");
+    let state = pila.settle();
+    assert_eq!(rect(&state["outputs"][0]["geometry"]), (0, 0, 1280, 800));
+    assert_eq!(rect(&state["outputs"][1]["geometry"]), (1280, 0, 1280, 800));
+    assert_eq!(
+        rect(&window_in(&state, "b").unwrap()["geometry"]),
+        (1380, 100, 400, 300)
+    );
+    assert_eq!(
+        (
+            state["pointer"]["x"].as_f64(),
+            state["pointer"]["y"].as_f64()
+        ),
+        (Some(1500.0), Some(300.0))
+    );
+    tool.roundtrip();
+    assert_eq!(
+        tool.events_of(&head(&tool, "A"))
+            .iter()
+            .rev()
+            .find(|e| e.starts_with("Position")),
+        Some(&"Position { x: 0, y: 0 }".to_string())
+    );
+    assert_eq!(
+        tool.events_of(&head(&tool, "B"))
+            .iter()
+            .rev()
+            .find(|e| e.starts_with("Position")),
+        Some(&"Position { x: 1280, y: 0 }".to_string())
+    );
+    // B moved left of A: B at 0, its window and the pointer with it.
+    let config = configuration(&tool, &manager);
+    let a_config = config.enable_head(&head(&tool, "A"), &tool.qh, "config_head".into());
+    a_config.set_position(0, 0);
+    let b_config = config.enable_head(&head(&tool, "B"), &tool.qh, "config_head".into());
+    b_config.set_position(-1280, 0);
+    config.apply();
+    tool.flush();
+    tool.wait("the second configuration", |s| {
+        s.logged("config")
+            .iter()
+            .filter(|e| e.contains("Succeeded"))
+            .count()
+            == 2
+    });
+    let state = pila.settle();
+    assert_eq!(rect(&state["outputs"][0]["geometry"]), (1280, 0, 1280, 800));
+    assert_eq!(rect(&state["outputs"][1]["geometry"]), (0, 0, 1280, 800));
+    assert_eq!(
+        rect(&window_in(&state, "b").unwrap()["geometry"]),
+        (100, 100, 400, 300)
+    );
+    assert_eq!(
+        (
+            state["pointer"]["x"].as_f64(),
+            state["pointer"]["y"].as_f64()
+        ),
+        (Some(220.0), Some(300.0))
+    );
+}
+
 /// Set output `name`'s scale with a display tool (wlr-output-management),
 /// every other head kept as it is.
 fn set_scale_with_a_tool(pila: &mut TestPila, name: &str, scale: f64) {

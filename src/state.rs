@@ -910,12 +910,43 @@ impl Pila {
         self.refresh_pointer_focus();
     }
 
+    /// Shift the outputs, all together, so that the layout starts at 0,0
+    /// (its leftmost and topmost edges), whatever places `[[output]]` or an
+    /// output tool gave them, which are relative: X's screen starts at 0,0,
+    /// and an X11 window on an output left of it or above it would get no
+    /// clicks. Clients (output tools, Xwayland) are told the shifted places;
+    /// `follow_outputs`, next, moves the windows and the pointer with them.
+    fn start_layout_at_origin(&mut self) {
+        let outputs: Vec<(Output, Point<i32, Logical>)> = self
+            .space
+            .outputs()
+            .filter_map(|o| Some((o.clone(), self.space.output_geometry(o)?.loc)))
+            .collect();
+        let (Some(x), Some(y)) = (
+            outputs.iter().map(|(_, loc)| loc.x).min(),
+            outputs.iter().map(|(_, loc)| loc.y).min(),
+        ) else {
+            return;
+        };
+        let origin = Point::from((x, y));
+        if origin == Point::from((0, 0)) {
+            return;
+        }
+        debug!(?origin, "outputs shifted for the layout to start at 0,0");
+        for (output, loc) in outputs {
+            output.change_current_state(None, None, None, Some(loc - origin));
+            self.space.map_output(&output, loc - origin);
+        }
+        self.queue_redraw();
+    }
+
     /// Move windows along with an output that moved (`follow_outputs`), and
     /// those that aren't on any output anymore, or were mostly on
     /// one that just went (`windows_return::just_left`), onto the pointer's
     /// output (centered), including where they return to after maximize or
     /// fullscreen, then refit maximized and fullscreen windows.
     pub fn fixup_windows(&mut self) {
+        self.start_layout_at_origin();
         // Those on an output that moved move with it.
         self.follow_outputs();
         let pointer = self.pointer_location();

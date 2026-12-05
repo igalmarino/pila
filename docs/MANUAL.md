@@ -402,6 +402,11 @@ connector (`eDP-1`, `DP-1`, `HDMI-A-1`) or by make, model, and optional serial n
 follow the display regardless of which port it's plugged into. Run `wlr-randr` or check Pila's log
 to see connected monitor names, makes, and models.
 
+Positions are relative: a monitor may go left of or above `[0, 0]` (`position = [-1920, 0]`), and
+Pila shifts the whole layout so that its top-left corner is at 0,0, which is what tools such as
+`wlr-randr` and `pila msg outputs` then report (X11 apps need it to get clicks there). Windows and
+the pointer stay where they were on their monitor.
+
 Runtime tools (`wlr-randr`, `wdisplays`, a shell's display settings) can adjust monitors on the fly.
 Their changes are kept for the monitors connected at the time, in `~/.local/state/pila/outputs.json`:
 they come back after a restart and whenever the same monitors are connected again (a dock's

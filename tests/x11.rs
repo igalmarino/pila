@@ -2550,6 +2550,54 @@ fn clicking_an_x11_window_focuses_it() {
     x.wait_event("the click", |e| matches!(e, Event::ButtonPress(_)));
 }
 
+/// An X11 window on an output placed left of the origin (at a negative x)
+/// gets its clicks, where they are in it: the layout is shifted to start at
+/// 0,0, as X's screen does.
+#[test]
+fn an_x11_window_on_an_output_at_a_negative_x_gets_its_clicks() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        config: "[[output]]\nname = \"A\"\nposition = [-1280, 0]\n\n\
+                 [[output]]\nname = \"B\"\nposition = [0, 0]\n\n\
+                 [[window-rule]]\napp-id = \"Left\"\nopen-on-output = \"A\"\nposition = [50, 60]\n"
+            .into(),
+        ..Default::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let state = pila.state();
+    let output_x = |name: &str| {
+        state["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == name)
+            .unwrap()["geometry"]["x"]
+            .as_i64()
+            .unwrap()
+    };
+    assert_eq!((output_x("A"), output_x("B")), (0, 1280));
+    let client = pila.client();
+    client.window("w").size(200, 100).create();
+    pila.wait_focus("w");
+    let id = x.window("Left", (300, 200), 0xff0000);
+    pila.wait_focus("Left");
+    let state = pila.settle();
+    let (gx, gy, ..) = rect(&x11_window(&state, "Left").unwrap()["geometry"]);
+    assert!(gx + 300 < 1280, "not on A: {gx}");
+    let (wx, wy, ..) = rect(&window_in(&state, "w").unwrap()["geometry"]);
+    pila.click_at((wx + 10) as f64, (wy + 10) as f64);
+    pila.wait_focus("w");
+    x.pump();
+    x.events.borrow_mut().clear();
+    pila.click_at((gx + 30) as f64, (gy + 20) as f64);
+    pila.wait_focus("Left");
+    x.wait_event("the click, where it is in the window", |e| {
+        matches!(e, Event::ButtonPress(b) if b.event == id && (b.event_x, b.event_y) == (30, 20))
+    });
+}
+
 /// An X11 app may ask to start minimized (`WM_HINTS` IconicState): it maps
 /// minimized, and the window that had the focus keeps it.
 #[test]

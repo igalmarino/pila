@@ -488,7 +488,8 @@ Key flows and invariants:
     a bad link is left to `retrain_bad_links`. Removed outputs
     run `Pila::output_removed` (`fixup_windows`, which first moves windows along with an output
     that moved since they were last fit to the outputs, `Outputs::places`: another plugged in to
-    its left, a scale changed on one beside it; off the `Space` too, and their restored places;
+    its left, a scale changed on one beside it, the layout shifted to start at 0,0; off the
+    `Space` too, and their restored places, and the pointer with its output;
     then a title bar left outside the usable area of an output that moved or shrank comes back in,
     `Pila::follow_outputs`, `windows_return.rs`, as a connected output does too; the gone
     output's windows noted to go back when an output of that name comes again, if not moved meanwhile; a window mostly on it is moved whole even with a
@@ -1742,7 +1743,13 @@ Key flows and invariants:
   `HeadInfo` snapshots (`Backend::output_heads`; nested: the window, transform `Normal`,
   only its scale may change). `refresh_output_heads` diffs against the last snapshot,
   sends the changes and `done` with a new serial, which cancels configurations in
-  progress; it runs after connect/disconnect, `apply_outputs` and a nested resize. A
+  progress; it runs after connect/disconnect, `apply_outputs` and a nested resize. The
+  places heads give are the layout's after `fixup_windows` shifts it, all outputs together, to
+  start at 0,0 (`start_layout_at_origin`, before `follow_outputs` moves the windows and the
+  pointer with their output): `[[output]]` and tools give relative places, and X's screen
+  starts at 0,0, so an X11 window on an output at a negative x got no clicks. What a tool
+  applied is kept as it gave it (the saved settings below too) and comes out shifted the same
+  way each time, so a tool applying the heads it reads back changes nothing. A
   configuration is checked against the snapshot (`check_output_configuration`: known
   modes only, ≥ 1 head enabled, scale 0.5..8, positions within
   ±`config::MAX_OUTPUT_POSITION`, the bound `[[output]]` is parsed with, so the backends'
