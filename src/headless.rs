@@ -941,14 +941,13 @@ fn misplaced_window(state: &Pila) -> Option<String> {
 }
 
 /// The always-on-top windows above the others (below an active fullscreen
-/// window on their output: `Pila::kept_on_top`), X11 menus above all
-/// (`Pila::keep_on_top`).
+/// window on their output: `Pila::kept_on_top`), X11 menus
+/// (`stacking::is_x11_menu`) above all (`Pila::keep_on_top`).
 fn misstacked_window(state: &Pila) -> Option<String> {
-    use crate::workspaces::is_override_redirect;
     let mut menu_seen = false;
     let mut managed = Vec::new();
     for window in state.space.elements() {
-        if is_override_redirect(window) {
+        if crate::stacking::is_x11_menu(window) {
             menu_seen = true;
         } else if menu_seen {
             let name = crate::foreign_toplevel::app_id(window);

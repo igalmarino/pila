@@ -98,6 +98,15 @@ fn neighbor(outputs: &[Output], from: &Output, target: OutputTarget) -> Option<O
     Some(outputs[next].clone())
 }
 
+/// Whether `window` is an X11 menu kept above every other window
+/// (`Pila::keep_on_top`): an override-redirect window (a menu, a tooltip),
+/// or a popup mapped through the window manager
+/// (`xwayland::is_managed_popup`), which goes above a window kept on top as
+/// one override-redirect would.
+pub(crate) fn is_x11_menu(window: &Window) -> bool {
+    is_override_redirect(window) || crate::xwayland::is_managed_popup(window)
+}
+
 impl Pila {
     /// Mark `window` as `rule` says when it opens, or as its parent is.
     pub(crate) fn mark_new_window(&mut self, window: &Window, on_top: bool, all_workspaces: bool) {
@@ -133,12 +142,13 @@ impl Pila {
 
     /// Put the always-on-top windows above the others, in their order (but
     /// below an active fullscreen window on their output: `kept_on_top`),
-    /// and X11 menus above those. Nothing if they already are: a change of
-    /// order redraws what it touches, and this runs on each step of a drag.
+    /// and X11 menus (`is_x11_menu`) above those. Nothing if they already
+    /// are: a change of order redraws what it touches, and this runs on each
+    /// step of a drag.
     pub(crate) fn keep_on_top(&mut self) {
         let all: Vec<Window> = self.space.elements().cloned().collect();
         let (menus, managed): (Vec<Window>, Vec<Window>) =
-            all.iter().cloned().partition(is_override_redirect);
+            all.iter().cloned().partition(is_x11_menu);
         let top = self.kept_on_top(&managed);
         // With no window on top, a window raised can still go over a menu.
         if managed.ends_with(&top) && all.ends_with(&menus) {

@@ -501,6 +501,53 @@ fn an_x11_window_can_stay_on_top() {
     assert_eq!(stacking(&pila.state()), ["w", "x"]);
 }
 
+/// A managed X11 popup (a menu or a combo list mapped through the window
+/// manager, as Java maps them) stays above a window kept on top, as an
+/// override-redirect menu does: else the menu just opened shows under it.
+#[test]
+fn a_managed_x11_menu_stays_above_a_window_kept_on_top() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let parent = x.window("XParent", (400, 300), 0x0000ff);
+    pila.wait_focus("XParent");
+    let client = pila.client();
+    client.window("pip").size(300, 200).create();
+    pila.wait_focus("pip");
+    pila.combo("Super+t");
+    pila.wait("pip on top", |s| {
+        window_in(s, "pip").unwrap()["always_on_top"] == true
+    });
+    click_x11_parent(&mut pila);
+    pila.wait_focus("XParent");
+    let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
+    x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_POPUP_MENU");
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            popup,
+            AtomEnum::WM_TRANSIENT_FOR,
+            AtomEnum::WINDOW,
+            &[parent],
+        )
+        .unwrap();
+    x.conn.map_window(popup).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the menu shown", |s| {
+        window_in(s, "XPopup").is_some_and(|w| w["mapped"] == true)
+    });
+    pila.stays("the menu above pip", Duration::from_millis(300), |s| {
+        stacking(s) == ["XParent", "pip", "XPopup"]
+    });
+    // A click on its window raises the family, the menu still on top.
+    click_x11_parent(&mut pila);
+    pila.stays("the menu above pip", Duration::from_millis(300), |s| {
+        stacking(s) == ["XParent", "pip", "XPopup"]
+    });
+    wait_x_stacking_agrees(&mut pila, &x);
+}
+
 /// An X11 window asking to be above (`_NET_WM_STATE_ABOVE`, which any X11
 /// app may) doesn't cover a fullscreen window that has the focus (a game):
 /// it stays below it until that one loses the focus.

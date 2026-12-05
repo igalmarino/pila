@@ -2133,7 +2133,8 @@ Key flows and invariants:
     A managed popup (`xwayland::is_managed_popup`: typed popup menu, tooltip, combo or dropdown
     menu but mapped through the window manager, as Java does) is treated as an override-redirect
     one would be: no title bar (`decoration::is_ssd`), never focused, off Mod+Tab, the overview and
-    taskbars, above the window it's set on as a transient.
+    taskbars, above the window it's set on as a transient, and above windows kept on top
+    (`keep_on_top`, as for an override-redirect menu).
     No window that takes no input is in Mod+Tab (`switch_order`) or the focus history
     (`touch_focus_history`), and `focus_recent_window` skips one there too: focusing it can't
     take the keyboard from a window minimized, parked or closed. A splash screen and a window with
@@ -2302,7 +2303,8 @@ Key flows and invariants:
   (`kept_on_top`: but those on the output of the active window, if it's fullscreen and not marked,
   go below it and its family; `raise_family` activates before it keeps them on top, and leaving
   fullscreen (`set_fill_state_on`) or the focus going to no window run it again), and X11
-  override-redirect windows (menus, tooltips) above those, doing nothing if they already are
+  menus (`stacking::is_x11_menu`: override-redirect windows, menus and tooltips, and managed
+  popups) above those, doing nothing if they already are
   (a change of order means damage; with no window marked, a window raised can still go over a
   menu). **Whatever raises a window has
   to end in it:** `raise_family` and `keep_transients_above` do, and so every
