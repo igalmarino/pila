@@ -3536,6 +3536,34 @@ fn mod_tab_skips_an_x11_window_without_input() {
     });
 }
 
+/// A focused window lowered (a middle click on its title bar) gives the
+/// focus to the window now on top that takes input, not to one that takes
+/// none, which would only be raised with the keyboard left on the window
+/// lowered.
+#[test]
+fn a_lowered_window_gives_the_focus_to_one_that_takes_input() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("A", (300, 200), 0x0000ff);
+    pila.wait_focus("A");
+    x.window("B", (300, 200), 0x00ff00);
+    pila.wait_focus("B");
+    x11_window_without_input(&mut pila, &x, "XClock");
+    pila.wait("the clock on top", |s| {
+        stacking(s).last().map(String::as_str) == Some("XClock")
+    });
+    // Its title bar's left end, clear of the clock's edges.
+    let (gx, gy, ..) = rect(&x11_window(&pila.state(), "B").unwrap()["geometry"]);
+    pila.move_to(gx as f64 + 10.0, gy as f64 - 10.0);
+    pila.click("middle");
+    pila.wait("B at the bottom", |s| {
+        stacking(s).first().map(String::as_str) == Some("B")
+    });
+    pila.wait("the keyboard on A", |s| s["keyboard_focus"] == "A");
+}
+
 #[test]
 fn a_moved_x11_window_is_told_where_it_is() {
     let mut pila = TestPila::start();

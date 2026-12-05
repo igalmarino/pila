@@ -196,7 +196,8 @@ impl Pila {
     /// their order (a middle click on its title bar). If it had the focus,
     /// the regular window now on top takes it, not an always-on-top one
     /// (a picture-in-picture video the next key would reach), unless only
-    /// those are left; else the focus stays where it is.
+    /// those are left, nor one that takes no input (`focus_window` would
+    /// only raise it); else the focus stays where it is.
     pub fn lower_family(&mut self, window: &Window) {
         let family = self.transient_family(window);
         let others: Vec<Window> = self
@@ -214,10 +215,11 @@ impl Pila {
             return;
         }
         let candidates = || {
-            self.space
-                .elements()
-                .rev()
-                .filter(|w| !is_override_redirect(w) && !family.contains(w))
+            self.space.elements().rev().filter(|w| {
+                !is_override_redirect(w)
+                    && !crate::xwayland::takes_no_input(w)
+                    && !family.contains(w)
+            })
         };
         let top = candidates()
             .find(|w| !is_always_on_top(w))
