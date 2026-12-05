@@ -2698,6 +2698,72 @@ fn an_x11_dialog_that_isnt_modal_lets_the_parent_have_the_focus() {
     pila.wait_focus("XParent");
 }
 
+/// Where `window` (its frame, for a managed one) is in X's stacking order of
+/// the root's children, back to front.
+fn x_stack_position(x: &X11, mut window: u32) -> usize {
+    loop {
+        let tree = x.conn.query_tree(window).unwrap().reply().unwrap();
+        if tree.parent == x.root {
+            break;
+        }
+        window = tree.parent;
+    }
+    let root = x.conn.query_tree(x.root).unwrap().reply().unwrap().children;
+    root.iter().position(|w| *w == window).unwrap()
+}
+
+/// Wait until X stacks the hidden `hidden` below the shown `shown`.
+#[track_caller]
+fn wait_x_below(x: &X11, hidden: u32, shown: u32, what: &str) {
+    let started = Instant::now();
+    while x_stack_position(x, hidden) > x_stack_position(x, shown) {
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "{what}: X stacks the hidden window above the shown one"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A dialog minimized alone stays below the windows shown in X's stacking
+/// order when its family is raised (its window focused, clicked, or kept on
+/// top): else X hands it the pointer over the window Pila shows there.
+#[test]
+fn a_minimized_x11_dialog_stays_hidden_from_x_when_its_window_is_raised() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let (parent, dialog) = x11_parent_and_dialog(&mut pila, &x, false);
+    pila.combo("Super+n");
+    pila.wait("the dialog minimized alone, the focus on its window", |s| {
+        x11_window(s, "XDialog").is_some_and(|w| w["minimized"] == true)
+            && s["focused"] == "XParent"
+    });
+    wait_x_below(&x, dialog, parent, "minimized");
+    let client = pila.client();
+    client.window("w").size(100, 100).create();
+    pila.wait_focus("w");
+    click_x11_parent(&mut pila);
+    pila.wait_focus("XParent");
+    pila.settle();
+    wait_x_stacking_agrees(&mut pila, &x);
+    assert!(
+        x_stack_position(&x, dialog) < x_stack_position(&x, parent),
+        "its window clicked: X stacks the minimized dialog above it"
+    );
+    // Its app keeps the minimized dialog on top: the family is marked.
+    x.net_wm_state(dialog, true, &["_NET_WM_STATE_ABOVE"]);
+    pila.wait("on top", |s| {
+        x11_window(s, "XParent").is_some_and(|w| w["always_on_top"] == true)
+    });
+    pila.settle();
+    assert!(
+        x_stack_position(&x, dialog) < x_stack_position(&x, parent),
+        "kept on top: X stacks the minimized dialog above its window"
+    );
+}
+
 /// `_NET_WM_STATE_MODAL` asked for after mapping takes the focus from the
 /// parent and shows in the window's `_NET_WM_STATE`; taken back, the parent
 /// can have the focus again.

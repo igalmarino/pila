@@ -211,8 +211,13 @@ impl Pila {
     }
 
     /// Raise `window` in the `Space`, and in X's stacking order (an X11
-    /// window), redrawing where it is.
+    /// window), redrawing where it is. Nothing for a window off the `Space`
+    /// (minimized, parked: a family raised can hold one), which stays below
+    /// the shown ones in X (`x11_window_hidden`).
     pub fn raise_window(&mut self, window: &Window) {
+        if !self.space.elements().any(|w| w == window) {
+            return;
+        }
         self.space.raise_element(window, false);
         self.x11_window_raised(window);
         self.pointer_focus_stale = true;

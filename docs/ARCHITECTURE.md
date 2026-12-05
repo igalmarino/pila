@@ -1012,7 +1012,8 @@ Key flows and invariants:
   under the pointer than the one shown there (drag and drop between X11 apps, its pointer
   queries). A window taken off screen (minimized, parked) stays mapped in X: it goes below
   every X11 window shown (`x11_window_hidden`), else X would hand it the pointer's events over
-  those it covered there. Tests compare X's order (`QueryTree` of the root) with Pila's.
+  those it covered there, and `raise_window` leaves it there (a family raised can hold a
+  dialog minimized alone). Tests compare X's order (`QueryTree` of the root) with Pila's.
   `focus_window` both raises (with its family, see "Transient windows") and sets keyboard
   focus, then flushes pending configures.
 - **Transient windows** (`transients.rs`): a window set on another (`xdg_toplevel.set_parent`,
