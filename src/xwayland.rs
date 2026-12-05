@@ -1224,7 +1224,8 @@ impl XwmHandler for Pila {
         }
         // Urgent from the start (the hint or the state set before mapping):
         // it shows on a window that doesn't take the focus as it opens.
-        if surface.demands_attention() || surface.hints().is_some_and(|hints| hints.urgent) {
+        self.x11_urgency_hint(&window, surface.hints().is_some_and(|hints| hints.urgent));
+        if surface.demands_attention() {
             self.set_urgent(&window, true);
         }
     }
@@ -1388,7 +1389,7 @@ impl XwmHandler for Pila {
         if property == WmWindowProperty::Hints {
             if let Some(window) = self.window_for_x11(&surface) {
                 let urgent = surface.hints().is_some_and(|hints| hints.urgent);
-                self.set_urgent(&window, urgent);
+                self.x11_urgency_hint(&window, urgent);
             }
         }
         // The shadow it draws changed (GTK drops it when maximized or

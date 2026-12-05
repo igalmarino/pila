@@ -2149,7 +2149,9 @@ Key flows and invariants:
     and urgency (above, like any always-on-top window, stays below an active fullscreen one),
     and those marks go back to X wherever they change (`stacking.rs`'s setters,
     `Pila::set_urgent`), since Smithay decides a TOGGLE from X's property; set before mapping (and
-    `WM_HINTS` urgency) they hold from `map_window_request`, a rule winning; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
+    `WM_HINTS` urgency) they hold from `map_window_request`, a rule winning; the urgency hint
+    acts only as it turns on or off (`Pila::x11_urgency_hint`), so hints rewritten for another
+    field leave urgency from elsewhere alone; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
     while the focused window is the same app's (X has no tokens) and the request's time isn't older
     than that window's last input, else marks the window urgent. `_NET_CLOSE_WINDOW` (a taskbar's
     close, `wmctrl -c`) closes the window as the user would (`request_close`: the app asked, and

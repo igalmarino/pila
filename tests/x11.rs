@@ -3264,6 +3264,56 @@ fn an_x11_urgency_hint_makes_the_window_urgent() {
     });
 }
 
+/// `WM_HINTS` rewritten without the urgency flag doesn't clear urgency that
+/// came from elsewhere (a window that opened behind the focused one): only
+/// the hint going from set to unset clears it.
+#[test]
+fn x11_hints_rewritten_keep_urgency_from_elsewhere() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let busy = x.window("Busy", (300, 200), 0x0000ff);
+    pila.wait_focus("Busy");
+    let late = x.unmapped_window("Late", (200, 200), 0xff0000, false);
+    x.set_user_time(late, 0);
+    x.conn.map_window(late).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("Late opened behind, urgent", |s| {
+        x11_window(s, "Late").is_some_and(|w| w["mapped"] == true && w["urgent"] == true)
+    });
+    // flags InputHint, input True: no urgency.
+    let hints = |x: &X11, flags: u32| {
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                late,
+                AtomEnum::WM_HINTS,
+                AtomEnum::WM_HINTS,
+                &[flags, 1, 0, 0, 0, 0, 0, 0, 0],
+            )
+            .unwrap();
+        x.conn.flush().unwrap();
+    };
+    hints(&x, 1);
+    pila.stays("Late still urgent", Duration::from_millis(300), |s| {
+        x11_window(s, "Late").is_some_and(|w| w["urgent"] == true)
+    });
+    // Looked at (focused), then the hint set and unset: that clears it.
+    x.root_message(late, "_NET_ACTIVE_WINDOW", [1, 0, 0, 0, 0]);
+    pila.wait_focus("Late");
+    x.root_message(busy, "_NET_ACTIVE_WINDOW", [1, 0, 0, 0, 0]);
+    pila.wait_focus("Busy");
+    hints(&x, 1 | 256);
+    pila.wait("Late urgent by its hint", |s| {
+        x11_window(s, "Late").is_some_and(|w| w["urgent"] == true)
+    });
+    hints(&x, 1);
+    pila.wait("Late no longer urgent", |s| {
+        x11_window(s, "Late").is_some_and(|w| w["urgent"] == false)
+    });
+}
+
 /// An X11 title (which X lets be 8 KiB) and class are cut to 1 KiB, on a
 /// character's boundary, where Pila reads them: a taskbar's message stays
 /// short enough for an old libwayland (4 KiB), and the title bar doesn't
