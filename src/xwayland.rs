@@ -1036,7 +1036,11 @@ pub fn skips_taskbar(window: &Window) -> bool {
 /// tooltips NORMAL or DIALOG, with an input model that takes input, and each
 /// would take the keyboard, even from a Wayland window. A launcher has
 /// neither.
-fn override_redirect_takes_keyboard(surface: &X11Surface, user_time: Option<u32>) -> bool {
+/// `user_time` is asked last, only if it decides (a blocking read of X).
+fn override_redirect_takes_keyboard(
+    surface: &X11Surface,
+    user_time: impl FnOnce() -> Option<u32>,
+) -> bool {
     let menu_like = matches!(
         surface.window_type(),
         Some(
@@ -1054,7 +1058,7 @@ fn override_redirect_takes_keyboard(surface: &X11Surface, user_time: Option<u32>
     !menu_like
         && surface.input_model() != WmInputModel::None
         && surface.is_transient_for().is_none()
-        && user_time != Some(0)
+        && user_time() != Some(0)
 }
 
 /// In an override-redirect window's user data: it took the keyboard as it
@@ -1228,12 +1232,10 @@ impl XwmHandler for Pila {
     fn mapped_override_redirect_window(&mut self, _xwm: XwmId, surface: X11Surface) {
         // Menus and tooltips: exactly where X put them, on top, unfocused.
         let location = surface.last_configure().loc;
-        let user_time = self
-            .xwayland
-            .user_times
-            .as_ref()
-            .and_then(|times| times.of(surface.window_id()));
-        let takes_keyboard = override_redirect_takes_keyboard(&surface, user_time);
+        let times = self.xwayland.user_times.as_ref();
+        let takes_keyboard = override_redirect_takes_keyboard(&surface, || {
+            times.and_then(|times| times.of(surface.window_id()))
+        });
         let window = Window::new_x11_window(surface.clone());
         // Its looks, and whether it's blocked out of captures with its app.
         self.resolve_window_rules(&window);

@@ -64,23 +64,48 @@ impl UserTimes {
     /// The `_NET_WM_USER_TIME` of `window`, read on the window its
     /// `_NET_WM_USER_TIME_WINDOW` names if it names one; `None` if it sets
     /// none (which isn't 0: an app that never says).
+    ///
+    /// The reads block the event loop until X answers (a busy X server
+    /// answers a client at a time, a slice each): both of `window`'s are
+    /// asked for before waiting for the first, one wait for the two.
     pub fn of(&self, window: u32) -> Option<u32> {
-        let holder = self
-            .property(window, self.user_time_window, AtomEnum::WINDOW)
-            .filter(|holder| *holder != 0);
+        let holder = self.ask(window, self.user_time_window, AtomEnum::WINDOW);
+        let own = self.ask(window, self.user_time, AtomEnum::CARDINAL);
+        let holder = Self::answer(window, holder).filter(|holder| *holder != 0);
+        let own = Self::answer(window, own);
         holder
-            .and_then(|holder| self.property(holder, self.user_time, AtomEnum::CARDINAL))
-            .or_else(|| self.property(window, self.user_time, AtomEnum::CARDINAL))
+            .and_then(|holder| {
+                let asked = self.ask(holder, self.user_time, AtomEnum::CARDINAL);
+                Self::answer(holder, asked)
+            })
+            .or(own)
     }
 
-    /// The first 32-bit value of `property` on `window`, if it's set (an
-    /// error, a window gone, counts as unset).
-    fn property(&self, window: u32, property: Atom, kind: AtomEnum) -> Option<u32> {
-        let reply = self
-            .conn
+    /// Ask X for the first 32-bit value of `property` on `window`.
+    fn ask(
+        &self,
+        window: u32,
+        property: Atom,
+        kind: AtomEnum,
+    ) -> Result<
+        x11rb::cookie::Cookie<'_, RustConnection, x11rb::protocol::xproto::GetPropertyReply>,
+        String,
+    > {
+        self.conn
             .get_property(false, window, property, kind, 0, 1)
             .map_err(|err| err.to_string())
-            .and_then(|cookie| cookie.reply().map_err(|err| err.to_string()));
+    }
+
+    /// The value `ask` asked for, if it's set (an error, a window gone,
+    /// counts as unset).
+    fn answer(
+        window: u32,
+        asked: Result<
+            x11rb::cookie::Cookie<'_, RustConnection, x11rb::protocol::xproto::GetPropertyReply>,
+            String,
+        >,
+    ) -> Option<u32> {
+        let reply = asked.and_then(|cookie| cookie.reply().map_err(|err| err.to_string()));
         match reply {
             Ok(reply) => reply.value32().and_then(|mut values| values.next()),
             Err(err) => {

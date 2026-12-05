@@ -2133,7 +2133,10 @@ Key flows and invariants:
     0 counts. Utility windows and toolbars open on top unfocused (`OnMap::Unfocused`). A rule's
     `open-focused` wins (`map_window_request`). `x11_focus::UserTimes` is Pila's own X client,
     connected as Xwayland is ready and dropped with it (`kill_xwayland`); its reads wait on X, but
-    only on a map or an activation, which Smithay's window manager handles with reads of its own.
+    only on a map or an activation, which Smithay's window manager handles with reads of its own
+    (a busy X server answers a client at a time, each for a slice of up to 20 ms: `UserTimes::of`
+    asks for both of a window's properties before waiting, and an override-redirect window's
+    user time is read only when it decides, `override_redirect_takes_keyboard`).
     An app's own `ConfigureWindow`
     (`configure_request`) sets its size and place (a managed window's only while it's in the `Space`
     and not grabbed), never a filled or snapped one's, which X is told again; a window that gives
