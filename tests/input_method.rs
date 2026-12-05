@@ -1099,3 +1099,65 @@ fn a_text_cursor_with_no_width_places_the_candidate_window() {
         serde_json::json!([x + 20, y + 30 + 20, 200, 50])
     );
 }
+
+/// An input method that grabs the keyboard again and then releases its
+/// first grab keeps the second: the keys still go to it, not past it.
+#[test]
+#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
+fn releasing_an_input_methods_older_grab_keeps_its_newer_one() {
+    let (mut pila, app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
+    let first = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    let _second = ime.grab_keyboard(&input_method);
+    ime.roundtrip();
+    first.release();
+    ime.roundtrip();
+    pila.settle();
+    assert_eq!(pila.state()["keyboard_grab"], "input_method");
+    app.clear_events();
+    pila.key_press("q");
+    ime.wait("the press, through the newer grab", |s| {
+        s.log
+            .iter()
+            .any(|l| l.tag == "ime_grab" && l.event.contains("key: 16"))
+    });
+    pila.key_release("q");
+    pila.settle();
+    assert!(
+        !saw_key(&app, KEY_Q, true),
+        "the window got the key past the input method"
+    );
+}
+
+/// A key repeat setting changed while an input method holds the keyboard
+/// reaches it before its next key, as it reaches the windows' keyboards:
+/// the input method repeats the keys it keeps at the rate set.
+#[test]
+#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
+fn an_input_methods_grab_gets_a_changed_repeat_rate() {
+    let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
+    let _grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    ime.wait_logged("ime_grab", "RepeatInfo");
+    pila.write_config("[keyboard]\nrepeat-rate = 7\nrepeat-delay = 444\n");
+    pila.wait_log("config reloaded");
+    pila.key_press("q");
+    pila.key_release("q");
+    ime.wait("the new rate, before the key", |s| {
+        let grab: Vec<&str> = s
+            .log
+            .iter()
+            .filter(|l| l.tag == "ime_grab")
+            .map(|l| l.event.as_str())
+            .collect();
+        let rate = grab.iter().position(|e| {
+            e.contains("RepeatInfo") && e.contains("rate: 7") && e.contains("delay: 444")
+        });
+        let key = grab.iter().position(|e| e.contains("key: 16"));
+        matches!((rate, key), (Some(rate), Some(key)) if rate < key)
+    });
+}
