@@ -8,24 +8,57 @@ use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_li
 use smithay_drm_extras::drm_scanner::{CrtcMapper, SimpleCrtcMapper};
 
 /// The mode `config` asks for among a connector's `modes`, else its
-/// preferred mode, else its first.
+/// preferred mode, else its first, progressive ones over interlaced ones
+/// (`pick_index`).
 pub(super) fn pick_mode(
     name: &str,
     modes: &[DrmMode],
     config: Option<&OutputConfig>,
 ) -> Option<DrmMode> {
+    let keys: Vec<ModeKey> = modes.iter().map(ModeKey::from).collect();
     let preferred = modes
         .iter()
         .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED));
-    let configured = config.and_then(|c| c.mode).and_then(|spec| {
-        let sizes: Vec<_> = modes
-            .iter()
-            .map(|&mode| {
-                let wl = WlMode::from(mode);
-                ((wl.size.w, wl.size.h), wl.refresh)
-            })
-            .collect();
-        let picked = spec.pick(&sizes, preferred);
+    let picked = pick_index(name, &keys, preferred, config.and_then(|c| c.mode))?;
+    modes.get(picked).copied()
+}
+
+/// How far above an interlaced mode's refresh a progressive mode of its
+/// size may be and still stand in for it (`progressive_stand_in`): the
+/// 60 Hz of one timing and the 59.94 Hz of the other.
+const STAND_IN_SLACK_MHZ: i32 = 100;
+
+/// `pick_mode` on what it compares of the modes (`ModeKey`), `preferred`
+/// being the one the monitor marks so. Progressive modes come first: some
+/// TVs mark an interlaced one preferred (1080i before 1080p), which some
+/// drivers refuse and which flickers where they don't, and a mode spec
+/// says nothing of interlacing. So the preferred mode, if interlaced, gives
+/// way to the progressive one of its size (`progressive_stand_in`), the one
+/// `spec` asks for is looked for among progressive modes first, and with
+/// neither the first progressive mode is taken.
+pub(super) fn pick_index(
+    name: &str,
+    modes: &[ModeKey],
+    preferred: Option<usize>,
+    spec: Option<crate::config::ModeSpec>,
+) -> Option<usize> {
+    let preferred = preferred
+        .filter(|&i| i < modes.len())
+        .map(|i| progressive_stand_in(i, modes).unwrap_or(i));
+    let progressive: Vec<usize> = (0..modes.len()).filter(|&i| !modes[i].interlaced).collect();
+    let configured = spec.and_then(|spec| {
+        let sizes = |among: &[usize]| -> Vec<((i32, i32), i32)> {
+            among
+                .iter()
+                .map(|&i| ((modes[i].w, modes[i].h), modes[i].refresh_mhz))
+                .collect()
+        };
+        let in_progressive = preferred.and_then(|p| progressive.iter().position(|&i| i == p));
+        let all: Vec<usize> = (0..modes.len()).collect();
+        let picked = spec
+            .pick(&sizes(&progressive), in_progressive)
+            .map(|j| progressive[j])
+            .or_else(|| spec.pick(&sizes(&all), preferred));
         if picked.is_none() {
             warn!(
                 name,
@@ -37,9 +70,23 @@ pub(super) fn pick_mode(
     });
     configured
         .or(preferred)
-        .and_then(|i| modes.get(i))
-        .or_else(|| modes.first())
-        .copied()
+        .or_else(|| progressive.first().copied())
+        .or_else(|| (!modes.is_empty()).then_some(0))
+}
+
+/// For the interlaced mode `i`, the progressive one of its size to use
+/// instead: the fastest no faster than it (1080p60 for 1080i60). `None` if
+/// `i` is progressive, or its size has no progressive mode.
+fn progressive_stand_in(i: usize, modes: &[ModeKey]) -> Option<usize> {
+    let asked = modes.get(i).filter(|m| m.interlaced)?;
+    (0..modes.len())
+        .filter(|&j| {
+            let m = &modes[j];
+            !m.interlaced
+                && (m.w, m.h) == (asked.w, asked.h)
+                && m.refresh_mhz <= asked.refresh_mhz + STAND_IN_SLACK_MHZ
+        })
+        .max_by_key(|&j| modes[j].refresh_mhz)
 }
 
 /// How many modes `initialize_with_fallback` tries, the one asked for
@@ -78,16 +125,18 @@ impl ModeKey {
 /// same size at lower refresh rates, then smaller sizes, largest first,
 /// each from its highest refresh rate down. Never one asking more than
 /// `first`, nor an interlaced one or a duplicate; at most
-/// `MAX_MODE_ATTEMPTS`.
+/// `MAX_MODE_ATTEMPTS`. After an interlaced `first`, which the driver may
+/// not do at all, the progressive modes of its size at its refresh come
+/// first too (1080p60 after 1080i60; Smithay gives both 60 Hz).
 pub(super) fn fallback_order(first: usize, modes: &[ModeKey]) -> Vec<usize> {
     let Some(asked) = modes.get(first) else {
         return Vec::new();
     };
     let lighter = |m: &ModeKey| {
         let same_size = (m.w, m.h) == (asked.w, asked.h);
-        !m.interlaced
-            && ((same_size && m.refresh_mhz < asked.refresh_mhz)
-                || (!same_size && m.area() < asked.area()))
+        let slower = m.refresh_mhz < asked.refresh_mhz
+            || (asked.interlaced && m.refresh_mhz <= asked.refresh_mhz + STAND_IN_SLACK_MHZ);
+        !m.interlaced && ((same_size && slower) || (!same_size && m.area() < asked.area()))
     };
     let mut rest: Vec<usize> = (0..modes.len()).filter(|&i| lighter(&modes[i])).collect();
     rest.sort_by_key(|&i| {
@@ -1682,5 +1731,95 @@ mod tests {
         assert_eq!((failed.len(), tries), (2, 2));
         let none: [u8; 0] = [];
         assert!(with_retry_after_others(&none, |_, _| Err(())).is_empty());
+    }
+
+    fn interlaced(w: i32, h: i32, hz: i32) -> ModeKey {
+        ModeKey {
+            interlaced: true,
+            ..mode(w, h, hz)
+        }
+    }
+
+    fn spec(width: i32, height: i32, hz: Option<f64>) -> Option<crate::config::ModeSpec> {
+        Some(crate::config::ModeSpec {
+            width,
+            height,
+            refresh_hz: hz,
+        })
+    }
+
+    /// A TV that marks 1080i preferred gets 1080p at the same rate, and a
+    /// mode spec that both match gets the progressive one; an interlaced
+    /// mode is taken only when nothing progressive will do.
+    #[test]
+    fn progressive_modes_are_picked_over_interlaced_ones() {
+        let tv = [
+            interlaced(1920, 1080, 60),
+            mode(1920, 1080, 50),
+            mode(1920, 1080, 60),
+            mode(1280, 720, 60),
+            interlaced(1920, 1080, 50),
+        ];
+        assert_eq!(pick_index("HDMI-A-1", &tv, Some(0), None), Some(2));
+        let at_59_94 = ModeKey {
+            refresh_mhz: 59_940,
+            ..mode(1920, 1080, 60)
+        };
+        assert_eq!(
+            progressive_stand_in(0, &[at_59_94, at_59_94]),
+            None,
+            "a progressive mode stands in for nothing"
+        );
+        assert_eq!(
+            progressive_stand_in(
+                0,
+                &[interlaced(1920, 1080, 60), mode(1920, 1080, 120), at_59_94]
+            ),
+            Some(2),
+            "not one faster than the interlaced mode"
+        );
+        // Its 50 Hz gets 1080p50.
+        assert_eq!(pick_index("HDMI-A-1", &tv, Some(4), None), Some(1));
+        // No preferred mode: the first progressive one.
+        assert_eq!(pick_index("HDMI-A-1", &tv, None, None), Some(1));
+        // A spec both match: the progressive one.
+        assert_eq!(
+            pick_index("HDMI-A-1", &tv, Some(0), spec(1920, 1080, Some(60.0))),
+            Some(2)
+        );
+        assert_eq!(
+            pick_index("HDMI-A-1", &tv, Some(0), spec(1920, 1080, None)),
+            Some(2)
+        );
+        // A size only interlaced, preferred or asked for: that one.
+        let old = [interlaced(1920, 1080, 60), mode(1280, 720, 60)];
+        assert_eq!(pick_index("HDMI-A-1", &old, Some(0), None), Some(0));
+        assert_eq!(
+            pick_index("HDMI-A-1", &old, None, spec(1920, 1080, None)),
+            Some(0)
+        );
+        // Nothing progressive at all: the first.
+        assert_eq!(
+            pick_index("HDMI-A-1", &[interlaced(1920, 1080, 60)], None, None),
+            Some(0)
+        );
+        assert_eq!(pick_index("HDMI-A-1", &[], None, None), None);
+        // A progressive preferred mode stays.
+        assert_eq!(pick_index("DP-1", &monitor(), Some(0), None), Some(0));
+    }
+
+    /// After an interlaced mode that didn't come on, the progressive mode
+    /// of its size and rate is tried first: Smithay counts both as 60 Hz.
+    #[test]
+    fn an_interlaced_mode_falls_back_to_the_progressive_one_of_its_rate() {
+        let tv = [
+            interlaced(1920, 1080, 60),
+            mode(1920, 1080, 50),
+            mode(1920, 1080, 60),
+            mode(1280, 720, 60),
+        ];
+        assert_eq!(fallback_order(0, &tv), [0, 2, 1, 3]);
+        // A progressive mode still falls back to nothing as fast.
+        assert_eq!(fallback_order(2, &tv), [2, 1, 3]);
     }
 }

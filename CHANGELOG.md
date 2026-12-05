@@ -32,6 +32,10 @@
 - **Fixed:** on bare metal, changing the modes of two monitors at once (`[[output]]` or a display
   tool) no longer depends on their order: one going up that only fits once the other went down (a
   dock sharing one link) is tried again after the others instead of failing.
+- **Fixed:** on bare metal, a TV that prefers an interlaced mode (1080i) gets the progressive mode
+  of that resolution (1080p at the same rate), and a `mode` in `[[output]]` that both match picks
+  the progressive one; if an interlaced mode doesn't come on, 1080p60 is tried next instead of
+  being skipped for 1080p50.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

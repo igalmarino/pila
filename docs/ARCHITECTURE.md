@@ -466,8 +466,10 @@ Key flows and invariants:
     `CrtcState::reset_with`: a frame Smithay still has on its way, its page flip event not read
     yet, stays `frame_pending`, else the next frame would be queued behind it and freeze). CRTC setup
     (`enable_output`, `set_output_power`) uses `initialize_with_fallback` (up to 8 tries along
-    `fallback_order`: lower refresh, then smaller modes; `output_power.rs` follows with
-    `Pila::fit_to_outputs`), whereas explicit `apply_output_config` mode changes fail directly
+    `fallback_order`: lower refresh, then smaller modes, never interlaced, but after an interlaced
+    mode the progressive one of its size and rate; the mode itself from `pick_mode`, progressive
+    over interlaced, `pick_index`, as some TVs prefer 1080i and some drivers refuse it;
+    `output_power.rs` follows with `Pila::fit_to_outputs`), whereas explicit `apply_output_config` mode changes fail directly
     without fallback, all of them before the outputs are placed, one that failed tried once more
     after the others if any worked (`outputs::with_retry_after_others`: on a link two outputs
     share, one going up may fit only once the other went down). When a mode didn't fit the link's

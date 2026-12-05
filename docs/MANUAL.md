@@ -387,9 +387,11 @@ you back there.
 ## Monitors
 
 Pila detects all connected monitors and supports hotplugging while running. Unconfigured monitors
-use their preferred mode at scale `1`, placed to the right of existing outputs. If a preferred mode
-fails (for instance, two 4K displays exceeding a dock's bandwidth), Pila automatically falls back
-to lower refresh rates at the same resolution, then smaller resolutions, logging the mode chosen.
+use their preferred mode at scale `1`, placed to the right of existing outputs (a TV that prefers
+an interlaced mode, such as 1080i, gets the progressive mode of that resolution, and a `mode` in
+`[[output]]` picks a progressive mode when there is one). If a preferred mode fails (for instance,
+two 4K displays exceeding a dock's bandwidth), Pila automatically falls back to lower refresh rates
+at the same resolution, then smaller resolutions, logging the mode chosen.
 
 Use `[[output]]` blocks in `config.toml` to configure resolution and refresh rate (`mode`), scaling
 (including fractional scales like `1.25`), `position`, rotation (`transform`; without it, a panel
