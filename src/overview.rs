@@ -983,6 +983,7 @@ impl Pila {
             .space
             .elements()
             .filter(|w| !crate::workspaces::is_override_redirect(w))
+            .filter(|w| !crate::xwayland::is_managed_popup(w))
             .filter(|w| !self.goes_with_parent(w))
             .filter_map(|w| {
                 let frame = frame_at(w, self.space.element_location(w)?);

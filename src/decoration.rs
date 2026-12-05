@@ -79,9 +79,11 @@ pub enum Decoration {
 /// layout; may be ahead of what the client has acked.
 pub fn is_ssd(window: &Window) -> bool {
     // X11 windows get pila's decorations unless they draw their own
-    // (Motif hints) or are menus/tooltips.
+    // (Motif hints) or are menus/tooltips, override-redirect or managed.
     if let Some(x11) = window.x11_surface() {
-        return !x11.is_decorated() && !x11.is_override_redirect();
+        return !x11.is_decorated()
+            && !x11.is_override_redirect()
+            && !crate::xwayland::is_managed_popup(window);
     }
     bar_forced(window)
         || window.toplevel().is_some_and(|t| {

@@ -107,6 +107,7 @@ impl Pila {
             .filter(|w| {
                 !crate::workspaces::is_override_redirect(w)
                     && !crate::xwayland::is_splash(w)
+                    && !crate::xwayland::is_managed_popup(w)
                     && !self.goes_with_parent(w)
                     && !order.contains(w)
             })

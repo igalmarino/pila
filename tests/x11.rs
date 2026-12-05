@@ -2195,6 +2195,75 @@ fn an_x11_window_maximized_before_it_maps_opens_maximized() {
     });
 }
 
+/// Managed X11 popups (Java's and JetBrains' menus, tooltips and combo
+/// lists are mapped through the window manager, set on their window): no
+/// title bar, never the focus, above their window, and off Mod+Tab, the
+/// overview and taskbars.
+#[test]
+fn managed_x11_menus_and_tooltips_are_kept_as_popups() {
+    use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
+    for kind in [
+        "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+        "_NET_WM_WINDOW_TYPE_TOOLTIP",
+        "_NET_WM_WINDOW_TYPE_COMBO",
+        "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU",
+    ] {
+        let mut pila = TestPila::start();
+        let Some(x) = X11::connect(&mut pila) else {
+            return;
+        };
+        let taskbar = pila.client();
+        let _manager: ZwlrForeignToplevelManagerV1 =
+            taskbar.bind("zwlr_foreign_toplevel_manager_v1", 3);
+        let parent = x.window("XParent", (400, 300), 0x0000ff);
+        pila.wait_focus("XParent");
+        taskbar.wait_logged("wlr_toplevel", "AppId { app_id: \"XParent\" }");
+        let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
+        x.set_window_type(popup, kind);
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                popup,
+                AtomEnum::WM_TRANSIENT_FOR,
+                AtomEnum::WINDOW,
+                &[parent],
+            )
+            .unwrap();
+        x.conn.map_window(popup).unwrap();
+        x.conn.flush().unwrap();
+        let state = pila.wait("the popup shown, on top", |s| {
+            window_in(s, "XPopup").is_some_and(|w| w["mapped"] == true)
+                && stacking(s).last().unwrap() == "XPopup"
+        });
+        assert_eq!(
+            window_in(&state, "XPopup").unwrap()["title_bar"],
+            false,
+            "{kind}"
+        );
+        pila.stays("the focus on its window", Duration::from_millis(300), |s| {
+            s["focused"] == "XParent"
+        });
+        taskbar.roundtrip();
+        assert!(!taskbar.has_logged("wlr_toplevel", "XPopup"), "{kind}");
+        // Its window alone is switched to: no switch.
+        pila.key_press("Super");
+        pila.key("Tab");
+        pila.stays("no switch", Duration::from_millis(200), |s| {
+            s["switch"].is_null()
+        });
+        pila.key_release("Super");
+        pila.combo("Super+w");
+        let state = pila.wait("the overview", |s| s["overview"]["open"] == true);
+        let places: Vec<&str> = state["overview"]["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["app_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(places, ["XParent"], "{kind}");
+    }
+}
+
 /// An X11 window that opens maximized while there's no output at all fills
 /// the next one plugged, as a Wayland one does.
 #[test]

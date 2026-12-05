@@ -2101,6 +2101,10 @@ Key flows and invariants:
     its `_NET_WM_WINDOW_TYPE`) is only raised by `focus_window`,
     opening or clicked: the keyboard stays where it was, and `focus_recent_window` passes over it,
     as `focus_after_closing` does when its dialog closes (the keyboard would stay on the dialog gone).
+    A managed popup (`xwayland::is_managed_popup`: typed popup menu, tooltip, combo or dropdown
+    menu but mapped through the window manager, as Java does) is treated as an override-redirect
+    one would be: no title bar (`decoration::is_ssd`), never focused, off Mod+Tab, the overview and
+    taskbars, above the window it's set on as a transient.
     A splash screen isn't in Mod+Tab either (`switch_order`); it and a window with
     `_NET_WM_STATE_SKIP_TASKBAR` are off taskbars (`xwayland::skips_taskbar`, "Toplevel
     management"), though not off ext-foreign-toplevel-list, which captures name windows by. Moving a

@@ -910,13 +910,35 @@ impl XWaylandKeyboardGrabHandler for Pila {
     }
 }
 
+/// Whether `window` is a managed X11 popup: a menu, tooltip or combo list
+/// that goes through the window manager rather than override-redirect, as
+/// Java's and JetBrains' do. Like an override-redirect one it gets no
+/// title bar (`decoration::is_ssd`), never the keyboard (`takes_no_input`),
+/// and stays off Mod+Tab, the overview and taskbars; set on its window
+/// (`WM_TRANSIENT_FOR`), it stays above it as a transient does.
+pub fn is_managed_popup(window: &Window) -> bool {
+    window.x11_surface().is_some_and(|surface| {
+        !surface.is_override_redirect()
+            && matches!(
+                surface.window_type(),
+                Some(
+                    WmWindowType::PopupMenu
+                        | WmWindowType::Tooltip
+                        | WmWindowType::Combo
+                        | WmWindowType::DropdownMenu
+                )
+            )
+    })
+}
+
 /// Whether `window` is an X11 one that takes no input (`WM_HINTS` input
 /// False and no `WM_TAKE_FOCUS`: xclock, conky), a splash screen
-/// (`is_splash`), or a dock, a desktop or a notification
-/// (`_NET_WM_WINDOW_TYPE`): it's raised, never given the keyboard, which
-/// stays where it was (`Pila::focus_window`).
+/// (`is_splash`), a managed popup (`is_managed_popup`), or a dock, a
+/// desktop or a notification (`_NET_WM_WINDOW_TYPE`): it's raised, never
+/// given the keyboard, which stays where it was (`Pila::focus_window`).
 pub fn takes_no_input(window: &Window) -> bool {
     is_splash(window)
+        || is_managed_popup(window)
         || window.x11_surface().is_some_and(|surface| {
             surface.input_model() == WmInputModel::None
                 || matches!(
@@ -940,6 +962,7 @@ pub fn is_splash(window: &Window) -> bool {
 /// do), which is otherwise a window as any other.
 pub fn skips_taskbar(window: &Window) -> bool {
     is_splash(window)
+        || is_managed_popup(window)
         || window
             .x11_surface()
             .is_some_and(X11Surface::is_skip_taskbar)
