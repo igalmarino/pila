@@ -963,7 +963,9 @@ Key flows and invariants:
   X's own stacking of the X11 windows follows it: `raise_window` and `map_window` (which raises
   too) raise an X11 window in X as well (`x11_window_raised`), else X would find another window
   under the pointer than the one shown there (drag and drop between X11 apps, its pointer
-  queries). Tests compare X's order (`QueryTree` of the root) with Pila's.
+  queries). A window taken off screen (minimized, parked) stays mapped in X: it goes below
+  every X11 window shown (`x11_window_hidden`), else X would hand it the pointer's events over
+  those it covered there. Tests compare X's order (`QueryTree` of the root) with Pila's.
   `focus_window` both raises (with its family, see "Transient windows") and sets keyboard
   focus, then flushes pending configures.
 - **Transient windows** (`transients.rs`): a window set on another (`xdg_toplevel.set_parent`,
@@ -1010,7 +1012,8 @@ Key flows and invariants:
   the pick's and the output the pointer was on when it started (`Switch::output`), for a
   program that shows it; Pila shows it itself too ("Switcher").
 - **Minimize** (`minimize.rs`): a minimized window is unmapped from the `Space` and kept
-  in `Pila::windows.minimized` with its location (X11 ones get `_NET_WM_STATE_HIDDEN`).
+  in `Pila::windows.minimized` with its location (X11 ones get `_NET_WM_STATE_HIDDEN`, and go
+  below the shown ones in X: "Stacking order").
   `window_for_surface`/`window_for_x11` search it too, and destroyed windows are removed
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
   (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays

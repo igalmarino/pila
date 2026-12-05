@@ -47,6 +47,9 @@
 - **Fixed:** an X11 window Pila raises without focusing it (one behind that its app maximizes) is
   raised for X too: X kept it below, and handed drags and pointer queries to the window it thought
   was on top.
+- **Fixed:** an X11 window you minimize or send to another workspace no longer takes the
+  pointer's hover, tooltips, scrolling and drops over the X11 window that was under it: X kept it
+  at its place in its stacking order; it now goes below every X11 window on screen.
 - **Fixed:** closing an X11 dialog whose window doesn't take the keyboard (`WM_HINTS` input
   False) gives the focus to the window you were in before; it used to leave no window focused.
 - **Fixed:** an X11 window that opens fullscreen or maximized at a place its app gives (a game set

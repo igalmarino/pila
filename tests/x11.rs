@@ -1821,6 +1821,79 @@ fn x_stacks_x11_windows_as_pila_does() {
     wait_x_stacking_agrees(&mut pila, &x);
 }
 
+/// A hidden X11 window (minimized, or on another workspace) goes to the
+/// bottom of X's stack: else, kept at its place there, it would still get
+/// the pointer's events over the window below it that Pila shows (hover,
+/// tooltips, the wheel, drops), as long as the focus went elsewhere and
+/// that window was never raised.
+#[test]
+fn a_hidden_x11_window_gets_no_pointer_events_over_the_one_below() {
+    // Minimized, then sent to another workspace.
+    for hide in ["Super+n", "Super+Shift+2"] {
+        hidden_x11_window_over_another(hide);
+    }
+}
+
+/// C (X11) over B (X11), a Wayland window w focused after B and before C:
+/// C hidden with `hide` gives the focus to w, and B stays below in X unless
+/// Pila tells X otherwise. The pointer over both reaches B, never C.
+fn hidden_x11_window_over_another(hide: &str) {
+    use x11rb::protocol::xproto::ChangeWindowAttributesAux;
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let b = x.window("B", (300, 200), 0x00ff00);
+    pila.wait_focus("B");
+    let client = pila.client();
+    client.window("w").size(100, 100).create();
+    pila.wait_focus("w");
+    let c = x.window("C", (300, 200), 0x0000ff);
+    pila.wait_focus("C");
+    let pointer = EventMask::ENTER_WINDOW | EventMask::POINTER_MOTION | EventMask::STRUCTURE_NOTIFY;
+    for (id, at) in [(b, (100, 50)), (c, (200, 100))] {
+        x.conn
+            .configure_window(id, &ConfigureWindowAux::new().x(at.0).y(at.1))
+            .unwrap();
+        x.conn
+            .change_window_attributes(id, &ChangeWindowAttributesAux::new().event_mask(pointer))
+            .unwrap();
+    }
+    x.conn.flush().unwrap();
+    pila.wait("placed, w away from both", |s| {
+        x11_window(s, "C").is_some_and(|w| w["geometry"]["x"] == 200)
+            && x11_window(s, "B").is_some_and(|w| w["geometry"]["x"] == 100)
+            && window_in(s, "w").is_some_and(|w| {
+                let (wx, wy, ..) = rect(&w["geometry"]);
+                wx > 500 || wy > 300
+            })
+    });
+    pila.combo(hide);
+    pila.wait("C hidden, the focus on w", |s| {
+        x11_window(s, "C").is_some_and(|w| w["mapped"] == false) && s["focused"] == "w"
+    });
+    pila.settle();
+    x.pump();
+    x.events.borrow_mut().clear();
+    let pointer_on = |id: u32| {
+        move |e: &Event| match e {
+            Event::EnterNotify(n) => n.event == id,
+            Event::MotionNotify(n) => n.event == id,
+            _ => false,
+        }
+    };
+    // Over both, where only B shows.
+    pila.move_to(300.0, 180.0);
+    pila.move_to(310.0, 190.0);
+    x.wait_event("the pointer over B", pointer_on(b));
+    pila.settle();
+    x.pump();
+    assert!(
+        !x.events.borrow().iter().any(pointer_on(c)),
+        "the hidden C got the pointer's events over B ({hide})"
+    );
+}
+
 #[test]
 fn an_x11_window_is_managed_by_its_wm_class() {
     let mut pila = TestPila::start();

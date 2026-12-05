@@ -293,9 +293,7 @@ impl Pila {
         self.forget_animations(window);
         self.unmap_window(window);
         deactivate(window);
-        if let Some(x11) = window.x11_surface() {
-            let _ = x11.set_hidden(true);
-        }
+        self.x11_window_hidden(window);
         self.workspaces.parked.push(window.clone());
     }
 

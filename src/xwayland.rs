@@ -847,6 +847,31 @@ impl Pila {
             let _ = xwm.raise_window(x11);
         }
     }
+
+    /// `window` taken off screen (minimized, on another workspace): hidden
+    /// for X too (`_NET_WM_STATE_HIDDEN`, IconicState), and below every X11
+    /// window Pila shows in X's stacking order. It stays mapped in X, which
+    /// picks the window under the pointer by its own stack: left at its
+    /// place, it would get the pointer's events over the windows below it.
+    pub fn x11_window_hidden(&mut self, window: &Window) {
+        let Some(x11) = window.x11_surface() else {
+            return;
+        };
+        let _ = x11.set_hidden(true);
+        let Some(xwm) = self.xwayland.wm.as_mut() else {
+            return;
+        };
+        // Top to bottom: those on screen as Pila stacks them, then it. Each
+        // one above the one before goes just below it (Smithay's
+        // `update_stacking_order_downwards`, whatever its doc says).
+        let shown: Vec<X11Surface> = self
+            .space
+            .elements()
+            .rev()
+            .filter_map(|w| w.x11_surface().cloned())
+            .collect();
+        let _ = xwm.update_stacking_order_downwards(shown.iter().chain([x11]));
+    }
 }
 
 /// The X11 surface whose app grabbed the keyboard (XGrabKeyboard, through

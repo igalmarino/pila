@@ -133,9 +133,7 @@ impl Pila {
         self.animate_minimize(window);
         self.unmap_window(window);
         deactivate(window);
-        if let Some(x11) = window.x11_surface() {
-            let _ = x11.set_hidden(true);
-        }
+        self.x11_window_hidden(window);
         self.windows.minimized.push(window.clone());
         for child in self.transient_children(window) {
             if self.hide_window(&child) {
