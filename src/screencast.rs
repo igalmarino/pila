@@ -1199,6 +1199,12 @@ fn shm_cursor(
     // Its buffer's pixels cover its logical size (a buffer scale, a
     // viewport): made the stream's for that size.
     let factor = scale * f64::from(surface_size.w) / f64::from(image.width);
+    // Checked before scaling: a viewport can make a 1 px buffer a surface
+    // as big as any, billions of pixels to scale.
+    let fits = |n: i32| (f64::from(n) * factor).round() <= f64::from(CURSOR_META_MAX);
+    if !fits(image.width) || !fits(image.height) {
+        return None;
+    }
     let mut image = if (factor - 1.0).abs() < 1e-6 {
         image
     } else {

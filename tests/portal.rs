@@ -362,6 +362,62 @@ fn the_pointers_metadata_is_at_the_streams_scale() {
     assert_eq!((w, h), (14, 21), "the arrow, 11 by 17, at scale 1.25");
 }
 
+/// A cursor surface whose viewport makes a 1 px buffer as big as a surface
+/// may be: its image as metadata would be billions of pixels, scaled on the
+/// event loop at every frame. It goes without a picture, the stream on.
+#[test]
+fn a_huge_viewport_on_a_cursor_sends_no_picture_of_it() {
+    use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
+    let (mut pila, bus, pipewire) = start();
+    let client = pila.client();
+    client.window("app").size(600, 440).color(BLUE).create();
+    pila.wait_focus("app");
+    let (x, y, ..) = rect(&pila.window("app")["geometry"]);
+    let (px, py) = ((x + 200) as f64, (y + 150) as f64);
+    pila.move_to(px, py);
+    client.wait("pointer enter", |s| {
+        s.pointer_name.as_deref() == Some("app")
+    });
+    let serial = client.lock().pointer_enter_serial;
+    let compositor = client.lock().compositor.clone().unwrap();
+    let surface = compositor.create_surface(&client.qh, ());
+    let viewporter: WpViewporter = client.bind("wp_viewporter", 1);
+    let viewport = viewporter.get_viewport(&surface, &client.qh, "viewport".into());
+    viewport.set_destination(32768, 32768);
+    let shm = client.lock().shm.clone().unwrap();
+    common::client::paint(&shm, &client.qh, &surface, RED, (1, 1));
+    let pointer = client.lock().pointer.clone().expect("a pointer");
+    pointer.set_cursor(serial, Some(&surface), 0, 0);
+    client.flush();
+    pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
+    pila.settle();
+
+    let mut portal = Portal::connect(&bus.address);
+    let node = share_with_cursor(&mut pila, &mut portal, "metadata", 4);
+    let consumer = pipewire.consume(node);
+    let frame = consumer.wait_frame("the first", |f| f.cursor.is_some());
+    let cursor = frame.cursor.unwrap();
+    assert_eq!(cursor.position, (px as i32, py as i32));
+    // No picture: none, or a clear pixel in place of one.
+    let clear = cursor
+        .bitmap
+        .as_ref()
+        .is_none_or(|(w, h, pixels)| (*w, *h) == (1, 1) && pixels[3] == 0);
+    assert!(
+        clear,
+        "no picture of a cursor that big: {:?}",
+        cursor.bitmap
+    );
+    // Still answering, at once.
+    let started = Instant::now();
+    pila.settle();
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "Pila is busy: {:?}",
+        started.elapsed()
+    );
+}
+
 #[test]
 fn the_pointer_shows_as_the_app_asks() {
     let (mut pila, bus, pipewire) = start();
