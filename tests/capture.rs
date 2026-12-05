@@ -286,6 +286,55 @@ fn a_covered_window_being_captured_keeps_its_frame_rate() {
     assert!(took < Duration::from_secs(4), "6 frames in {took:?}");
 }
 
+/// A window on a monitor that's off is shown nowhere: shared, it gets its
+/// frames at the share's pace, as a covered one does, not once a second.
+#[test]
+fn a_window_on_a_monitor_turned_off_being_captured_keeps_its_frame_rate() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (session, size) = shared_window(&client, "a");
+    pila.msg(&["action", "power-off-monitors"]);
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    pila.settle();
+    let took = share_six_frames(&client, window, &session, size);
+    assert!(took < Duration::from_secs(4), "6 frames in {took:?}");
+}
+
+/// A monitor turned off draws no frames to time a capture by (`grim` from a
+/// sleep hook, after the monitors went off): it's captured all the same,
+/// and again with a change, as with a screencopy.
+#[test]
+fn an_output_turned_off_is_captured() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    pila.msg(&["action", "power-off-monitors"]);
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    pila.settle();
+    let source = output_source(&client, "HEADLESS-1");
+    let (session, size) = session(&client, &source, "session");
+    let (first, file) = capture(&client, &session, size, "first");
+    client.wait_logged("first", "Ready");
+    assert_eq!(
+        read_pixel(&file, size.0, (x + 50) as i32, (y + 50) as i32),
+        [255, 0, 0]
+    );
+    first.destroy();
+    // The next, once something changed.
+    let (_second, file) = capture(&client, &session, size, "second");
+    client.with_window(window, |w| w.color = [255, 0, 255, 0]);
+    client.draw(window, None);
+    client.wait_logged("second", "Ready");
+    assert_eq!(
+        read_pixel(&file, size.0, (x + 50) as i32, (y + 50) as i32),
+        [0, 255, 0]
+    );
+}
+
 #[test]
 fn a_minimized_window_being_captured_keeps_drawing() {
     let mut pila = TestPila::start();

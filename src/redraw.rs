@@ -409,8 +409,9 @@ impl Pila {
                 self.space.outputs().cloned().collect()
             }
         };
-        // Shown nowhere, it may still be captured (`after_frames`).
-        self.capture_due |= outputs.is_empty();
+        // Shown nowhere (or only on outputs that are off, which draw no
+        // frame), it may still be captured (`after_frames`).
+        self.capture_due |= outputs.iter().all(|output| self.output_off(output));
         for output in outputs.drain(..) {
             self.request_redraw_as(&output, content);
         }

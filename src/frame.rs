@@ -195,7 +195,7 @@ fn frames_from(
 }
 
 /// A surface's primary output, unless it's off (`frames_from`).
-fn shown_on(surface: &WlSurface, data: &SurfaceData) -> Option<Output> {
+pub(crate) fn shown_on(surface: &WlSurface, data: &SurfaceData) -> Option<Output> {
     frames_from(None, surface, data)
 }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a capture of a monitor that's turned off with ext-image-copy-capture (`grim`, a
+  lock screen's background taken from a sleep hook after the monitors went off) waited for a frame
+  that never came; it now gets what the monitor would show, and a window on such a monitor shared
+  goes on at the share's pace instead of once a second.
 - **Added:** the overview shows each window's title under it, the selected one's on the accent
   color; a click on a title picks its window.
 - **Added:** typing in the overview finds a window: only those whose title or app id contains the

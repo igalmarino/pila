@@ -61,7 +61,7 @@ use smithay::{
             Bind, BufferType, ExportMem, Offscreen, Texture, TextureMapping,
         },
     },
-    desktop::{utils::surface_primary_scanout_output, Window},
+    desktop::Window,
     output::{Output, WeakOutput},
     reexports::{
         calloop::{generic::Generic, Interest, Mode, PostAction},
@@ -888,13 +888,16 @@ impl Pila {
     /// When a frame copied now shows on `output`: copies follow the frame
     /// just queued there (`after_frames`), which shows at the next refresh
     /// (`Backend::next_frame_time`: the next vblank on bare metal, one period
-    /// on nested). Shown on no output (a window off the screen): now. What
-    /// captures send as the frame's presentation time, which recorders use
-    /// to keep sound and picture in step.
+    /// on nested). Shown on no output (a window off the screen), or on one
+    /// that's off (no refresh comes): now. What captures send as the
+    /// frame's presentation time, which recorders use to keep sound and
+    /// picture in step.
     pub(crate) fn presented_at(&self, output: Option<&Output>) -> Time<Monotonic> {
         let now = self.clock.now();
         match (output, &self.backend) {
-            (Some(output), Some(backend)) => backend.next_frame_time(output, now),
+            (Some(output), Some(backend)) if !self.output_off(output) => {
+                backend.next_frame_time(output, now)
+            }
             _ => now,
         }
     }
@@ -942,11 +945,12 @@ impl Pila {
             return;
         };
         // Off the space a surface keeps the primary output it last had:
-        // nothing draws it to update that.
+        // nothing draws it to update that. On an output that's off, it's
+        // shown nowhere either (`frame::shown_on`).
         let shown = self.space.element_location(window).is_some();
         let time = self.clock.now();
         window.send_frame(&output, time, None, |surface, data| {
-            let hidden = !shown || surface_primary_scanout_output(surface, data).is_none();
+            let hidden = !shown || crate::frame::shown_on(surface, data).is_none();
             hidden.then(|| output.clone())
         });
     }
