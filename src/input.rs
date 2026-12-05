@@ -1268,6 +1268,14 @@ impl Pila {
         // (`end_finished_popup_grab`).
         if !pointer.is_grabbed() && (menu || self.keyboard_popup_grab()) {
             self.end_finished_popup_grab();
+            // A press that closed a menu landed on a window, which got it:
+            // a click there focuses and raises the window, as without a
+            // menu (the grab kept the press from doing it above).
+            if menu && button_state == ButtonState::Pressed && !self.is_locked() {
+                if let Some(Under::Window(window, _)) = self.under(pointer.current_location()) {
+                    self.focus_window(Some(window), serial);
+                }
+            }
         }
     }
 

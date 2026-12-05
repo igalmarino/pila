@@ -841,7 +841,10 @@ Key flows and invariants:
   gives the keyboard to the most recent window if it's on nothing, on a layer surface that
   takes none, or a menu of one (a dock's), or on a menu that's gone; still on a menu of a
   window (its keyboard grab was gone first: an input method took the keyboard and let it go),
-  to that window.
+  to that window. A press that ended a menu's grab is delivered to what's under it (Smithay's
+  grab passes it on), but the click-to-focus step before it was skipped (the pointer was
+  grabbed), so `pointer_button` then focuses and raises the window under the pointer, if one
+  is: the keys go where you clicked, not to the menu's window.
 - **Window lifecycle** (`handlers/xdg_shell.rs`, `placement.rs`): `new_toplevel` pushes the window onto `Pila::windows.unmapped` (not the
   space). A client unmapping it (a null-buffer commit, `unmap_if_buffer_removed`) takes it
   out of the space, taskbars (`remove_foreign_toplevel`, which also stops its capture

@@ -760,3 +760,104 @@ fn a_context_menu_opened_by_a_press_takes_the_drag_and_the_release() {
         s["pointer"]["grab"] != "popup" && s["keyboard_grabbed"] == false && !mapped_popup(s, "a")
     });
 }
+
+/// Windows `b` (left half, its own app: the second client) and `a` (right
+/// half, focused).
+fn two_windows_side_by_side() -> (TestPila, Client, Client, common::client::Window) {
+    let mut pila = TestPila::start();
+    let other = pila.client();
+    other.window("b").size(400, 300).create();
+    pila.wait_focus("b");
+    pila.combo("Super+Left");
+    pila.wait("b snapped", |s| {
+        window_in(s, "b").unwrap()["snapped"] == "left"
+    });
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.combo("Super+Right");
+    pila.wait("a snapped", |s| {
+        window_in(s, "a").unwrap()["snapped"] == "right"
+    });
+    pila.settle();
+    client.roundtrip();
+    other.roundtrip();
+    (pila, client, other, window)
+}
+
+/// A click in `b`'s middle, outside an open menu: it closes the menu, and `b`
+/// gets the click, the keyboard and the top of the stack.
+fn click_in_b_takes_the_focus(pila: &mut TestPila, other: &Client) {
+    let (x, y, w, h) = rect(&pila.window("b")["geometry"]);
+    pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
+    other.wait("b gets the click", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
+    });
+    pila.wait("the grab is gone", |s| s["keyboard_grabbed"] == false);
+    let state = pila.wait("b has the keyboard", |s| s["keyboard_focus"] == "b");
+    assert_eq!(stacking(&state).last().map(String::as_str), Some("b"));
+    other.wait("b's app has the keyboard", |s| {
+        s.keyboard_name.as_deref() == Some("b")
+    });
+}
+
+/// A click outside a window's menu, on another window, focuses and raises
+/// that window as any click on it does: what's typed next goes to it.
+#[test]
+fn a_click_outside_a_menu_on_another_window_focuses_it() {
+    let (mut pila, client, other, window) = two_windows_side_by_side();
+    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    press_in(&mut pila, &client, x + 20, y + 20);
+    let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
+    client.wait_surface_configured(menu);
+    pila.release("left");
+    pila.wait("the grab", |s| s["keyboard_grabbed"] == true);
+    click_in_b_takes_the_focus(&mut pila, &other);
+    client.wait_surface_closed(menu);
+}
+
+/// The same with a panel's menu (a bar that takes no keyboard): the window
+/// clicked outside it gets the keyboard, not the one focused before.
+#[test]
+fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
+    let (mut pila, _client, other, _) = two_windows_side_by_side();
+    let panels = pila.client();
+    let (bar, _) = panels.layer_surface(
+        "bar",
+        &LayerSpec {
+            anchor:
+                wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor::Top,
+            size: (300, 30),
+            ..LayerSpec::default()
+        },
+        BLUE,
+    );
+    panels.wait_surface_configured(bar);
+    pila.wait("the bar", |s| {
+        s["layers"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|l| l["namespace"] == "bar"))
+    });
+    pila.settle();
+    panels.roundtrip();
+    pila.move_to(640.0, 15.0);
+    pila.press("left");
+    panels.wait("the press", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
+    });
+    let placement = Placement {
+        size: (100, 200),
+        anchor_rect: (0, 30, 1, 1),
+        ..Placement::default()
+    };
+    let (menu, _) = panels.popup("menu", Err(bar), &placement, true, BLUE);
+    panels.wait_surface_configured(menu);
+    pila.release("left");
+    pila.wait("the grab", |s| s["keyboard_grabbed"] == true);
+    click_in_b_takes_the_focus(&mut pila, &other);
+    panels.wait_surface_closed(menu);
+}
