@@ -5503,3 +5503,44 @@ fn several_x11_menus_open_leave_pila_idle() {
         frames(s) == before
     });
 }
+
+/// `_NET_CLOSE_WINDOW` (a taskbar's close, `wmctrl -c`) asks the window to
+/// close as the user closing it would (WM_DELETE_WINDOW), and the root
+/// window's `_NET_SUPPORTED` says it's taken.
+#[test]
+fn net_close_window_asks_an_x11_window_to_close() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let close = x.atom("_NET_CLOSE_WINDOW");
+    let supported: Vec<u32> = x
+        .conn
+        .get_property(
+            false,
+            x.root,
+            x.atom("_NET_SUPPORTED"),
+            AtomEnum::ATOM,
+            0,
+            1024,
+        )
+        .unwrap()
+        .reply()
+        .unwrap()
+        .value32()
+        .into_iter()
+        .flatten()
+        .collect();
+    assert!(
+        supported.contains(&close),
+        "_NET_SUPPORTED lacks _NET_CLOSE_WINDOW"
+    );
+    x.root_message(id, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]);
+    let delete = x.atom("WM_DELETE_WINDOW");
+    x.wait_event(
+        "WM_DELETE_WINDOW",
+        |e| matches!(e, Event::ClientMessage(m) if m.data.as_data32()[0] == delete),
+    );
+}

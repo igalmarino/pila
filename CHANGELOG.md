@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Added:** an X11 taskbar or `wmctrl -c` can close an X11 window (`_NET_CLOSE_WINDOW`): the app is
+  asked, as with the close button.
+- **Fixed:** a virtual keyboard whose keymap file was shorter than the size it gave crashed Pila
+  (SIGBUS); the keymap is now read, not mapped.
+- **Fixed:** an input method that grabbed the keyboard again and released its first grab lost the
+  new one too; and a key repeat setting changed while it holds the keyboard now reaches it.
+- **Fixed:** on bare metal, losing the seat (seatd or logind gone) ends Pila cleanly instead of
+  with a panic.
+- **Fixed:** an X11 window's opaque region is read only up to 256 rectangles, so an app can't make
+  Pila read a huge property.
+
 - **Fixed:** with several X11 menus or tooltips open at once, Pila kept restacking them and
   redrawing without end (a busy loop until they closed).
 - **Fixed:** when the event loop fails (the seat lost, with seatd or logind gone), Pila still saves

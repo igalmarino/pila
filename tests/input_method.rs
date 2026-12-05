@@ -1164,7 +1164,6 @@ fn a_text_cursor_with_no_width_places_the_candidate_window() {
 /// An input method that grabs the keyboard again and then releases its
 /// first grab keeps the second: the keys still go to it, not past it.
 #[test]
-#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
 fn releasing_an_input_methods_older_grab_keeps_its_newer_one() {
     let (mut pila, app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
     let first = ime.grab_keyboard(&input_method);
@@ -1196,7 +1195,6 @@ fn releasing_an_input_methods_older_grab_keeps_its_newer_one() {
 /// reaches it before its next key, as it reaches the windows' keyboards:
 /// the input method repeats the keys it keeps at the rate set.
 #[test]
-#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
 fn an_input_methods_grab_gets_a_changed_repeat_rate() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
     let _grab = ime.grab_keyboard(&input_method);

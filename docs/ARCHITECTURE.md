@@ -2105,7 +2105,9 @@ Key flows and invariants:
     `Pila::set_urgent`), since Smithay decides a TOGGLE from X's property; set before mapping (and
     `WM_HINTS` urgency) they hold from `map_window_request`, a rule winning; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
     while the focused window is the same app's (X has no tokens) and the request's time isn't older
-    than that window's last input, else marks the window urgent.
+    than that window's last input, else marks the window urgent. `_NET_CLOSE_WINDOW` (a taskbar's
+    close, `wmctrl -c`) closes the window as the user would (`request_close`: the app asked, and
+    pinged), not while locked (`XwmHandler::close_window_request`).
   - *Focus stealing* (`x11_focus.rs`): X has no activation tokens, so a new X11 window's
     `_NET_WM_USER_TIME` (on the window its `_NET_WM_USER_TIME_WINDOW` names, as GTK sets it) tells
     whether it answers the input you're giving: 0 (its app asks not to be focused), or older than

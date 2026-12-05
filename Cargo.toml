@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "b2035cee4814d17c6f13d94dd5aea8aa31a55ba3", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "450504c6edd9d4eb5652fe63de75d9bd7713b912", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -111,13 +111,29 @@ pipewire = "0.10"
 # - dmabuf feedback doesn't send a format table identical to the last one an
 #   object got
 #   (`surface_protocols::dmabuf_feedback_switching_planes_sends_the_format_table_once`
-#   fails without: a new fd in the client at each switch of plane).
+#   fails without: a new fd in the client at each switch of plane);
+# - a virtual keyboard's keymap is read, not mapped
+#   (`input_protocols::a_virtual_keyboard_keymap_shorter_than_its_size_is_refused`
+#   fails without: a file shorter than the size given ended Pila with SIGBUS);
+# - a lost seat (seatd or logind gone) is an error the event loop returns, not
+#   a panic (on bare metal only: the headless backend has no seat);
+# - an X11 window's opaque region is read up to 256 rectangles (a larger one
+#   is ignored; not tested: Pila doesn't read the region);
+# - an input method releasing an older keyboard grab keeps its newer one
+#   (`input_method::releasing_an_input_methods_older_grab_keeps_its_newer_one`
+#   fails without);
+# - an input method's keyboard grab is told a changed repeat rate
+#   (`input_method::an_input_methods_grab_gets_a_changed_repeat_rate` fails
+#   without);
+# - `_NET_CLOSE_WINDOW`, handed to `XwmHandler::close_window_request`
+#   (`x11::net_close_window_asks_an_x11_window_to_close` doesn't build
+#   without).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags), rebase that branch on the new rev, or go back to
 # `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "b2035cee4814d17c6f13d94dd5aea8aa31a55ba3"
+rev = "450504c6edd9d4eb5652fe63de75d9bd7713b912"
 default-features = false
 features = [
     "backend_winit",

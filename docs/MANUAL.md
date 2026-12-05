@@ -1264,7 +1264,8 @@ be focused.
 or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. An app bringing one of its windows
 to the front (`_NET_ACTIVE_WINDOW`) gets it only while one of its windows has the focus, and not
 for a request older than your last input there; otherwise the window is marked urgent, as a Wayland
-app's request without user input is.
+app's request without user input is. A taskbar or `wmctrl -c` closing an X11 window
+(`_NET_CLOSE_WINDOW`) asks the app as the close button does.
 
 **X11 focus stealing:** An X11 window that opens without your asking (a popup that took long to come
 while you went on typing in another X11 window, or one its app opens in the background) doesn't take

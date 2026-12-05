@@ -2235,7 +2235,6 @@ fn an_older_client_gets_a_keymap_that_ends_in_nul() {
 /// (a bad client, or a file truncated under it) is refused: reading past the
 /// file's end must not end the session (SIGBUS on the mapped pages).
 #[test]
-#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
 fn a_virtual_keyboard_keymap_shorter_than_its_size_is_refused() {
     let mut pila = TestPila::start();
     let app = pila.client();

@@ -1037,6 +1037,22 @@ impl XwmHandler for Pila {
         }
     }
 
+    /// `_NET_CLOSE_WINDOW` (a taskbar's close, `wmctrl -c`): closed as the
+    /// user closing it, the app asked (and pinged, `request_close`). Not while
+    /// locked, as nothing behind the lock screen changes.
+    fn close_window_request(&mut self, _xwm: XwmId, surface: X11Surface, _timestamp: u32) {
+        if self.is_locked() {
+            debug!(
+                class = surface.class(),
+                "X11 close request refused while locked"
+            );
+            return;
+        }
+        if let Some(window) = self.window_for_x11(&surface) {
+            self.request_close(&window);
+        }
+    }
+
     // Smithay asks only from the window manager's own event sources, which
     // `stop_xwayland`/`xwayland_gone` end with it; and it takes a reference,
     // so it can't be told there's none. (A clipboard transfer's source that
