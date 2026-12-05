@@ -14,6 +14,10 @@ msgstr ""
 msgid "A few keys to get going"
 msgstr "几个按键，帮你上手"
 
+#: src/share_picker.rs
+msgid "All screens"
+msgstr "所有屏幕"
+
 #: src/shortcuts_view.rs
 msgid "All the shortcuts"
 msgstr "全部快捷键"
@@ -190,6 +194,14 @@ msgstr "移动窗口"
 msgid "Move the window there"
 msgstr "将窗口移到该工作区"
 
+#: src/config_reload.rs
+msgid "No screen would be on"
+msgstr "没有屏幕会保持开启"
+
+#: src/not_responding.rs
+msgid "Not responding"
+msgstr "未响应"
+
 #: src/app_shortcuts.rs
 msgid "Not set"
 msgstr "未设置"
@@ -221,10 +233,6 @@ msgstr "退出 Pila"
 #: src/quit_dialog.rs
 msgid "Quit Pila?"
 msgstr "退出 Pila？"
-
-#: src/share_picker.rs
-msgid "All screens"
-msgstr "所有屏幕"
 
 #: src/share_picker.rs
 msgid "Region"
@@ -390,6 +398,10 @@ msgstr "{keys} 已被 {owner} 占用"
 msgid "{key} (tap)"
 msgstr "{key}（轻按）"
 
+#: src/config_reload.rs
+msgid "{output} stays on: the config would turn every screen off."
+msgstr "{output} 保持开启：该配置会关闭所有屏幕。"
+
 #: src/missing_program.rs
 msgid "{program} isn't installed"
 msgstr "未安装 {program}"
@@ -401,3 +413,7 @@ msgstr "{size}：松开即可共享"
 #: src/share_region.rs
 msgid "{size}: let go to take it"
 msgstr "{size}：松开即可截取"
+
+#: src/not_responding.rs
+msgid "{title} (not responding)"
+msgstr "{title}（未响应）"
