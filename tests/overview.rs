@@ -308,7 +308,12 @@ fn the_selection_goes_to_a_neighbour_when_its_window_closes() {
     }
     let middle = ["a", "b", "c"].iter().position(|a| *a == row[1]).unwrap();
     client.destroy(handles.remove(middle));
-    let state = pila.wait("its place gone", |s| slots(s).len() == 2);
+    // The selection follows after the turn of the loop the window went in.
+    let state = pila.wait("its place gone", |s| {
+        slots(s).len() == 2
+            && s["overview"]["selected"] != row[1].as_str()
+            && s["overview"]["selected"] != ""
+    });
     let selected = state["overview"]["selected"].as_str().map(str::to_string);
     assert!(
         selected.as_deref() == Some(row[0].as_str())
@@ -1682,8 +1687,14 @@ fn the_typed_text_is_shown_above_the_windows() {
             );
         }
         // Drawn: not the dimmed wallpaper beside it.
-        let inside = pila.pixel((at.0 + 4) as f64, (at.1 + at.3 / 2) as f64);
-        let beside = pila.pixel((at.0 - 8) as f64, (at.1 + at.3 / 2) as f64);
-        assert_ne!(inside, beside, "the field at {at:?}");
+        pila.settle();
+        let y = (at.1 + at.3 / 2) as f64;
+        let beside = pila.pixel((at.0 - 8) as f64, y);
+        pila.wait_pixel_is(
+            (at.0 + 4) as f64,
+            y,
+            &format!("the field at {at:?}"),
+            |px| px != beside,
+        );
     }
 }
