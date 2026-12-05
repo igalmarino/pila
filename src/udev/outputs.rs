@@ -671,7 +671,8 @@ pub(super) enum Rescan {
 /// of it (`stored_monitor`, from its EDID; `stored_modes`, `current`) and
 /// what the scan read (`scanned_monitor`, `scanned_modes`). No modes, or an
 /// EDID that couldn't be read, is taken as a moment of the switch, not as
-/// a change: the output isn't torn down for it.
+/// a change: the output isn't touched for it. Without the EDID the modes
+/// are the kernel's fallback ones (1024x768 and below), not the monitor's.
 pub(super) fn rescanned<M: PartialEq>(
     stored_monitor: Option<&Monitor>,
     stored_modes: &[M],
@@ -679,10 +680,13 @@ pub(super) fn rescanned<M: PartialEq>(
     scanned_monitor: Option<&Monitor>,
     scanned_modes: &[M],
 ) -> Rescan {
+    let Some(scanned_monitor) = scanned_monitor else {
+        return Rescan::Same;
+    };
     if scanned_modes.is_empty() {
         return Rescan::Same;
     }
-    if scanned_monitor.is_some() && scanned_monitor != stored_monitor {
+    if Some(scanned_monitor) != stored_monitor {
         return Rescan::SetUpAgain;
     }
     if scanned_modes == stored_modes {
@@ -1555,7 +1559,11 @@ mod tests {
         assert_eq!(check(Some(&a), &[]), Rescan::Same, "no modes read");
         assert_eq!(check(Some(&b), &[]), Rescan::Same, "no modes read");
         assert_eq!(check(None, &modes), Rescan::Same, "no EDID read");
-        assert_eq!(check(None, &[1, 2]), Rescan::Modes);
+        // The kernel's fallback modes when it couldn't read the EDID (a KVM
+        // switching, a monitor in standby with its hotplug line high): its
+        // own mode isn't among them, and it isn't set up again at 640x480.
+        assert_eq!(check(None, &[1, 2]), Rescan::Same, "no EDID read");
+        assert_eq!(check(None, &[4]), Rescan::Same, "no EDID read");
         // An EDID read now that couldn't be when it connected.
         assert_eq!(
             rescanned(None, &modes, &2, Some(&a), &modes),
