@@ -68,8 +68,14 @@ pub fn init_global(dh: &DisplayHandle) {
     dh.create_global::<Pila, ZwlrForeignToplevelManagerV1, ()>(VERSION, ());
 }
 
-fn state_bytes(states: &[u32]) -> Vec<u8> {
-    states.iter().flat_map(|s| s.to_ne_bytes()).collect()
+/// The states as a handle of `version` hears them: fullscreen came in
+/// version 2.
+fn state_bytes(states: &[u32], version: u32) -> Vec<u8> {
+    states
+        .iter()
+        .filter(|s| version >= 2 || **s != State::Fullscreen as u32)
+        .flat_map(|s| s.to_ne_bytes())
+        .collect()
 }
 
 impl Entry {
@@ -88,7 +94,7 @@ impl Entry {
         manager.toplevel(&handle);
         handle.title(self.last.title.clone());
         handle.app_id(self.last.app_id.clone());
-        handle.state(state_bytes(&self.last.states));
+        handle.state(state_bytes(&self.last.states, handle.version()));
         let mut sent = Vec::new();
         for output in &self.last.outputs {
             for wl_output in output.client_outputs(&client) {
@@ -104,7 +110,7 @@ impl Entry {
     fn update(&mut self, info: Info) {
         let title = (self.last.title != info.title).then(|| info.title.clone());
         let app_id = (self.last.app_id != info.app_id).then(|| info.app_id.clone());
-        let states = (self.last.states != info.states).then(|| state_bytes(&info.states));
+        let states = (self.last.states != info.states).then(|| info.states.clone());
         self.last = info;
         for (handle, sent) in &mut self.handles {
             let mut changed = title.is_some() || app_id.is_some() || states.is_some();
@@ -115,7 +121,7 @@ impl Entry {
                 handle.app_id(app_id.clone());
             }
             if let Some(states) = &states {
-                handle.state(states.clone());
+                handle.state(state_bytes(states, handle.version()));
             }
             // Outputs: compared per handle, since a client may bind a
             // wl_output at any time.

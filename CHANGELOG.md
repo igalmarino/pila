@@ -21,6 +21,8 @@
   its menu is open, such as Noctalia's tray menu) gives it back to a window at once; what you
   typed used to go to the panel until you clicked a window. And a Top-layer surface that takes
   the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
+- **Fixed:** a taskbar using the first version of wlr-foreign-toplevel-management is no longer
+  sent the fullscreen state, which that version doesn't have.
 - **Changed:** a program's screenshots of one monitor (wlr-screencopy) are taken one at a time: a
   frame asked for while another of that program's waits for the monitor fails. Many regions asked
   for at once used to make every refresh draw them all.

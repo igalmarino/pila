@@ -1694,7 +1694,8 @@ Key flows and invariants:
   `refresh_toplevels` (from `after_frames`, after `space.refresh()`), every window but those
   `xwayland::skips_taskbar` (closed for them if that's set later): title, app id, states
   (Activated = keyboard focus, Minimized from `minimize.rs`, Maximized/Fullscreen from
-  `fill_state`) and the outputs each client's handle was told (a window off the `Space`,
+  `fill_state`; Fullscreen only to handles of version 2 or later, `state_bytes`) and the
+  outputs each client's handle was told (a window off the `Space`,
   minimized or on another workspace, reports the outputs it comes back to, from
   `workspaces::space_location`: per-monitor taskbars keep it); new windows get a handle
   per manager, destroyed ones `closed` (`remove_foreign_toplevel`). Requests map onto

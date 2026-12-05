@@ -365,6 +365,48 @@ fn maximize_fullscreen_and_close() {
     app.wait("close request", |s| s.windows[0].close_requested);
 }
 
+/// The fullscreen state came in version 2: a version 1 handle isn't sent it
+/// (a client of that version may take it for an unknown value).
+#[test]
+fn a_version_1_handle_isnt_told_fullscreen() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    let a = app.window("a").create();
+    pila.wait_focus("a");
+    let old = pila.client();
+    let _old_manager: ZwlrForeignToplevelManagerV1 =
+        old.bind("zwlr_foreign_toplevel_manager_v1", 1);
+    old.flush();
+    let old_a = handle(&old, "a");
+    let new = pila.client();
+    let _new_manager: ZwlrForeignToplevelManagerV1 =
+        new.bind("zwlr_foreign_toplevel_manager_v1", 3);
+    new.flush();
+    let new_a = handle(&new, "a");
+    app.request(a, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| {
+        window_in(s, "a").unwrap()["fullscreen"] == true
+    });
+    new.wait("the fullscreen state", |s| {
+        s.log.iter().any(|l| {
+            l.object == wayland_client::Proxy::id(&new_a)
+                && l.event.starts_with("State")
+                && has_state(&l.event, FULLSCREEN)
+        })
+    });
+    old.roundtrip();
+    let states: Vec<String> = old
+        .events_of(&old_a)
+        .into_iter()
+        .filter(|e| e.starts_with("State"))
+        .collect();
+    assert!(states.iter().any(|e| has_state(e, ACTIVATED)), "{states:?}");
+    assert!(
+        !states.iter().any(|e| has_state(e, FULLSCREEN)),
+        "{states:?}"
+    );
+}
+
 #[test]
 fn activating_a_window_elsewhere_switches_workspace() {
     let (mut pila, _app, taskbar) = taskbar_with(&["a", "b"]);
