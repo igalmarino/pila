@@ -121,7 +121,8 @@
   (wlr-gamma-control's `invalid_gamma`).
 - **Fixed:** a screenshot of a monitor that's turned off (wlr-screencopy), such as a lock screen
   taking its blurred background from a sleep hook after the monitors went off, no longer waits
-  forever: it gets what the monitor would show.
+  forever: it gets what the monitor would show (a program copying it over and over, once a
+  second).
 - **Fixed:** a tool that still held a monitor you disabled (with a display tool or `[[output]]`)
   could take its gamma or, on bare metal, turn it back on outside the layout; requests naming a
   disabled monitor now fail as for an unplugged one.

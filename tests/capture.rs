@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::client::Window;
 use common::protocols::{read_pixel, LayerSpec};
@@ -1084,8 +1084,8 @@ fn screencopy_of_an_output_turned_off_is_copied() {
         read_pixel(&file, 640, (x + 50) as i32, (y + 50) as i32),
         [255, 0, 0]
     );
-    // And another at once, within the refresh period of the first: no frame
-    // to wait for either.
+    // And another, though within the refresh period of the first: no frame
+    // to wait for either (it comes a second after the first).
     let again = manager.capture_output(0, &client.output("SLOW"), &client.qh, "again".into());
     client.flush();
     client.wait_logged("again", "BufferDone");
@@ -1094,6 +1094,85 @@ fn screencopy_of_an_output_turned_off_is_copied() {
     client.wait_logged("again", "Ready");
     // Still off: a capture isn't input.
     assert_eq!(pila.state()["outputs"][0]["power"], false);
+}
+
+/// A client copying a monitor that is off in a loop (a recorder, a shell's
+/// live view) is answered once a second, as covered windows get their
+/// frames, not as fast as it asks: Pila rendered all night for it. Its
+/// copies' times don't run ahead of the clock either, which left it with no
+/// frames for as long once the monitor came back.
+#[test]
+fn copies_of_an_output_turned_off_come_once_a_second() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("SLOW:640x480@2".into()),
+        ..Default::default()
+    });
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    pila.msg(&["action", "power-off-monitors"]);
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    pila.settle();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
+    let copy = |tag: &str| {
+        let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, tag.into());
+        client.flush();
+        client.wait_logged(tag, "BufferDone");
+        frame.copy(&buffer);
+        client.flush();
+        client.wait_logged(tag, "Ready");
+    };
+    let started = Instant::now();
+    for n in 0..4 {
+        copy(&format!("copy{n}"));
+    }
+    assert!(
+        started.elapsed() >= Duration::from_millis(2500),
+        "four copies took {:?}",
+        started.elapsed()
+    );
+    // Back on: the next copy comes with the monitor's next frame.
+    pila.msg(&["action", "power-on-monitors"]);
+    pila.wait("on", |s| s["outputs"][0]["power"] == true);
+    let started = Instant::now();
+    copy("on");
+    assert!(
+        started.elapsed() < Duration::from_millis(1500),
+        "the copy after power-on took {:?}",
+        started.elapsed()
+    );
+}
+
+/// A copy asked for just before every monitor goes off waits for a frame
+/// that never comes: it's copied all the same, and the client's next one
+/// isn't refused as one already waiting.
+#[test]
+fn a_copy_waiting_as_the_monitors_go_off_is_copied() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("SLOW:640x480@1".into()),
+        ..Default::default()
+    });
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
+    // One copy done: the next waits a whole period for its frame.
+    let first = manager.capture_output(0, &client.output("SLOW"), &client.qh, "first".into());
+    client.flush();
+    client.wait_logged("first", "BufferDone");
+    first.copy(&buffer);
+    client.flush();
+    client.wait_logged("first", "Ready");
+    let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, "copy".into());
+    client.flush();
+    client.wait_logged("copy", "BufferDone");
+    frame.copy(&buffer);
+    client.flush();
+    client.roundtrip();
+    pila.msg(&["action", "power-off-monitors"]);
+    client.wait_logged("copy", "Ready");
 }
 
 /// `scripts/capture-stream` (`pila-check`'s screen share client) without

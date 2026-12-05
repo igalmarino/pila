@@ -1509,8 +1509,10 @@ Key flows and invariants:
   `linux_dmabuf` when supported, and `buffer_done`. `copy` renders via `capture::copy_frame` after the
   next pass that draws its output or is `capture_due` (it asks for its own output's redraw, as one
   that may bring nothing), at most once per refresh. An output turned off draws no frame to
-  wait for: its copy is `capture_due` at once (`Pila::output_off`), presented a period after
-  the last so that times still advance. `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
+  wait for: its copy is `capture_due` at once (`Pila::output_off`; turning an output off makes
+  the copies waiting on it due too), but a client's next copy of it comes a second after its
+  last (`frame::HIDDEN_FRAME_THROTTLE`, woken by `schedule_hidden_frames`), as surfaces shown
+  nowhere get their frames: a client copying in a loop would have Pila render as fast as it asks. `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
   `Captures::screencopy_trackers` (dropped on copy failure like `Session::start_over`). Mode/scale
   changes or removed outputs fail pending frames immediately (`fail_screencopies_of`). One frame
   of a client's per output waits in the queue at a time (`enqueue_screencopy`): each region keeps

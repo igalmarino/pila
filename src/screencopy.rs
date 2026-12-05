@@ -268,9 +268,15 @@ impl Pila {
             .get(&presented_key)
             .copied();
         let shown = if self.output_off(&output) {
-            // Off, it has no next frame to wait for: copied now, presented
-            // a period after the last so that times still advance.
+            // Off, it has no next frame to wait for: copied now, but at most
+            // once a second, as surfaces shown nowhere get their frames
+            // (`schedule_hidden_frames` wakes for the next): a client copying
+            // in a loop would otherwise have Pila render as fast as it asks.
             let now: std::time::Duration = self.presented_at(Some(&output)).into();
+            if last.is_some_and(|last| now < last + crate::frame::HIDDEN_FRAME_THROTTLE) {
+                self.hidden_frames_dirty = true;
+                return false;
+            }
             last.map_or(now, |last| {
                 now.max(last + crate::frame_stats::refresh_period(&output))
             })
@@ -432,6 +438,15 @@ impl Pila {
         // refresh however fast a client asks, as with damage. Its output's
         // frame, which may well have nothing new (`redraw::Content::Maybe`).
         self.request_redraw_as(&output, crate::redraw::Content::Maybe);
+    }
+
+    /// Whether a frame waits on an output that's off, copied once a second
+    /// (`process_screencopy`, `schedule_hidden_frames`).
+    pub(crate) fn screencopy_waits_on_an_output_off(&self) -> bool {
+        self.capture
+            .screencopies
+            .iter()
+            .any(|frame| frame_output(frame).is_some_and(|output| self.output_off(&output)))
     }
 
     /// Fail the pending frames of an output that went away.

@@ -206,7 +206,7 @@ fn layer_offscreen(effect: Option<&WindowEffect>) -> Option<Output> {
 
 /// How often a surface that isn't shown anywhere (covered, or off every
 /// output) still gets a frame callback, so its client isn't stalled forever.
-const HIDDEN_FRAME_THROTTLE: Duration = Duration::from_secs(1);
+pub(crate) const HIDDEN_FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
 /// Frame callbacks for the surfaces whose primary output is `output` (call
 /// after `update_primary_outputs`), so clients draw their next frame paced by
@@ -306,13 +306,16 @@ impl Pila {
                 with_surfaces_surface_tree(lock.wl_surface(), &mut check);
             }
         }
-        if !waiting {
+        // So does a screencopy of an output that's off (`process_screencopy`).
+        let copy_waiting = self.screencopy_waits_on_an_output_off();
+        if !waiting && !copy_waiting {
             return;
         }
         let timer = Timer::from_duration(HIDDEN_FRAME_THROTTLE);
         let inserted = self.loop_handle.insert_source(timer, |_, _, state| {
             state.hidden_frame_timer = false;
             state.hidden_frames_dirty = true;
+            state.capture_due = true;
             // Any output's redraw sends them (`send_frames`); one is enough,
             // and it may well have nothing new to show. With every output
             // off nothing is drawn: sent from here.

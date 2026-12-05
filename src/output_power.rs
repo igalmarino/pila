@@ -90,6 +90,9 @@ impl Pila {
             // Nothing draws there until it's back; what's kept for it is big.
             self.blur.forget_output(&output.name());
             self.confirm_lock_if_nothing_shown();
+            // A screencopy waiting for its next frame gets none now: copied
+            // as one of an output that's off (`process_screencopy`).
+            self.capture_due = true;
         }
         for (r, o) in &self.outputs.power {
             if o == output {

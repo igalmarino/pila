@@ -184,8 +184,8 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
   - Frames are paced by vblank (udev) or the host's frame callbacks (nested), never by
     timers. These timers don't pace frames, so they're allowed:
     - the headless test backend's, which has no vblank;
-    - the once-a-second wakes for hidden surfaces (`schedule_hidden_frames`,
-      `commit_pacing.rs`);
+    - the once-a-second wakes for hidden surfaces and copies of outputs off
+      (`schedule_hidden_frames`, `commit_pacing.rs`);
     - the wake for a timestamp a client asked for;
     - the frame callbacks a captured hidden window gets at its capture client's rate, and a
       portal share's frame held back, sent when due (`Pila::retry_cast`);
