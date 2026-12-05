@@ -174,6 +174,11 @@ pub(super) struct GpuDevice {
     render_node: DrmNode,
     /// Its DRM events (vblanks); a secondary GPU's is removed with it.
     events: Option<RegistrationToken>,
+    /// Its `activate` failed when the session came back (DRM master not
+    /// granted): every frame of its outputs fails with the device inactive
+    /// until a retry activates it (`UdevData::retry_activation`,
+    /// `recovery::RetryStep::Activate`).
+    needs_activate: bool,
 }
 
 /// The renderer an output is set up or drawn with: on the primary GPU its
@@ -566,25 +571,137 @@ impl UdevData {
         }
     }
 
+    /// `id`'s CRTC after its device was reset (`activate(true)`: the session
+    /// back, `activate_again`): no frame is on its way, the vblanks start
+    /// over, failures before were for lack of DRM master; and another VT
+    /// may have changed its LUTs.
+    fn start_over(&mut self, id: OutputId) {
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return;
+        };
+        surface.crtc_state = CrtcState::default();
+        surface.needs_redraw();
+        self.reapply_gamma(id);
+    }
+
+    /// Power on the outputs asked to come on while the session was away
+    /// (`power_on_when_active`), of the device `only` or of every device;
+    /// not those of a device still inactive (`GpuDevice::needs_activate`),
+    /// which wait for it.
+    fn power_on_waiting(&mut self, only: Option<DrmNode>) {
+        let UdevData {
+            outputs, devices, ..
+        } = self;
+        let waiting: Vec<Output> = outputs
+            .iter_mut()
+            .filter(|(id, _)| only.is_none_or(|node| node == id.node))
+            .filter(|(id, _)| !devices.get(&id.node).is_some_and(|d| d.needs_activate))
+            .filter_map(|(_, surface)| {
+                (std::mem::take(&mut surface.power_on_when_active) && surface.enabled())
+                    .then(|| surface.output.clone())
+            })
+            .collect();
+        for output in waiting {
+            if !self.set_output_power(&output, true) {
+                warn!(name = output.name(), "couldn't power the output on");
+            }
+        }
+    }
+
+    /// Activate the device of `node` again, its `activate` having failed
+    /// when the session came back (`GpuDevice::needs_activate`): its
+    /// outputs start over as at `ActivateSession`, and those powered on
+    /// meanwhile come on. Whether it worked.
+    fn activate_again(&mut self, node: DrmNode) -> bool {
+        let Some(device) = self.devices.get_mut(&node) else {
+            return false;
+        };
+        if let Err(err) = device.drm.lock().activate(true) {
+            debug!(?err, gpu = %node, "the DRM device still can't be resumed");
+            return false;
+        }
+        device.needs_activate = false;
+        info!(gpu = %node, "DRM device resumed on a retry");
+        let ids: Vec<OutputId> = self
+            .outputs
+            .keys()
+            .filter(|id| id.node == node)
+            .copied()
+            .collect();
+        for id in ids {
+            self.start_over(id);
+        }
+        self.power_on_waiting(Some(node));
+        true
+    }
+
+    /// Try activating `id`'s device again later (`activate_again`), with an
+    /// output's backoff: at `ActivateSession`, where it failed, and after
+    /// each retry that failed too. Its frames wait meanwhile.
+    fn retry_activation(&mut self, id: OutputId) {
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return;
+        };
+        let period = crate::frame_stats::refresh_period(&surface.output);
+        let retry = surface
+            .crtc_state
+            .recovery
+            .failed(recovery::Fault::NoMaster, period);
+        let failures = surface.crtc_state.recovery.failures();
+        if failures > 1 && surface.crtc_state.recovery.should_log() {
+            warn!(
+                gpu = %id.node,
+                failures,
+                retry_ms = retry.map(|d| d.as_secs_f64() * 1000.0),
+                "the DRM device still can't be resumed; trying again later"
+            );
+        }
+        if let Some(delay) = retry {
+            self.schedule_recovery(id, delay);
+        }
+    }
+
     /// A frame on `id` failed at the DRM level: draw it again after
     /// `delay` (`Recovery::failed`), taking DRM master first in case that
-    /// was it. The other outputs go on meanwhile. With the session on
-    /// another VT by then, nothing (`recovery::retry_step`): the output
-    /// still waits, and `ActivateSession` starts it over.
+    /// was it, and activating its device if that failed when the session
+    /// came back (`GpuDevice::needs_activate`). The other outputs go on
+    /// meanwhile. With the session on another VT by then, nothing
+    /// (`recovery::retry_step`): the output still waits, and
+    /// `ActivateSession` starts it over.
     fn schedule_recovery(&mut self, id: OutputId, delay: Duration) {
         let timer = Timer::from_duration(delay);
         let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
-            if let Some(Backend::Udev(data)) = &mut state.backend {
-                if recovery::retry_step(data.session.is_active()) == recovery::RetryStep::Skip {
+            let Some(Backend::Udev(data)) = &mut state.backend else {
+                return TimeoutAction::Drop;
+            };
+            let needs_activate = data
+                .devices
+                .get(&id.node)
+                .is_some_and(|device| device.needs_activate);
+            let step = recovery::retry_step(data.session.is_active(), needs_activate);
+            if step == recovery::RetryStep::Skip {
+                return TimeoutAction::Drop;
+            }
+            data.take_master();
+            if let Some(surface) = data.outputs.get_mut(&id) {
+                surface.crtc_state.recovery.retry();
+                surface.needs_redraw();
+            }
+            if step == recovery::RetryStep::Activate {
+                if !data.activate_again(id.node) {
+                    // Not left to the frame failing again: with nothing
+                    // new to draw there may be no frame.
+                    data.retry_activation(id);
                     return TimeoutAction::Drop;
                 }
-                data.take_master();
-                if let Some(surface) = data.outputs.get_mut(&id) {
-                    surface.crtc_state.recovery.retry();
-                    surface.needs_redraw();
-                }
                 data.schedule_render();
+                // As at `ActivateSession`: monitors plugged meanwhile, and
+                // those that couldn't come on without the device.
+                scan_connectors(state, Some(id.node));
+                state.apply_outputs();
+                return TimeoutAction::Drop;
             }
+            data.schedule_render();
             TimeoutAction::Drop
         });
         if let Err(err) = inserted {
@@ -1201,36 +1318,35 @@ pub fn init_udev(
                     // seat may have left the connectors on other CRTCs than
                     // pila's, and moving them over piecemeal fails
                     // (EINVAL). Disabling everything costs one modeset.
-                    for device in data.devices.values_mut() {
+                    // One that fails (DRM master not granted) is tried
+                    // again later (`UdevData::retry_activation`).
+                    for (node, device) in data.devices.iter_mut() {
+                        device.needs_activate = false;
                         if let Err(err) = device.drm.lock().activate(true) {
-                            error!(?err, "failed to resume the DRM device");
+                            error!(
+                                ?err,
+                                gpu = %node,
+                                "failed to resume the DRM device: trying again later"
+                            );
+                            device.needs_activate = true;
                         }
                     }
                     let ids: Vec<_> = data.outputs.keys().copied().collect();
-                    for id in ids {
-                        #[expect(clippy::expect_used, reason = "listed just above")]
-                        let surface = data.outputs.get_mut(&id).expect("listed");
-                        // The device was reset: no frame is on its way, the
-                        // vblanks start over, failures while away were for
-                        // lack of DRM master.
-                        surface.crtc_state = CrtcState::default();
-                        // Another VT may have changed the LUTs.
-                        data.reapply_gamma(id);
+                    for id in &ids {
+                        data.start_over(*id);
                     }
-                    // Powered on while away.
-                    let waiting: Vec<Output> = data
-                        .outputs
-                        .values_mut()
-                        .filter_map(|surface| {
-                            (std::mem::take(&mut surface.power_on_when_active) && surface.enabled())
-                                .then(|| surface.output.clone())
-                        })
-                        .collect();
-                    for output in waiting {
-                        if !data.set_output_power(&output, true) {
-                            warn!(name = output.name(), "couldn't power the output on");
+                    // A device that failed is activated again by a retry of
+                    // one of its outputs, the same backoff as a frame's.
+                    let mut retried: Vec<DrmNode> = Vec::new();
+                    for id in ids {
+                        let inactive = data.devices.get(&id.node).is_some_and(|d| d.needs_activate);
+                        if inactive && !retried.contains(&id.node) {
+                            retried.push(id.node);
+                            data.retry_activation(id);
                         }
                     }
+                    // Powered on while away.
+                    data.power_on_waiting(None);
                 }
                 // Monitors plugged or unplugged while away. Those it found
                 // then couldn't come on without DRM master: they do here.
@@ -1293,6 +1409,7 @@ pub fn init_udev(
                 scanner: DrmScanner::new(),
                 render_node,
                 events: None,
+                needs_activate: false,
             },
         )]),
         outputs: HashMap::new(),

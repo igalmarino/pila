@@ -475,7 +475,11 @@ Key flows and invariants:
   - *Sessions, VT switches, and hotplug:* Session locks confirm only after every enabled output
     displays a locked frame. `PauseSession` releases held keys; `ActivateSession` takes DRM master,
     resets devices (`activate(true)`: every connector off in one modeset, since another compositor
-    may have left them on other CRTCs), resets `CrtcState`, reapplies gamma (`reapply_gamma`,
+    may have left them on other CRTCs; a device whose `activate` fails, DRM master not granted, is
+    marked `GpuDevice::needs_activate` and activated again by a retry of one of its outputs, with a
+    frame failure's backoff, `UdevData::retry_activation` and `recovery::RetryStep::Activate`, its
+    outputs then starting over as below and `scan_connectors` and `apply_outputs` run for it),
+    resets `CrtcState` (`UdevData::start_over`), reapplies gamma (`reapply_gamma`,
     dropping mismatched sizes via `ramp_fits` and notifying `Pila::gamma_control_lost`), powers on
     outputs requested while away (`power_on_when_active`, tracked by `output_power`), rescans
     connectors, opens secondary GPUs (`apply_other_gpus`), and reapplies outputs. The connector

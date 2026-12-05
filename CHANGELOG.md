@@ -18,6 +18,9 @@
 - **Fixed:** on bare metal, switching to another VT just as a frame failed no longer lets Pila
   take the display back from there a moment later (its retry took DRM master even with the
   session away), which could leave a text console or a greeter on that VT without a screen.
+- **Fixed:** on bare metal, a GPU that couldn't be taken back when you returned to Pila's VT (DRM
+  master not granted at once) is tried again, sooner then less often, until it comes back; the
+  screen used to stay black for good, with no way back but switching VTs again.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

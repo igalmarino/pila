@@ -120,16 +120,22 @@ pub(super) enum RetryStep {
     /// taken master yet (a text console, a greeter starting); and
     /// `ActivateSession` draws every output again anyway.
     Skip,
+    /// The output's device didn't come back with the session (its
+    /// `activate` failed: `GpuDevice::needs_activate`), so every frame fails
+    /// with it inactive: activate it (DRM master first), and draw again, or
+    /// try again later (`UdevData::retry_activation`).
+    Activate,
     /// Take DRM master, in case losing it was the failure, and draw again.
     Retry,
 }
 
-/// What a due retry does, with the session `active` or not.
-pub(super) fn retry_step(active: bool) -> RetryStep {
-    if active {
-        RetryStep::Retry
-    } else {
-        RetryStep::Skip
+/// What a due retry does, with the session `active` or not, the output's
+/// device needing to be activated again (`needs_activate`) or not.
+pub(super) fn retry_step(active: bool, needs_activate: bool) -> RetryStep {
+    match (active, needs_activate) {
+        (false, _) => RetryStep::Skip,
+        (true, true) => RetryStep::Activate,
+        (true, false) => RetryStep::Retry,
     }
 }
 
@@ -354,7 +360,25 @@ mod tests {
     /// master nor draws: the session there would lose the screen.
     #[test]
     fn a_retry_waits_for_the_session_to_come_back() {
-        assert_eq!(retry_step(false), RetryStep::Skip);
-        assert_eq!(retry_step(true), RetryStep::Retry);
+        for needs_activate in [false, true] {
+            assert_eq!(retry_step(false, needs_activate), RetryStep::Skip);
+        }
+        assert_eq!(retry_step(true, false), RetryStep::Retry);
+    }
+
+    /// A device whose activation failed when the session came back is
+    /// activated again by a retry of one of its outputs, ever later until
+    /// it works (`UdevData::retry_activation`, as no DRM master); a frame
+    /// failing with the device inactive meanwhile is retried too.
+    #[test]
+    fn a_device_that_didnt_come_back_is_activated_by_a_retry() {
+        assert_eq!(retry_step(true, true), RetryStep::Activate);
+        let mut recovery = Recovery::default();
+        let inactive = Fault::of_drm(&DrmError::DeviceInactive);
+        assert_eq!(action(inactive, false), Action::Retry);
+        let first = recovery.failed(inactive, PERIOD);
+        recovery.retry();
+        let second = recovery.failed(inactive, PERIOD);
+        assert_eq!((first, second), (Some(FIRST_DELAY), Some(delay(2))));
     }
 }

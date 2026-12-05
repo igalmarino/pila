@@ -173,6 +173,7 @@ fn try_add_gpu(state: &mut Pila, path: &Path) -> Result<(), Box<dyn std::error::
             scanner: DrmScanner::new(),
             render_node,
             events: Some(events),
+            needs_activate: false,
         },
     );
     info!(path = %path.display(), %render_node, "using another GPU for its monitors");
