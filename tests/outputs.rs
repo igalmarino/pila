@@ -1337,6 +1337,30 @@ fn gamma_ramps_are_set_and_reset() {
     pila.wait("gamma reset", |s| s["outputs"][0]["gamma_set"] == false);
 }
 
+/// A ramp is read from the start of the file, wherever its offset is: a
+/// client that wrote it with `write()` without seeking back, or sends the
+/// same file again (its offset is shared), set no ramp and lost its
+/// connection to `invalid_gamma`.
+#[test]
+fn a_gamma_ramp_is_read_from_the_start_of_its_file() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let manager: ZwlrGammaControlManagerV1 = client.bind("zwlr_gamma_control_manager_v1", 1);
+    let control =
+        manager.get_gamma_control(&client.output("HEADLESS-1"), &client.qh, "gamma".into());
+    client.flush();
+    client.wait_logged("gamma", "GammaSize { size: 256 }");
+    let ramps = memfd_at_end(&vec![0x40u8; 256 * 3 * 2]);
+    use std::os::fd::AsFd;
+    control.set_gamma(ramps.as_fd());
+    client.flush();
+    pila.wait("gamma set", |s| s["outputs"][0]["gamma_set"] == true);
+    control.set_gamma(ramps.as_fd());
+    client.roundtrip();
+    assert_eq!(pila.settle()["outputs"][0]["gamma_set"], true);
+    assert!(!client.has_logged("gamma", "Failed"));
+}
+
 #[test]
 fn a_second_gamma_control_or_a_short_ramp_fails() {
     let pila = TestPila::start();
@@ -1361,14 +1385,21 @@ fn a_second_gamma_control_or_a_short_ramp_fails() {
 }
 
 fn memfd(data: &[u8]) -> std::os::fd::OwnedFd {
-    use std::io::{Seek, Write};
+    use std::io::Seek;
+    let mut file = std::fs::File::from(memfd_at_end(data));
+    file.rewind().unwrap();
+    file.into()
+}
+
+/// A memfd holding `data`, its offset left at the end, as `write()` leaves it.
+fn memfd_at_end(data: &[u8]) -> std::os::fd::OwnedFd {
+    use std::io::Write;
     use std::os::fd::FromRawFd;
     // SAFETY: a new fd, owned by the File.
     let fd = unsafe { libc::memfd_create(c"ramp".as_ptr(), libc::MFD_CLOEXEC) };
     assert!(fd >= 0);
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
     file.write_all(data).unwrap();
-    file.rewind().unwrap();
     file.into()
 }
 

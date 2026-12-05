@@ -1699,6 +1699,8 @@ Key flows and invariants:
   (`reveal_workspace_of`), then the window restored with the focus.
 - **Gamma** (`gamma_control.rs`, wlr-gamma-control): one control per output, ramps set
   through `Backend::set_gamma` (nested: fails). Destroying the control restores linear.
+  `read_ramp` reads a file from its start whatever its offset, a pipe as it comes, never
+  blocking.
   udev (`udev/gamma.rs`): a client's ramps wait in `OutputSurface.gamma_pending` (a newer
   change replaces them) until the CRTC is free, then go out as an atomic commit of
   `GAMMA_LUT` alone that doesn't wait, with a page-flip event (`commit_pending_gamma`, first

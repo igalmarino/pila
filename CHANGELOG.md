@@ -21,6 +21,9 @@
   its menu is open, such as Noctalia's tray menu) gives it back to a window at once; what you
   typed used to go to the panel until you clicked a window. And a Top-layer surface that takes
   the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
+- **Fixed:** a night-light tool that writes its gamma ramps to a file without going back to its
+  start, or sends the same file again, sets them instead of being disconnected
+  (wlr-gamma-control's `invalid_gamma`).
 - **Fixed:** a screenshot of a monitor that's turned off (wlr-screencopy), such as a lock screen
   taking its blurred background from a sleep hook after the monitors went off, no longer waits
   forever: it gets what the monitor would show.

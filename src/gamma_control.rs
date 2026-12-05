@@ -33,11 +33,26 @@ const VERSION: u32 = 1;
 /// the fd may be a pipe nobody writes to, and pila reads it on the main
 /// thread. Data that isn't there yet means a short ramp; more than `bytes`
 /// holds is a malformed one. A pipe still open for writing after the ramp
-/// is fine.
+/// is fine. A file is read from its start, wherever its offset is (left at
+/// the end by the client's `write()`, or by a ramp sent before from it).
 pub fn read_ramp(mut file: File, bytes: &mut [u8]) -> std::io::Result<()> {
     use smithay::reexports::rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
+    use std::os::unix::fs::FileExt;
     let flags = fcntl_getfl(&file)?;
     fcntl_setfl(&file, flags | OFlags::NONBLOCK)?;
+    match file.read_exact_at(bytes, 0) {
+        Ok(()) => {
+            let mut extra = [0u8; 1];
+            return match file.read_at(&mut extra, bytes.len() as u64) {
+                Ok(0) => Ok(()),
+                Ok(_) => Err(std::io::Error::other("ramp too long")),
+                Err(err) => Err(err),
+            };
+        }
+        // A pipe: read as it comes.
+        Err(err) if err.kind() == std::io::ErrorKind::NotSeekable => {}
+        Err(err) => return Err(err),
+    }
     file.read_exact(bytes)?;
     let mut extra = [0u8; 1];
     match file.read(&mut extra) {
@@ -253,5 +268,29 @@ mod tests {
         let (reader, mut writer) = pipe();
         writer.write_all(&[0u8; 7]).unwrap();
         assert!(read_ramp(reader, &mut [0u8; 6]).is_err());
+    }
+
+    #[test]
+    fn a_file_is_read_from_its_start_and_a_longer_one_fails() {
+        let mut file = tempfile();
+        file.write_all(&[1, 2, 3, 4, 5, 6]).unwrap();
+        let mut bytes = [0u8; 6];
+        read_ramp(file.try_clone().unwrap(), &mut bytes).unwrap();
+        assert_eq!(bytes, [1, 2, 3, 4, 5, 6]);
+        file.write_all(&[7]).unwrap();
+        assert!(read_ramp(file, &mut bytes).is_err());
+    }
+
+    fn tempfile() -> File {
+        let path = std::env::temp_dir().join(format!("pila-ramp-{}", std::process::id()));
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
+        file
     }
 }
