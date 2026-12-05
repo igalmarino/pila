@@ -48,8 +48,8 @@ pub(crate) struct ModalKey {
 enum Repeated {
     /// A binding with `repeat = true`.
     Binding { action: Action, when_locked: bool },
-    /// A key the overview took (`Pila::overview_key`): the arrows.
-    OverviewKey(Keysym),
+    /// A key the overview took (`Pila::overview_key`), and what it types.
+    OverviewKey(Keysym, Option<char>),
 }
 
 /// A left press on a title bar's drag area (`InputState::title_bar_press`).
@@ -442,7 +442,11 @@ impl Pila {
                             && !handle.modified_sym().is_modifier_key()
                         {
                             state.input.suppressed_keys.insert(keycode);
-                            overview_key = Some((keycode, handle.modified_sym()));
+                            // What it types, for its filter: no shortcut's.
+                            let typed = handle.modified_sym().key_char().filter(|c| {
+                                !c.is_control() && !(mods.ctrl || mods.alt || mods.logo)
+                            });
+                            overview_key = Some((keycode, handle.modified_sym(), typed));
                             return FilterResult::Intercept(None);
                         }
                         if let Some(action) = action {
@@ -531,11 +535,12 @@ impl Pila {
         if hide_shortcuts {
             self.hide_shortcuts();
         }
-        if let Some((keycode, sym)) = overview_key {
-            self.overview_key(sym);
-            // Held, it goes on (the arrows; Escape and Enter closed it).
+        if let Some((keycode, sym, typed)) = overview_key {
+            self.overview_key(sym, typed);
+            // Held, it goes on (the arrows, Backspace, what's typed; Escape
+            // and Enter closed it).
             if self.overview_open() {
-                self.start_binding_repeat(keycode, Repeated::OverviewKey(sym));
+                self.start_binding_repeat(keycode, Repeated::OverviewKey(sym, typed));
             }
         }
         if let Some(action) = action.flatten() {
@@ -588,7 +593,7 @@ impl Pila {
                         && state.window_menu.is_none()
                         && (!state.shortcuts_inhibited() || action.escapes_inhibitor())
                 }
-                Repeated::OverviewKey(_) => state.overview_open() && !state.is_locked(),
+                Repeated::OverviewKey(..) => state.overview_open() && !state.is_locked(),
             };
             if !allowed {
                 state.input.binding_repeat = None;
@@ -602,7 +607,7 @@ impl Pila {
                     action,
                     when_locked,
                 } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
-                Repeated::OverviewKey(sym) => state.overview_key(*sym),
+                Repeated::OverviewKey(sym, typed) => state.overview_key(*sym, *typed),
             }
             state.input.repeat_firing = false;
             if std::mem::take(&mut state.input.repeat_stopped) {

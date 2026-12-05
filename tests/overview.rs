@@ -1539,3 +1539,151 @@ close-button-position = {position:?}
         });
     }
 }
+
+/// Windows whose titles and app ids the filter tests type against.
+fn titled_windows(pila: &mut TestPila) -> Client {
+    let client = pila.client();
+    for (app, title) in [
+        ("editor", "notes.txt - Editor"),
+        ("browser", "Pila on GitHub"),
+        ("terminal", "two words"),
+    ] {
+        client.window(app).title(title).create();
+        pila.wait_focus(app);
+    }
+    client
+}
+
+fn slot_apps(state: &Value) -> Vec<String> {
+    let mut apps: Vec<String> = slots(state)
+        .iter()
+        .map(|s| s["app_id"].as_str().unwrap().to_string())
+        .collect();
+    apps.sort();
+    apps
+}
+
+fn type_text(pila: &mut TestPila, text: &str) {
+    for c in text.chars() {
+        match c {
+            ' ' => pila.key("space"),
+            c if c.is_uppercase() => pila.combo(&format!("Shift+{}", c.to_lowercase())),
+            c => pila.key(&c.to_string()),
+        }
+    }
+}
+
+/// Typing in the overview leaves only the windows whose title or app id has
+/// the text in it (whatever the case), the first of them selected; Backspace
+/// takes a character back, and Enter picks. No app gets the keys.
+#[test]
+fn typing_filters_the_windows_by_title_or_app_id() {
+    let mut pila = TestPila::start();
+    let client = titled_windows(&mut pila);
+    open(&mut pila);
+    type_text(&mut pila, "gIt");
+    let state = pila.wait("only the browser", |s| {
+        slot_apps(s) == ["browser"] && s["overview"]["filter"] == "gIt"
+    });
+    assert_eq!(state["overview"]["selected"], "browser");
+    for _ in 0..3 {
+        pila.key("BackSpace");
+    }
+    pila.wait("all three again", |s| {
+        slot_apps(s).len() == 3 && s["overview"]["filter"] == ""
+    });
+    // By the app id; a space is typed once there's text.
+    type_text(&mut pila, "term");
+    pila.wait("the terminal", |s| slot_apps(s) == ["terminal"]);
+    for _ in 0..4 {
+        pila.key("BackSpace");
+    }
+    type_text(&mut pila, "two w");
+    let state = pila.wait("by the title, with a space", |s| {
+        s["overview"]["filter"] == "two w"
+    });
+    assert_eq!(slot_apps(&state), ["terminal"]);
+    assert_eq!(state["overview"]["selected"], "terminal");
+    pila.key("Return");
+    let state = pila.wait("closed", |s| s["overview"]["open"] == false);
+    assert_eq!(state["focused"], "terminal");
+    client.roundtrip();
+    // Modifiers reach it, as ever: Super, and Shift for the capital.
+    const KEY_LEFTMETA: u32 = 125;
+    const KEY_LEFTSHIFT: u32 = 42;
+    assert!(
+        client
+            .keys()
+            .iter()
+            .all(|(key, _)| [KEY_LEFTMETA, KEY_LEFTSHIFT].contains(key)),
+        "{:?}",
+        client.keys()
+    );
+}
+
+/// With text that nothing matches, no window is shown or selected; Escape
+/// takes the text away first, and closes it only then.
+#[test]
+fn escape_clears_the_typed_text_before_closing() {
+    let mut pila = TestPila::start();
+    let _client = titled_windows(&mut pila);
+    open(&mut pila);
+    type_text(&mut pila, "zz");
+    let state = pila.wait("nothing matches", |s| s["overview"]["filter"] == "zz");
+    assert!(slots(&state).is_empty(), "{}", state["overview"]);
+    assert!(state["overview"]["selected"].is_null());
+    pila.key("Escape");
+    let state = pila.wait("the text gone", |s| s["overview"]["filter"] == "");
+    assert_eq!(state["overview"]["open"], true);
+    assert_eq!(slot_apps(&state).len(), 3);
+    pila.key("Escape");
+    pila.wait("closed", |s| s["overview"]["open"] == false);
+    // Opened again, it starts with no text.
+    let state = open(&mut pila);
+    assert_eq!(state["overview"]["filter"], "");
+}
+
+/// The text is shown in a field of its own on each output, above the
+/// windows, which make room for it; only while there's text.
+#[test]
+fn the_typed_text_is_shown_above_the_windows() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Options::default()
+    });
+    let _client = titled_windows(&mut pila);
+    let state = open(&mut pila);
+    assert!(state["overview"]["fields"].as_array().unwrap().is_empty());
+    type_text(&mut pila, "e");
+    let state = pila.wait("a field per output", |s| {
+        s["overview"]["fields"].as_array().unwrap().len() == 2
+    });
+    for field in state["overview"]["fields"].as_array().unwrap() {
+        let output = state["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == field["output"])
+            .unwrap();
+        let out = rect(&output["geometry"]);
+        let at = rect(&field["rect"]);
+        assert!(
+            at.0 >= out.0 && at.1 >= out.1 && at.0 + at.2 <= out.0 + out.2,
+            "{at:?} out of {out:?}"
+        );
+        for slot in slots(&state)
+            .iter()
+            .filter(|s| s["output"] == field["output"])
+        {
+            let place = rect(&slot["rect"]);
+            assert!(
+                place.1 > at.1 + at.3,
+                "{place:?} not below the field {at:?}"
+            );
+        }
+        // Drawn: not the dimmed wallpaper beside it.
+        let inside = pila.pixel((at.0 + 4) as f64, (at.1 + at.3 / 2) as f64);
+        let beside = pila.pixel((at.0 - 8) as f64, (at.1 + at.3 / 2) as f64);
+        assert_ne!(inside, beside, "the field at {at:?}");
+    }
+}

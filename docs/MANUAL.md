@@ -88,7 +88,7 @@ or login session, and **Alt** when running nested. Set `mod` in your config to `
 | `Mod+Tab`, `Mod+J` | Switch to the previously focused window; hold `Mod` and tap again to step further back |
 | `Mod+Shift+Tab` | Switch windows in reverse order |
 | `Alt+Tab`, `Alt+Shift+Tab` | Same as `Mod+Tab` / `Mod+Shift+Tab`, regardless of what `mod` is set to |
-| `Mod+W` | Toggle the overview (spreads workspace windows out; select with clicks or arrow keys + Enter; Escape closes) |
+| `Mod+W` | Toggle the overview (spreads workspace windows out; select with clicks or arrow keys + Enter; type to filter; Escape closes) |
 | `Mod+M` | Toggle maximize |
 | `Mod+N` | Minimize the focused window |
 | `Mod+F` | Toggle fullscreen |
@@ -223,6 +223,11 @@ takes you to the dialog; in `Mod+Tab` too the two are one entry.
 - Click a window (with the left button), or select it with the arrow keys (or pointer) and press
   Enter, to focus it. An arrow held goes on from window to window; when the selected window
   closes, the selection moves to the one nearest to it.
+- Type to find a window: only those whose title or app id contains the text (whatever the case)
+  stay, the first one selected, and the text shows above them. Backspace takes a character back,
+  Enter picks the selected window, and Escape clears the text (a second Escape closes the
+  overview). Space picks the selected window until you've typed something; then it's part of the
+  text.
 - The window under the pointer shows a close button on its top-right corner (`close-button-position`
   in `[overview]` moves it to the `top-left` corner, or above the middle of the top edge with
   `top-center`, clear of the title): a click there asks the app to close it, as `Mod+Shift+Q` does

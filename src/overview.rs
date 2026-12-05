@@ -3,7 +3,8 @@
 //! dimmed wallpaper; panels (upper layer surfaces) stay as they are. A click
 //! on a window, or the arrows and Enter, picks it (focused and raised as it
 //! closes); Escape, a click beside the windows or any other binding closes
-//! it.
+//! it. Typing filters the windows by title or app id (`Open::filter`),
+//! the text shown in a field above them.
 //!
 //! Nothing is drawn anew: each window is drawn as an animating one is, its
 //! frame mapped onto its place in the overview (`animation::FrameMap`), so
@@ -73,6 +74,10 @@ const STRIP_TOP: i32 = 24;
 /// A thumbnail's border, and the active or hovered one's.
 const THUMB_BORDER: i32 = 1;
 const THUMB_BORDER_MARKED: i32 = 3;
+/// The field showing what's typed (`Open::filter`), at the top of the
+/// windows' area: its width (at most), height, and its text's padding.
+const FIELD: (i32, i32) = (480, 36);
+const FIELD_PADDING: i32 = 12;
 
 /// The overview while it's open, or gliding closed.
 #[derive(Default)]
@@ -144,6 +149,9 @@ struct Open {
     /// A button held down on a window: its release picks it, or drops it
     /// on a workspace once it's dragged.
     press: Option<Press>,
+    /// What's been typed: only the windows with it in their title or app
+    /// id are shown (`matches`), and it's shown above them.
+    filter: String,
 }
 
 /// A press on a window in the overview.
@@ -210,6 +218,10 @@ struct Buffers {
     /// with every thumbnail of outputs of different sizes, and every
     /// thumbnail would be drawn again on every frame.
     thumb_backgrounds: HashMap<String, SolidColorBuffer>,
+    /// Each output's field of what's typed, by name, and the text drawn,
+    /// by text and buffer scale (only the last text's kept).
+    fields: HashMap<String, crate::panel::FrameBuffers>,
+    field_texts: HashMap<(String, i32), MemoryRenderBuffer>,
 }
 
 /// A window's place in the overview.
@@ -240,6 +252,9 @@ pub struct SceneOverview {
     pub close: Option<(Rectangle<i32, Logical>, bool)>,
     /// The workspace strips.
     pub thumbs: Vec<SceneThumb>,
+    /// What's typed, and where each output shows it (`Pila::overview_field`).
+    pub filter: String,
+    pub fields: Vec<(String, Rectangle<i32, Logical>)>,
     buffers: Rc<RefCell<Buffers>>,
     thumbnails: Rc<RefCell<Thumbnails>>,
     capture_thumbnails: Rc<RefCell<Thumbnails>>,
@@ -433,6 +448,37 @@ pub fn step(
         .map(|(i, _)| i)
 }
 
+/// Whether `window`'s title or app id has `filter` (lowercase) in it,
+/// whatever the case.
+fn matches(window: &Window, filter: &str) -> bool {
+    filter.is_empty()
+        || crate::foreign_toplevel::title(window)
+            .to_lowercase()
+            .contains(filter)
+        || crate::foreign_toplevel::app_id(window)
+            .to_lowercase()
+            .contains(filter)
+}
+
+/// The field showing what's typed, at the top of the windows' area
+/// `windows`, in the middle.
+fn field_rect(windows: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let w = FIELD.0.min(windows.size.w).max(1);
+    Rectangle::new(
+        (windows.loc.x + (windows.size.w - w) / 2, windows.loc.y).into(),
+        (w, FIELD.1).into(),
+    )
+}
+
+/// The windows' area `windows` with room left at its top for the field.
+fn under_field(windows: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let taken = (FIELD.1 + MARGIN / 2).min(windows.size.h - 1).max(0);
+    Rectangle::new(
+        (windows.loc.x, windows.loc.y + taken).into(),
+        (windows.size.w, windows.size.h - taken).into(),
+    )
+}
+
 fn center(r: &Rectangle<i32, Logical>) -> (f64, f64) {
     let r = r.to_f64();
     (r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0)
@@ -520,6 +566,7 @@ impl Pila {
             pointed: None,
             on_close: false,
             press: None,
+            filter: String::new(),
         });
         self.overview_laid_out();
         // Every output: windows move, and a fullscreen window's panels show.
@@ -610,14 +657,28 @@ impl Pila {
         self.activate_toplevel(window);
     }
 
-    /// A key pressed while it's open that's no binding: Escape closes it,
-    /// the arrows go from window to window, Enter picks the selected one.
-    pub(crate) fn overview_key(&mut self, sym: Keysym) {
+    /// A key pressed while it's open that's no binding: Escape takes what's
+    /// typed away, or closes it; the arrows go from window to window, Enter
+    /// (or Space, with nothing typed) picks the selected one; what it types
+    /// (`typed`) filters the windows, Backspace takes a character back.
+    pub(crate) fn overview_key(&mut self, sym: Keysym, typed: Option<char>) {
+        let Some(open) = self.overview.open.as_ref() else {
+            return;
+        };
+        let filtering = !open.filter.is_empty();
         let direction = match sym {
+            Keysym::Escape if filtering => return self.set_overview_filter(String::new()),
             Keysym::Escape => return self.close_overview(),
+            Keysym::BackSpace => {
+                let mut filter = open.filter.clone();
+                filter.pop();
+                return self.set_overview_filter(filter);
+            }
+            Keysym::space if filtering => {
+                return self.set_overview_filter(format!("{} ", open.filter));
+            }
             Keysym::Return | Keysym::KP_Enter | Keysym::space => {
-                let selected = self.overview.open.as_ref().and_then(|o| o.selected.clone());
-                match selected {
+                match open.selected.clone() {
                     Some(window) => self.pick_in_overview(&window),
                     None => self.close_overview(),
                 }
@@ -627,7 +688,13 @@ impl Pila {
             Keysym::Right => Direction::Right,
             Keysym::Up => Direction::Up,
             Keysym::Down => Direction::Down,
-            _ => return,
+            _ => {
+                if let Some(c) = typed {
+                    let filter = format!("{}{c}", open.filter);
+                    self.set_overview_filter(filter);
+                }
+                return;
+            }
         };
         let slots = self.overview_slots();
         let places: Vec<_> = slots.iter().map(|s| s.rect).collect();
@@ -644,6 +711,26 @@ impl Pila {
         if let Some(next) = next {
             self.select_in_overview(Some(slots[next].window.clone()));
         }
+    }
+
+    /// Show only the windows that match `filter`, the first of them
+    /// selected; every output is redrawn, its field with it.
+    fn set_overview_filter(&mut self, filter: String) {
+        let Some(open) = self.overview.open.as_mut() else {
+            return;
+        };
+        if open.filter == filter {
+            return;
+        }
+        open.filter = filter;
+        let first = self
+            .overview_slots()
+            .first()
+            .map(|slot| slot.window.clone());
+        if let Some(open) = self.overview.open.as_mut() {
+            open.selected = first;
+        }
+        self.queue_redraw();
     }
 
     /// Select `window` (the arrows, the pointer over it), redrawing the
@@ -975,7 +1062,10 @@ impl Pila {
     /// `output`'s workspace strip and the area its windows are laid out in.
     fn overview_areas(&self, output: &Output) -> Option<(Vec<Thumb>, Rectangle<i32, Logical>)> {
         let area = self.output_area(output, true)?;
-        let (rects, windows) = strip(area, self.config.workspaces);
+        let (rects, mut windows) = strip(area, self.config.workspaces);
+        if self.overview_field(output).is_some() {
+            windows = under_field(windows);
+        }
         let thumbs = rects
             .into_iter()
             .enumerate()
@@ -986,6 +1076,18 @@ impl Pila {
             })
             .collect();
         Some((thumbs, windows))
+    }
+
+    /// Where what's typed is shown on `output`, while there's some: at the
+    /// top of the windows' area, which the windows leave to it.
+    fn overview_field(&self, output: &Output) -> Option<Rectangle<i32, Logical>> {
+        let open = self.overview.open.as_ref()?;
+        if open.filter.is_empty() {
+            return None;
+        }
+        let area = self.output_area(output, true)?;
+        let (_, windows) = strip(area, self.config.workspaces);
+        Some(field_rect(windows))
     }
 
     /// Every output's workspace thumbnails, while it's open.
@@ -1021,9 +1123,16 @@ impl Pila {
         }
         let active = self.workspaces.active;
         let first_output = self.space.outputs().next().cloned();
+        let filter = self
+            .overview
+            .open
+            .as_ref()
+            .map(|open| open.filter.to_lowercase())
+            .unwrap_or_default();
         let mapped = self
             .space
             .elements()
+            .filter(|w| matches(w, &filter))
             .filter(|w| !crate::workspaces::is_override_redirect(w))
             .filter(|w| !crate::xwayland::is_managed_popup(w))
             .filter(|w| !self.goes_with_parent(w))
@@ -1036,6 +1145,7 @@ impl Pila {
             .minimized
             .iter()
             .filter(|w| self.workspace_of(w) == active && !self.goes_with_parent(w))
+            .filter(|w| matches(w, &filter))
             .filter_map(|w| {
                 let frame = frame_at(w, crate::workspaces::space_location(w));
                 let output = self
@@ -1300,6 +1410,17 @@ impl Pila {
             }),
             shown: self.overview_shown(self.animation_time()) as f32,
             thumbs: self.scene_thumbs(),
+            filter: self
+                .overview
+                .open
+                .as_ref()
+                .map(|open| open.filter.clone())
+                .unwrap_or_default(),
+            fields: self
+                .space
+                .outputs()
+                .filter_map(|o| Some((o.name(), self.overview_field(o)?)))
+                .collect(),
             buffers: self.overview.buffers.clone(),
             thumbnails: self.overview.thumbnails.clone(),
             capture_thumbnails: self.overview.capture_thumbnails.clone(),
@@ -1328,6 +1449,13 @@ impl Pila {
             "shown": shown,
             "textures": textures,
             "selected": open.selected.as_ref().map(crate::foreign_toplevel::app_id),
+            "filter": open.filter,
+            "fields": self.space.outputs().filter_map(|output| {
+                Some(serde_json::json!({
+                    "output": output.name(),
+                    "rect": rect(self.overview_field(output)?),
+                }))
+            }).collect::<Vec<_>>(),
             "dragging": open.press.as_ref().filter(|p| p.dragging).map(|p| crate::foreign_toplevel::app_id(&p.window)),
             "dragged": open.press.as_ref().filter(|p| p.dragging).map(|p| rect(p.rect(p.last))),
             "close_button": self.overview_close_button().map(|(window, at)| serde_json::json!({
@@ -1434,6 +1562,34 @@ pub fn overview_elements(
     let buffers = &mut *buffers;
     let shows = |rect: Rectangle<i32, Logical>| visible.is_none_or(|area| area.overlaps(rect));
     let mut elements = Vec::new();
+    // What's typed, in a field of the panels' look.
+    let buffer_scale = crate::scale::buffer_scale(scale);
+    buffers
+        .field_texts
+        .retain(|(text, s), _| *text == view.filter && *s == buffer_scale);
+    for (name, rect) in view.fields.iter().filter(|(_, rect)| shows(*rect)) {
+        let text = Point::from((FIELD_PADDING, 0));
+        elements.extend(crate::panel::label(
+            renderer,
+            &mut buffers.field_texts,
+            (view.filter.clone(), buffer_scale),
+            &view.filter,
+            colors.icon,
+            (rect.size.w - 2 * FIELD_PADDING, rect.size.h),
+            rect.loc + text,
+            origin,
+            scale,
+        ));
+        elements.extend(crate::panel::frame(
+            renderer,
+            buffers.fields.entry(name.clone()).or_default(),
+            *rect,
+            None,
+            colors,
+            origin,
+            scale,
+        ));
+    }
     if let Some(rect) = view.selected.map(outline_rect).filter(|r| shows(*r)) {
         let buffer = crate::panel::solid_buffer(
             &mut buffers.outline,
@@ -1598,6 +1754,19 @@ mod tests {
 
     fn size(w: i32, h: i32) -> Size<i32, Logical> {
         (w, h).into()
+    }
+
+    #[test]
+    fn the_field_is_at_the_top_of_the_windows_area_and_the_windows_under_it() {
+        let windows = rect(100, 200, 1000, 600);
+        let field = field_rect(windows);
+        assert_eq!(field, rect(360, 200, FIELD.0, FIELD.1));
+        let under = under_field(windows);
+        assert!(under.loc.y >= field.loc.y + field.size.h);
+        assert_eq!(under.loc.y + under.size.h, 800, "the bottom stays");
+        // Narrower than the field: as wide as the area; too short: never empty.
+        assert_eq!(field_rect(rect(0, 0, 300, 600)).size.w, 300);
+        assert!(under_field(rect(0, 0, 300, 10)).size.h >= 1);
     }
 
     #[test]

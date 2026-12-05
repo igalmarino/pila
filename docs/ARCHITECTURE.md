@@ -1244,7 +1244,13 @@ Key flows and invariants:
     shrink toward `DRAGGED_MAX` over `SHRINK_DISTANCE` (`dragged_rect`). Keyboard input goes to
     `overview_key` (Escape, arrows via `step`, Enter), repeated while held as a binding with
     `repeat = true` is (`input::Repeated`); a selected window that goes away leaves the selection
-    on the one whose place was nearest (`overview_laid_out`). Other bindings close the overview before
+    on the one whose place was nearest (`overview_laid_out`). What a key types (no Ctrl, Alt or
+    Super) goes into `Open::filter`: `overview_slots` keeps only the windows whose title or app id
+    contains it, whatever the case (`matches`), the first one selected (`set_overview_filter`);
+    Backspace takes a character back, Space is typed once there's text (it picks before), and
+    Escape empties it before it closes. While there's text, each output's windows' area leaves its
+    top to a field showing it (`Pila::overview_field`, `under_field`), drawn in the panels' look
+    with `panel::frame` and `panel::label`. Other bindings close the overview before
     running except `Action::keeps_overview` (overview, workspace switches, moves to workspace,
     keyboard layout). Workspace switches while open skip workspace slides (`show_workspace`).
   - *Hot corner and animations:* `hot_corner.rs` (`Pila::hot_corner` from `pointer_motion`)

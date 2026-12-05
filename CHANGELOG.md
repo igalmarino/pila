@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added:** typing in the overview finds a window: only those whose title or app id contains the
+  text stay, the first one selected for Enter; the text shows above them, and Escape clears it
+  before closing the overview.
 - **Changed:** in the overview an arrow key held goes on from window to window, and when the
   selected window closes the selection moves to the nearest one instead of to none.
 - **Changed:** in the overview only the left button picks a window, closes one or goes to a
