@@ -99,7 +99,7 @@ enum Step {
     Disconnect(usize),
     /// A new output.
     AddOutput(usize),
-    /// An output goes away (never the last).
+    /// An output goes away (the last one too).
     RemoveOutput(Pick),
     /// A locker locks the session, with a lock surface on every output.
     Lock,
@@ -435,7 +435,8 @@ impl Run {
                 }
             }
             Step::RemoveOutput(pick) => {
-                if self.outputs.len() > 1 {
+                // The last one too: windows open, fill and close with none.
+                if !self.outputs.is_empty() {
                     let name = self.outputs.remove(pick % self.outputs.len());
                     self.pila
                         .request(json!({ "cmd": "output_remove", "name": name }));

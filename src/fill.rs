@@ -147,23 +147,6 @@ impl Pila {
         let restore = &window.user_data().get_or_insert(RestoreGeometry::default).0;
 
         if maximized || fullscreen {
-            let usable = !fullscreen;
-            let output_geo = match output {
-                Some(output) => self.output_area(output, usable),
-                None => self.output_geometry_for_window(window, usable),
-            };
-            let Some(mut output_geo) = output_geo else {
-                debug!("no output to fill");
-                return;
-            };
-            if !fullscreen {
-                output_geo = crate::snap::gapped(output_geo, self.config.gaps);
-            }
-            // A maximized window's title bar stays visible above it; on an
-            // output too short for it, the window keeps a pixel.
-            let bar = decoration::layout_offset(window, fullscreen);
-            output_geo.loc.y += bar;
-            output_geo.size.h = (output_geo.size.h - bar).max(1);
             if let (Some(loc), false) = (mapped_loc, was_maximized || was_fullscreen) {
                 // The size it was last asked for, which it may not have drawn
                 // yet (a quick unmaximize, then fullscreen): what it has
@@ -190,6 +173,42 @@ impl Pila {
             if let Some(before) = before {
                 *restore.borrow_mut() = Some(before);
             }
+            let usable = !fullscreen;
+            let output_geo = match output {
+                Some(output) => self.output_area(output, usable),
+                None => self.output_geometry_for_window(window, usable),
+            };
+            let Some(mut output_geo) = output_geo else {
+                // No output at all (unplugged, or off the bus): the state is
+                // kept, and filled once one comes (`fixup_windows` refits).
+                debug!("no output to fill: the state waits for one");
+                if let Some(toplevel) = &toplevel {
+                    toplevel.with_pending_state(|state| {
+                        set_state(&mut state.states, xdg_toplevel::State::Maximized, maximized);
+                        set_state(
+                            &mut state.states,
+                            xdg_toplevel::State::Fullscreen,
+                            fullscreen,
+                        );
+                    });
+                }
+                if let Some(x11) = &x11 {
+                    let _ = x11.set_maximized(maximized);
+                    let _ = x11.set_fullscreen(fullscreen);
+                }
+                if let Some(toplevel) = toplevel.filter(|t| t.is_initial_configure_sent()) {
+                    toplevel.send_pending_configure();
+                }
+                return;
+            };
+            if !fullscreen {
+                output_geo = crate::snap::gapped(output_geo, self.config.gaps);
+            }
+            // A maximized window's title bar stays visible above it; on an
+            // output too short for it, the window keeps a pixel.
+            let bar = decoration::layout_offset(window, fullscreen);
+            output_geo.loc.y += bar;
+            output_geo.size.h = (output_geo.size.h - bar).max(1);
             if let Some(toplevel) = toplevel {
                 toplevel.with_pending_state(|state| {
                     set_state(&mut state.states, xdg_toplevel::State::Maximized, maximized);

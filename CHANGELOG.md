@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** a window that opened maximized or fullscreen while no monitor was connected opened
+  floating; it now fills the next monitor connected.
 - **Fixed:** a screen locker started with no monitor connected could wait forever to be told the
   session was locked (`swaylock -f` never went to the background); it's now told at once.
 - **Fixed:** the window menu could go on showing Maximize after its window was maximized meanwhile

@@ -2362,6 +2362,8 @@ Key flows and invariants:
   size within the window's limits as they are then (a minimum that grew meanwhile), moved back into
   the usable area if that made it larger (`within_area`); a window that
   started filled (no saved geometry) is restored to two thirds of its output, centered.
+  With no output at all to fill, the state is kept (pending xdg state, X11's) with no size, and
+  `fixup_windows` fills it once one comes.
   A client's request (`update_fill`) and a taskbar's (`toplevel_management.rs`) go through
   `request_fill_state`, which does nothing when asked for the state the window is in (GTK 4
   unsets fullscreen as a drag on its own title bar starts: `set_fill_state` would place a

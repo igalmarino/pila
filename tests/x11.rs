@@ -2195,6 +2195,39 @@ fn an_x11_window_maximized_before_it_maps_opens_maximized() {
     });
 }
 
+/// An X11 window that opens maximized while there's no output at all fills
+/// the next one plugged, as a Wayland one does.
+#[test]
+fn an_x11_window_maximized_with_no_output_fills_the_next_one() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    pila.request(json!({ "cmd": "output_remove", "name": "HEADLESS-1" }));
+    pila.wait("no output", |s| s["outputs"].as_array().unwrap().is_empty());
+    let id = x.unmapped_window("XApp", (300, 200), 0xff0000, false);
+    let states = [
+        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
+    ];
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            id,
+            x.atom("_NET_WM_STATE"),
+            AtomEnum::ATOM,
+            &states,
+        )
+        .unwrap();
+    x.conn.map_window(id).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("mapped", |s| x11_window(s, "XApp").is_some());
+    pila.request(json!({ "cmd": "output_add", "spec": "OTHER:1024x768" }));
+    pila.wait("filling OTHER", |s| {
+        x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]) == (0, 28, 1024, 740))
+    });
+}
+
 /// Snapping a maximized X11 window tells X it's no longer maximized: an app
 /// that reads its state (to draw its own maximize button) doesn't think it is.
 #[test]

@@ -513,6 +513,68 @@ fn unplugging_the_last_output_and_plugging_one_back_works() {
     let _ = state;
 }
 
+/// Windows opened while there's no output at all (a lone monitor that
+/// dropped off the bus, as some do once off): each comes onto the next
+/// output plugged with the size its state gives it, inside it.
+#[test]
+fn windows_opened_with_no_output_come_onto_the_next_one() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("before").size(400, 300).create();
+    pila.wait_focus("before");
+    pila.request(json!({ "cmd": "output_remove", "name": "HEADLESS-1" }));
+    pila.wait("no output", |s| s["outputs"].as_array().unwrap().is_empty());
+    client.window("plain").size(500, 400).create();
+    client.window("max").maximized().create();
+    client.window("full").fullscreen().create();
+    let minimized = client.window("minimized").size(300, 200).create();
+    pila.wait("all mapped", |s| {
+        ["plain", "max", "full", "minimized"]
+            .iter()
+            .all(|app| window_in(s, app).is_some())
+    });
+    client.request(minimized, |t| t.set_minimized());
+    pila.wait("minimized", |s| {
+        window_in(s, "minimized").unwrap()["minimized"] == true
+    });
+    pila.request(json!({ "cmd": "output_add", "spec": "OTHER:1024x768" }));
+    let state = pila.wait("each on OTHER", |s| {
+        ["before", "plain", "max", "full"]
+            .iter()
+            .all(|app| window_in(s, app).unwrap()["output"] == "OTHER")
+    });
+    let inside = |state: &Value, app: &str| {
+        let (x, y, w, h) = rect(&window_in(state, app).unwrap()["geometry"]);
+        assert!(
+            x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 768,
+            "{app}: {x},{y} {w}x{h}"
+        );
+        (x, y, w, h)
+    };
+    inside(&state, "before");
+    assert_eq!(inside(&state, "plain").2, 500);
+    let state = pila.wait("max and full fill OTHER", |s| {
+        rect(&window_in(s, "max").unwrap()["geometry"]).2 > 900
+            && rect(&window_in(s, "full").unwrap()["geometry"]) == (0, 0, 1024, 768)
+    });
+    inside(&state, "max");
+    assert_eq!(window_in(&state, "max").unwrap()["maximized"], true);
+    // The minimized one comes back onto it too.
+    pila.key_press("Super");
+    let mut state = pila.settle();
+    while state["focused"] != "minimized" {
+        pila.key("Tab");
+        state = pila.settle();
+        assert!(state["switch"].is_object(), "no switch: {state}");
+    }
+    pila.key_release("Super");
+    let state = pila.wait("minimized back", |s| {
+        window_in(s, "minimized").unwrap()["minimized"] == false
+    });
+    assert_eq!(window_in(&state, "minimized").unwrap()["output"], "OTHER");
+    inside(&state, "minimized");
+}
+
 // --- wlr-output-management ------------------------------------------------------
 
 fn last_serial(client: &Client) -> u32 {
