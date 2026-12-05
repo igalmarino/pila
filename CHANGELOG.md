@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** a snapped window that went fullscreen and back came back floating at its old size;
+  it now goes back to its half or quarter.
 - **Added:** an X11 taskbar or `wmctrl -c` can close an X11 window (`_NET_CLOSE_WINDOW`): the app is
   asked, as with the close button.
 - **Fixed:** a virtual keyboard whose keymap file was shorter than the size it gave crashed Pila

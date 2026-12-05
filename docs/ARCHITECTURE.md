@@ -2150,7 +2150,11 @@ Key flows and invariants:
   Snapping is floating geometry, not a fill state (but a change of the usable area refits it,
   as `fill.rs`'s `refit_to_usable_area` does filled windows): maximizing a snapped window
   (`set_fill_state_on`) or resizing it (`begin_resize`, keyboard resizes) calls
-  `forget_snap`, and maximizing keeps the pre-snap rect as the restore geometry.
+  `forget_snap`, and maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
+  from snapped stashes the side and that rect apart from `SnapState` (`SnapUnderFullscreen`,
+  `keep_snap_under_fullscreen`, so refits and output moves leave it alone) and leaving
+  fullscreen snaps it again to that side of its output (`snap_after_fullscreen`); maximizing
+  in between drops the stash.
   `MoveSurfaceGrab` previews the edge snap target (`Pila::snap_preview`, a solid element
   drawn just above the windows) and applies it on release; dragging a snapped or filled
   window first restores its old size under the cursor, once the pointer has moved

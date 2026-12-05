@@ -175,8 +175,19 @@ impl Pila {
                     .unwrap_or_else(|| window.geometry().size);
                 *restore.borrow_mut() = Some(Rectangle::new(loc, size));
             }
-            // A snapped window returns to where it was before snapping.
-            if let Some(before) = self.forget_snap(window) {
+            // A snapped window returns to where it was before snapping; one
+            // going fullscreen from its side returns to its side
+            // (`snap_after_fullscreen`).
+            let to_fullscreen = fullscreen && !maximized && !(was_maximized || was_fullscreen);
+            if maximized {
+                self.forget_snap_under_fullscreen(window);
+            }
+            let before = if to_fullscreen {
+                self.keep_snap_under_fullscreen(window)
+            } else {
+                self.forget_snap(window)
+            };
+            if let Some(before) = before {
                 *restore.borrow_mut() = Some(before);
             }
             if let Some(toplevel) = toplevel {
@@ -212,19 +223,32 @@ impl Pila {
             // a terminal configured to open maximized) two thirds of its
             // output, centered: left where it was, at a size of its own
             // choosing, it could end up in a corner straddling two outputs.
-            let saved = restore.borrow_mut().take().or_else(|| {
-                self.output_geometry_for_window(window, true).map(|area| {
-                    let size = (area.size.w * 2 / 3, area.size.h * 2 / 3).into();
-                    let bar = decoration::layout_offset(window, false);
-                    Rectangle::new(centered_location(area, size, bar), size)
-                })
-            });
-            // At the size the app allows now, inside the area if it grew.
-            let saved = saved.map(|rect| self.within_area(window, rect));
+            // One snapped before going fullscreen: its side again.
+            let resnapped = self.snap_after_fullscreen(window);
+            let saved = match resnapped {
+                Some((_, rect)) => {
+                    restore.borrow_mut().take();
+                    Some(rect)
+                }
+                None => {
+                    let saved = restore.borrow_mut().take().or_else(|| {
+                        self.output_geometry_for_window(window, true).map(|area| {
+                            let size = (area.size.w * 2 / 3, area.size.h * 2 / 3).into();
+                            let bar = decoration::layout_offset(window, false);
+                            Rectangle::new(centered_location(area, size, bar), size)
+                        })
+                    });
+                    // At the size the app allows now, inside the area if it grew.
+                    saved.map(|rect| self.within_area(window, rect))
+                }
+            };
             if let Some(toplevel) = toplevel {
                 toplevel.with_pending_state(|state| {
                     state.states.unset(xdg_toplevel::State::Maximized);
                     state.states.unset(xdg_toplevel::State::Fullscreen);
+                    if let Some((side, _)) = resnapped {
+                        crate::snap::set_tiled(state, side);
+                    }
                     state.size = saved.map(|r| r.size);
                 });
             }

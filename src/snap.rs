@@ -237,6 +237,38 @@ fn unset_tiled(state: &mut smithay::wayland::shell::xdg::ToplevelState) {
     }
 }
 
+/// `state` tiled on the edges `side` touches, and only those.
+pub(crate) fn set_tiled(state: &mut smithay::wayland::shell::xdg::ToplevelState, side: Side) {
+    use xdg_toplevel::State::*;
+    unset_tiled(state);
+    if side.touches_top() {
+        state.states.set(TiledTop);
+    }
+    if side.touches_bottom() {
+        state.states.set(TiledBottom);
+    }
+    if side.touches_left() {
+        state.states.set(TiledLeft);
+    }
+    if side.touches_right() {
+        state.states.set(TiledRight);
+    }
+}
+
+/// A snapped window gone fullscreen: its side and where it was before
+/// snapping, to snap it again as it leaves fullscreen
+/// (`Pila::snap_after_fullscreen`).
+#[derive(Default)]
+struct SnapUnderFullscreen(Cell<Option<(Side, Rectangle<i32, Logical>)>>);
+
+fn set_snap_under_fullscreen(window: &Window, state: Option<(Side, Rectangle<i32, Logical>)>) {
+    window
+        .user_data()
+        .get_or_insert(SnapUnderFullscreen::default)
+        .0
+        .set(state);
+}
+
 impl Pila {
     /// `side_rect` of `area` for `window`: under its title bar, with the
     /// configured gaps.
@@ -355,21 +387,9 @@ impl Pila {
     ) {
         if let Some(toplevel) = window.toplevel() {
             toplevel.with_pending_state(|state| {
-                use xdg_toplevel::State::*;
-                unset_tiled(state);
-                if let Some(side) = side {
-                    if side.touches_top() {
-                        state.states.set(TiledTop);
-                    }
-                    if side.touches_bottom() {
-                        state.states.set(TiledBottom);
-                    }
-                    if side.touches_left() {
-                        state.states.set(TiledLeft);
-                    }
-                    if side.touches_right() {
-                        state.states.set(TiledRight);
-                    }
+                match side {
+                    Some(side) => set_tiled(state, side),
+                    None => unset_tiled(state),
                 }
                 state.size = Some(rect.size);
             });
@@ -484,6 +504,45 @@ impl Pila {
             toplevel.with_pending_state(unset_tiled);
         }
         Some(before)
+    }
+
+    /// `window`, snapped, goes fullscreen: it stops being snapped but keeps
+    /// its side, to be snapped again as it leaves fullscreen
+    /// (`snap_after_fullscreen`). Where it was before snapping, as
+    /// `forget_snap`; `None` if it wasn't snapped.
+    pub(crate) fn keep_snap_under_fullscreen(
+        &mut self,
+        window: &Window,
+    ) -> Option<Rectangle<i32, Logical>> {
+        let (side, before) = snap_state(window)?;
+        self.forget_snap(window);
+        set_snap_under_fullscreen(window, Some((side, before)));
+        Some(before)
+    }
+
+    /// `window` filled otherwise (maximized): it won't go back to the side
+    /// it was snapped to before fullscreen.
+    pub(crate) fn forget_snap_under_fullscreen(&mut self, window: &Window) {
+        if window.user_data().get::<SnapUnderFullscreen>().is_some() {
+            set_snap_under_fullscreen(window, None);
+        }
+    }
+
+    /// `window` leaves fullscreen: snapped again to the side it had before
+    /// going fullscreen, if it had one. Its side and the rect it takes there
+    /// (the caller places it and sets its states, `set_tiled`).
+    pub(crate) fn snap_after_fullscreen(
+        &mut self,
+        window: &Window,
+    ) -> Option<(Side, Rectangle<i32, Logical>)> {
+        let (side, before) = window
+            .user_data()
+            .get::<SnapUnderFullscreen>()
+            .and_then(|s| s.0.take())?;
+        let area = self.usable_area_for(window)?;
+        let rect = self.window_side_rect(window, area, side);
+        set_snap_state(window, Some((side, before)));
+        Some((side, rect))
     }
 
     /// `snap <direction>` (Mod+arrows): one `step` from where it is.

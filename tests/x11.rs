@@ -2075,6 +2075,33 @@ fn net_wm_state_requests_maximize_and_fullscreen() {
     });
 }
 
+/// A snapped X11 window that asks for fullscreen and leaves it (a Wine game
+/// toggling it) comes back to its half, snapped.
+#[test]
+fn a_snapped_x11_window_leaving_fullscreen_is_snapped_again() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    pila.combo("Super+Left");
+    let state = pila.wait("snapped", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["geometry"]["w"] == 640)
+    });
+    let half = rect(&x11_window(&state, "XApp").unwrap()["geometry"]);
+    x.net_wm_state(id, true, &["_NET_WM_STATE_FULLSCREEN"]);
+    pila.wait("fullscreen", |s| {
+        x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]) == (0, 0, 1280, 800))
+    });
+    x.net_wm_state(id, false, &["_NET_WM_STATE_FULLSCREEN"]);
+    pila.wait("its half again, snapped", |s| {
+        x11_window(s, "XApp").is_some_and(|w| {
+            rect(&w["geometry"]) == half && w["fullscreen"] == false && !w["snapped"].is_null()
+        })
+    });
+}
+
 /// An X11 window of a fixed size (`WM_NORMAL_HINTS` minimum = maximum) isn't
 /// maximized, by its own `_NET_WM_STATE` request or a binding, nor resized
 /// from the keyboard.

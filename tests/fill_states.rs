@@ -226,6 +226,38 @@ fn maximizing_a_snapped_window_restores_to_before_the_snap() {
     });
 }
 
+/// A snapped window the app puts fullscreen (a video in a browser on half
+/// the screen) comes back to its half, snapped, as it leaves fullscreen.
+#[test]
+fn a_snapped_window_leaving_fullscreen_is_snapped_again() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let before = pila.geometry("a");
+    pila.combo("Super+Left");
+    let state = pila.wait("snapped", |s| {
+        window_in(s, "a").unwrap()["geometry"]["w"] == 640
+    });
+    let half = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    client.request(a, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+    });
+    client.request(a, |t| t.unset_fullscreen());
+    let state = pila.wait("its half again", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == half
+    });
+    assert!(!window_in(&state, "a").unwrap()["snapped"].is_null());
+    let c = client.last_configure(a);
+    assert!(c.has(states::TILED_LEFT) && !c.has(states::FULLSCREEN));
+    // Unsnapped, it goes back to where it was before the snap.
+    pila.combo("Super+Left");
+    pila.wait("restored", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == before
+    });
+}
+
 #[test]
 fn toplevel_bounds_are_the_usable_area() {
     let mut pila = TestPila::start();
