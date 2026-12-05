@@ -3,7 +3,7 @@
 //! sections that name a monitor rather than a connector.
 //!
 //! Only the 128-byte base block is read: it has all of this, so pila needs no
-//! EDID library (`smithay-drm-extras`' binds an old libdisplay-info). The make
+//! EDID library (`smithay-drm-extras`' would link libdisplay-info). The make
 //! stays the three-letter PNP code (`GSM`): the full name would take a table.
 //! Serials identify a person's hardware: they aren't logged.
 

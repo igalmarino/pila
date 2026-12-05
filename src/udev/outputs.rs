@@ -487,6 +487,10 @@ fn scan_device(state: &mut Pila, node: DrmNode) -> (Duration, usize) {
             DrmScanEvent::Disconnected {
                 crtc: Some(crtc), ..
             } => connector_disconnected(state, OutputId { node, crtc }),
+            // Modes that changed on a connector that stayed connected:
+            // `rescan_connected` looks at each of those below, its EDID
+            // too, which the scanner doesn't compare.
+            DrmScanEvent::Changed { .. } => {}
             _ => {}
         }
     }
@@ -494,8 +498,9 @@ fn scan_device(state: &mut Pila, node: DrmNode) -> (Duration, usize) {
     (probe, connectors)
 }
 
-/// What a connector scan found on a connector that stayed connected, which
-/// the scanner says nothing about (`rescanned`).
+/// What a connector scan found on a connector that stayed connected, of
+/// which the scanner reports only modes that changed, not another monitor
+/// (`rescanned`).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Rescan {
     /// Nothing that matters changed.
@@ -536,9 +541,10 @@ pub(super) fn rescanned<M: PartialEq>(
 }
 
 /// The connectors of `node` that stayed connected, which the scanner
-/// reports nothing for: one connected with no modes then (no output was
-/// made) gets its output once it lists some; one whose monitor or modes
-/// changed (`rescanned`) has them taken, or its output set up again.
+/// reports only for a change of modes (`DrmScanEvent::Changed`): one
+/// connected with no modes then (no output was made) gets its output once
+/// it lists some; one whose monitor or modes changed (`rescanned`) has them
+/// taken, or its output set up again.
 /// Outputs with a bad link are left to `retrain_bad_links`, which reads
 /// their modes again itself; with the session away nothing can be set up
 /// (the scan at `ActivateSession` sees it all).

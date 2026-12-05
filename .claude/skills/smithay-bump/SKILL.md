@@ -14,6 +14,8 @@ Always make a Smithay bump its own commit:
    - Rebase the `pila` branch onto the new upstream `rev` (or switch back to upstream Smithay once
      all carried fixes land—`Cargo.toml` names what fails without each fix: a test, the build, or
      a bare-metal `scripts/check`).
+   - `smithay-drm-extras` comes from the same git source and `rev` as `smithay`: move both
+     together, and update `Cargo.lock` and `fuzz/Cargo.lock` (CI builds with `--locked`).
 3. Run the full test suite (`cargo test`), `scripts/check --nested`, and `scripts/apps`, and ask
    the user to verify bare metal (`udev/`).
 4. Only once those pass: because the dev container has no git network access, move the fork's

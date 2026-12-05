@@ -7,6 +7,11 @@
 - **Fixed:** when the event loop fails (the seat lost, with seatd or logind gone), Pila still saves
   the windows' sessions, stops Xwayland and leaves the monitors' gamma as it found it before exiting,
   instead of exiting at once.
+- **Fixed:** on bare metal, unplugging a dock whose monitors hang off one DisplayPort port (MST)
+  removes its monitors: they used to stay as outputs nothing showed on, with windows and the
+  pointer left on them, and their CRTCs kept, so plugging the dock back could leave a monitor
+  without one.
+
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
   apps stop drawing, animating and decoding video in it, which saves battery; it's told at once
