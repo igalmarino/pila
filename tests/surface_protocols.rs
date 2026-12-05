@@ -938,6 +938,13 @@ fn dmabuf_feedback_switching_planes_sends_the_format_table_once() {
         zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
     };
     let mut pila = TestPila::start();
+    // Without a render node (Mesa's software device, as in CI) there's no
+    // feedback, and the global is version 3.
+    let answer = pila.try_request(json!({ "cmd": "dmabuf_feedback", "scanout": false }));
+    if answer["ok"] != true {
+        eprintln!("no render node: skipped ({answer})");
+        return;
+    }
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
@@ -953,12 +960,7 @@ fn dmabuf_feedback_switching_planes_sends_the_format_table_once() {
             .filter(|e| e.starts_with(event))
             .count()
     };
-    let answer = pila.try_request(json!({ "cmd": "dmabuf_feedback", "scanout": true }));
-    if answer["ok"] != true {
-        eprintln!("no render node: skipped ({answer})");
-        return;
-    }
-    for scanout in [false, true, false, true, false] {
+    for scanout in [true, false, true, false, true, false] {
         pila.request(json!({ "cmd": "dmabuf_feedback", "scanout": scanout }));
     }
     client.roundtrip();
