@@ -785,6 +785,38 @@ fn dragging_a_snapped_window_restores_its_size() {
     pila.release("left");
 }
 
+/// A snapped window gone fullscreen and dragged out of it floats at the size
+/// it had before the snap, under the pointer: it doesn't stay snapped, to be
+/// pulled back to its half by the next refit.
+#[test]
+fn a_snapped_window_dragged_out_of_fullscreen_floats() {
+    let (mut pila, client, window, (_, _, w, h)) = one_window(Decorations::Server);
+    pila.combo("Super+Left");
+    pila.wait("snapped", |s| {
+        window_in(s, "a").unwrap()["geometry"]["w"] == 640
+    });
+    client.request(window, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+    });
+    pila.move_to(640.0, 400.0);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(0.0, 100.0);
+    let state = pila.wait("out of fullscreen", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["fullscreen"] == false && a["geometry"]["w"] != 1280
+    });
+    pila.release("left");
+    pila.key_release("Super");
+    let a = window_in(&state, "a").unwrap();
+    assert!(a["snapped"].is_null(), "not snapped: {a}");
+    let (x, _, aw, ah) = rect(&a["geometry"]);
+    assert_eq!((aw, ah), (w, h), "the size it had before the snap");
+    assert_eq!(x, 640 - w / 2, "centered under the pointer");
+}
+
 #[test]
 fn resizing_a_snapped_window_forgets_the_snap() {
     let (mut pila, _client, _, _) = one_window(Decorations::Server);

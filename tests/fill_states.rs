@@ -291,14 +291,10 @@ fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
         rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
     });
     client.request(a, |t| t.unset_fullscreen());
-    pila.wait("out of fullscreen", |s| {
-        window_in(s, "a").unwrap()["fullscreen"] == false
+    pila.wait("back where it floated, not snapped", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["fullscreen"] == false && a["snapped"].is_null() && rect(&a["geometry"]) == floating
     });
-    pila.settle();
-    let state = pila.state();
-    let a_state = window_in(&state, "a").unwrap();
-    assert!(a_state["snapped"].is_null(), "floating still: {a_state}");
-    assert_eq!(pila.geometry("a"), floating);
 }
 
 #[test]

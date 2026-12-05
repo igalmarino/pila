@@ -1292,6 +1292,9 @@ impl Pila {
             let width = restore_geometry(window)
                 .map(|r| r.size.w)
                 .unwrap_or(window.geometry().size.w);
+            // Dragged out, it floats: not snapped again to the side it had
+            // before fullscreen (`snap_after_fullscreen`).
+            self.forget_snap_under_fullscreen(window);
             // It follows the pointer at once, no animation in the way.
             self.without_geometry_animation(|state| state.set_fill_state(window, false, false));
             // Keep the grab point on the title bar if pila draws one,
