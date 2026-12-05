@@ -11,6 +11,10 @@
   removes its monitors: they used to stay as outputs nothing showed on, with windows and the
   pointer left on them, and their CRTCs kept, so plugging the dock back could leave a monitor
   without one.
+- **Fixed:** on bare metal, a VR headset plugged in no longer takes one of the GPU's display
+  pipes (CRTCs) a monitor plugged after it would need; and a monitor left without one (more
+  monitors than the GPU can drive) says so in the log instead of staying dark in silence, and
+  comes on once another monitor frees one.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

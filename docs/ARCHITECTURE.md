@@ -481,9 +481,13 @@ Key flows and invariants:
     scanner (`smithay-drm-extras`, from Smithay's tree at its rev: it also reports connectors gone
     from the device's list, as an MST dock's are when unplugged) reports connectors connected or
     disconnected, and of those that stayed connected only a changed mode list
-    (`DrmScanEvent::Changed`, left to what follows), so after it each scan looks at those that
-    stayed connected (`rescan_connected`, session active): one that connected with no modes (no
-    output was made) gets its output once it lists some; on one with an output, another monitor
+    (`DrmScanEvent::Changed`, left to what follows). Its CRTCs come from
+    `outputs::DesktopCrtcMapper`: Smithay's `SimpleCrtcMapper` shown only connected connectors
+    that aren't `non-desktop`, so a VR headset doesn't take a CRTC a monitor needs; a connector
+    connected without a CRTC (more monitors than CRTCs) is a warning, and no output. After the scan,
+    Pila looks at those that stayed connected (`rescan_connected`, session active): one that
+    connected with no modes or no CRTC (no output was made) gets its output once it lists some or
+    a CRTC is freed; on one with an output, another monitor
     (its EDID, `edid::Monitor`) or the current mode gone sets the output up again
     (`connector_disconnected` then `connector_connected`, as a KVM switch or a dock that keeps the
     connector connected needs), and a changed list that keeps the mode is taken

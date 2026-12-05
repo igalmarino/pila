@@ -3,7 +3,9 @@
 
 use super::*;
 
+use smithay::reexports::drm::control::Device as ControlDevice;
 use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
+use smithay_drm_extras::drm_scanner::{CrtcMapper, SimpleCrtcMapper};
 
 /// The mode `config` asks for among a connector's `modes`, else its
 /// preferred mode, else its first.
@@ -491,7 +493,12 @@ fn scan_device(state: &mut Pila, node: DrmNode) -> (Duration, usize) {
             // `rescan_connected` looks at each of those below, its EDID
             // too, which the scanner doesn't compare.
             DrmScanEvent::Changed { .. } => {}
-            _ => {}
+            DrmScanEvent::Connected {
+                connector,
+                crtc: None,
+            } => connected_without_crtc(state, node, &connector),
+            // It had no CRTC, so no output either.
+            DrmScanEvent::Disconnected { crtc: None, .. } => {}
         }
     }
     rescan_connected(state, node);
@@ -574,12 +581,13 @@ fn rescan_connected(state: &mut Pila, node: DrmNode) {
             return;
         };
         let Some(surface) = data.outputs.get(&id) else {
-            // Skipped when it connected: it had no modes.
+            // Skipped when it connected: it had no modes, or no CRTC (one
+            // was freed since, `DesktopCrtcMapper`).
             if !info.modes().is_empty() && !is_non_desktop(&device.drm, &info) {
                 info!(
                     name = connector_name(&info),
                     modes = info.modes().len(),
-                    "a connector without modes lists some now"
+                    "a connector without an output (no modes or no CRTC then) gets one now"
                 );
                 connector_connected(state, info, id);
             }
@@ -1165,8 +1173,12 @@ pub(super) fn read_monitor(
 
 /// Whether the connector is marked `non-desktop` (VR headsets and the like).
 pub(super) fn is_non_desktop(drm: &PilaDrmOutputManager, connector: &connector::Info) -> bool {
-    let device = drm.device();
-    let Ok(props) = device.get_properties(connector.handle()) else {
+    non_desktop(drm.device(), connector.handle())
+}
+
+/// `is_non_desktop` on any DRM device (the CRTC mapper is given a bare one).
+fn non_desktop(device: &impl ControlDevice, connector: connector::Handle) -> bool {
+    let Ok(props) = device.get_properties(connector) else {
         return false;
     };
     props.into_iter().any(|(handle, value)| {
@@ -1175,6 +1187,68 @@ pub(super) fn is_non_desktop(drm: &PilaDrmOutputManager, connector: &connector::
                 && info.value_type().convert_value(value).as_boolean() == Some(true)
         })
     })
+}
+
+/// Which CRTC drives each connector: Smithay's `SimpleCrtcMapper` (the CRTC
+/// the boot display or the session before had on it, else the first free
+/// one its encoders can drive, kept while it stays connected), shown only
+/// the connectors Pila sets up: a VR headset (`non-desktop`), never shown,
+/// would take a CRTC a monitor plugged after it then goes without. A
+/// connector left without one is said in the log (`scan_device`).
+#[derive(Debug, Default)]
+pub(super) struct DesktopCrtcMapper(SimpleCrtcMapper);
+
+impl CrtcMapper for DesktopCrtcMapper {
+    fn map<'a>(
+        &mut self,
+        drm: &impl ControlDevice,
+        connectors: impl Iterator<Item = &'a connector::Info> + Clone,
+    ) {
+        // A connector left out loses its CRTC, as a disconnected one does.
+        self.0.map(
+            drm,
+            connectors.filter(|info| {
+                wants_crtc(info.state() == connector::State::Connected, || {
+                    non_desktop(drm, info.handle())
+                })
+            }),
+        );
+    }
+
+    fn crtc_for_connector(&self, connector: &connector::Handle) -> Option<crtc::Handle> {
+        self.0.crtc_for_connector(connector)
+    }
+}
+
+/// Whether a connector gets a CRTC (`DesktopCrtcMapper`): connected, and
+/// not `non_desktop`, which is read (property ioctls) only for a connected
+/// one.
+fn wants_crtc(connected: bool, non_desktop: impl FnOnce() -> bool) -> bool {
+    connected && !non_desktop()
+}
+
+/// A connector connected without a CRTC (`DesktopCrtcMapper`): a VR
+/// headset, which Pila doesn't show, or one more monitor than the GPU has
+/// CRTCs for (a laptop with three and a dock with three monitors), which
+/// stays dark; said in the log, as nothing else shows it. It comes on if a
+/// CRTC is freed (`rescan_connected`).
+fn connected_without_crtc(state: &Pila, node: DrmNode, connector: &connector::Info) {
+    let Some(Backend::Udev(data)) = &state.backend else {
+        return;
+    };
+    let name = connector_name(connector);
+    let headset = data
+        .devices
+        .get(&node)
+        .is_some_and(|device| is_non_desktop(&device.drm, connector));
+    if headset {
+        info!(name, "skipping non-desktop connector (e.g. a VR headset)");
+    } else {
+        warn!(
+            name,
+            "no CRTC left for the monitor (more monitors than the GPU can drive?): it stays off"
+        );
+    }
 }
 
 /// The transform that puts a panel mounted as its `panel orientation` says
@@ -1439,6 +1513,18 @@ mod tests {
         assert_eq!(
             fallback_order(0, &modes),
             (0..MAX_MODE_ATTEMPTS).collect::<Vec<_>>()
+        );
+    }
+
+    /// A VR headset gets no CRTC, so a monitor plugged after it isn't left
+    /// without one; a disconnected connector isn't asked about (no ioctls).
+    #[test]
+    fn only_connected_desktop_connectors_take_a_crtc() {
+        assert!(wants_crtc(true, || false));
+        assert!(!wants_crtc(true, || true), "a non-desktop connector");
+        assert!(
+            !wants_crtc(false, || panic!("read for a disconnected connector")),
+            "a disconnected connector"
         );
     }
 }

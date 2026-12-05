@@ -169,7 +169,7 @@ pub(super) struct OutputId {
 /// A GPU's display side: its DRM device and connectors.
 pub(super) struct GpuDevice {
     drm: PilaDrmOutputManager,
-    scanner: DrmScanner,
+    scanner: DrmScanner<DesktopCrtcMapper>,
     /// Its render node: its key in `UdevData::gpus`.
     render_node: DrmNode,
     /// Its DRM events (vblanks); a secondary GPU's is removed with it.
