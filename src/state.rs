@@ -324,6 +324,9 @@ pub struct InputState {
     /// The held modifiers the input method's keyboard set last, and those of
     /// them no physical key holds (`virtual_keyboard.rs`).
     pub echoed_modifiers: crate::virtual_keyboard::EchoedModifiers,
+    /// The modifiers each virtual keyboard on the seat's keymap set, to let
+    /// go of when it goes (`virtual_keyboard.rs`).
+    pub virtual_modifiers: Vec<crate::virtual_keyboard::SetModifiers>,
     /// The keys the input method's keyboard handed back pressed and hasn't
     /// released yet, by device: their release goes the same way, even once
     /// it no longer holds the keyboard (`virtual_keyboard.rs`).

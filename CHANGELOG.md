@@ -47,6 +47,8 @@
 - **Fixed:** an X11 window Pila raises without focusing it (one behind that its app maximizes) is
   raised for X too: X kept it below, and handed drags and pointer queries to the window it thought
   was on top.
+- **Fixed:** a virtual keyboard that holds a modifier (`wtype -M ctrl`) and goes away, ended or
+  killed, no longer leaves that modifier held for every key you type after.
 - **Fixed:** an input method (fcitx5) that crashes, or lets go of the keyboard, between handing
   a key back to the app and releasing it no longer leaves the key repeating in the app.
 - **Fixed:** an X11 window you minimize or send to another workspace no longer takes the

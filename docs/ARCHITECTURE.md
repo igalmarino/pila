@@ -153,8 +153,10 @@ Key flows and invariants:
   `InputState::virtual_keymap` says whose); the next physical key or the device going away
   brings the configured one back (`restore_configured_keymap`) from its saved text
   (`InputState::configured_keymap`, no recompile), with the layout and Caps/Num Lock from
-  before. A device with no keymap, or the configured one, doesn't swap. `apply_keyboard_config`
-  drops both. The input method's own (the client holding the keyboard grab,
+  before. A device with no keymap, or the configured one, doesn't swap: the held and latched
+  modifiers it sets with `modifiers` that weren't already (the masks are absolute) are let go as
+  it goes (`InputState::virtual_modifiers`; its locks stay), else a killed `wtype -M ctrl` would
+  leave Control held. `apply_keyboard_config` drops both. The input method's own (the client holding the keyboard grab,
   `InputMethodHandle::keyboard_grab_client`) is the exception: what it types are keys it
   hands back, and they go straight to the focus (`forward_input_method_key`; see "Input
   methods"). The ones it handed back pressed are kept (`InputState::handed_back_keys`):

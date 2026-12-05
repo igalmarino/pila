@@ -1700,6 +1700,48 @@ fn a_virtual_keyboards_modifiers_reach_the_app_and_bindings() {
     assert!(!saw_key(&app, 16, true));
 }
 
+/// A virtual keyboard on the seat's keymap that holds a modifier with
+/// `modifiers` (`wtype -M ctrl`) and goes away (destroyed, or its program
+/// killed) lets go of it: Control doesn't stay held for every key after.
+/// One the user held before isn't let go.
+#[test]
+fn a_virtual_keyboard_going_away_lets_go_of_its_modifiers() {
+    const SHIFT: u32 = 1;
+    const CONTROL: u32 = 4;
+    let last_depressed = |s: &common::client::Shared| {
+        s.events.iter().rev().find_map(|e| match e {
+            Ev::Modifiers { depressed, .. } => Some(*depressed),
+            _ => None,
+        })
+    };
+    for killed in [false, true] {
+        let mut pila = TestPila::start();
+        let app = pila.client();
+        app.window("editor").create();
+        pila.wait_focus("editor");
+        pila.key_press("Shift_L");
+        app.wait("Shift held", |s| last_depressed(s) == Some(SHIFT));
+        let mut typist = pila.client();
+        let keyboard = virtual_keyboard(&typist, &keymap_of(&app));
+        keyboard.modifiers(SHIFT | CONTROL, 0, 0, 0);
+        typist.flush();
+        app.wait("Control held", |s| {
+            last_depressed(s) == Some(SHIFT | CONTROL)
+        });
+        if killed {
+            typist.disconnect();
+        } else {
+            keyboard.destroy();
+            typist.flush();
+        }
+        app.wait("Control let go, Shift still held", |s| {
+            last_depressed(s) == Some(SHIFT)
+        });
+        pila.key_release("Shift_L");
+        app.wait("Shift let go", |s| last_depressed(s) == Some(0));
+    }
+}
+
 /// Typing on a virtual keyboard (an on-screen one) is the user being active.
 #[test]
 fn a_virtual_keyboard_counts_as_activity() {

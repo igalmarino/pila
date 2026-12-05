@@ -14,10 +14,12 @@
 //! - The configured keymap is kept as text (`InputState::configured_keymap`):
 //!   restoring it doesn't compile the xkb config again on the event loop.
 //! - A device with no keymap, or the configured one, types on the seat's state.
-//! - Modifiers set with `modifiers` apply to the shared state and aren't undone
-//!   when the device goes: the masks are absolute, so which bits were the
-//!   device's can't be told apart from other keyboards' (niri's reasoning).
-//!   But the held ones from the input method's keyboard: it echoes those of
+//! - Modifiers set with `modifiers` apply to the shared state. The masks are
+//!   absolute, so a device going away lets go only of the held and latched
+//!   ones it turned on itself, on the seat's keymap (`SetModifiers`): those
+//!   another keyboard held before stay; a device's own keymap going resets
+//!   xkb's state anyway. Its locks (Caps Lock) stay, as a key's would.
+//!   The held ones from the input method's keyboard are different: it echoes those of
 //!   the physical keys it got, maybe after their release, and they go with
 //!   the keys it hands back then (a quick Ctrl+a is still Ctrl+a). Those no
 //!   physical key holds last until the next physical key, which lets them go
@@ -68,6 +70,15 @@ pub struct EchoedModifiers {
     /// Those of them no physical key held then: what the next physical key
     /// lets go.
     beyond_held: u32,
+}
+
+/// The held and latched modifiers a virtual keyboard on the seat's keymap
+/// set with `modifiers` that weren't already (`InputState::virtual_modifiers`):
+/// what it going away lets go of.
+pub struct SetModifiers {
+    device: VirtualKeyboardDevice,
+    depressed: u32,
+    latched: u32,
 }
 
 /// The virtual keyboard a key event came from, if it did.
@@ -129,9 +140,22 @@ impl VirtualKeyboardHandler for Pila {
                     let others = (mods_latched, mods_locked, group);
                     self.hold_echoed_modifiers(mods_depressed, Some(others));
                 } else if let Some(keyboard) = self.seat.get_keyboard() {
+                    let before = keyboard.modifier_state().serialized;
                     keyboard.with_xkb_state(self, |mut context| {
                         context.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
                     });
+                    if self.input.virtual_keymap.is_none() {
+                        // On the seat's keymap: what it holds is let go when
+                        // it goes.
+                        let old = self.take_virtual_modifiers(&device);
+                        let (depressed, latched) = old.map_or((0, 0), |s| (s.depressed, s.latched));
+                        self.input.virtual_modifiers.push(SetModifiers {
+                            device,
+                            depressed: (depressed | (mods_depressed & !before.depressed))
+                                & mods_depressed,
+                            latched: (latched | (mods_latched & !before.latched)) & mods_latched,
+                        });
+                    }
                 }
             }
             // A new keymap is activated by the device's next key or modifiers.
@@ -149,6 +173,7 @@ impl VirtualKeyboardHandler for Pila {
                 if active {
                     self.restore_configured_keymap();
                 }
+                self.release_virtual_modifiers(&device);
             }
             _ => {}
         }
@@ -223,6 +248,34 @@ impl Pila {
                 now.layout_effective,
             )
         });
+    }
+
+    /// `device` gone: let go of the held and latched modifiers it set on the
+    /// seat's keymap that are still set (`SetModifiers`). The masks are
+    /// absolute, so only the bits it turned on itself: those another keyboard
+    /// held before stay.
+    fn release_virtual_modifiers(&mut self, device: &VirtualKeyboardDevice) {
+        let Some(set) = self.take_virtual_modifiers(device) else {
+            return;
+        };
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let now = keyboard.modifier_state().serialized;
+        let (depressed, latched) = (now.depressed & !set.depressed, now.latched & !set.latched);
+        if (depressed, latched) == (now.depressed, now.latched) {
+            return;
+        }
+        debug!("a virtual keyboard's modifiers let go as it goes");
+        keyboard.with_xkb_state(self, |mut context| {
+            context.set_modifier_mask(depressed, latched, now.locked, now.layout_effective)
+        });
+    }
+
+    fn take_virtual_modifiers(&mut self, device: &VirtualKeyboardDevice) -> Option<SetModifiers> {
+        let modifiers = &mut self.input.virtual_modifiers;
+        let index = modifiers.iter().position(|set| set.device == *device)?;
+        Some(modifiers.swap_remove(index))
     }
 
     /// Give the seat `device`'s keymap, unless it has it already.
