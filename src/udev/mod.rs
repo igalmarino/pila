@@ -183,6 +183,10 @@ pub(super) struct GpuDevice {
     /// until a retry activates it (`UdevData::retry_activation`,
     /// `recovery::RetryStep::Activate`).
     needs_activate: bool,
+    /// The backoff of those retries, the device's own: it may have no
+    /// output to hang them on (nothing plugged in, or what was unplugged
+    /// while away), and monitors plugged in later need it active.
+    activation: Recovery,
 }
 
 /// The renderer an output is set up or drawn with: on the primary GPU its
@@ -703,6 +707,7 @@ impl UdevData {
             return false;
         }
         device.needs_activate = false;
+        device.activation = Recovery::default();
         info!(gpu = %node, "DRM device resumed on a retry");
         let ids: Vec<OutputId> = self
             .outputs
@@ -717,29 +722,59 @@ impl UdevData {
         true
     }
 
-    /// Try activating `id`'s device again later (`activate_again`), with an
-    /// output's backoff: at `ActivateSession`, where it failed, and after
-    /// each retry that failed too. Its frames wait meanwhile.
-    fn retry_activation(&mut self, id: OutputId) {
-        let Some(surface) = self.outputs.get_mut(&id) else {
+    /// Try activating `node`'s device again later (`activate_again`), with
+    /// its own backoff (`GpuDevice::activation`): at `ActivateSession`,
+    /// where it failed, and after each retry that failed too. Its outputs'
+    /// frames wait meanwhile. Nothing if a retry is scheduled already.
+    fn retry_activation(&mut self, node: DrmNode) {
+        let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
-        let period = crate::frame_stats::refresh_period(&surface.output);
-        let retry = surface
-            .crtc_state
-            .recovery
-            .failed(recovery::Fault::NoMaster, period);
-        let failures = surface.crtc_state.recovery.failures();
-        if failures > 1 && surface.crtc_state.recovery.should_log() {
+        // The period only paces EBUSY's retries, not these.
+        let retry = device
+            .activation
+            .failed(recovery::Fault::NoMaster, Duration::ZERO);
+        let failures = device.activation.failures();
+        if failures > 1 && device.activation.should_log() {
             warn!(
-                gpu = %id.node,
+                gpu = %node,
                 failures,
                 retry_ms = retry.map(|d| d.as_secs_f64() * 1000.0),
                 "the DRM device still can't be resumed; trying again later"
             );
         }
-        if let Some(delay) = retry {
-            self.schedule_recovery(id, delay);
+        let Some(delay) = retry else {
+            return;
+        };
+        let timer = Timer::from_duration(delay);
+        let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
+            let Some(Backend::Udev(data)) = &mut state.backend else {
+                return TimeoutAction::Drop;
+            };
+            let Some(device) = data.devices.get_mut(&node) else {
+                // The GPU went away.
+                return TimeoutAction::Drop;
+            };
+            device.activation.retry();
+            let step = recovery::retry_step(data.session.is_active(), device.needs_activate);
+            // Away, `ActivateSession` tries again; activated meanwhile (by a
+            // frame's retry), nothing to do.
+            if step != recovery::RetryStep::Activate {
+                return TimeoutAction::Drop;
+            }
+            data.take_master();
+            if data.activate_again(node) {
+                activated(state, node);
+            } else {
+                data.retry_activation(node);
+            }
+            TimeoutAction::Drop
+        });
+        if let Err(err) = inserted {
+            warn!(err = %err.error, gpu = %node, "can't schedule activating the DRM device again");
+            if let Some(device) = self.devices.get_mut(&node) {
+                device.activation.retry();
+            }
         }
     }
 
@@ -770,17 +805,13 @@ impl UdevData {
                 surface.needs_redraw();
             }
             if step == recovery::RetryStep::Activate {
-                if !data.activate_again(id.node) {
+                if data.activate_again(id.node) {
+                    activated(state, id.node);
+                } else {
                     // Not left to the frame failing again: with nothing
                     // new to draw there may be no frame.
-                    data.retry_activation(id);
-                    return TimeoutAction::Drop;
+                    data.retry_activation(id.node);
                 }
-                data.schedule_render();
-                // As at `ActivateSession`: monitors plugged meanwhile, and
-                // those that couldn't come on without the device.
-                scan_connectors(state, Some(id.node));
-                state.apply_outputs();
                 return TimeoutAction::Drop;
             }
             data.schedule_render();
@@ -1177,6 +1208,17 @@ impl UdevData {
     }
 }
 
+/// `node`'s device was activated on a retry (`UdevData::activate_again`):
+/// as at `ActivateSession`, monitors plugged in meanwhile and those that
+/// couldn't come on without it come on, and its outputs are drawn.
+fn activated(state: &mut Pila, node: DrmNode) {
+    if let Some(Backend::Udev(data)) = &mut state.backend {
+        data.schedule_render();
+    }
+    scan_connectors(state, Some(node));
+    state.apply_outputs();
+}
+
 /// The primary node of the DRM device at `path` (a seat may name another):
 /// its key in `UdevData::devices`.
 fn primary_node(path: &Path) -> Result<DrmNode, Box<dyn std::error::Error>> {
@@ -1496,6 +1538,11 @@ pub fn init_udev(
                     // again later (`UdevData::retry_activation`).
                     for (node, device) in data.devices.iter_mut() {
                         device.needs_activate = false;
+                        // Failures of an earlier time back don't lengthen
+                        // this one's wait (but a retry still due stays).
+                        if !device.activation.blocks_render() {
+                            device.activation = Recovery::default();
+                        }
                         if let Err(err) = device.drm.lock().activate(true) {
                             error!(
                                 ?err,
@@ -1506,18 +1553,19 @@ pub fn init_udev(
                         }
                     }
                     let ids: Vec<_> = data.outputs.keys().copied().collect();
-                    for id in &ids {
-                        data.start_over(*id);
+                    for id in ids {
+                        data.start_over(id);
                     }
                     // A device that failed is activated again by a retry of
-                    // one of its outputs, the same backoff as a frame's.
-                    let mut retried: Vec<DrmNode> = Vec::new();
-                    for id in ids {
-                        let inactive = data.devices.get(&id.node).is_some_and(|d| d.needs_activate);
-                        if inactive && !retried.contains(&id.node) {
-                            retried.push(id.node);
-                            data.retry_activation(id);
-                        }
+                    // its own, whether it has outputs or not.
+                    let inactive: Vec<DrmNode> = data
+                        .devices
+                        .iter()
+                        .filter(|(_, d)| d.needs_activate)
+                        .map(|(node, _)| *node)
+                        .collect();
+                    for node in inactive {
+                        data.retry_activation(node);
                     }
                     // Powered on while away.
                     data.power_on_waiting(None);
@@ -1590,6 +1638,7 @@ pub fn init_udev(
                 render_node,
                 events: None,
                 needs_activate: false,
+                activation: Recovery::default(),
             },
         )]),
         outputs: HashMap::new(),

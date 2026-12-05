@@ -123,7 +123,7 @@ pub(super) enum RetryStep {
     /// The output's device didn't come back with the session (its
     /// `activate` failed: `GpuDevice::needs_activate`), so every frame fails
     /// with it inactive: activate it (DRM master first), and draw again, or
-    /// try again later (`UdevData::retry_activation`).
+    /// leave it to the device's own retry (`UdevData::retry_activation`).
     Activate,
     /// Take DRM master, in case losing it was the failure, and draw again.
     Retry,
@@ -367,9 +367,10 @@ mod tests {
     }
 
     /// A device whose activation failed when the session came back is
-    /// activated again by a retry of one of its outputs, ever later until
-    /// it works (`UdevData::retry_activation`, as no DRM master); a frame
-    /// failing with the device inactive meanwhile is retried too.
+    /// activated again by a retry of its own, ever later until it works
+    /// (`UdevData::retry_activation`, `GpuDevice::activation`, as no DRM
+    /// master); a frame failing with the device inactive meanwhile is
+    /// retried too.
     #[test]
     fn a_device_that_didnt_come_back_is_activated_by_a_retry() {
         assert_eq!(retry_step(true, true), RetryStep::Activate);

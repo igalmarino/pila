@@ -174,6 +174,7 @@ fn try_add_gpu(state: &mut Pila, path: &Path) -> Result<(), Box<dyn std::error::
             render_node,
             events: Some(events),
             needs_activate: false,
+            activation: super::recovery::Recovery::default(),
         },
     );
     info!(path = %path.display(), %render_node, "using another GPU for its monitors");

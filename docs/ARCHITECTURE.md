@@ -490,9 +490,11 @@ Key flows and invariants:
     displays a locked frame. `PauseSession` releases held keys; `ActivateSession` takes DRM master,
     resets devices (`activate(true)`: every connector off in one modeset, since another compositor
     may have left them on other CRTCs; a device whose `activate` fails, DRM master not granted, is
-    marked `GpuDevice::needs_activate` and activated again by a retry of one of its outputs, with a
-    frame failure's backoff, `UdevData::retry_activation` and `recovery::RetryStep::Activate`, its
-    outputs then starting over as below and `scan_connectors` and `apply_outputs` run for it),
+    marked `GpuDevice::needs_activate` and activated again by a retry of its own, keyed by the
+    device, not an output (it may have none, or lose the one it had while away), with a frame
+    failure's backoff, `GpuDevice::activation` and `UdevData::retry_activation`; a frame of one of
+    its outputs failing meanwhile tries too, `recovery::RetryStep::Activate`; its outputs then
+    start over as below and `scan_connectors` and `apply_outputs` run for it),
     resets `CrtcState` (`UdevData::start_over`), puts back the color settings another session may
     have left (`reset_color_properties`, as at connection), reapplies gamma (`reapply_gamma`,
     dropping mismatched sizes via `ramp_fits` and notifying `Pila::gamma_control_lost`), powers on
