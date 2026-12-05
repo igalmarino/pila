@@ -1027,7 +1027,8 @@ Key flows and invariants:
   its own widgets.
 - **Window switching** (`switcher.rs`): `focus_window` moves the window to the front of
   `Pila::windows.focus_history` (most recent first) unless a Mod+Tab is in progress (`Pila::windows.switch`,
-  a snapshot of that order). `cycle-focus`/`cycle-focus-back` step through the snapshot;
+  a snapshot of that order, `switch_order`: a modal dialog is its `modal_root`'s entry, in the
+  place of whichever of the two had the focus last). `cycle-focus`/`cycle-focus-back` step through the snapshot;
   the switch ends (`end_switch`, which records the choice) when Ctrl/Alt/Super are all
   released (checked after every key in `on_keyboard`), on a click, when a switching swipe
   lifts, on a workspace switch or move, on an activation from IPC or a taskbar, and in
@@ -1199,9 +1200,11 @@ Key flows and invariants:
   state dump has it (`switcher_view_json`) for the tests; `scripts/apps switcher` drives it with
   real apps on a headless Pila.
 - **Overview** (`overview.rs`, `overview` action, `Mod+W`): While `Pila::overview` is open, the
-  active workspace's windows (excluding override-redirect windows, including minimized ones) are
+  active workspace's windows (excluding override-redirect windows and modal dialogs with a
+  parent, `goes_with_parent`; including minimized ones) are
   laid out per output (`Pila::overview_slots` places each on `window_output`, or where a minimized
-  window restores) inside the usable area minus `MARGIN` and the workspace strip (`strip`, pure;
+  window restores; a modal dialog is drawn over its `modal_root`'s slot, `overview_riders` and
+  `rider_place`, with nothing to pick of its own, and left out while that window is dragged) inside the usable area minus `MARGIN` and the workspace strip (`strip`, pure;
   shown when `workspaces > 1`), arranged in rows at one shared downscale (`arrange`, pure; a
   window alone takes at most `LONE_SHARE` of the area each way). Slots recompute on demand so
   opening, closing, resizing, or minimizing windows needs no special bookkeeping; `overview_laid_out` (in `after_frames`) redraws changed outputs (`defer_redraws`)

@@ -5,6 +5,7 @@ mod common;
 
 use common::*;
 use std::time::{Duration, Instant};
+use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 
 /// Windows `names` opened in order (the last one focused).
 fn windows(pila: &mut TestPila, names: &[&str]) -> (Client, Vec<common::client::Window>) {
@@ -271,6 +272,62 @@ fn each_output_shows_its_own_windows() {
     assert_eq!(output_of("b"), "B");
     let b = slot(&state, "b");
     assert!(b.0 >= 1280, "on B: {b:?}");
+}
+
+/// A modal dialog goes with its window: no place of its own, drawn over
+/// its window's, which is selected when the dialog has the focus. A dialog
+/// that isn't modal (a palette) keeps its own place.
+#[test]
+fn a_modal_dialog_has_no_place_of_its_own() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("other").create();
+    pila.wait_focus("other");
+    let parent = client
+        .window("parent")
+        .size(600, 400)
+        .color([255, 30, 30, 200])
+        .create();
+    pila.wait_focus("parent");
+    let toplevel = client.toplevel(parent);
+    client
+        .window("palette")
+        .size(150, 100)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    pila.wait_focus("palette");
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(parent);
+    let dialog = client
+        .window("dialog")
+        .size(200, 120)
+        .color([255, 30, 200, 30])
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    let _ = dialog;
+    let state = open(&mut pila);
+    let mut places: Vec<String> = slots(&state)
+        .iter()
+        .map(|s| s["app_id"].as_str().unwrap().to_owned())
+        .collect();
+    places.sort();
+    assert_eq!(places, ["other", "palette", "parent"]);
+    assert_eq!(state["overview"]["selected"], "parent");
+    // Drawn over its window's place, inside it.
+    let (x, y) = center(slot(&state, "parent"));
+    pila.wait_pixel_is(x, y, "the dialog over its window", |px| {
+        px[1] > 150 && px[0] < 80
+    });
+    // Picking the window gives the dialog the focus.
+    pila.click_at(x, y);
+    pila.wait("closed", |s| s["overview"]["open"] == false);
+    assert_eq!(pila.settle()["focused"], "dialog");
 }
 
 #[test]

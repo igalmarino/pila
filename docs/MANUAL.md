@@ -216,7 +216,9 @@ unbind them with `"Alt+Tab" = "none"` and `"Alt+Shift+Tab" = "none"` under `[bin
 into the top-left corner of the screen (the hot corner; disabled over fullscreen windows and while a
 button is held). It spreads all windows on the active workspace (including minimized
 ones) across their respective monitors as live previews, scaled down so none overlap, over a dimmed
-wallpaper while keeping your bar visible.
+wallpaper while keeping your bar visible. A dialog that blocks its window (a modal one, such as a
+save dialog) is shown over that window's preview rather than on its own, and picking the window
+takes you to the dialog; in `Mod+Tab` too the two are one entry.
 
 - Click a window, or select it with the arrow keys (or pointer) and press Enter, to focus it.
 - The window under the pointer shows a close button on its top-right corner (`close-button-position`

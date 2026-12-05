@@ -77,7 +77,8 @@ impl Pila {
 
     /// Switchable windows on the active workspace (mapped or minimized),
     /// most recently focused first; windows never focused follow in stacking
-    /// order (top first).
+    /// order (top first). A modal dialog is its window's entry, in the place
+    /// of whichever of the two had the focus last (`modal_root`).
     fn switch_order(&mut self) -> Vec<Window> {
         let mut mapped: Vec<Window> = self.space.elements().rev().cloned().collect();
         let active = self.workspaces.active;
@@ -89,18 +90,24 @@ impl Pila {
                 .cloned(),
         );
         self.windows.focus_history.retain(IsAlive::alive);
-        let mut order: Vec<Window> = self
+        let mut order: Vec<Window> = Vec::new();
+        for window in self
             .windows
             .focus_history
             .iter()
             .filter(|w| mapped.contains(w))
-            .cloned()
-            .collect();
+        {
+            let root = self.modal_root(window);
+            if mapped.contains(&root) && !order.contains(&root) {
+                order.push(root);
+            }
+        }
         let never_focused: Vec<Window> = mapped
             .into_iter()
             .filter(|w| {
                 !crate::workspaces::is_override_redirect(w)
                     && !crate::xwayland::is_splash(w)
+                    && !self.goes_with_parent(w)
                     && !order.contains(w)
             })
             .collect();
@@ -124,11 +131,13 @@ impl Pila {
                 }
                 // Starting point: the focused window if it's in the list;
                 // with none focused (e.g. the last shown one was just
-                // minimized), the first step lands on the most recent.
+                // minimized), the first step lands on the most recent. A
+                // modal dialog focused stands for its window.
                 let focused = self.focused_window();
                 let index = focused
                     .as_ref()
-                    .and_then(|f| order.iter().position(|w| w == f))
+                    .map(|f| self.modal_root(f))
+                    .and_then(|f| order.iter().position(|w| *w == f))
                     .unwrap_or(if forward { order.len() - 1 } else { 0 });
                 Switch {
                     order,

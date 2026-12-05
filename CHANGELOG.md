@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Changed:** a modal dialog no longer has a place of its own in the overview, nor an entry of
+  its own in Mod+Tab: it's drawn over its window's place, and the two are one entry, both leading
+  to the dialog as before.
 - **Fixed:** in the overview, a window dropped on a thumbnail of another monitor's strip went to
   that workspace on its own monitor, or nowhere for the active workspace; it now goes to that
   monitor.

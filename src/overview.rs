@@ -497,7 +497,8 @@ impl Pila {
             crate::animation::log_overview_glide(true);
         }
         self.overview.open = Some(Open {
-            selected: self.focused_window(),
+            // A modal dialog has no place of its own: its window's.
+            selected: self.focused_window().map(|w| self.modal_root(&w)),
             laid_out: Vec::new(),
             hovered: None,
             pointed: None,
@@ -982,6 +983,7 @@ impl Pila {
             .space
             .elements()
             .filter(|w| !crate::workspaces::is_override_redirect(w))
+            .filter(|w| !self.goes_with_parent(w))
             .filter_map(|w| {
                 let frame = frame_at(w, self.space.element_location(w)?);
                 Some((w.clone(), self.window_output(w)?, frame))
@@ -990,7 +992,7 @@ impl Pila {
             .windows
             .minimized
             .iter()
-            .filter(|w| self.workspace_of(w) == active)
+            .filter(|w| self.workspace_of(w) == active && !self.goes_with_parent(w))
             .filter_map(|w| {
                 let frame = frame_at(w, crate::workspaces::space_location(w));
                 let output = self
@@ -1028,6 +1030,38 @@ impl Pila {
         slots
     }
 
+    /// The modal dialogs on the active workspace whose window has one of
+    /// `slots`: each drawn over that place (`rider_place`), with no place
+    /// of its own to pick or select.
+    fn overview_riders(&self, slots: &[Slot]) -> Vec<Slot> {
+        let active = self.workspaces.active;
+        let mapped = self
+            .space
+            .elements()
+            .filter_map(|w| Some((w, self.space.element_location(w)?)));
+        let minimized = self
+            .windows
+            .minimized
+            .iter()
+            .filter(|w| self.workspace_of(w) == active)
+            .map(|w| (w, crate::workspaces::space_location(w)));
+        mapped
+            .chain(minimized)
+            .filter(|(w, _)| self.goes_with_parent(w))
+            .filter_map(|(w, loc)| {
+                let root = self.modal_root(w);
+                let slot = slots.iter().find(|s| s.window == root)?;
+                let frame = frame_at(w, loc);
+                Some(Slot {
+                    window: w.clone(),
+                    output: slot.output.clone(),
+                    frame,
+                    rect: rider_place(slot.frame, slot.rect, frame),
+                })
+            })
+            .collect()
+    }
+
     /// The scene's windows as it shows them: each on its place, `shown` of
     /// the way there from where it is (minimized ones added behind, fading
     /// with it); while it's open, those it doesn't show are left out.
@@ -1059,10 +1093,27 @@ impl Pila {
                 }),
             }
         };
+        let dragging = self
+            .overview
+            .open
+            .as_ref()
+            .and_then(|open| open.press.as_ref())
+            .filter(|press| press.dragging)
+            .map(|press| press.window.clone());
+        // A dialog over a window dragged is left out until it's dropped.
+        let riders: Vec<Slot> = self
+            .overview_riders(&slots)
+            .into_iter()
+            .filter(|rider| Some(self.modal_root(&rider.window)) != dragging)
+            .collect();
         let mut drawn: Vec<SceneWindow> = windows
             .into_iter()
             .filter_map(|mut entry| {
-                let Some(slot) = slots.iter().find(|s| s.window == entry.window) else {
+                let Some(slot) = slots
+                    .iter()
+                    .chain(&riders)
+                    .find(|s| s.window == entry.window)
+                else {
                     return (!open).then_some(entry);
                 };
                 let frame = self
@@ -1073,7 +1124,12 @@ impl Pila {
                 Some(entry)
             })
             .collect();
-        for slot in slots.iter().filter(|s| self.is_minimized(&s.window)) {
+        // Minimized ones behind, a dialog in front of its window.
+        for slot in riders
+            .iter()
+            .chain(&slots)
+            .filter(|s| self.is_minimized(&s.window))
+        {
             let loc = crate::workspaces::space_location(&slot.window);
             let mut entry = self.scene_window_at(&slot.window, loc, focused, None, None);
             entry.effect = Some(effect(slot, slot.frame, shown as f32));
@@ -1249,6 +1305,40 @@ impl Pila {
             })).collect::<Vec<_>>(),
         })
     }
+}
+
+/// Where a modal dialog with frame `frame` is drawn over the place `place`
+/// of its window, whose frame is `under`: as much smaller as its window is,
+/// and smaller still if it wouldn't fit; where it is on its window, kept
+/// inside the place.
+fn rider_place(
+    under: Rectangle<i32, Logical>,
+    place: Rectangle<i32, Logical>,
+    frame: Rectangle<i32, Logical>,
+) -> Rectangle<i32, Logical> {
+    let ratio = |a: i32, b: i32| f64::from(a) / f64::from(b.max(1));
+    let root_scale = ratio(place.size.w, under.size.w);
+    let scale = root_scale
+        .min(ratio(place.size.w, frame.size.w))
+        .min(ratio(place.size.h, frame.size.h));
+    let size = Size::<i32, Logical>::from((
+        (f64::from(frame.size.w) * scale).round() as i32,
+        (f64::from(frame.size.h) * scale).round() as i32,
+    ));
+    let offset =
+        (crate::animation::center(frame) - crate::animation::center(under)).upscale(root_scale);
+    let center = crate::animation::center(place) + offset;
+    let max = place.loc + (place.size - size).to_point();
+    let loc = Point::<i32, Logical>::from((
+        // (Not `clamp`: rounding can make `max` the smaller by a pixel.)
+        ((center.x - f64::from(size.w) / 2.0).round() as i32)
+            .min(max.x)
+            .max(place.loc.x),
+        ((center.y - f64::from(size.h) / 2.0).round() as i32)
+            .min(max.y)
+            .max(place.loc.y),
+    ));
+    Rectangle::new(loc, size)
 }
 
 /// `window`'s frame (geometry and title bar) with its geometry at `loc`.
@@ -1465,6 +1555,27 @@ mod tests {
 
     fn size(w: i32, h: i32) -> Size<i32, Logical> {
         (w, h).into()
+    }
+
+    #[test]
+    fn a_modal_dialog_is_drawn_over_its_windows_place_and_inside_it() {
+        // The window at half its size; its dialog centered on it.
+        let under = rect(100, 100, 800, 600);
+        let place = rect(0, 0, 400, 300);
+        assert_eq!(
+            rider_place(under, place, rect(400, 300, 200, 200)),
+            rect(150, 100, 100, 100)
+        );
+        // Larger than its window: as large as fits, still centered.
+        assert_eq!(
+            rider_place(under, place, rect(0, 0, 1000, 1000)),
+            rect(50, 0, 300, 300)
+        );
+        // Off its window's corner: brought inside the place.
+        assert_eq!(
+            rider_place(under, place, rect(850, 650, 200, 200)),
+            rect(300, 200, 100, 100)
+        );
     }
 
     #[test]

@@ -131,6 +131,12 @@ impl Pila {
         }
     }
 
+    /// Whether `window` is a modal dialog that goes with its parent
+    /// (`modal_root`): no place of its own in the overview or Mod+Tab.
+    pub(crate) fn goes_with_parent(&self, window: &Window) -> bool {
+        is_modal(window) && self.modal_root(window) != *window
+    }
+
     /// Managed windows, on the `Space` (back to front) or off it.
     fn managed_windows(&self) -> impl Iterator<Item = &Window> {
         self.space
@@ -180,7 +186,6 @@ impl Pila {
             .collect()
     }
 
-    /// `window`'s ancestors, nearest first.
     /// The window a modal dialog blocks, up through modal dialogs of modal
     /// dialogs; `window` itself if it isn't a modal one.
     pub(crate) fn modal_root(&self, window: &Window) -> Window {
@@ -199,6 +204,7 @@ impl Pila {
         current
     }
 
+    /// `window`'s ancestors, nearest first.
     fn transient_ancestors(&self, window: &Window) -> Vec<Window> {
         let mut ancestors: Vec<Window> = Vec::new();
         let mut current = window.clone();

@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use std::time::Duration;
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 
 /// Windows `names` opened in order (the last one focused).
 fn windows(names: &[&str]) -> (TestPila, Client, Vec<common::client::Window>) {
@@ -41,6 +42,45 @@ fn mod_tab_switches_to_the_previous_window_and_ends_on_release() {
     let state = pila.wait("the switch to end", |s| s["switch"].is_null());
     assert_eq!(history(&state), vec!["a", "b"]);
     assert_eq!(state["focused"], "a");
+}
+
+/// A modal dialog is one entry with its window: Mod+Tab steps over the
+/// pair once, in the place the dialog's focus gives them, and going to
+/// the window gives the dialog the focus.
+#[test]
+fn a_modal_dialog_and_its_window_are_one_entry() {
+    let (mut pila, client, handles) = windows(&["other", "parent"]);
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(handles[1]);
+    client
+        .window("dialog")
+        .size(200, 120)
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    pila.key_press("Super");
+    pila.key("Tab");
+    let state = pila.wait_focus("other");
+    assert_eq!(state["switch"]["order"], json!(["parent", "other"]));
+    pila.key_release("Super");
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+    // Back: the dialog's focus counts as its window's, though the window
+    // itself had it longer ago than `other`.
+    pila.key_press("Super");
+    pila.key("Tab");
+    let state = pila.wait_focus("dialog");
+    assert_eq!(state["switch"]["order"], json!(["other", "parent"]));
+    pila.key_release("Super");
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("other");
+    pila.key_release("Super");
 }
 
 #[test]
