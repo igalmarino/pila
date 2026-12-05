@@ -1461,7 +1461,9 @@ Key flows and invariants:
   wait for: its copy is `capture_due` at once (`Pila::output_off`), presented a period after
   the last so that times still advance. `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
   `Captures::screencopy_trackers` (dropped on copy failure like `Session::start_over`). Mode/scale
-  changes or removed outputs fail pending frames immediately (`fail_screencopies_of`).
+  changes or removed outputs fail pending frames immediately (`fail_screencopies_of`). One frame
+  of a client's per output waits in the queue at a time (`enqueue_screencopy`): each region keeps
+  its own pace, so regions asked at once would each be rendered every refresh; the others fail.
 - **Blocked out of captures** (`block_out.rs`, rules' `block-out-from = "capture"`): the
   screen's scene is never marked. Every capture (ext-image-copy-capture, screencopy, screen
   casts, screenshots, the color picker, the share picker's previews) draws from

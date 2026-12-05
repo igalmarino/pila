@@ -1170,6 +1170,68 @@ fn turning_a_captured_output_changes_its_buffer_size() {
     client.wait_logged("new", "Ready");
 }
 
+/// Each region has its own one-frame-per-refresh pace, so a client asking
+/// for many regions of an output at once made every refresh render as many
+/// copies: one frame of a client's per output waits at a time, and the
+/// others fail. Another output's, or another client's, still goes.
+#[test]
+fn a_screencopy_frame_waiting_for_its_output_fails_another_of_that_client() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:640x480,B:640x480".into()),
+        ..Default::default()
+    });
+    pila.settle();
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let a = client.output("A");
+    let frame = |tag: &str, output: &wayland_client::protocol::wl_output::WlOutput, x: i32| {
+        let frame =
+            manager.capture_output_region(0, output, x, 0, 100, 100, &client.qh, tag.into());
+        client.flush();
+        client.wait_logged(tag, "BufferDone");
+        let (buffer, _) = client.capture_buffer((100, 100), Format::Xrgb8888);
+        (frame, buffer)
+    };
+    let (first, first_buffer) = frame("first", &a, 0);
+    let (second, second_buffer) = frame("second", &a, 200);
+    let (on_b, on_b_buffer) = frame("on_b", &client.output("B"), 0);
+    // All three at once, before any refresh.
+    first.copy(&first_buffer);
+    second.copy(&second_buffer);
+    on_b.copy(&on_b_buffer);
+    client.flush();
+    client.wait_logged("first", "Ready");
+    client.wait_logged("on_b", "Ready");
+    client.wait_logged("second", "Failed");
+    // Another client's isn't held back by this one's.
+    let other = pila.client();
+    let other_manager: ZwlrScreencopyManagerV1 = other.bind("zwlr_screencopy_manager_v1", 3);
+    let theirs = other_manager.capture_output_region(
+        0,
+        &other.output("A"),
+        0,
+        0,
+        100,
+        100,
+        &other.qh,
+        "theirs".into(),
+    );
+    let mine = manager.capture_output_region(0, &a, 200, 0, 100, 100, &client.qh, "mine".into());
+    other.flush();
+    client.flush();
+    other.wait_logged("theirs", "BufferDone");
+    client.wait_logged("mine", "BufferDone");
+    let (their_buffer, _) = other.capture_buffer((100, 100), Format::Xrgb8888);
+    let (my_buffer, _) = client.capture_buffer((100, 100), Format::Xrgb8888);
+    theirs.copy(&their_buffer);
+    other.flush();
+    mine.copy(&my_buffer);
+    client.flush();
+    other.wait_logged("theirs", "Ready");
+    // And once the first is done, the next of this client's goes.
+    client.wait_logged("mine", "Ready");
+}
+
 /// Two wlr-screencopy frames of one refresh period would be presented at the
 /// same time (its vblank): recorders that stamp frames with it, such as
 /// wf-recorder writing mp4, abort on a timestamp that doesn't advance (#17).

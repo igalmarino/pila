@@ -74,6 +74,16 @@ pub(crate) fn frame_target(frame: &ZwlrScreencopyFrameV1) -> Option<capture::Tar
     Some(capture::Target::Region(state.output.clone(), state.region))
 }
 
+/// The output a frame copies, while it's there.
+fn frame_output(frame: &ZwlrScreencopyFrameV1) -> Option<Output> {
+    frame
+        .data::<FrameData>()?
+        .locked()
+        .as_ref()?
+        .output
+        .upgrade()
+}
+
 /// What distinguishes the damage trackers of `copy_with_damage`: the
 /// manager (each client sees changes since *its* last copy), the output and
 /// the region (as x, y, w, h: `Rectangle` isn't hashable).
@@ -394,6 +404,21 @@ impl Pila {
             resource.failed();
             return;
         };
+        // One frame of a client's per output waits at a time: each region
+        // keeps its own pace (`PresentedKey`), so many regions asked at once
+        // would each be rendered at every refresh.
+        let waiting = self.capture.screencopies.iter().any(|frame| {
+            frame.id().same_client_as(&resource.id())
+                && frame_output(frame).as_ref() == Some(&output)
+        });
+        if waiting {
+            debug!(
+                output = output.name(),
+                "screencopy: a frame of this client's waits already"
+            );
+            resource.failed();
+            return;
+        }
         self.capture.screencopies.push(resource.clone());
         self.capture_indicator_changed();
         if self.output_off(&output) {
@@ -412,11 +437,7 @@ impl Pila {
     /// Fail the pending frames of an output that went away.
     pub fn fail_screencopies_of(&mut self, output: &Output) {
         self.capture.screencopies.retain(|frame| {
-            let gone = frame.data::<FrameData>().is_some_and(|d| {
-                d.locked()
-                    .as_ref()
-                    .is_some_and(|s| s.output.upgrade().as_ref() == Some(output))
-            });
+            let gone = frame_output(frame).as_ref() == Some(output);
             if gone {
                 frame.failed();
             }
