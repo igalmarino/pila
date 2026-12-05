@@ -2148,7 +2148,9 @@ Key flows and invariants:
     `_NET_WM_STATE` above, sticky and demands-attention requests are always on top, all workspaces
     and urgency (above, like any always-on-top window, stays below an active fullscreen one),
     and those marks go back to X wherever they change (`stacking.rs`'s setters,
-    `Pila::set_urgent`), since Smithay decides a TOGGLE from X's property; set before mapping (and
+    `Pila::set_urgent`), since Smithay decides a TOGGLE from X's property, and go from it, with
+    hidden (minimized), when the app withdraws the window (`unmapped_window`, as EWMH asks: else
+    a window mapped again would read them back as its app asking); set before mapping (and
     `WM_HINTS` urgency) they hold from `map_window_request`, a rule winning; the urgency hint
     acts only as it turns on or off (`Pila::x11_urgency_hint`), so hints rewritten for another
     field leave urgency from elsewhere alone; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only

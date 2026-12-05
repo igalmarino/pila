@@ -922,6 +922,64 @@ fn wait_net_wm_state(x: &X11, id: u32, state: &str, has: bool) {
     }
 }
 
+/// The states Pila wrote to an X11 window's `_NET_WM_STATE` (kept on top, on
+/// all workspaces, urgent, hidden when minimized) go when the app withdraws
+/// it, as EWMH asks: mapped again, they aren't read back as the app asking.
+#[test]
+fn x11_states_pila_wrote_dont_come_back_after_a_withdraw() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (200, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    pila.combo("Super+t");
+    pila.combo("Super+p");
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_ABOVE", true);
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_STICKY", true);
+    let client = pila.client();
+    let w = client.window("w").create();
+    pila.wait_focus("w");
+    x.net_wm_state(id, true, &["_NET_WM_STATE_DEMANDS_ATTENTION"]);
+    pila.wait("urgent", |s| {
+        x11_window(s, "XApp").unwrap()["urgent"] == true
+    });
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_DEMANDS_ATTENTION", true);
+    client.destroy(w);
+    let withdraw_and_map = |pila: &mut TestPila| {
+        x.conn.unmap_window(id).unwrap();
+        x.conn.flush().unwrap();
+        pila.wait("XApp withdrawn", |s| x11_window(s, "XApp").is_none());
+        for state in [
+            "_NET_WM_STATE_ABOVE",
+            "_NET_WM_STATE_STICKY",
+            "_NET_WM_STATE_DEMANDS_ATTENTION",
+            "_NET_WM_STATE_HIDDEN",
+        ] {
+            wait_net_wm_state(&x, id, state, false);
+        }
+        x.conn.map_window(id).unwrap();
+        x.conn.flush().unwrap();
+        pila.wait("XApp mapped again", |s| {
+            x11_window(s, "XApp").is_some_and(|w| w["mapped"] == true)
+        })
+    };
+    let state = withdraw_and_map(&mut pila);
+    let window = x11_window(&state, "XApp").unwrap();
+    assert_eq!(window["always_on_top"], false);
+    assert_eq!(window["all_workspaces"], false);
+    // Minimized (hidden in X), withdrawn and mapped again (a tray app's
+    // window shown again): not minimized.
+    pila.wait_focus("XApp");
+    pila.combo("Super+n");
+    pila.wait("minimized", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["minimized"] == true)
+    });
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_HIDDEN", true);
+    withdraw_and_map(&mut pila);
+    pila.wait_focus("XApp");
+}
+
 /// The states Pila keeps for an X11 window go back to X, so a TOGGLE (which
 /// X decides from them: `wmctrl -b toggle,above`) turns them off again and
 /// the app shows Pila's; and those an app sets before mapping (`mpv

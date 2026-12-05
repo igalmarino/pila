@@ -1274,6 +1274,15 @@ impl XwmHandler for Pila {
         }
         if !surface.is_override_redirect() {
             let _ = surface.set_mapped(false);
+            // Withdrawn: EWMH has the window manager remove its
+            // `_NET_WM_STATE`. The states Pila writes there would otherwise
+            // read back as its app asking when it maps again
+            // (`map_window_request`: kept on top, on all workspaces, urgent,
+            // minimized).
+            let _ = surface.set_above(false);
+            let _ = surface.set_sticky(false);
+            let _ = surface.set_demands_attention(false);
+            let _ = surface.set_hidden(false);
         }
         if was_focused {
             // A launcher closing over another one still open (its own

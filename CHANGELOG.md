@@ -6,6 +6,10 @@
   lock screen's background taken from a sleep hook after the monitors went off) waited for a frame
   that never came; it now gets what the monitor would show, and a window on such a monitor shared
   goes on at the share's pace instead of once a second.
+- **Fixed:** an X11 window minimized when its app hid it (a tray app's window closed to the tray)
+  came back minimized when the app showed it again; it now shows. Pila now removes the states it
+  wrote to the window (minimized, kept on top, on all workspaces, urgent) when its app withdraws
+  it, as the window manager standard asks.
 - **Added:** the overview shows each window's title under it, the selected one's on the accent
   color; a click on a title picks its window.
 - **Added:** typing in the overview finds a window: only those whose title or app id contains the
