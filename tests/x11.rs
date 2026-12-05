@@ -3352,6 +3352,35 @@ fn a_workspace_with_only_a_window_without_input_gets_no_focus() {
     });
 }
 
+/// A window that takes no input isn't a Mod+Tab entry (switching to it
+/// can't give it the keyboard) and never becomes the most recent window,
+/// so the focused window minimized gives the focus to none rather than
+/// leaving the keyboard on the window minimized.
+#[test]
+fn mod_tab_skips_an_x11_window_without_input() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let client = pila.client();
+    client.window("a").size(300, 200).create();
+    pila.wait_focus("a");
+    x11_window_without_input(&mut pila, &x, "XClock");
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.key_release("Super");
+    pila.stays("a focused, no switch", Duration::from_millis(300), |s| {
+        s["focused"] == "a" && s["switch"].is_null()
+    });
+    pila.combo("Super+n");
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").is_some_and(|w| w["minimized"] == true)
+    });
+    pila.stays("the keyboard on nothing", Duration::from_millis(300), |s| {
+        s["keyboard_focus"].is_null()
+    });
+}
+
 #[test]
 fn a_moved_x11_window_is_told_where_it_is() {
     let mut pila = TestPila::start();

@@ -2134,7 +2134,9 @@ Key flows and invariants:
     menu but mapped through the window manager, as Java does) is treated as an override-redirect
     one would be: no title bar (`decoration::is_ssd`), never focused, off Mod+Tab, the overview and
     taskbars, above the window it's set on as a transient.
-    A splash screen isn't in Mod+Tab either (`switch_order`); it and a window with
+    No window that takes no input is in Mod+Tab (`switch_order`) or the focus history
+    (`touch_focus_history`), and `focus_recent_window` skips one there too: focusing it can't
+    take the keyboard from a window minimized, parked or closed. A splash screen and a window with
     `_NET_WM_STATE_SKIP_TASKBAR` are off taskbars (`xwayland::skips_taskbar`, "Toplevel
     management"), though not off ext-foreign-toplevel-list, which captures name windows by. Moving a
     managed X11 window must call `x11_window_moved`; `X11Surface::last_configure()` holds X's

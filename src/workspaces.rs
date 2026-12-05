@@ -348,13 +348,15 @@ impl Pila {
     /// Focus the most recently used window on screen (or the top one, or
     /// none), e.g. after the focused one was minimized, closed or left the
     /// workspace, a launcher went away or the session was unlocked. Not the
-    /// top one first: an always-on-top window is always that.
+    /// top one first: an always-on-top window is always that. Never one
+    /// that takes no input (`focus_window` would only raise it, the keyboard
+    /// left on the window gone): none rather than that.
     pub(crate) fn focus_recent_window(&mut self) {
         let next = self
             .windows
             .focus_history
             .iter()
-            .find(|w| self.space.elements().any(|m| m == *w))
+            .find(|w| !crate::xwayland::takes_no_input(w) && self.space.elements().any(|m| m == *w))
             .cloned()
             .or_else(|| {
                 self.space

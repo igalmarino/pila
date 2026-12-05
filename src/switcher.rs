@@ -66,9 +66,15 @@ pub fn step(index: usize, len: usize, forward: bool) -> usize {
 }
 
 impl Pila {
-    /// Record that `window` got focus (called by `focus_window`).
+    /// Record that `window` got focus (called by `focus_window`). Not a
+    /// window that takes no input, never given the keyboard
+    /// (`xwayland::takes_no_input`): the most recent window is one to give
+    /// it back to.
     pub fn touch_focus_history(&mut self, window: &Window) {
-        if self.windows.switch.is_some() || crate::workspaces::is_override_redirect(window) {
+        if self.windows.switch.is_some()
+            || crate::workspaces::is_override_redirect(window)
+            || crate::xwayland::takes_no_input(window)
+        {
             return;
         }
         self.windows.focus_history.retain(|w| w != window);
@@ -77,7 +83,8 @@ impl Pila {
 
     /// Switchable windows on the active workspace (mapped or minimized),
     /// most recently focused first; windows never focused follow in stacking
-    /// order (top first). A modal dialog is its window's entry, in the place
+    /// order (top first), but those that take no input, which switching to
+    /// can't focus (`xwayland::takes_no_input`). A modal dialog is its window's entry, in the place
     /// of whichever of the two had the focus last (`modal_root`).
     fn switch_order(&mut self) -> Vec<Window> {
         let mut mapped: Vec<Window> = self.space.elements().rev().cloned().collect();
@@ -106,8 +113,7 @@ impl Pila {
             .into_iter()
             .filter(|w| {
                 !crate::workspaces::is_override_redirect(w)
-                    && !crate::xwayland::is_splash(w)
-                    && !crate::xwayland::is_managed_popup(w)
+                    && !crate::xwayland::takes_no_input(w)
                     && !self.goes_with_parent(w)
                     && !order.contains(w)
             })
