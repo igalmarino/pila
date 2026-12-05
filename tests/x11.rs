@@ -3312,6 +3312,46 @@ fn an_x11_window_on_another_workspace_is_hidden_from_x_too() {
     assert_eq!((geometry.width, geometry.height), (300, 200));
 }
 
+/// A mapped X11 window that takes no input (`WM_HINTS` input False: xclock).
+fn x11_window_without_input(pila: &mut TestPila, x: &X11, class: &str) -> u32 {
+    use x11rb::properties::WmHints;
+    let id = x.unmapped_window(class, (150, 150), 0xff0000, false);
+    let mut hints = WmHints::new();
+    hints.input = Some(false);
+    hints.set(&x.conn, id).unwrap();
+    x.conn.map_window(id).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait(&format!("{class} mapped"), |s| {
+        x11_window(s, class).is_some_and(|w| w["mapped"] == true)
+    });
+    id
+}
+
+/// Switching to a workspace whose only window takes no input leaves no
+/// window focused: the keyboard used to stay on the window left behind, on
+/// the workspace you left.
+#[test]
+fn a_workspace_with_only_a_window_without_input_gets_no_focus() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("XTerm", (300, 200), 0x0000ff);
+    pila.wait_focus("XTerm");
+    pila.combo("Super+2");
+    pila.wait("on 2, nothing focused", |s| {
+        s["workspace"] == 2 && s["focused"].is_null()
+    });
+    x11_window_without_input(&mut pila, &x, "XClock");
+    pila.combo("Super+1");
+    pila.wait_focus("XTerm");
+    pila.combo("Super+2");
+    pila.wait("on 2", |s| s["workspace"] == 2);
+    pila.stays("the keyboard on nothing", Duration::from_millis(300), |s| {
+        s["keyboard_focus"].is_null()
+    });
+}
+
 #[test]
 fn a_moved_x11_window_is_told_where_it_is() {
     let mut pila = TestPila::start();

@@ -318,18 +318,25 @@ impl Pila {
     }
 
     /// After a switch: the most recent of the workspace's own windows, or else
-    /// whatever `focus_recent_window` finds.
+    /// whatever `focus_recent_window` finds. Not one that takes no input,
+    /// which `focus_window` would only raise, leaving the keyboard on the
+    /// window parked.
     fn focus_arriving_window(&mut self) {
         let own = self
             .windows
             .focus_history
             .iter()
-            .find(|w| !is_on_all_workspaces(w) && self.space.elements().any(|m| m == *w))
+            .find(|w| {
+                !is_on_all_workspaces(w)
+                    && !crate::xwayland::takes_no_input(w)
+                    && self.space.elements().any(|m| m == *w)
+            })
             .or_else(|| {
-                self.space
-                    .elements()
-                    .rev()
-                    .find(|w| !is_override_redirect(w) && !is_on_all_workspaces(w))
+                self.space.elements().rev().find(|w| {
+                    !is_override_redirect(w)
+                        && !is_on_all_workspaces(w)
+                        && !crate::xwayland::takes_no_input(w)
+                })
             })
             .cloned();
         match own {

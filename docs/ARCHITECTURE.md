@@ -1086,7 +1086,7 @@ Key flows and invariants:
   active workspace. `switch_workspace` (refused while locked) ends Mod+Tab and popup grabs,
   swaps the windows (a window in Pila's move/resize grab comes along; other pointer
   grabs, e.g. a client's DnD, are left alone), focuses the most recent one of its own there
-  (`focus_arriving_window`) and refreshes pointer focus. The workspace it leaves becomes
+  (`focus_arriving_window`, never one that takes no input: else none) and refreshes pointer focus. The workspace it leaves becomes
   `Workspaces::previous`, which `workspace back` (`WorkspaceTarget::Back`, `workspaces::resolve`)
   goes to, so twice comes back. `move-to-workspace <n> follow` moves the window
   (`move_window_to_workspace`, which focuses the most recent window left) and then switches
