@@ -837,7 +837,7 @@ Key flows and invariants:
   maximizes or restores instead. A middle press on a title bar lowers the window with its family
   (`Pila::lower_family`, ending in `keep_on_top`), focusing nothing first; if it had the focus,
   the regular window now on top takes it, skipping always-on-top ones unless only those are left
-  (a picture-in-picture video shouldn't get the next key). A move keeps the window's top (its title bar's, if Pila draws
+  (a picture-in-picture video shouldn't get the next key), and those that take no input. A move keeps the window's top (its title bar's, if Pila draws
   one) inside the usable area of the output the pointer is on (`output_area`), so a top bar's
   exclusive zone never hides the bar the window is grabbed by; past it the pointer goes on alone,
   and onto another output the window follows. Escape during a move or resize (the keyboard filter, while
@@ -2326,7 +2326,7 @@ Key flows and invariants:
   side (`move_snapped_to`), and translates where it goes back to; the move animates
   (`animate_geometry`, see "Animations"). `focus_output` moves the pointer
   to the output's middle through `warp_pointer` (not if a client holds it) and focuses the top window
-  there. Outputs go by position, around the end.
+  there that takes input (else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent and remembers them (`Windows::desktop_shown`); again, `show_window` in their
   order. `show_window` and `place_new_window` forget them, so the next press starts over.

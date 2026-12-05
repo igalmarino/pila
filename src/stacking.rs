@@ -323,7 +323,8 @@ impl Pila {
     }
 
     /// Go to another output: the pointer to its middle, unless a client holds
-    /// it, and the focus to its top window. Not during a pointer grab.
+    /// it, and the focus to its top window that takes input (else none). Not
+    /// during a pointer grab.
     pub fn focus_output(&mut self, target: OutputTarget) {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
@@ -351,7 +352,11 @@ impl Pila {
             .space
             .elements()
             .rev()
-            .find(|w| !is_override_redirect(w) && self.window_output(w).as_ref() == Some(&to))
+            .find(|w| {
+                !is_override_redirect(w)
+                    && !crate::xwayland::takes_no_input(w)
+                    && self.window_output(w).as_ref() == Some(&to)
+            })
             .cloned();
         self.focus_window(top, SERIAL_COUNTER.next_serial());
         self.queue_redraw_pointer(at, middle, crate::redraw::Content::Sure);

@@ -3564,6 +3564,34 @@ fn a_lowered_window_gives_the_focus_to_one_that_takes_input() {
     pila.wait("the keyboard on A", |s| s["keyboard_focus"] == "A");
 }
 
+/// Going to another output (`focus-output`) focuses the top window there
+/// that takes input, not one that takes none, which would only be raised
+/// with the keyboard left on the other output.
+#[test]
+fn focus_output_skips_a_window_without_input() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    pila.move_to(1920.0, 400.0);
+    x.window("XB", (300, 200), 0x00ff00);
+    pila.wait_focus("XB");
+    x11_window_without_input(&mut pila, &x, "XClock");
+    pila.move_to(640.0, 400.0);
+    let client = pila.client();
+    client.window("a").size(300, 200).create();
+    pila.wait_focus("a");
+    let state = pila.state();
+    for class in ["XB", "XClock"] {
+        assert_eq!(window_in(&state, class).unwrap()["output"], "B", "{class}");
+    }
+    pila.combo("Super+o");
+    pila.wait("the keyboard on XB", |s| s["keyboard_focus"] == "XB");
+}
+
 #[test]
 fn a_moved_x11_window_is_told_where_it_is() {
     let mut pila = TestPila::start();
