@@ -40,6 +40,12 @@
   session still holds the display (DRM master) as the GPU is handed over, as seatd and logind
   may do: the GPU is opened again for up to 5 seconds until it comes with the display.
 
+- **Fixed:** an X11 app that stops taking a large clipboard it asked for (a hung app pasting) no
+  longer makes Pila hold all of it in memory: Pila reads the copying app's data only as fast as
+  the X11 app takes it.
+- **Fixed:** a window going on and off the screen as it is (fullscreen video, games, on bare
+  metal) is no longer sent the same table of buffer formats again each time, a new file
+  descriptor in the app each time, which an app that keeps them runs out of.
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
   apps stop drawing, animating and decoding video in it, which saves battery; it's told at once

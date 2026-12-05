@@ -1919,7 +1919,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "smithay"
 version = "0.7.0"
-source = "git+https://github.com/igalmarino/smithay.git?rev=699bdedce27900c7676a03639ad38f12ba07dd46#699bdedce27900c7676a03639ad38f12ba07dd46"
+source = "git+https://github.com/igalmarino/smithay.git?rev=b2035cee4814d17c6f13d94dd5aea8aa31a55ba3#b2035cee4814d17c6f13d94dd5aea8aa31a55ba3"
 dependencies = [
  "aliasable",
  "appendlist",
@@ -1996,7 +1996,7 @@ dependencies = [
 [[package]]
 name = "smithay-drm-extras"
 version = "0.1.0"
-source = "git+https://github.com/igalmarino/smithay.git?rev=699bdedce27900c7676a03639ad38f12ba07dd46#699bdedce27900c7676a03639ad38f12ba07dd46"
+source = "git+https://github.com/igalmarino/smithay.git?rev=b2035cee4814d17c6f13d94dd5aea8aa31a55ba3#b2035cee4814d17c6f13d94dd5aea8aa31a55ba3"
 dependencies = [
  "drm",
 ]

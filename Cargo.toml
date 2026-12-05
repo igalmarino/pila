@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "699bdedce27900c7676a03639ad38f12ba07dd46", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "b2035cee4814d17c6f13d94dd5aea8aa31a55ba3", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -103,13 +103,21 @@ pipewire = "0.10"
 # - `XdgForeignState::exported_surface`: the surface exported as a handle, so
 #   the share picker names an app without an app id by the window it asks
 #   from (`portal::an_app_without_an_app_id_is_named_by_its_window` doesn't
-#   build without).
+#   build without);
+# - an INCR transfer of a selection to an X11 app stops reading its Wayland
+#   source while a chunk waits for the app to take it
+#   (`x11::an_x11_app_that_stops_taking_a_large_clipboard_doesnt_grow_pilas_memory`
+#   fails without: Pila held all the source wrote);
+# - dmabuf feedback doesn't send a format table identical to the last one an
+#   object got
+#   (`surface_protocols::dmabuf_feedback_switching_planes_sends_the_format_table_once`
+#   fails without: a new fd in the client at each switch of plane).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags), rebase that branch on the new rev, or go back to
 # `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "699bdedce27900c7676a03639ad38f12ba07dd46"
+rev = "b2035cee4814d17c6f13d94dd5aea8aa31a55ba3"
 default-features = false
 features = [
     "backend_winit",

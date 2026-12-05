@@ -3204,7 +3204,6 @@ fn rss_kib(pid: u32) -> u64 {
 /// all of it: Pila stops reading from the source until it takes the one
 /// waiting.
 #[test]
-#[ignore = "bug: Smithay's window manager (xwm/mod.rs) reads a Wayland source to the end while an INCR chunk waits for the X11 requestor, holding all of it; fixed in the fork's next rev"]
 fn an_x11_app_that_stops_taking_a_large_clipboard_doesnt_grow_pilas_memory() {
     let mut pila = TestPila::start();
     let Some(x) = X11::connect(&mut pila) else {

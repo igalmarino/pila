@@ -932,7 +932,6 @@ fn a_dmabuf_buffer_ready_to_read_applies_at_once() {
 /// is, isn't sent the format table again when it's the same: each one is a
 /// new fd in the client, and apps that keep them run out.
 #[test]
-#[ignore = "bug: Smithay (dmabuf/mod.rs, DmabufFeedback::send) sends the format table, a new fd, with every feedback; fixed in the fork's next rev"]
 fn dmabuf_feedback_switching_planes_sends_the_format_table_once() {
     use wayland_protocols::wp::linux_dmabuf::zv1::client::{
         zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
