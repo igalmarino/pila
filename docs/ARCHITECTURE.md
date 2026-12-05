@@ -570,7 +570,10 @@ Key flows and invariants:
   checks only when `Pila::hidden_frames_dirty` is set — by a hidden surface committing with
   pending callbacks, by `update_primary_outputs` when a surface loses its primary output, by
   `map_window`, or when the previous timer fires — and asks for a redraw after that second while
-  such a surface waits, since nothing else may redraw; a captured window's hidden surfaces,
+  such a surface waits, since nothing else may redraw; a surface whose primary output is
+  turned off counts as shown nowhere (`output_power::is_off`, `frames_from`), and with every
+  output off the timer sends those callbacks itself (`send_hidden_frames`), nothing being
+  drawn; a captured window's hidden surfaces,
   off-space ones included, get theirs from its capture instead: see "Screen capture"); frame
   callback times and feedback both use `Pila::clock` (CLOCK_MONOTONIC). Once per event-loop
   iteration, however many outputs were drawn, `Pila::after_frames` (`state.rs`, from

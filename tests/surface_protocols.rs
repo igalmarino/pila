@@ -905,6 +905,70 @@ fn a_covered_window_gets_frame_callbacks_about_once_a_second() {
     assert!((2..=4).contains(&done), "{done} frame callbacks in 2.5 s");
 }
 
+/// An animating client: frame callbacks it gets in 2.5 s, a commit with
+/// one at a time.
+fn frame_callbacks_in_two_and_a_half_seconds(
+    client: &Client,
+    window: common::client::Window,
+) -> u32 {
+    let surface = client.surface(window);
+    let started = std::time::Instant::now();
+    let mut done = 0;
+    while started.elapsed() < std::time::Duration::from_millis(2500) {
+        let tag = format!("frame{done}");
+        let _frame = surface.frame(&client.qh, tag.clone());
+        client.draw(window, None);
+        client.wait_logged(&tag, "Done");
+        done += 1;
+    }
+    done
+}
+
+/// With every monitor off (`power-off-monitors`, as idling does) nothing is
+/// drawn, and a window's client still gets a frame callback about once a
+/// second, as a covered one does: one tied to them (EGL's swap) isn't
+/// frozen until the monitors come back.
+#[test]
+fn a_window_on_monitors_turned_off_gets_frame_callbacks_about_once_a_second() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.settle();
+    assert!(pila.msg(&["action", "power-off-monitors"]).status.success());
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    let done = frame_callbacks_in_two_and_a_half_seconds(&client, window);
+    assert!((2..=4).contains(&done), "{done} frame callbacks in 2.5 s");
+}
+
+/// One of two outputs turned off (wlr-output-power): a window on it gets
+/// frame callbacks about once a second from the other one's frames.
+#[test]
+fn a_window_on_an_output_turned_off_gets_frame_callbacks_about_once_a_second() {
+    use wayland_protocols_wlr::output_power_management::v1::client::{
+        zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1, zwlr_output_power_v1::Mode,
+    };
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Default::default()
+    });
+    pila.move_to(1920.0, 400.0);
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.wait("on B", |s| {
+        window_in(s, "a").is_some_and(|w| w["output"] == "B")
+    });
+    pila.settle();
+    let manager: ZwlrOutputPowerManagerV1 = client.bind("zwlr_output_power_manager_v1", 1);
+    let power = manager.get_output_power(&client.output("B"), &client.qh, "power".into());
+    power.set_mode(Mode::Off);
+    client.flush();
+    pila.wait("B off", |s| s["outputs"][1]["power"] == false);
+    let done = frame_callbacks_in_two_and_a_half_seconds(&client, window);
+    assert!((2..=4).contains(&done), "{done} frame callbacks in 2.5 s");
+}
+
 #[test]
 fn a_dmabuf_buffer_ready_to_read_applies_at_once() {
     let mut pila = TestPila::start();

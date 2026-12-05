@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an app on a monitor turned off (`power-off-monitors` when idle, or `wlopm --off`)
+  got no frame callbacks until it came back, so one that draws in step with them (EGL's swap)
+  froze; it now gets one about once a second, as a covered window does.
 - **Fixed:** a snapped window that went fullscreen and back came back floating at its old size;
   it now goes back to its half or quarter.
 - **Added:** an X11 taskbar or `wmctrl -c` can close an X11 window (`_NET_CLOSE_WINDOW`): the app is

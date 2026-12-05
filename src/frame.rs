@@ -182,6 +182,23 @@ fn paced_by(offscreen: Option<Output>, surface: &WlSurface, data: &SurfaceData) 
     offscreen.or_else(|| surface_primary_scanout_output(surface, data))
 }
 
+/// The output whose frames give `surface` its frame callbacks: as
+/// `paced_by`, but none while that output is off (`output_power::is_off`):
+/// shown nowhere, it gets them throttled from another output's frames, or
+/// with every output off from `schedule_hidden_frames`' timer.
+fn frames_from(
+    offscreen: Option<Output>,
+    surface: &WlSurface,
+    data: &SurfaceData,
+) -> Option<Output> {
+    paced_by(offscreen, surface, data).filter(|output| !crate::output_power::is_off(output))
+}
+
+/// A surface's primary output, unless it's off (`frames_from`).
+fn shown_on(surface: &WlSurface, data: &SurfaceData) -> Option<Output> {
+    frames_from(None, surface, data)
+}
+
 /// A layer surface's `offscreen` output for `paced_by`.
 fn layer_offscreen(effect: Option<&WindowEffect>) -> Option<Output> {
     effect.and_then(|effect| effect.output.clone())
@@ -202,14 +219,14 @@ pub fn send_frames(scene: &Scene, cursor: Option<&WlSurface>, output: &Output, t
         entry
             .window
             .send_frame(output, time, throttle, |surface, data| {
-                paced_by(entry.offscreen_output().flatten(), surface, data)
+                frames_from(entry.offscreen_output().flatten(), surface, data)
             });
     }
     for entry in scene.layers() {
         entry
             .layer
             .send_frame(output, time, throttle, |surface, data| {
-                paced_by(layer_offscreen(entry.effect.as_ref()), surface, data)
+                frames_from(layer_offscreen(entry.effect.as_ref()), surface, data)
             });
     }
     // The switcher's previews are live: their windows draw for its output.
@@ -245,19 +262,14 @@ pub fn send_frames(scene: &Scene, cursor: Option<&WlSurface>, output: &Output, t
         window.send_frame(output, time, None, |_, _| Some(output.clone()));
     }
     for surface in other_trees(scene, cursor) {
-        send_frames_surface_tree(
-            surface,
-            output,
-            time,
-            throttle,
-            surface_primary_scanout_output,
-        );
+        send_frames_surface_tree(surface, output, time, throttle, shown_on);
     }
 }
 
-/// Whether a surface shown on no output has frame callbacks waiting.
+/// Whether a surface shown on no output (or on one that's off) has frame
+/// callbacks waiting.
 pub(crate) fn hidden_and_waiting(surface: &WlSurface, data: &SurfaceData) -> bool {
-    surface_primary_scanout_output(surface, data).is_none()
+    shown_on(surface, data).is_none()
         && !data
             .cached_state
             .get::<SurfaceAttributes>()
@@ -290,6 +302,9 @@ impl Pila {
             for layer in layer_map_for_output(output).layers() {
                 layer.with_surfaces(&mut check);
             }
+            if let Some(lock) = self.lock_surface(output) {
+                with_surfaces_surface_tree(lock.wl_surface(), &mut check);
+            }
         }
         if !waiting {
             return;
@@ -299,13 +314,40 @@ impl Pila {
             state.hidden_frame_timer = false;
             state.hidden_frames_dirty = true;
             // Any output's redraw sends them (`send_frames`); one is enough,
-            // and it may well have nothing new to show.
-            let output = state.space.outputs().next().cloned();
-            if let Some(output) = output {
-                state.request_redraw_as(&output, crate::redraw::Content::Maybe);
+            // and it may well have nothing new to show. With every output
+            // off nothing is drawn: sent from here.
+            let output = state
+                .space
+                .outputs()
+                .find(|output| !crate::output_power::is_off(output))
+                .cloned();
+            match output {
+                Some(output) => state.request_redraw_as(&output, crate::redraw::Content::Maybe),
+                None => state.send_hidden_frames(),
             }
             TimeoutAction::Drop
         });
         self.hidden_frame_timer = inserted.is_ok();
+    }
+
+    /// With no output drawing (all off), the throttled frame callbacks of
+    /// the surfaces shown nowhere, as `send_frames` sends them.
+    fn send_hidden_frames(&self) {
+        let Some(output) = self.space.outputs().next() else {
+            return;
+        };
+        let time: Duration = self.clock.now().into();
+        let throttle = Some(HIDDEN_FRAME_THROTTLE);
+        for window in self.space.elements() {
+            window.send_frame(output, time, throttle, shown_on);
+        }
+        for each in self.space.outputs() {
+            for layer in layer_map_for_output(each).layers() {
+                layer.send_frame(output, time, throttle, shown_on);
+            }
+        }
+        for lock in self.space.outputs().filter_map(|o| self.lock_surface(o)) {
+            send_frames_surface_tree(lock.wl_surface(), output, time, throttle, shown_on);
+        }
     }
 }
