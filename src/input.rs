@@ -44,6 +44,14 @@ pub(crate) struct ModalKey {
     pub mods: smithay::input::keyboard::ModifiersState,
 }
 
+/// What a held key does again (`Pila::start_binding_repeat`).
+enum Repeated {
+    /// A binding with `repeat = true`.
+    Binding { action: Action, when_locked: bool },
+    /// A key the overview took (`Pila::overview_key`): the arrows.
+    OverviewKey(Keysym),
+}
+
 /// A left press on a title bar's drag area (`InputState::title_bar_press`).
 pub struct TitleBarPress {
     window: Window,
@@ -434,13 +442,19 @@ impl Pila {
                             && !handle.modified_sym().is_modifier_key()
                         {
                             state.input.suppressed_keys.insert(keycode);
-                            overview_key = Some(handle.modified_sym());
+                            overview_key = Some((keycode, handle.modified_sym()));
                             return FilterResult::Intercept(None);
                         }
                         if let Some(action) = action {
                             state.input.suppressed_keys.insert(keycode);
                             if sym.is_some_and(|sym| state.config.repeats(sym, mods)) {
-                                repeat_next = Some((keycode, action.clone(), when_locked));
+                                repeat_next = Some((
+                                    keycode,
+                                    Repeated::Binding {
+                                        action: action.clone(),
+                                        when_locked,
+                                    },
+                                ));
                             }
                             return FilterResult::Intercept(Some(action));
                         }
@@ -517,14 +531,18 @@ impl Pila {
         if hide_shortcuts {
             self.hide_shortcuts();
         }
-        if let Some(sym) = overview_key {
+        if let Some((keycode, sym)) = overview_key {
             self.overview_key(sym);
+            // Held, it goes on (the arrows; Escape and Enter closed it).
+            if self.overview_open() {
+                self.start_binding_repeat(keycode, Repeated::OverviewKey(sym));
+            }
         }
         if let Some(action) = action.flatten() {
             self.run_binding(action, serial, when_locked);
         }
-        if let Some((keycode, action, when_locked)) = repeat_next {
-            self.start_binding_repeat(keycode, action, when_locked);
+        if let Some((keycode, repeated)) = repeat_next {
+            self.start_binding_repeat(keycode, repeated);
         }
         if let Some(action) = tap_action {
             if action != Action::ShowShortcuts {
@@ -544,11 +562,12 @@ impl Pila {
         acted
     }
 
-    /// A binding with `repeat = true` was pressed and has run: run it again
-    /// while its key is held, after the keyboard's repeat delay and at its
-    /// rate, as xkb repeats a key for a client. Its release, another key's
-    /// press, `release_all_keys` or the lock stop it.
-    fn start_binding_repeat(&mut self, keycode: Keycode, action: Action, when_locked: bool) {
+    /// A binding with `repeat = true` was pressed and has run (or a key the
+    /// overview took: `Repeated`): run it again while its key is held, after
+    /// the keyboard's repeat delay and at its rate, as xkb repeats a key for a
+    /// client. Its release, another key's press, `release_all_keys` or the
+    /// lock stop it.
+    fn start_binding_repeat(&mut self, keycode: Keycode, repeated: Repeated) {
         self.stop_binding_repeat();
         let kb = &self.config.keyboard;
         // A rate of 0 turns repeat off, as for clients.
@@ -560,9 +579,17 @@ impl Pila {
         let timer = Timer::from_duration(delay);
         let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
             // The checks a press goes through (`on_keyboard`), again.
-            let allowed = (!state.is_locked() || action.runs_while_locked() || when_locked)
-                && state.window_menu.is_none()
-                && (!state.shortcuts_inhibited() || action.escapes_inhibitor());
+            let allowed = match &repeated {
+                Repeated::Binding {
+                    action,
+                    when_locked,
+                } => {
+                    (!state.is_locked() || action.runs_while_locked() || *when_locked)
+                        && state.window_menu.is_none()
+                        && (!state.shortcuts_inhibited() || action.escapes_inhibitor())
+                }
+                Repeated::OverviewKey(_) => state.overview_open() && !state.is_locked(),
+            };
             if !allowed {
                 state.input.binding_repeat = None;
                 return TimeoutAction::Drop;
@@ -570,7 +597,13 @@ impl Pila {
             // A held key is activity, though it sends nothing more.
             state.input_activity = true;
             state.input.repeat_firing = true;
-            state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), when_locked);
+            match &repeated {
+                Repeated::Binding {
+                    action,
+                    when_locked,
+                } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
+                Repeated::OverviewKey(sym) => state.overview_key(*sym),
+            }
             state.input.repeat_firing = false;
             if std::mem::take(&mut state.input.repeat_stopped) {
                 return TimeoutAction::Drop;

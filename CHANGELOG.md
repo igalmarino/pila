@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** in the overview an arrow key held goes on from window to window, and when the
+  selected window closes the selection moves to the nearest one instead of to none.
 - **Changed:** in the overview only the left button picks a window, closes one or goes to a
   workspace; a middle or right click on them does nothing.
 - **Changed:** what Xwayland writes to its error output (why it failed to start, a missing

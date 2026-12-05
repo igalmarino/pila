@@ -414,10 +414,6 @@ pub fn step(
     from: usize,
     direction: Direction,
 ) -> Option<usize> {
-    let center = |r: &Rectangle<i32, Logical>| {
-        let r = r.to_f64();
-        (r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0)
-    };
     let (fx, fy) = center(places.get(from)?);
     places
         .iter()
@@ -435,6 +431,26 @@ pub fn step(
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
+}
+
+fn center(r: &Rectangle<i32, Logical>) -> (f64, f64) {
+    let r = r.to_f64();
+    (r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0)
+}
+
+/// The window of `places` whose center is nearest to `was`'s.
+fn nearest<'a>(
+    was: Rectangle<i32, Logical>,
+    places: impl Iterator<Item = &'a (Window, Rectangle<i32, Logical>)>,
+) -> Option<Window> {
+    let (x, y) = center(&was);
+    places
+        .map(|(window, place)| {
+            let (px, py) = center(place);
+            (window, (px - x).powi(2) + (py - y).powi(2))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(window, _)| window.clone())
 }
 
 impl Action {
@@ -878,7 +894,8 @@ impl Pila {
 
     /// After each turn of the loop while it's open: an output whose places
     /// changed (a window opened, closed, moved or was minimized) is redrawn,
-    /// and a selected window that's gone leaves nothing selected.
+    /// and a selected window that's gone leaves the selection on the one
+    /// that was nearest to it.
     pub(crate) fn overview_laid_out(&mut self) {
         let Some(open) = self.overview.open.as_ref() else {
             return;
@@ -906,6 +923,21 @@ impl Pila {
             .selected
             .as_ref()
             .is_some_and(|w| !laid_out.iter().any(|(other, _)| other == w));
+        // The selection goes to the window that was nearest to its place.
+        let neighbour = selected_gone
+            .then(|| {
+                let (_, was) = open
+                    .laid_out
+                    .iter()
+                    .find(|(w, _)| Some(w) == open.selected.as_ref())?;
+                nearest(
+                    *was,
+                    open.laid_out
+                        .iter()
+                        .filter(|(w, _)| laid_out.iter().any(|(other, _)| other == w)),
+                )
+            })
+            .flatten();
         let pointed_gone = open
             .pointed
             .as_ref()
@@ -919,7 +951,7 @@ impl Pila {
         if let Some(open) = self.overview.open.as_mut() {
             open.laid_out = laid_out;
             if selected_gone {
-                open.selected = None;
+                open.selected = neighbour;
             }
             if pointed_gone {
                 open.pointed = None;

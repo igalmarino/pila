@@ -105,8 +105,10 @@ Key flows and invariants:
   are not forwarded to clients.
 
   - *Key repeat:* Bindings with `repeat = true` (`config::Binding::repeat`, parsed via
-    `config::BindingFile`) arm a calloop timer (`start_binding_repeat`) at `repeat-delay` then
-    `1 / repeat-rate` s, re-checking lock, window menu, and inhibitor state on each tick. Releasing
+    `config::BindingFile`), and the keys the overview takes, arm a calloop timer
+    (`start_binding_repeat`, with an `input::Repeated`) at `repeat-delay` then
+    `1 / repeat-rate` s, re-checking lock, window menu, and inhibitor state (the overview's: that
+    it's still open) on each tick. Releasing
     the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
     `InputState::repeat_firing` handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
@@ -1240,7 +1242,9 @@ Key flows and invariants:
     `move_window_to_workspace`, carrying its transient family and keeping minimized windows
     minimized (on their output); dropping elsewhere snaps back). Dragged windows
     shrink toward `DRAGGED_MAX` over `SHRINK_DISTANCE` (`dragged_rect`). Keyboard input goes to
-    `overview_key` (Escape, arrows via `step`, Enter); other bindings close the overview before
+    `overview_key` (Escape, arrows via `step`, Enter), repeated while held as a binding with
+    `repeat = true` is (`input::Repeated`); a selected window that goes away leaves the selection
+    on the one whose place was nearest (`overview_laid_out`). Other bindings close the overview before
     running except `Action::keeps_overview` (overview, workspace switches, moves to workspace,
     keyboard layout). Workspace switches while open skip workspace slides (`show_workspace`).
   - *Hot corner and animations:* `hot_corner.rs` (`Pila::hot_corner` from `pointer_motion`)

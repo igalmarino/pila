@@ -249,6 +249,80 @@ fn each_arrow_picks_a_window_its_way() {
     );
 }
 
+/// The app ids of the overview's places in a row, left to right.
+fn row_left_to_right(state: &Value) -> Vec<String> {
+    let mut row: Vec<(i64, i64, String)> = slots(state)
+        .iter()
+        .map(|s| {
+            let (x, y, ..) = rect(&s["rect"]);
+            (x, y, s["app_id"].as_str().unwrap().to_string())
+        })
+        .collect();
+    assert!(
+        row.windows(2).all(|p| p[0].1 == p[1].1) || row.len() < 2,
+        "not one row: {row:?}"
+    );
+    row.sort();
+    row.into_iter().map(|(.., app)| app).collect()
+}
+
+/// An arrow held goes on from window to window at the keyboard's repeat
+/// delay and rate, and stops when it's released.
+#[test]
+fn a_held_arrow_goes_on_from_window_to_window() {
+    let mut pila = TestPila::with_config("[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n");
+    let (_client, _) = windows(&mut pila, &["a", "b", "c"]);
+    let state = open(&mut pila);
+    let row = row_left_to_right(&state);
+    // From the left end, tapping.
+    for _ in 0..3 {
+        pila.key("Left");
+    }
+    pila.wait("the leftmost selected", |s| {
+        s["overview"]["selected"] == row[0].as_str()
+    });
+    pila.key_press("Right");
+    pila.wait("the rightmost selected, held", |s| {
+        s["overview"]["selected"] == row[2].as_str()
+    });
+    pila.key_release("Right");
+    // Back one with a tap: the repeat ended with the release.
+    pila.key("Left");
+    pila.stays("one step back", Duration::from_millis(400), |s| {
+        s["overview"]["selected"] == row[1].as_str()
+    });
+}
+
+/// The selected window closing leaves the selection on the window nearest
+/// to its place, not on none.
+#[test]
+fn the_selection_goes_to_a_neighbour_when_its_window_closes() {
+    let mut pila = TestPila::start();
+    let (client, mut handles) = windows(&mut pila, &["a", "b", "c"]);
+    let state = open(&mut pila);
+    let row = row_left_to_right(&state);
+    // The middle one, whose neighbours are both as near.
+    while pila.state()["overview"]["selected"] != row[1].as_str() {
+        pila.key("Left");
+        pila.settle();
+    }
+    let middle = ["a", "b", "c"].iter().position(|a| *a == row[1]).unwrap();
+    client.destroy(handles.remove(middle));
+    let state = pila.wait("its place gone", |s| slots(s).len() == 2);
+    let selected = state["overview"]["selected"].as_str().map(str::to_string);
+    assert!(
+        selected.as_deref() == Some(row[0].as_str())
+            || selected.as_deref() == Some(row[2].as_str()),
+        "selected {selected:?} after {} closed: {}",
+        row[1],
+        state["overview"]
+    );
+    // And Enter picks it.
+    pila.key("Return");
+    let state = pila.wait("closed", |s| s["overview"]["open"] == false);
+    assert_eq!(state["focused"].as_str(), selected.as_deref());
+}
+
 #[test]
 fn a_key_that_isnt_a_binding_reaches_no_window_and_another_binding_closes_it_and_runs() {
     let mut pila = TestPila::start();
