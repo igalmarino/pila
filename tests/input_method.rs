@@ -181,6 +181,67 @@ fn the_input_method_gets_the_keys_and_hands_back_those_it_doesnt_use() {
     assert_eq!(count(&ime, "ime_grab", "key: 16"), 2);
 }
 
+/// A key an input method handed back pressed, with the physical key already
+/// let go (its release went to the input method), is released in the
+/// window when the input method dies, and when it releases it after letting
+/// go of the keyboard: else the app would hold it, repeating, forever.
+#[test]
+fn a_key_an_input_method_handed_back_is_released_when_it_dies_or_lets_go() {
+    for dies in [true, false] {
+        key_handed_back_then(dies);
+    }
+}
+
+/// The input method hands back q pressed, gets its release, and dies
+/// (`dies`) or lets go of the keyboard and hands back the release.
+fn key_handed_back_then(dies: bool) {
+    let (mut pila, app, _text_input, mut ime, input_method) = typing_in_a((10, 10, 2, 20));
+    let grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
+    ime.roundtrip();
+    app.clear_events();
+    pila.key_press("q");
+    ime.wait("the press", |s| {
+        s.log
+            .iter()
+            .any(|l| l.tag == "ime_grab" && l.event.contains("key: 16"))
+    });
+    keyboard.key(1, KEY_Q, 1);
+    ime.flush();
+    app.wait("q from the input method", |s| {
+        s.events.contains(&Ev::Key {
+            key: KEY_Q,
+            pressed: true,
+        })
+    });
+    pila.key_release("q");
+    ime.wait("the release", |s| {
+        s.log
+            .iter()
+            .filter(|l| l.tag == "ime_grab" && l.event.contains("key: 16"))
+            .count()
+            == 2
+    });
+    if dies {
+        ime.disconnect();
+    } else {
+        grab.release();
+        ime.roundtrip();
+        pila.wait("no grab", |s| s["keyboard_grab"] != "input_method");
+        keyboard.key(2, KEY_Q, 0);
+        ime.flush();
+    }
+    app.wait("q released", |s| {
+        s.events.contains(&Ev::Key {
+            key: KEY_Q,
+            pressed: false,
+        })
+    });
+}
+
 #[test]
 fn bindings_run_before_the_input_method_sees_the_keys() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));

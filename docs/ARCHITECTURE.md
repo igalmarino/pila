@@ -157,8 +157,11 @@ Key flows and invariants:
   drops both. The input method's own (the client holding the keyboard grab,
   `InputMethodHandle::keyboard_grab_client`) is the exception: what it types are keys it
   hands back, and they go straight to the focus (`forward_input_method_key`; see "Input
-  methods"). The modifiers it sends echo those of the keys it got, maybe after their release,
-  and go with the keys it hands back then (a quick Ctrl+a it answers late is still Ctrl+a); the
+  methods"). The ones it handed back pressed are kept (`InputState::handed_back_keys`):
+  their release goes the same way after it let go of the keyboard, or died (Smithay releases a
+  destroyed device's keys), else the app would repeat the key forever; not if a keyboard still
+  holds the key, whose own release reaches the focus. The modifiers it sends echo those of the
+  keys it got, maybe after their release, and go with the keys it hands back then (a quick Ctrl+a it answers late is still Ctrl+a); the
   held ones no physical key holds (`InputState::echoed_modifiers`) are let go by the next
   physical key (`Pila::release_echoed_modifiers`: an echo of Super late would otherwise leave
   Super held, and Mod+Tab not ending), and its next key brings them back, as if each keyboard

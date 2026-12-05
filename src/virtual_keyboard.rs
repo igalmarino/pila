@@ -29,7 +29,7 @@ use crate::sync::Locked;
 use std::any::Any;
 
 use smithay::{
-    backend::input::{Event, InputEvent, KeyboardKeyEvent},
+    backend::input::{Event, InputEvent, KeyState, KeyboardKeyEvent},
     input::keyboard::{KeymapFile, Layout},
     utils::SERIAL_COUNTER,
     wayland::{
@@ -81,11 +81,34 @@ impl VirtualKeyboardHandler for Pila {
             InputEvent::Keyboard { event } => {
                 let device = event.device();
                 self.activate_virtual_keymap(&device);
+                let key = (device.clone(), event.key_code());
+                let handed_back = self.input.handed_back_keys.iter().position(|k| *k == key);
                 if self.is_input_method_keyboard(&device) {
                     // Its held modifiers go with its keys.
                     let depressed = self.input.echoed_modifiers.depressed;
                     self.hold_echoed_modifiers(depressed, None);
                     self.forward_input_method_key(&event);
+                    match (event.state(), handed_back) {
+                        (KeyState::Pressed, None) => self.input.handed_back_keys.push(key),
+                        (KeyState::Released, Some(index)) => {
+                            self.input.handed_back_keys.swap_remove(index);
+                        }
+                        _ => {}
+                    }
+                } else if let (KeyState::Released, Some(index)) = (event.state(), handed_back) {
+                    // A key it handed back while it held the keyboard, released
+                    // after it let go of it, or by Smithay as the device goes
+                    // (the input method died): to the focus as its press went,
+                    // else the app would hold it, repeating, forever. Unless a
+                    // keyboard still holds it: its release will reach the focus.
+                    self.input.handed_back_keys.swap_remove(index);
+                    let held = self
+                        .seat
+                        .get_keyboard()
+                        .is_some_and(|k| k.pressed_keys().contains(&event.key_code()));
+                    if !held {
+                        self.forward_input_method_key(&event);
+                    }
                 } else {
                     self.process_input_event(InputEvent::<VirtualKeyboardBackend>::Keyboard {
                         event,
@@ -116,6 +139,8 @@ impl VirtualKeyboardHandler for Pila {
             // Smithay has released its keys already. Not activity, so not
             // through `process_input_event`.
             InputEvent::DeviceRemoved { device } => {
+                // Its keys are released (above): none left to track.
+                self.input.handed_back_keys.retain(|(d, _)| *d != device);
                 let active = self
                     .input
                     .virtual_keymap
