@@ -84,3 +84,35 @@ fn one_answer_clears_every_window_of_the_app() {
         !not_responding(s, "first") && !not_responding(s, "second")
     });
 }
+
+/// The title bar says so: what it draws changes when the window is marked,
+/// and goes back when it answers, the app committing nothing meanwhile.
+#[test]
+fn the_title_bar_shows_a_window_not_responding() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("hung").title("hung").size(500, 300).create();
+    pila.wait_focus("hung");
+    client.wait("the focus ping answered", |s| s.pings >= 1);
+    pila.settle();
+    let geometry = pila.window("hung")["geometry"].clone();
+    let (x, y, w) = (
+        geometry["x"].as_i64().unwrap(),
+        geometry["y"].as_i64().unwrap(),
+        geometry["w"].as_i64().unwrap(),
+    );
+    let bar = |pila: &mut TestPila| {
+        pila.request(json!({ "cmd": "pixels", "x": x, "y": y - 28, "w": w, "h": 28 }))["rgba"]
+            .clone()
+    };
+    let responding = bar(&mut pila);
+    client.hold_pings();
+    pila.combo("Super+Shift+q");
+    pila.wait("not responding", |s| not_responding(s, "hung"));
+    pila.settle();
+    assert_ne!(bar(&mut pila), responding, "the title bar didn't change");
+    client.answer_pings();
+    pila.wait("responding again", |s| !not_responding(s, "hung"));
+    pila.settle();
+    assert_eq!(bar(&mut pila), responding, "the title bar didn't go back");
+}
