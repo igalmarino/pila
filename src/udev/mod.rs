@@ -277,6 +277,8 @@ pub struct UdevData {
     pointers: Vec<libinput::Device>,
     /// A render pass is already queued for this loop iteration.
     redraw_scheduled: bool,
+    /// GPUs whose connectors are to be scanned, after udev change events.
+    pending_scans: PendingScans<DrmNode>,
     /// When redraws are asked for (`CrtcState::request`).
     clock: smithay::utils::Clock<smithay::utils::Monotonic>,
     loop_handle: LoopHandle<'static, Pila>,
@@ -1404,17 +1406,23 @@ pub fn init_udev(
     event_loop
         .handle()
         .insert_source(udev, move |event, _, state| match event {
+            // Scanned once for all the events read in this loop iteration
+            // (`PendingScans`). Inserted from an event source's callback,
+            // the idle callback runs once this iteration's events are read:
+            // no `Pila::wake` needed.
             UdevEvent::Changed { device_id } => {
-                let node = match &state.backend {
-                    Some(Backend::Udev(data)) => data
-                        .devices
-                        .keys()
-                        .copied()
-                        .find(|node| node.dev_id() == device_id),
-                    _ => None,
+                let Some(Backend::Udev(data)) = &mut state.backend else {
+                    return;
                 };
+                let node = data
+                    .devices
+                    .keys()
+                    .copied()
+                    .find(|node| node.dev_id() == device_id);
                 if let Some(node) = node {
-                    scan_connectors(state, Some(node));
+                    if data.pending_scans.mark(node) {
+                        data.loop_handle.insert_idle(scan_pending);
+                    }
                 }
             }
             UdevEvent::Added { path, .. } => {
@@ -1447,6 +1455,7 @@ pub fn init_udev(
         )]),
         outputs: HashMap::new(),
         redraw_scheduled: false,
+        pending_scans: PendingScans::default(),
         clock: smithay::utils::Clock::new(),
         keyboards: Vec::new(),
         pointers: Vec::new(),

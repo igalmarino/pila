@@ -49,10 +49,12 @@ by `scripts/check`.
   paced by events rather than frames.
 - **`uploads` (`upload.rs`):** Client shared-memory buffers uploaded to the GPU on commit rather
   than mid-frame.
-- **`connector scan` (bare metal, `udev::scan_connectors`):** One line per scan (each udev change
-  event of a GPU, startup, the session back): `probe_ms` is the kernel probing every connector
-  (EDID over DDC), `total_ms` adds setting outputs up or dropping them. It runs on the event loop:
-  a probe of more than a couple of ms, or bursts of scans, delay frames due meanwhile.
+- **`connector scan` (bare metal, `udev::scan_connectors`):** One line per scan (the udev change
+  events of a GPU read in one loop iteration, startup, the session back; more than one event is
+  said first: `udev change events, one connector scan`, `events`): `probe_ms` is the kernel
+  probing every connector (EDID over DDC), `total_ms` adds setting outputs up or dropping them.
+  It runs on the event loop: a probe of more than a couple of ms, or bursts of scans, delay frames
+  due meanwhile.
 - **`copies` (`Pila::when_copied`):** Event-loop time spent finishing GPU read-backs into shared
   memory (mapping read-backs and writing portal-share buffers; regular capture buffers and
   screenshots are written off-loop on `copy_thread.rs`, keeping event-loop time around ~0.05 ms).

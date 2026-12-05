@@ -413,13 +413,78 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     applied
 }
 
+/// The GPUs udev said changed (`UdevEvent::Changed`) since their connectors
+/// were last scanned, by node: scanned once, from an idle callback, however
+/// many events came (`scan_pending`).
+#[derive(Debug)]
+pub(super) struct PendingScans<N> {
+    nodes: Vec<N>,
+    events: u32,
+}
+
+impl<N> Default for PendingScans<N> {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            events: 0,
+        }
+    }
+}
+
+impl<N: Copy + PartialEq> PendingScans<N> {
+    /// A change event of `node`'s: whether the scan is to be scheduled
+    /// (none was since the last).
+    pub fn mark(&mut self, node: N) -> bool {
+        let first = self.nodes.is_empty();
+        if !self.nodes.contains(&node) {
+            self.nodes.push(node);
+        }
+        self.events = self.events.saturating_add(1);
+        first
+    }
+
+    /// What to scan now, and for how many events: the one GPU marked
+    /// (`Some`), or every GPU (`None`) when more than one was. `None` if
+    /// none was.
+    pub fn take(&mut self) -> Option<(Option<N>, u32)> {
+        let events = std::mem::take(&mut self.events);
+        match std::mem::take(&mut self.nodes).as_slice() {
+            [] => None,
+            [one] => Some((Some(*one), events)),
+            _ => Some((None, events)),
+        }
+    }
+}
+
+/// The scan the udev change events read in this loop iteration asked for
+/// (`PendingScans`), from the idle callback they scheduled.
+pub(super) fn scan_pending(state: &mut Pila) {
+    let Some(Backend::Udev(data)) = &mut state.backend else {
+        return;
+    };
+    let Some((only, events)) = data.pending_scans.take() else {
+        return;
+    };
+    if events > 1 {
+        debug!(
+            target: "pila::frames",
+            gpu = only.map(|node| node.to_string()),
+            events,
+            "udev change events, one connector scan"
+        );
+    }
+    scan_connectors(state, only);
+}
+
 /// Set up newly connected monitors and drop disconnected ones, on the GPU
 /// `only` or on every GPU; then, with all of them seen, retrain bad links
 /// and keep a screen on.
 ///
-/// It runs on the event loop at every udev change event of a GPU, and the
+/// It runs on the event loop after udev change events of a GPU, and the
 /// kernel probes every connector for it (an EDID read over DDC for each
-/// monitor), which some drivers send in bursts: its time is logged
+/// monitor), which some drivers send in bursts: those read in one loop
+/// iteration (the ones that came during the last scan included) make one
+/// scan (`PendingScans`, `scan_pending`). Its time is logged
 /// (`pila::frames`, `connector scan`), the probe's apart.
 pub(super) fn scan_connectors(state: &mut Pila, only: Option<DrmNode>) {
     let started = std::time::Instant::now();
@@ -1527,5 +1592,22 @@ mod tests {
             !wants_crtc(false, || panic!("read for a disconnected connector")),
             "a disconnected connector"
         );
+    }
+
+    /// A burst of udev change events makes one connector scan: of the GPU
+    /// they're all of, or of every GPU if they're of more than one.
+    #[test]
+    fn udev_change_events_make_one_scan() {
+        let mut pending = PendingScans::default();
+        assert_eq!(pending.take(), None, "nothing to scan");
+        assert!(pending.mark(1), "the first schedules the scan");
+        assert!(!pending.mark(1) && !pending.mark(1), "the others don't");
+        assert_eq!(pending.take(), Some((Some(1), 3)));
+        assert_eq!(pending.take(), None, "scanned");
+
+        assert!(pending.mark(1));
+        assert!(!pending.mark(2));
+        assert_eq!(pending.take(), Some((None, 2)), "every GPU");
+        assert!(pending.mark(2), "a new burst schedules a new scan");
     }
 }

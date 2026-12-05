@@ -26,6 +26,9 @@
   were when a monitor connects: Pila no longer looks washed out until the monitor is replugged.
 - **Fixed:** on bare metal, a frame still on its way to a monitor when you return to Pila's VT
   can no longer freeze that monitor.
+- **Changed:** on bare metal, a burst of monitor hotplug events (a dock, some drivers) probes the
+  monitors once instead of once per event, each probe a pause of the desktop while the monitors'
+  EDIDs are read.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

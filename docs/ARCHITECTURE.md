@@ -773,12 +773,14 @@ Key flows and invariants:
   (`latency_frames`, `latency_avg_ms`, `latency_max_ms`), and the part of the frames' CPU time
   their KMS commit took (`queue_avg_ms`, `queue_max_ms`: `queue_frame`, timed in `udev/draw.rs`
   after any wait for the render, `Pila::record_queue`). Each connector scan on bare metal
-  (`udev::scan_connectors`, run on the event loop at every udev change event of a GPU, where the
+  (`udev::scan_connectors`, run on the event loop after udev change events of a GPU, where the
   kernel probes every connector, an EDID read over DDC for each monitor) is logged with its time,
   `connector scan`: `probe_ms`, the kernel's probe, and `total_ms`, with the outputs set up or
-  dropped. `scripts/check` judges these
-  lines and reports the idle redraws per output, the GPU time and latency per output and the
-  loop's work.
+  dropped. The change events read in one loop iteration, those that came during the last scan
+  included, make one scan, from an idle callback (`udev::PendingScans`, `scan_pending`); more
+  than one is logged first, `udev change events, one connector scan` (`events`). `scripts/check`
+  judges these lines and reports the idle redraws per output, the GPU time and latency per output
+  and the loop's work.
 - **Profiling and the damage overlay** (`debug_damage.rs`, `profile-with-tracy`): the Cargo
   feature `profile-with-tracy` turns `#[profiling::function]` scopes (scene, elements, each
   backend's draw, `after_frames`, captures), Smithay's own and its GPU spans into Tracy zones,
