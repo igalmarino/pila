@@ -12,8 +12,9 @@
 //!   is a dialog of the focused window's family, whatever its time (but 0).
 //!   A Wayland window focused has no X time to compare with: only 0 counts.
 //! - A utility window or a toolbar (a palette) opens on top, unfocused
-//!   (`OnMap::Unfocused`); a dock, a desktop or a notification never takes
-//!   the keyboard (`xwayland::takes_no_input`).
+//!   (`OnMap::Unfocused`), and so does a window that never takes the
+//!   keyboard (`xwayland::takes_no_input`: a dock, a desktop, a
+//!   notification, a managed popup, xclock).
 //! - `_NET_ACTIVE_WINDOW` with a time older than the focused X11 window's
 //!   last input only marks the window urgent (`Pila::x11_input_since`).
 //!
@@ -127,7 +128,8 @@ pub fn older(time: u32, than: u32) -> bool {
 pub enum OnMap {
     /// Focused, as any window.
     Focused,
-    /// On top, unfocused (a utility window, a toolbar).
+    /// On top, unfocused (a utility window, a toolbar, a window that takes
+    /// no input).
     Unfocused,
     /// Just below the focused window (given), urgent, unfocused.
     Behind(Window),
@@ -152,10 +154,15 @@ impl Pila {
     /// How the X11 window `window` (of `surface`) about to be placed takes
     /// the focus (see the module's documentation).
     pub(crate) fn x11_focus_on_map(&self, window: &Window, surface: &X11Surface) -> OnMap {
-        if matches!(
-            surface.window_type(),
-            Some(WmWindowType::Utility | WmWindowType::Toolbar)
-        ) {
+        // A window that takes no input (a managed popup, xclock, a dock)
+        // opens on top without the focus: focusing it would only raise
+        // its family over the focused window and make it the active one.
+        if crate::xwayland::takes_no_input(window)
+            || matches!(
+                surface.window_type(),
+                Some(WmWindowType::Utility | WmWindowType::Toolbar)
+            )
+        {
             return OnMap::Unfocused;
         }
         let Some(focused) = self.focused_window() else {

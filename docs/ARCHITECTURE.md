@@ -2125,8 +2125,9 @@ Key flows and invariants:
     Keyboard focus uses `focus::KeyboardFocus` (compare via `Pila::keyboard_focus()`). A window
     that takes no input (`xwayland::takes_no_input`: `WM_HINTS` input False and no `WM_TAKE_FOCUS`,
     xclock or conky, a splash screen, `xwayland::is_splash`, or a dock, desktop or notification by
-    its `_NET_WM_WINDOW_TYPE`) is only raised by `focus_window`,
-    opening or clicked: the keyboard stays where it was, and `focus_recent_window` passes over it,
+    its `_NET_WM_WINDOW_TYPE`) is only raised by `focus_window` with its family, when clicked:
+    the keyboard and the active window (Activated) stay where they were; it opens on top
+    unfocused (`OnMap::Unfocused`), its family left where it is; and `focus_recent_window` passes over it,
     as `focus_after_closing` does when its dialog closes (the keyboard would stay on the dialog gone).
     A managed popup (`xwayland::is_managed_popup`: typed popup menu, tooltip, combo or dropdown
     menu but mapped through the window manager, as Java does) is treated as an override-redirect
@@ -2156,7 +2157,8 @@ Key flows and invariants:
     below the focused window and its family, urgent (`OnMap::Behind`, `Pila::open_behind`, after a
     fill state raised it). No property at all (xterm) isn't 0: focused as before; a dialog of the
     focused window's family is compared only for 0; a Wayland window focused has no X time, so only
-    0 counts. Utility windows and toolbars open on top unfocused (`OnMap::Unfocused`). A rule's
+    0 counts. Utility windows, toolbars and windows that take no input open on top unfocused
+    (`OnMap::Unfocused`). A rule's
     `open-focused` wins (`map_window_request`). `x11_focus::UserTimes` is Pila's own X client,
     connected as Xwayland is ready and dropped with it (`kill_xwayland`); its reads wait on X, but
     only on a map or an activation, which Smithay's window manager handles with reads of its own

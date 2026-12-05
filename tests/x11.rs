@@ -2264,6 +2264,74 @@ fn managed_x11_menus_and_tooltips_are_kept_as_popups() {
     }
 }
 
+/// A managed X11 popup (a tooltip its window shows while another app has
+/// the focus) or a window that takes no input opens above its window
+/// without raising that window over the focused one, and the focused
+/// window stays the active one (Activated), as it keeps the keyboard; a
+/// click on the window without input leaves it active too.
+#[test]
+fn an_x11_popup_or_window_without_input_leaves_the_active_window_active() {
+    use common::client::states;
+    use x11rb::properties::WmHints;
+    for kind in ["tooltip", "no input"] {
+        let mut pila = TestPila::start();
+        let Some(x) = X11::connect(&mut pila) else {
+            return;
+        };
+        let parent = x.window("XParent", (400, 300), 0x0000ff);
+        pila.wait_focus("XParent");
+        let client = pila.client();
+        let w = client.window("w").size(300, 200).create();
+        pila.wait_focus("w");
+        client.wait_configure(w, "w activated", |c| c.has(states::ACTIVATED));
+        let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                popup,
+                AtomEnum::WM_TRANSIENT_FOR,
+                AtomEnum::WINDOW,
+                &[parent],
+            )
+            .unwrap();
+        if kind == "tooltip" {
+            x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_TOOLTIP");
+        } else {
+            let mut hints = WmHints::new();
+            hints.input = Some(false);
+            hints.set(&x.conn, popup).unwrap();
+        }
+        x.conn.map_window(popup).unwrap();
+        x.conn.flush().unwrap();
+        pila.wait(&format!("the {kind} window shown"), |s| {
+            window_in(s, "XPopup").is_some_and(|w| w["mapped"] == true)
+        });
+        pila.stays(
+            &format!("w focused, above XParent ({kind})"),
+            Duration::from_millis(300),
+            |s| s["focused"] == "w" && stacking(s) == ["XParent", "w", "XPopup"],
+        );
+        client.roundtrip();
+        assert!(
+            client.last_configure(w).has(states::ACTIVATED),
+            "w deactivated by the {kind} window"
+        );
+        wait_x_stacking_agrees(&mut pila, &x);
+        if kind == "no input" {
+            let (gx, gy, gw, gh) = rect(&x11_window(&pila.state(), "XPopup").unwrap()["geometry"]);
+            pila.click_at((gx + gw - 5) as f64, (gy + gh - 5) as f64);
+            pila.stays("w focused", Duration::from_millis(300), |s| {
+                s["focused"] == "w"
+            });
+            client.roundtrip();
+            assert!(
+                client.last_configure(w).has(states::ACTIVATED),
+                "w deactivated by a click on the window without input"
+            );
+        }
+    }
+}
+
 /// An X11 window that opens maximized while there's no output at all fills
 /// the next one plugged, as a Wayland one does.
 #[test]

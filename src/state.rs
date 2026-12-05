@@ -1019,9 +1019,13 @@ impl Pila {
         match window {
             Some(window) => {
                 let window = self.focus_redirect(window);
-                // Raised only: the keyboard stays where it was.
+                // Raised only: the keyboard stays where it was, and so
+                // does the active window (`raise_family` would make this
+                // one the active window).
                 if crate::xwayland::takes_no_input(&window) {
-                    self.raise_family(&window);
+                    let family = self.transient_family(&window);
+                    self.raise_in_order(&family);
+                    self.keep_on_top();
                     return;
                 }
                 self.touch_focus_history(&window);
