@@ -8,14 +8,17 @@ Last updated for **0.11.2** (2026-12-03). Pila is currently alpha and usable day
 development machine (covering window management, Xwayland, workspaces, snapping, rules, input
 methods, screen capture, browser tabs dragged out into windows, desktop shells and tools like
 waybar, its own text in Spanish and Simplified Chinese, and bare-metal rendering with direct
-scanout), backed by over 1,400 tests and real-app checks. What remains is mostly hardware
+scanout), backed by over 1,700 tests and real-app checks. What remains is mostly hardware
 testing and protocols Pila doesn't implement yet.
 
 ## Now: the next release
 
-There are no small CI-testable items queued right now. What the test suite still doesn't cover
-(`scripts/coverage`, 86% of lines) is mostly the bare-metal backend—which requires a TTY
-session—and GPU error paths that need a failing driver.
+**0.12.0 is a stabilization release.** Since 0.11.2, Pila has taken in a large batch of fixes and
+behaviors learned from long-lived compositors (bare-metal recovery and hotplug, X11 apps, window
+placement, the overview). Until 0.12.0 is out, only bug fixes, tests and documentation go in: no
+new features. What the test suite still doesn't cover (`scripts/coverage`, 86% of lines) is
+mostly the bare-metal backend—which requires a TTY session—and GPU error paths that need a
+failing driver.
 
 ## Next
 
