@@ -257,8 +257,18 @@ impl Pila {
             .screencopy_presented
             .get(&presented_key)
             .copied();
-        let Some(shown) = self.next_presentation(Some(&output), last) else {
-            return false;
+        let shown = if self.output_off(&output) {
+            // Off, it has no next frame to wait for: copied now, presented
+            // a period after the last so that times still advance.
+            let now: std::time::Duration = self.presented_at(Some(&output)).into();
+            last.map_or(now, |last| {
+                now.max(last + crate::frame_stats::refresh_period(&output))
+            })
+        } else {
+            let Some(shown) = self.next_presentation(Some(&output), last) else {
+                return false;
+            };
+            shown
         };
 
         // Everything taken from `self` before borrowing the renderer.
@@ -386,6 +396,13 @@ impl Pila {
         };
         self.capture.screencopies.push(resource.clone());
         self.capture_indicator_changed();
+        if self.output_off(&output) {
+            // No frame comes: copied in this iteration's `after_frames`,
+            // what the output would show (a lock screen's background taken
+            // from a sleep hook, the monitors off already).
+            self.capture_due = true;
+            return;
+        }
         // Copied after the next frame (`after_frames`): at most once per
         // refresh however fast a client asks, as with damage. Its output's
         // frame, which may well have nothing new (`redraw::Content::Maybe`).

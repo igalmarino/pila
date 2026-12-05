@@ -1054,6 +1054,48 @@ fn screencopy_of_an_unplugged_output_fails() {
     client.wait_logged("copy", "Failed");
 }
 
+/// A monitor turned off draws no frames, which screencopies wait for: a lock
+/// screen taking a screenshot of it for its background (from a sleep hook,
+/// after the monitors went off) waited forever. It gets what the monitor
+/// would show.
+#[test]
+fn screencopy_of_an_output_turned_off_is_copied() {
+    // A refresh period long enough that the second copy comes within it.
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("SLOW:640x480@2".into()),
+        ..Default::default()
+    });
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    pila.msg(&["action", "power-off-monitors"]);
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    pila.settle();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, "copy".into());
+    client.flush();
+    client.wait_logged("copy", "BufferDone");
+    let (buffer, file) = client.capture_buffer((640, 480), Format::Xrgb8888);
+    frame.copy(&buffer);
+    client.flush();
+    client.wait_logged("copy", "Ready");
+    assert_eq!(
+        read_pixel(&file, 640, (x + 50) as i32, (y + 50) as i32),
+        [255, 0, 0]
+    );
+    // And another at once, within the refresh period of the first: no frame
+    // to wait for either.
+    let again = manager.capture_output(0, &client.output("SLOW"), &client.qh, "again".into());
+    client.flush();
+    client.wait_logged("again", "BufferDone");
+    again.copy(&buffer);
+    client.flush();
+    client.wait_logged("again", "Ready");
+    // Still off: a capture isn't input.
+    assert_eq!(pila.state()["outputs"][0]["power"], false);
+}
+
 /// `scripts/capture-stream` (`pila-check`'s screen share client) without
 /// `os.memfd_create`, as with a Python built without it (found on NixOS:
 /// the stream scenario failed): its buffers go in an unlinked file instead.

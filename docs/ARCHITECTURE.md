@@ -1454,7 +1454,9 @@ Key flows and invariants:
   Frames name an output and optional logical region; Pila advertises `buffer` (shm Xrgb8888),
   `linux_dmabuf` when supported, and `buffer_done`. `copy` renders via `capture::copy_frame` after the
   next pass that draws its output or is `capture_due` (it asks for its own output's redraw, as one
-  that may bring nothing), at most once per refresh; `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
+  that may bring nothing), at most once per refresh. An output turned off draws no frame to
+  wait for: its copy is `capture_due` at once (`Pila::output_off`), presented a period after
+  the last so that times still advance. `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
   `Captures::screencopy_trackers` (dropped on copy failure like `Session::start_over`). Mode/scale
   changes or removed outputs fail pending frames immediately (`fail_screencopies_of`).
 - **Blocked out of captures** (`block_out.rs`, rules' `block-out-from = "capture"`): the

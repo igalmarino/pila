@@ -80,6 +80,11 @@ impl Pila {
         true
     }
 
+    /// Whether `output`'s display is off (it draws no frames until it's on).
+    pub fn output_off(&self, output: &Output) -> bool {
+        self.backend.as_ref().and_then(|b| b.output_power(output)) == Some(false)
+    }
+
     /// `power-off-monitors`: every display that's on goes off, until any
     /// input (`wake_monitors`) or `power-on-monitors`.
     pub fn power_off_monitors(&mut self) {
