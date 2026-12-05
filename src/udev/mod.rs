@@ -568,11 +568,16 @@ impl UdevData {
 
     /// A frame on `id` failed at the DRM level: draw it again after
     /// `delay` (`Recovery::failed`), taking DRM master first in case that
-    /// was it. The other outputs go on meanwhile.
+    /// was it. The other outputs go on meanwhile. With the session on
+    /// another VT by then, nothing (`recovery::retry_step`): the output
+    /// still waits, and `ActivateSession` starts it over.
     fn schedule_recovery(&mut self, id: OutputId, delay: Duration) {
         let timer = Timer::from_duration(delay);
         let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
             if let Some(Backend::Udev(data)) = &mut state.backend {
+                if recovery::retry_step(data.session.is_active()) == recovery::RetryStep::Skip {
+                    return TimeoutAction::Drop;
+                }
                 data.take_master();
                 if let Some(surface) = data.outputs.get_mut(&id) {
                     surface.crtc_state.recovery.retry();

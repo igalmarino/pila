@@ -450,8 +450,9 @@ Key flows and invariants:
   - *Failure recovery, CRTC lifecycle, and link retraining:* DRM render/queue failures isolate only
     the failing output with exponential backoff (but a direct scanout frame's commit, drawn again
     at once composited: *Direct scanout*) (`recovery.rs`: 100 ms doubling to 10 s, logged at
-    1st/2nd/4th… failure, acquiring DRM master before retry; reset on success, `ActivateSession`, or
-    power-on). What a failure does depends on the kernel's errno (`recovery::Fault`,
+    1st/2nd/4th… failure, acquiring DRM master before retry, but neither while the session is on
+    another VT, where master would take the screen from the session there:
+    `recovery::retry_step`; reset on success, `ActivateSession`, or power-on). What a failure does depends on the kernel's errno (`recovery::Fault`,
     `recovery::action`): EBUSY waits a refresh period for its first 4 in a row, not 100 ms; EACCES
     or EPERM (no DRM master: the moment between a VT switch and the session's pause reaching Pila,
     after which nothing is drawn until `ActivateSession`) is a debug line the first time, a warning

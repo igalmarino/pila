@@ -112,6 +112,27 @@ pub(super) fn action(fault: Fault, direct: bool) -> Action {
     }
 }
 
+/// What a retry does when it's due (`UdevData::schedule_recovery`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RetryStep {
+    /// Nothing: the session is on another VT. Taking DRM master there
+    /// would take the screen from the session that's on it, if it hasn't
+    /// taken master yet (a text console, a greeter starting); and
+    /// `ActivateSession` draws every output again anyway.
+    Skip,
+    /// Take DRM master, in case losing it was the failure, and draw again.
+    Retry,
+}
+
+/// What a due retry does, with the session `active` or not.
+pub(super) fn retry_step(active: bool) -> RetryStep {
+    if active {
+        RetryStep::Retry
+    } else {
+        RetryStep::Skip
+    }
+}
+
 /// An output's failures since its last frame queued (`CrtcState::recovery`).
 #[derive(Debug, Default)]
 pub(super) struct Recovery {
@@ -327,5 +348,13 @@ mod tests {
         assert!(recovery.should_warn());
         assert_eq!(recovery.failed(Fault::Gone, PERIOD), None, "no retry");
         assert!(!Recovery::default().blocks_render());
+    }
+
+    /// A retry due while the session is on another VT neither takes DRM
+    /// master nor draws: the session there would lose the screen.
+    #[test]
+    fn a_retry_waits_for_the_session_to_come_back() {
+        assert_eq!(retry_step(false), RetryStep::Skip);
+        assert_eq!(retry_step(true), RetryStep::Retry);
     }
 }

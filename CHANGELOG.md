@@ -15,6 +15,9 @@
   pipes (CRTCs) a monitor plugged after it would need; and a monitor left without one (more
   monitors than the GPU can drive) says so in the log instead of staying dark in silence, and
   comes on once another monitor frees one.
+- **Fixed:** on bare metal, switching to another VT just as a frame failed no longer lets Pila
+  take the display back from there a moment later (its retry took DRM master even with the
+  session away), which could leave a text console or a greeter on that VT without a screen.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
