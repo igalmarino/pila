@@ -574,13 +574,21 @@ impl UdevData {
     /// `id`'s CRTC after its device was reset (`activate(true)`: the session
     /// back, `activate_again`): no frame is on its way, the vblanks start
     /// over, failures before were for lack of DRM master; and another VT
-    /// may have changed its LUTs.
+    /// may have changed its LUTs and color settings (an HDR session's
+    /// `Colorspace`, `HDR_OUTPUT_METADATA`: `reset_color_properties`), put
+    /// back unless the device is still inactive (`GpuDevice::needs_activate`:
+    /// `activate_again` does it then).
     fn start_over(&mut self, id: OutputId) {
         let Some(surface) = self.outputs.get_mut(&id) else {
             return;
         };
         surface.crtc_state = CrtcState::default();
         surface.needs_redraw();
+        let (connector, name) = (surface.connector, surface.output.name());
+        let Some(device) = self.devices.get(&id.node).filter(|d| !d.needs_activate) else {
+            return;
+        };
+        reset_color_properties(&device.drm, connector, id.crtc, &name);
         self.reapply_gamma(id);
     }
 

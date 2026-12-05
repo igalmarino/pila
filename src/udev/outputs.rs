@@ -825,7 +825,7 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
     let (panel, transform) = match &state.backend {
         Some(Backend::Udev(data)) => match data.devices.get(&id.node) {
             Some(device) => {
-                reset_color_properties(&device.drm, &connector, id.crtc, &name);
+                reset_color_properties(&device.drm, connector.handle(), id.crtc, &name);
                 let panel = panel_orientation(&device.drm, &connector);
                 (panel, output_config.transform.unwrap_or(panel))
             }
@@ -1294,14 +1294,15 @@ pub(super) fn panel_orientation(
 /// set and would show washed out or tinted: no `HDR_OUTPUT_METADATA`, the
 /// `Default` `Colorspace`, no `DEGAMMA_LUT` or `CTM`
 /// (`color_property_reset`). Only what differs is set, before the output is
-/// set up.
+/// set up, and again once its device is back from another VT, where another
+/// session may have set them (`UdevData::start_over`).
 pub(super) fn reset_color_properties(
     drm: &PilaDrmOutputManager,
-    connector: &connector::Info,
+    connector: connector::Handle,
     crtc: crtc::Handle,
     name: &str,
 ) {
-    reset_properties_of(drm, connector.handle(), name);
+    reset_properties_of(drm, connector, name);
     reset_properties_of(drm, crtc, name);
 }
 

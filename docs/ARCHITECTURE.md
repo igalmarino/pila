@@ -479,7 +479,8 @@ Key flows and invariants:
     marked `GpuDevice::needs_activate` and activated again by a retry of one of its outputs, with a
     frame failure's backoff, `UdevData::retry_activation` and `recovery::RetryStep::Activate`, its
     outputs then starting over as below and `scan_connectors` and `apply_outputs` run for it),
-    resets `CrtcState` (`UdevData::start_over`), reapplies gamma (`reapply_gamma`,
+    resets `CrtcState` (`UdevData::start_over`), puts back the color settings another session may
+    have left (`reset_color_properties`, as at connection), reapplies gamma (`reapply_gamma`,
     dropping mismatched sizes via `ramp_fits` and notifying `Pila::gamma_control_lost`), powers on
     outputs requested while away (`power_on_when_active`, tracked by `output_power`), rescans
     connectors, opens secondary GPUs (`apply_other_gpus`), and reapplies outputs. The connector
@@ -1794,7 +1795,8 @@ Key flows and invariants:
   the color settings another session (HDR, KWin, gamescope) may have left on the connector
   and its CRTC (`reset_color_properties`, `color_property_reset`: `HDR_OUTPUT_METADATA`,
   `DEGAMMA_LUT` and `CTM` to none, `Colorspace` to `Default`, set only if they differ; never
-  `GAMMA_LUT`, which gamma control owns) and reads
+  `GAMMA_LUT`, which gamma control owns; again when the session comes back from another VT,
+  `UdevData::start_over`) and reads
   its `panel orientation` (`panel_orientation`, as Weston maps it) into
   `OutputSurface::panel_transform`, the transform when `[[output]]` sets none.
 - **Blur** (`blur.rs`, `ext-background-effect-v1`): Client blur regions are `Cacheable` surface
