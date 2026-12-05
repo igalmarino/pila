@@ -3,7 +3,6 @@
 
 use smithay::{
     desktop::{layer_map_for_output, LayerSurface},
-    output::Output,
     reexports::wayland_server::protocol::wl_output,
     wayland::shell::{
         wlr_layer::{
@@ -33,8 +32,7 @@ impl WlrLayerShellHandler for Pila {
         let pointer = self.pointer_location();
         let output = output
             .as_ref()
-            .and_then(Output::from_resource)
-            .filter(|output| self.space.outputs().any(|o| o == output))
+            .and_then(|output| self.live_output(output))
             .or_else(|| self.output_at(pointer));
         let Some(output) = output else {
             // Nowhere to show it; the client is told to destroy it.

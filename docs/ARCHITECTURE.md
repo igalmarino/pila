@@ -1752,7 +1752,10 @@ Key flows and invariants:
   count as one) is the protocol error `already_set`, as the protocol says. Disabling a head
   (`disable_output`) clears its CRTC, removes its global and runs `output_removed`; the
   `OutputSurface` stays so the head is still listed; `enable_output` is the reverse (also
-  used by `connector_connected`). Adaptive sync goes through `DrmCompositor::use_vrr`, after
+  used by `connector_connected`). Its `Output` stays too, so a client's old `wl_output` of it
+  still resolves: requests naming an output (power, gamma, lock and layer surfaces, captures,
+  fullscreen) go through `Pila::live_output`, which takes only one in the `Space`, and bare
+  metal's `set_output_power` refuses a disabled head. Adaptive sync goes through `DrmCompositor::use_vrr`, after
   checking the connector can do it (a CRTC takes it either way); what `[[output]]` asks is kept
   in `OutputSurface::adaptive_sync` and set again whenever the CRTC is set up again (powered
   on, enabled: `apply_vrr`), as gamma is. While it's on, `frame_finish` reports a variable

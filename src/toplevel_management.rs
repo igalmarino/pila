@@ -374,7 +374,7 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, String> for Pila {
             }
             handle::Request::SetFullscreen { output } => {
                 let (maximized, _) = fill_state(&window);
-                let output = output.as_ref().and_then(Output::from_resource);
+                let output = output.as_ref().and_then(|o| state.live_output(o));
                 state.set_fill_state_on(&window, maximized, true, output.as_ref());
             }
             handle::Request::UnsetFullscreen => {

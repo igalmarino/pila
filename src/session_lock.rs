@@ -394,7 +394,7 @@ impl SessionLockHandler for Pila {
             warn!("ignoring a lock surface of a lock that isn't in force");
             return;
         }
-        let Some(output) = Output::from_resource(&output) else {
+        let Some(output) = self.live_output(&output) else {
             return;
         };
         crate::scale::send_scale_to_tree(surface.wl_surface(), &output);

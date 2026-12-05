@@ -144,7 +144,7 @@ impl Pila {
         overlay_cursor: bool,
         region: Option<Rectangle<i32, Logical>>,
     ) -> Option<FrameState> {
-        let output = Output::from_resource(output)?;
+        let output = self.live_output(output)?;
         let geo = self.space.output_geometry(&output)?;
         let full = Rectangle::from_size(geo.size);
         let region = match region {

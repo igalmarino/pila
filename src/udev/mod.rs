@@ -803,6 +803,10 @@ impl UdevData {
         #[expect(clippy::expect_used, reason = "looked up just above")]
         let surface = outputs.get_mut(&id).expect("found above");
         let name = surface.output.name();
+        if !surface.enabled() {
+            // Disabled: no CRTC to clear, and none to set up off the layout.
+            return false;
+        }
         if !on {
             surface.power_on_when_active = false;
         }

@@ -1589,7 +1589,7 @@ impl GlobalDispatch<ExtImageCopyCaptureManagerV1, ()> for Pila {
 
 impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for Pila {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         _: &Client,
         _: &ExtOutputImageCaptureSourceManagerV1,
         request: output_source_manager::Request,
@@ -1599,7 +1599,8 @@ impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for Pila {
     ) {
         match request {
             output_source_manager::Request::CreateSource { source, output } => {
-                let target = Output::from_resource(&output)
+                let target = state
+                    .live_output(&output)
                     .map(|o| Target::Output(o.downgrade()))
                     .unwrap_or(Target::Gone);
                 data_init.init(source, target);

@@ -23,7 +23,10 @@ use smithay::{
             self, generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction,
         },
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::{protocol::wl_surface::WlSurface, Display, DisplayHandle, Resource},
+        wayland_server::{
+            protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+            Display, DisplayHandle, Resource,
+        },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial},
     wayland::{
@@ -789,6 +792,13 @@ impl Pila {
     /// The window `surface` is part of: itself, a subsurface or a popup of it.
     pub(crate) fn window_of_surface(&self, surface: &WlSurface) -> Option<Window> {
         self.window_for_surface(&self.owner_surface(surface))
+    }
+
+    /// The output a client's `wl_output` names, if it's in use: a client may
+    /// still hold the `wl_output` of one that was disabled (its `Output` is
+    /// kept, so the head stays listed) or unplugged.
+    pub fn live_output(&self, resource: &WlOutput) -> Option<Output> {
+        Output::from_resource(resource).filter(|output| self.space.outputs().any(|o| o == output))
     }
 
     /// The output under `pos`, or the first output.

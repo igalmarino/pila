@@ -27,8 +27,6 @@ use smithay::{
 };
 use tracing::{debug, warn};
 
-use smithay::output::Output;
-
 use crate::{fill::fill_state, state::has_buffer, Pila};
 
 impl XdgShellHandler for Pila {
@@ -227,7 +225,7 @@ impl XdgShellHandler for Pila {
         // The output the client asked for, if any; else the window's own.
         // Not honored before the window is mapped: it then goes fullscreen
         // on the pointer's output (`place_new_window`).
-        let output = output.as_ref().and_then(Output::from_resource);
+        let output = output.as_ref().and_then(|o| self.live_output(o));
         match self.window_for_surface(surface.wl_surface()) {
             Some(window) => {
                 let (maximized, _) = fill_state(&window);

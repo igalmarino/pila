@@ -21,6 +21,9 @@
   its menu is open, such as Noctalia's tray menu) gives it back to a window at once; what you
   typed used to go to the panel until you clicked a window. And a Top-layer surface that takes
   the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
+- **Fixed:** a tool that still held a monitor you disabled (with a display tool or `[[output]]`)
+  could take its gamma or, on bare metal, turn it back on outside the layout; requests naming a
+  disabled monitor now fail as for an unplugged one.
 - **Fixed:** an app can no longer freeze the desktop with a surface tree no app needs: more than
   32 levels of subsurfaces, or more than 256 in a window, is now a protocol error (a thousand
   levels used to stop Pila for seconds).

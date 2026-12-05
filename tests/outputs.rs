@@ -1036,6 +1036,30 @@ fn disabling_a_head_removes_the_output_but_keeps_the_head() {
     pila.wait("B on", |s| s["outputs"][1]["enabled"] == true);
 }
 
+/// A client still holding the `wl_output` of a disabled head gets nothing
+/// from it: no power control (whose `On` would set up a monitor that's off
+/// the layout) and no gamma control.
+#[test]
+fn the_old_wl_output_of_a_disabled_head_controls_nothing() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let old_b = client.output("B");
+    let config = configuration(&client, &manager);
+    config.enable_head(&head(&client, "A"), &client.qh, "config_head".into());
+    config.disable_head(&head(&client, "B"));
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    pila.wait("B off", |s| s["outputs"][1]["enabled"] == false);
+    let power_manager: ZwlrOutputPowerManagerV1 = client.bind("zwlr_output_power_manager_v1", 1);
+    let _power = power_manager.get_output_power(&old_b, &client.qh, "power".into());
+    let gamma_manager: ZwlrGammaControlManagerV1 = client.bind("zwlr_gamma_control_manager_v1", 1);
+    let _gamma = gamma_manager.get_gamma_control(&old_b, &client.qh, "gamma".into());
+    client.flush();
+    client.wait_logged("power", "Failed");
+    client.wait_logged("gamma", "Failed");
+}
+
 #[test]
 fn editing_an_outputs_config_section_drops_its_override() {
     let mut pila = two_outputs();

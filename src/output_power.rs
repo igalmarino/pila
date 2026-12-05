@@ -182,7 +182,7 @@ impl Dispatch<ZwlrOutputPowerManagerV1, ()> for Pila {
         let manager::Request::GetOutputPower { id, output } = request else {
             return;
         };
-        let output = Output::from_resource(&output);
+        let output = state.live_output(&output);
         let on = output
             .as_ref()
             .and_then(|o| state.backend.as_ref().and_then(|b| b.output_power(o)));

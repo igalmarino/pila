@@ -131,7 +131,7 @@ impl Dispatch<ZwlrGammaControlManagerV1, ()> for Pila {
         let manager::Request::GetGammaControl { id, output } = request else {
             return;
         };
-        let output = Output::from_resource(&output);
+        let output = state.live_output(&output);
         let size = output.as_ref().and_then(|o| {
             // One control per output at a time.
             (!state.outputs.gamma.contains_key(o))
