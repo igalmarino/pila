@@ -91,12 +91,13 @@ impl XdgShellHandler for Pila {
     }
 
     // A rule may match the new title or app id (`rules.rs`); the title bar
-    // shows the title.
+    // shows the title, and the overview both (its captions, its filter).
     // A title or app id applies as it's set, not at a commit: a window off
     // the screen may not commit for a while.
     fn title_changed(&mut self, surface: ToplevelSurface) {
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             self.queue_redraw_window(&window);
+            self.overview_committed(&window);
             self.rules_maybe_changed(&window);
         }
         self.update_foreign_toplevel(surface.wl_surface());
@@ -104,6 +105,7 @@ impl XdgShellHandler for Pila {
 
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            self.overview_committed(&window);
             self.rules_maybe_changed(&window);
         }
         self.update_foreign_toplevel(surface.wl_surface());

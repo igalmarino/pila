@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Added:** the overview shows each window's title under it, the selected one's on the accent
+  color; a click on a title picks its window.
 - **Added:** typing in the overview finds a window: only those whose title or app id contains the
   text stay, the first one selected for Enter; the text shows above them, and Escape clears it
   before closing the overview.

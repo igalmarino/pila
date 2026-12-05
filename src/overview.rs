@@ -13,7 +13,8 @@
 //! are laid out from the windows as they are whenever they're asked for
 //! (`Pila::overview_slots`, `arrange`): a window opening, closing or
 //! resizing meanwhile takes its place at once. This module draws only what's
-//! behind them: the selected one's outline and the dimming
+//! around them: the selected one's outline, each one's title under its place
+//! (in the gap before the next row: `caption_rect`), and the dimming
 //! (`overview_elements`).
 //!
 //! Opening, the windows glide from where they are to their places and the
@@ -78,6 +79,12 @@ const THUMB_BORDER_MARKED: i32 = 3;
 /// windows' area: its width (at most), height, and its text's padding.
 const FIELD: (i32, i32) = (480, 36);
 const FIELD_PADDING: i32 = 12;
+/// A window's title under its place, in the gap before the next row
+/// (`caption_rect`): below the place by `CAPTION_GAP`, `CAPTION_HEIGHT`
+/// high, its text padded by `CAPTION_PADDING` each side.
+const CAPTION_GAP: i32 = 6;
+const CAPTION_HEIGHT: i32 = 22;
+const CAPTION_PADDING: i32 = 8;
 
 /// The overview while it's open, or gliding closed.
 #[derive(Default)]
@@ -222,7 +229,14 @@ struct Buffers {
     /// by text and buffer scale (only the last text's kept).
     fields: HashMap<String, crate::panel::FrameBuffers>,
     field_texts: HashMap<(String, i32), MemoryRenderBuffer>,
+    /// The windows' titles drawn, by text, buffer scale, whether selected
+    /// and width at most, with their width (logical); and the background
+    /// of each, in order.
+    caption_texts: HashMap<CaptionKey, (MemoryRenderBuffer, i32)>,
+    caption_backgrounds: HashMap<usize, SolidColorBuffer>,
 }
+
+type CaptionKey = (String, i32, bool, i32);
 
 /// A window's place in the overview.
 #[derive(Clone)]
@@ -233,6 +247,15 @@ pub struct Slot {
     pub frame: Rectangle<i32, Logical>,
     /// Where its frame is shown in the overview.
     pub rect: Rectangle<i32, Logical>,
+}
+
+/// A window's title under its place: the band it's drawn in, centered.
+#[derive(Clone)]
+pub struct SceneCaption {
+    pub rect: Rectangle<i32, Logical>,
+    pub title: String,
+    /// The selected window's, in the accent color.
+    pub selected: bool,
 }
 
 /// What `Pila::scene` gives the renderer of the overview open.
@@ -252,6 +275,8 @@ pub struct SceneOverview {
     pub close: Option<(Rectangle<i32, Logical>, bool)>,
     /// The workspace strips.
     pub thumbs: Vec<SceneThumb>,
+    /// Each window's title under its place.
+    pub captions: Vec<SceneCaption>,
     /// What's typed, and where each output shows it (`Pila::overview_field`).
     pub filter: String,
     pub fields: Vec<(String, Rectangle<i32, Logical>)>,
@@ -476,6 +501,14 @@ fn under_field(windows: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
     Rectangle::new(
         (windows.loc.x, windows.loc.y + taken).into(),
         (windows.size.w, windows.size.h - taken).into(),
+    )
+}
+
+/// The band a window's title is drawn in under its place `place`.
+fn caption_rect(place: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    Rectangle::new(
+        (place.loc.x, place.loc.y + place.size.h + CAPTION_GAP).into(),
+        (place.size.w, CAPTION_HEIGHT).into(),
     )
 }
 
@@ -746,6 +779,7 @@ impl Pila {
         for slot in self.overview_slots() {
             if Some(&slot.window) == before.as_ref() || Some(&slot.window) == window.as_ref() {
                 self.queue_redraw_rect(outline_rect(slot.rect));
+                self.queue_redraw_rect(caption_rect(slot.rect));
             }
         }
     }
@@ -810,11 +844,7 @@ impl Pila {
             }
             return true;
         }
-        let slot = self
-            .overview_slots()
-            .into_iter()
-            .find(|slot| slot.rect.to_f64().contains(location));
-        if let Some(slot) = slot {
+        if let Some(slot) = self.overview_slot_at(location) {
             if !left {
                 return true;
             }
@@ -915,13 +945,18 @@ impl Pila {
         if !press.dragging && moved.x.hypot(moved.y) < DRAG_THRESHOLD {
             return;
         }
-        press.dragging = true;
+        // Its title goes while it's dragged.
+        let started = !std::mem::replace(&mut press.dragging, true);
+        let place = press.rect(press.at);
         // Where it was drawn last (its place, the first time) and now.
         let before = press.rect(press.last);
         press.last = location;
         let now = press.rect(location);
         for rect in [before, now] {
             self.queue_redraw_rect(self.grown_by_shadow(rect));
+        }
+        if started {
+            self.queue_redraw_rect(caption_rect(place));
         }
     }
 
@@ -935,10 +970,15 @@ impl Pila {
         if !self.overview_open() {
             return None;
         }
-        self.overview_slots()
-            .into_iter()
-            .find(|slot| slot.rect.to_f64().contains(location))
-            .map(|slot| slot.window)
+        self.overview_slot_at(location).map(|slot| slot.window)
+    }
+
+    /// The place at `location` (global), or whose title is there.
+    fn overview_slot_at(&self, location: Point<f64, Logical>) -> Option<Slot> {
+        self.overview_slots().into_iter().find(|slot| {
+            slot.rect.to_f64().contains(location)
+                || caption_rect(slot.rect).to_f64().contains(location)
+        })
     }
 
     /// A window committed while it's open: what it shows changed, and its
@@ -1076,6 +1116,32 @@ impl Pila {
             })
             .collect();
         Some((thumbs, windows))
+    }
+
+    /// Each window shown with the band its title is drawn in under its
+    /// place, the title (`switcher_view::caption`), and whether it's
+    /// selected; none for a window dragged.
+    fn overview_captions(&self) -> Vec<(Window, Rectangle<i32, Logical>, String, bool)> {
+        let Some(open) = self.overview.open.as_ref() else {
+            return Vec::new();
+        };
+        let dragged = open
+            .press
+            .as_ref()
+            .filter(|p| p.dragging)
+            .map(|p| &p.window);
+        self.overview_slots()
+            .into_iter()
+            .filter(|slot| Some(&slot.window) != dragged)
+            .map(|slot| {
+                let title = crate::switcher_view::caption(
+                    &crate::foreign_toplevel::title(&slot.window),
+                    &crate::foreign_toplevel::app_id(&slot.window),
+                );
+                let selected = open.selected.as_ref() == Some(&slot.window);
+                (slot.window, caption_rect(slot.rect), title, selected)
+            })
+            .collect()
     }
 
     /// Where what's typed is shown on `output`, while there's some: at the
@@ -1410,6 +1476,15 @@ impl Pila {
             }),
             shown: self.overview_shown(self.animation_time()) as f32,
             thumbs: self.scene_thumbs(),
+            captions: self
+                .overview_captions()
+                .into_iter()
+                .map(|(_, rect, title, selected)| SceneCaption {
+                    rect,
+                    title,
+                    selected,
+                })
+                .collect(),
             filter: self
                 .overview
                 .open
@@ -1450,6 +1525,11 @@ impl Pila {
             "textures": textures,
             "selected": open.selected.as_ref().map(crate::foreign_toplevel::app_id),
             "filter": open.filter,
+            "captions": self.overview_captions().into_iter().map(|(window, at, title, _)| serde_json::json!({
+                "app_id": crate::foreign_toplevel::app_id(&window),
+                "rect": rect(at),
+                "title": title,
+            })).collect::<Vec<_>>(),
             "fields": self.space.outputs().filter_map(|output| {
                 Some(serde_json::json!({
                     "output": output.name(),
@@ -1562,8 +1642,11 @@ pub fn overview_elements(
     let buffers = &mut *buffers;
     let shows = |rect: Rectangle<i32, Logical>| visible.is_none_or(|area| area.overlaps(rect));
     let mut elements = Vec::new();
-    // What's typed, in a field of the panels' look.
     let buffer_scale = crate::scale::buffer_scale(scale);
+    elements.extend(caption_elements(
+        renderer, buffers, view, colors, &shows, origin, scale,
+    ));
+    // What's typed, in a field of the panels' look.
     buffers
         .field_texts
         .retain(|(text, s), _| *text == view.filter && *s == buffer_scale);
@@ -1644,6 +1727,90 @@ pub fn overview_elements(
             &mut buffers.dim,
             name,
             *geo,
+            view.shown,
+            origin,
+            scale,
+        ));
+    }
+    elements
+}
+
+/// Each window's title under its place, in the panels' look (the selected
+/// one's on the accent, as in the switcher), fading in with the overview.
+fn caption_elements(
+    renderer: &mut GlesRenderer,
+    buffers: &mut Buffers,
+    view: &SceneOverview,
+    colors: &Colors,
+    shows: &dyn Fn(Rectangle<i32, Logical>) -> bool,
+    origin: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<PilaRenderElement> {
+    let buffer_scale = crate::scale::buffer_scale(scale);
+    let key = |caption: &SceneCaption| -> CaptionKey {
+        let width = (caption.rect.size.w - 2 * CAPTION_PADDING).max(1);
+        (caption.title.clone(), buffer_scale, caption.selected, width)
+    };
+    let keys: Vec<CaptionKey> = view.captions.iter().map(key).collect();
+    buffers.caption_texts.retain(|k, _| keys.contains(k));
+    buffers
+        .caption_backgrounds
+        .retain(|i, _| *i < view.captions.len());
+    let mut elements = Vec::new();
+    for (i, (caption, key)) in view.captions.iter().zip(keys).enumerate() {
+        if !shows(caption.rect) {
+            continue;
+        }
+        let (text_color, background) = if caption.selected {
+            (colors.hover_icon, crate::panel::accent(colors))
+        } else {
+            (colors.icon, crate::panel::opaque(colors.bar_inactive))
+        };
+        let (max_width, height) = (key.3, CAPTION_HEIGHT);
+        let text = match buffers.caption_texts.entry(key) {
+            std::collections::hash_map::Entry::Occupied(entry) => Some(entry.into_mut()),
+            std::collections::hash_map::Entry::Vacant(slot) => crate::text::render_title(
+                &caption.title,
+                text_color,
+                max_width,
+                height,
+                buffer_scale,
+            )
+            .map(|title| {
+                let width = (title.width + buffer_scale - 1) / buffer_scale;
+                slot.insert((title.buffer(height, buffer_scale), width))
+            }),
+        };
+        // Until the fonts load, nothing.
+        let Some((buffer, width)) = text else {
+            continue;
+        };
+        let pill_width = (*width + 2 * CAPTION_PADDING).min(caption.rect.size.w);
+        let pill = Rectangle::new(
+            (
+                caption.rect.loc.x + (caption.rect.size.w - pill_width) / 2,
+                caption.rect.loc.y,
+            )
+                .into(),
+            (pill_width, caption.rect.size.h).into(),
+        );
+        let at = pill.loc + Point::from(((pill_width - *width) / 2, 0));
+        if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            (at - origin).to_f64().to_physical(scale),
+            buffer,
+            Some(view.shown),
+            None,
+            None,
+            Kind::Unspecified,
+        ) {
+            elements.push(PilaRenderElement::Memory(element));
+        }
+        elements.push(crate::panel::keyed_solid(
+            &mut buffers.caption_backgrounds,
+            i,
+            pill,
+            background,
             view.shown,
             origin,
             scale,

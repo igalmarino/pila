@@ -1250,7 +1250,12 @@ Key flows and invariants:
     Backspace takes a character back, Space is typed once there's text (it picks before), and
     Escape empties it before it closes. While there's text, each output's windows' area leaves its
     top to a field showing it (`Pila::overview_field`, `under_field`), drawn in the panels' look
-    with `panel::frame` and `panel::label`. Other bindings close the overview before
+    with `panel::frame` and `panel::label`. Each window's title (`switcher_view::caption`) is
+    drawn under its place in the gap before the next row (`caption_rect`, `caption_elements`: a
+    square pill of the panels' look sized to the text, the selected one's on the accent; fading in
+    with the overview; none for a window dragged); a press there is a press on the window
+    (`overview_slot_at`), and a title or app id changed redraws it (`overview_committed`, from
+    `title_changed`, as a minimized window has no place on the `Space`). Other bindings close the overview before
     running except `Action::keeps_overview` (overview, workspace switches, moves to workspace,
     keyboard layout). Workspace switches while open skip workspace slides (`show_workspace`).
   - *Hot corner and animations:* `hot_corner.rs` (`Pila::hot_corner` from `pointer_motion`)

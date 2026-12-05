@@ -1698,3 +1698,75 @@ fn the_typed_text_is_shown_above_the_windows() {
         );
     }
 }
+
+fn captions(state: &Value) -> Vec<Value> {
+    state["overview"]["captions"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn caption_of(state: &Value, app_id: &str) -> Value {
+    captions(state)
+        .into_iter()
+        .find(|c| c["app_id"] == app_id)
+        .unwrap_or_else(|| panic!("no caption for {app_id}: {}", state["overview"]))
+}
+
+/// Each window's place has its title under it (its app id with none), in
+/// the gap before the next row, drawn; a click on it picks the window.
+#[test]
+fn each_window_has_its_title_under_it() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("editor").title("notes.txt").create();
+    pila.wait_focus("editor");
+    client.window("untitled").title("").create();
+    pila.wait_focus("untitled");
+    let state = open(&mut pila);
+    assert_eq!(captions(&state).len(), 2, "{}", state["overview"]);
+    for (app, text) in [("editor", "notes.txt"), ("untitled", "untitled")] {
+        let caption = caption_of(&state, app);
+        assert_eq!(caption["title"], text);
+        let place = slot(&state, app);
+        let at = rect(&caption["rect"]);
+        assert!(
+            at.1 >= place.1 + place.3 && at.0 == place.0 && at.2 == place.2,
+            "{at:?} not under {place:?}"
+        );
+        for other in slots(&state) {
+            assert!(!overlap(at, rect(&other["rect"])), "{at:?} over {other}");
+        }
+        // Drawn: its middle isn't the dimmed wallpaper at its end.
+        let (x, y) = center(at);
+        pila.settle();
+        let end = pila.pixel((at.0 + 1) as f64, y);
+        pila.wait_pixel_is(x, y, &format!("{app}'s title at {at:?}"), |px| px != end);
+    }
+    // A click on the title picks its window.
+    let (x, y) = center(rect(&caption_of(&state, "editor")["rect"]));
+    pila.move_to(x, y);
+    pila.click("left");
+    let state = pila.wait("closed", |s| s["overview"]["open"] == false);
+    assert_eq!(state["focused"], "editor");
+}
+
+/// A title that changes while it's open changes under its window, a
+/// minimized one's too.
+#[test]
+fn a_title_changed_while_open_changes_under_its_window() {
+    let mut pila = TestPila::start();
+    let (client, handles) = windows(&mut pila, &["a", "b"]);
+    pila.combo("Super+n");
+    pila.wait("b minimized", |s| {
+        window_in(s, "b").unwrap()["minimized"] == true
+    });
+    open(&mut pila);
+    for (handle, app) in [(handles[0], "a"), (handles[1], "b")] {
+        client.request(handle, |t| t.set_title("renamed".into()));
+        pila.wait(&format!("{app}'s new title"), |s| {
+            caption_of(s, app)["title"] == "renamed"
+        });
+        pila.settle();
+    }
+}

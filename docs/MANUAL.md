@@ -223,6 +223,8 @@ takes you to the dialog; in `Mod+Tab` too the two are one entry.
 - Click a window (with the left button), or select it with the arrow keys (or pointer) and press
   Enter, to focus it. An arrow held goes on from window to window; when the selected window
   closes, the selection moves to the one nearest to it.
+- Each window's title shows under it (its app id if it has none); clicking the title picks the
+  window too.
 - Type to find a window: only those whose title or app id contains the text (whatever the case)
   stay, the first one selected, and the text shows above them. Backspace takes a character back,
   Enter picks the selected window, and Escape clears the text (a second Escape closes the
