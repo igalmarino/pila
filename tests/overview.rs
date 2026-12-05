@@ -131,6 +131,36 @@ fn a_click_on_a_window_picks_it_and_reaches_no_app() {
     assert_eq!(client.buttons().len(), buttons, "{:?}", client.buttons());
 }
 
+/// Only the left button picks a window, closes one or goes to a workspace:
+/// a middle or right click on them does nothing (closing has its button).
+#[test]
+fn only_the_left_button_picks() {
+    let mut pila = TestPila::start();
+    let (client, _) = windows(&mut pila, &["a", "b"]);
+    let state = open(&mut pila);
+    let (x, y) = center(slot(&state, "a"));
+    client.roundtrip();
+    let buttons = client.buttons().len();
+    for button in ["middle", "right"] {
+        pila.move_to(x, y);
+        pila.click(button);
+        let state = pila.settle();
+        assert_eq!(state["overview"]["open"], true, "{button}");
+        assert_eq!(state["focused"], "b", "{button}");
+        let (tx, ty) = thumb_center(&state, 2);
+        pila.move_to(tx, ty);
+        pila.click(button);
+        assert_eq!(pila.settle()["workspace"], 1, "{button}");
+    }
+    client.roundtrip();
+    assert_eq!(client.buttons().len(), buttons, "{:?}", client.buttons());
+    pila.move_to(x, y);
+    pila.click("left");
+    pila.wait("a picked", |s| {
+        s["overview"]["open"] == false && s["focused"] == "a"
+    });
+}
+
 #[test]
 fn a_click_beside_the_windows_closes_it() {
     let mut pila = TestPila::start();

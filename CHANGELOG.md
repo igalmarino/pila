@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** in the overview only the left button picks a window, closes one or goes to a
+  workspace; a middle or right click on them does nothing.
 - **Changed:** what Xwayland writes to its error output (why it failed to start, a missing
   driver) now goes to Pila's log, a flood of it only so fast.
 - **Fixed:** X11 menus, tooltips and combo lists that go through the window manager (Java apps,

@@ -687,17 +687,24 @@ impl Pila {
         {
             return true;
         }
+        // Only the left button does what's below: the others on them do
+        // nothing (closing has its button).
+        let left = button == crate::input::BTN_LEFT;
         // A window's close button closes it (as `close` would: its app may
         // ask first), and it stays open.
         if let Some((window, rect)) = self.overview_close_button() {
             if rect.to_f64().contains(location) {
-                self.request_close(&window);
+                if left {
+                    self.request_close(&window);
+                }
                 return true;
             }
         }
         // A workspace's thumbnail goes there, and it stays open.
         if let Some(thumb) = self.overview_thumb_at(location) {
-            self.switch_workspace(thumb.workspace);
+            if left {
+                self.switch_workspace(thumb.workspace);
+            }
             return true;
         }
         let slot = self
@@ -705,6 +712,9 @@ impl Pila {
             .into_iter()
             .find(|slot| slot.rect.to_f64().contains(location));
         if let Some(slot) = slot {
+            if !left {
+                return true;
+            }
             if let Some(open) = self.overview.open.as_mut() {
                 open.press = Some(Press {
                     window: slot.window,

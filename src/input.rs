@@ -32,7 +32,7 @@ use crate::{
 };
 
 // Linux input event codes (linux/input-event-codes.h).
-const BTN_LEFT: u32 = 0x110;
+pub(crate) const BTN_LEFT: u32 = 0x110;
 pub(crate) const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 

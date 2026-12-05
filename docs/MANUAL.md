@@ -220,7 +220,8 @@ wallpaper while keeping your bar visible. A dialog that blocks its window (a mod
 save dialog) is shown over that window's preview rather than on its own, and picking the window
 takes you to the dialog; in `Mod+Tab` too the two are one entry.
 
-- Click a window, or select it with the arrow keys (or pointer) and press Enter, to focus it.
+- Click a window (with the left button), or select it with the arrow keys (or pointer) and press
+  Enter, to focus it.
 - The window under the pointer shows a close button on its top-right corner (`close-button-position`
   in `[overview]` moves it to the `top-left` corner, or above the middle of the top edge with
   `top-center`, clear of the title): a click there asks the app to close it, as `Mod+Shift+Q` does
