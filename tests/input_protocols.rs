@@ -7,7 +7,7 @@ mod common;
 use std::time::Duration;
 
 use common::client::Ev;
-use common::protocols::{keymap_of, virtual_keyboard, LayerSpec};
+use common::protocols::{keymap_of, memfd_with, virtual_keyboard, LayerSpec};
 use common::*;
 use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_protocols::{
@@ -22,6 +22,7 @@ use wayland_protocols::{
     },
     xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1,
 };
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 
 fn pointer(client: &Client) -> WlPointer {
     client.lock().pointer.clone().expect("a pointer")
@@ -2186,4 +2187,38 @@ fn an_older_client_gets_a_keymap_that_ends_in_nul() {
             "v{version}: {keymap}"
         );
     }
+}
+
+/// A virtual keyboard's keymap whose fd is shorter than the size it gives
+/// (a bad client, or a file truncated under it) is refused: reading past the
+/// file's end must not end the session (SIGBUS on the mapped pages).
+#[test]
+#[ignore = "bug: fixed in the Smithay fork, un-ignore with its bump"]
+fn a_virtual_keyboard_keymap_shorter_than_its_size_is_refused() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    app.window("editor").create();
+    pila.wait_focus("editor");
+    let typist = pila.client();
+    let manager: ZwpVirtualKeyboardManagerV1 = typist.bind("zwp_virtual_keyboard_manager_v1", 1);
+    let keyboard = manager.create_virtual_keyboard(&typist.seat(), &typist.qh, "vk".into());
+    let fd = memfd_with("xkb_keyma");
+    use std::os::fd::AsFd;
+    keyboard.keymap(1, fd.as_fd(), 1 << 20);
+    typist.flush();
+    pila.settle();
+    assert!(pila.alive(), "pila died on a short keymap");
+    // And a good keymap after it still types.
+    let keyboard = virtual_keyboard(&typist, &keymap_of(&app));
+    keyboard.key(1, 16, 1);
+    keyboard.key(2, 16, 0);
+    typist.flush();
+    app.wait("q from the virtual keyboard", |s| {
+        s.events.iter().any(|e| {
+            *e == Ev::Key {
+                key: 16,
+                pressed: false,
+            }
+        })
+    });
 }
