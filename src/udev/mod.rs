@@ -12,7 +12,11 @@
 //! redraws are paced by the display. A session lock is confirmed only after a
 //! locked frame has been shown on every output.
 
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    time::Duration,
+};
 
 use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
 
@@ -257,6 +261,10 @@ fn draw_renderer<'a>(
 /// them.
 pub struct UdevData {
     outputs: HashMap<OutputId, OutputSurface>,
+    /// Outputs removed with a commit in flight (`OutputSurface::stale_flip`):
+    /// set up again on the same CRTC (`outputs::connector_connected`), the
+    /// new one may still read that commit's page flip event.
+    stale_flips: HashSet<OutputId>,
     /// By primary node.
     devices: HashMap<DrmNode, GpuDevice>,
     /// Every GPU's renderer; only the primary's for now, which renders
@@ -299,6 +307,12 @@ struct OutputSurface {
     /// When the last frame was shown (the kernel's timestamp, on the
     /// presentation clock, if it gives one).
     last_vblank_time: Option<Duration>,
+    /// A commit was in flight when the CRTC was last cleared or set up
+    /// again: its page flip event may still come, after the new setup's
+    /// commit (`draw::flip_predates_commit`). Kept across `CrtcState`
+    /// resets, and across the output's removal (`UdevData::stale_flips`);
+    /// cleared by the next page flip event.
+    stale_flip: bool,
     /// A redraw asked for since the last frame, and the most what was asked
     /// brings (`redraw::Content`): a change of Pila's own waits only past
     /// `SURE_STREAK` redraws in a row that found nothing new, a client's new
@@ -498,7 +512,7 @@ impl OutputSurface {
     /// about its frames starts over, and it draws its first.
     fn crtc_set_up(&mut self, drm_output: PilaDrmOutput) {
         self.drm_output = Some(drm_output);
-        self.crtc_state = CrtcState::default();
+        self.reset_crtc_state();
         self.needs_redraw();
     }
 
@@ -512,8 +526,15 @@ impl OutputSurface {
     /// and the vblanks of the dark gap aren't missed refreshes.
     fn crtc_cleared(&mut self) {
         self.drm_output = None;
-        self.crtc_state = CrtcState::default();
+        self.reset_crtc_state();
         self.power_on_when_active = false;
+    }
+
+    /// Everything about the CRTC's frames starts over; a commit still in
+    /// flight may yet send its page flip event (`stale_flip`).
+    fn reset_crtc_state(&mut self) {
+        self.stale_flip |= self.crtc_state.frame_pending;
+        self.crtc_state = CrtcState::default();
     }
 
     /// Not disabled (`[[output]]` or a display tool): a disabled one has no
@@ -609,6 +630,10 @@ impl UdevData {
             .drm_output
             .as_ref()
             .is_some_and(|o| o.with_pending_frame(|frame| frame.is_some()));
+        // A commit Pila waited for that Smithay no longer has may still send
+        // its page flip event (`OutputSurface::stale_flip`); one it still has
+        // is waited for, and its event is its own.
+        surface.stale_flip |= surface.crtc_state.frame_pending && !in_flight;
         surface.crtc_state = CrtcState::reset_with(in_flight, std::time::Instant::now());
         surface.needs_redraw();
         let (connector, name) = (surface.connector, surface.output.name());
@@ -1547,6 +1572,7 @@ pub fn init_udev(
             },
         )]),
         outputs: HashMap::new(),
+        stale_flips: HashSet::new(),
         redraw_scheduled: false,
         pending_scans: PendingScans::default(),
         clock: smithay::utils::Clock::new(),

@@ -837,6 +837,9 @@ pub(super) fn frame_finish(
     // up again (an output turned off and on at once, `retrain_bad_links`),
     // delivered late. Taken for the new setup's, it would mark a frame not
     // yet queued as shown, or confirm a lock before its frame is.
+    // One event at most is an older commit's (`OutputSurface::stale_flip`):
+    // whichever this is, the next is the commit in flight's own.
+    let stale_possible = std::mem::take(&mut surface.stale_flip);
     if !std::mem::take(&mut surface.crtc_state.frame_pending) {
         debug!(
             name = surface.output.name(),
@@ -854,7 +857,12 @@ pub(super) fn frame_finish(
             frame.is_some_and(|frame| frame.presentation_mode == PresentationMode::Async)
         })
     });
-    if flip_predates_commit(stamped, surface.crtc_state.committed_at, torn) {
+    if flip_predates_commit(
+        stale_possible,
+        stamped,
+        surface.crtc_state.committed_at,
+        torn,
+    ) {
         surface.crtc_state.frame_pending = true;
         info!(
             name = surface.output.name(),
@@ -1028,17 +1036,23 @@ const FLIP_STAMP_SLACK: Duration = Duration::from_millis(1);
 /// a time) is from before the commit in flight, made at `committed`: an
 /// event of the CRTC's setup before it was cleared and set up again
 /// (`retrain_bad_links`, an output turned off and on), read only after the
-/// new setup queued its frame. Smithay's event names only the CRTC.
+/// new setup queued its frame. Smithay's event names only the CRTC. Asked
+/// only while such an event may still come (`OutputSurface::stale_flip`):
+/// an event dropped wrongly would leave the output frozen for good, so a
+/// driver's odd timestamp can't do that at any other time.
 /// Taken for the new commit's, it would show a frame that isn't yet, and
 /// its own event would then be ignored. A torn flip is stamped with the
 /// vblank before it, so says nothing.
 fn flip_predates_commit(
+    stale_possible: bool,
     stamped: Option<Duration>,
     committed: Option<Duration>,
     torn: bool,
 ) -> bool {
     match (stamped, committed) {
-        (Some(stamped), Some(committed)) if !torn => stamped + FLIP_STAMP_SLACK < committed,
+        (Some(stamped), Some(committed)) if stale_possible && !torn => {
+            stamped + FLIP_STAMP_SLACK < committed
+        }
         _ => false,
     }
 }
@@ -1296,17 +1310,18 @@ mod tests {
     fn a_page_flip_stamped_before_the_commit_in_flight_is_an_older_ones() {
         let ms = Duration::from_millis;
         let committed = Some(ms(10_000));
-        assert!(flip_predates_commit(Some(ms(9_950)), committed, false));
-        assert!(!flip_predates_commit(Some(ms(10_016)), committed, false));
+        let older = flip_predates_commit;
+        assert!(older(true, Some(ms(9_950)), committed, false));
+        assert!(!older(true, Some(ms(10_016)), committed, false));
         // A driver stamping the start of the vblank the commit was made in.
-        assert!(!flip_predates_commit(
-            Some(ms(10_000) - Duration::from_micros(500)),
-            committed,
-            false
-        ));
-        assert!(!flip_predates_commit(Some(ms(9_950)), committed, true));
-        assert!(!flip_predates_commit(None, committed, false));
-        assert!(!flip_predates_commit(Some(ms(9_950)), None, false));
+        let early = Some(ms(10_000) - Duration::from_micros(500));
+        assert!(!older(true, early, committed, false));
+        assert!(!older(true, Some(ms(9_950)), committed, true));
+        assert!(!older(true, None, committed, false));
+        assert!(!older(true, Some(ms(9_950)), None, false));
+        // No commit was in flight when the CRTC was set up again: no older
+        // event can come, so however a driver stamps it, it's the commit's.
+        assert!(!older(false, Some(ms(9_950)), committed, false));
     }
 
     /// A frame Smithay still has on its way when the session comes back is
@@ -1318,8 +1333,15 @@ mod tests {
         let crtc = super::super::CrtcState::reset_with(true, now);
         assert!(crtc.frame_pending && crtc.pending_since == Some(now));
         assert!(crtc.first_frame && !crtc.recovery.blocks_render());
+        // Its own event: `start_over` marks no older one to come
+        // (`OutputSurface::stale_flip`) for a frame Smithay still has.
         let stamped = Some(Duration::from_millis(5));
-        assert!(!flip_predates_commit(stamped, crtc.committed_at, false));
+        assert!(!flip_predates_commit(
+            false,
+            stamped,
+            crtc.committed_at,
+            false
+        ));
 
         let crtc = super::super::CrtcState::reset_with(false, now);
         assert!(!crtc.frame_pending && crtc.pending_since.is_none());

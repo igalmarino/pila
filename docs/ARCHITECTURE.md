@@ -425,7 +425,10 @@ Key flows and invariants:
     unset are ignored, and so is one stamped before the commit in flight, `CrtcState::committed_at`
     by the kernel's monotonic clock (`draw::flip_predates_commit`, 1 ms of slack, not for a torn
     flip): an event of the CRTC's setup before it was cleared and set up again, read only after the
-    new setup queued its frame, since Smithay's event names only the CRTC). A vblank a driver lost leaves the output frozen for good: a redraw asked
+    new setup queued its frame, since Smithay's event names only the CRTC; checked only for the first
+    event after a reset that found a commit in flight, `OutputSurface::stale_flip` (kept across an output
+    set up again on its CRTC, `UdevData::stale_flips`), since one dropped
+    wrongly freezes the output). A vblank a driver lost leaves the output frozen for good: a redraw asked
     for over a second after the commit (`CrtcState::pending_since`) logs it once a commit
     (`draw::flip_overdue`; no timer). If a redraw produces nothing to present, `draw::idle_until`
     (`CrtcState::idle_until`, woken by `schedule_idle_redraw`) throttles subsequent potentially-empty

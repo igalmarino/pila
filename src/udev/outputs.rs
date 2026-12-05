@@ -1049,6 +1049,7 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
             mode: drm_mode,
             global: None,
             last_vblank_time: None,
+            stale_flip: data.stale_flips.remove(&id),
             redraw: Some(crate::redraw::Content::Maybe),
             modes,
             gamma: None,
@@ -1290,6 +1291,9 @@ pub(super) fn connector_disconnected(state: &mut Pila, id: OutputId) {
     info!(name = surface.output.name(), "output disconnected");
     // Its CRTC freed first: the others may get their modifiers back.
     surface.crtc_cleared();
+    if surface.stale_flip {
+        data.stale_flips.insert(id);
+    }
     data.restore_modifiers_of(id.node, "a disconnect");
     state.outputs.monitors.remove(&surface.output.name());
     // Before it's unmapped: the windows of the monitor that went away move
