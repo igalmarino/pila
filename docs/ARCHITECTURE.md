@@ -259,8 +259,10 @@ Key flows and invariants:
   (tests, `headless.rs`), chosen by `--backend` or by whether `WAYLAND_DISPLAY`/`DISPLAY`
   is set. `main` checks first that `libEGL.so.1` can be loaded (`missing_library`), since
   Smithay panics if it can't. At startup, udev opens the primary GPU again while it's busy or
-  refused, for up to 5 s (`udev::open_device_at_startup`: a greeter's session may still hold
-  it), blocking, as nothing else runs yet. Code outside the backends uses `Backend`'s methods (renderer for dmabuf
+  refused, or opens without DRM master (`udev::is_master`, as libdrm's `drmIsMaster`: the fd is
+  closed first, as one that never was master can't take it), for up to 5 s, then as it comes
+  (`udev::open_device_at_startup`, `open_as_master`: a greeter's session may still hold it),
+  blocking, as nothing else runs yet. Code outside the backends uses `Backend`'s methods (renderer for dmabuf
   imports, `queue_redraw`/`queue_redraw_output`, `draws_cursor`, `cursor_changed`, LEDs, VT switch) rather than matching. All
   feed the same `scene()`, `render.rs`, `frame.rs` and `post_render`. `Pila::new`
   hard-codes a keyboard and pointer for all. Each renderer, when created, goes through

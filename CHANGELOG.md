@@ -36,6 +36,9 @@
   of that resolution (1080p at the same rate), and a `mode` in `[[output]]` that both match picks
   the progressive one; if an interlaced mode doesn't come on, 1080p60 is tried next instead of
   being skipped for 1080p50.
+- **Fixed:** on bare metal, Pila no longer fails to start right after login when the greeter's
+  session still holds the display (DRM master) as the GPU is handed over, as seatd and logind
+  may do: the GPU is opened again for up to 5 seconds until it comes with the display.
 
 - **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
   workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4

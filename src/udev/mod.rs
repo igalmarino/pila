@@ -1160,19 +1160,112 @@ const DEVICE_FLAGS: OFlags = OFlags::RDWR
 const STARTUP_OPEN_WAIT: Duration = Duration::from_secs(5);
 
 /// `open_device` at startup, tried again while the device is busy or
-/// refused (`STARTUP_OPEN_WAIT`). Nothing else runs yet: the wait blocks.
+/// refused, or opens without DRM master (`STARTUP_OPEN_WAIT`,
+/// `open_as_master`). Nothing else runs yet: the wait blocks.
 fn open_device_at_startup(
     session: &mut LibSeatSession,
     path: &Path,
 ) -> Result<DrmDeviceFd, Box<dyn std::error::Error>> {
-    use smithay::backend::session::AsErrno;
-    let fd = retry_while_busy(STARTUP_OPEN_WAIT, Duration::from_millis(100), || {
-        session.open(path, DEVICE_FLAGS).map_err(|err| {
-            let errno = err.as_errno();
-            (err, errno)
-        })
-    })?;
+    let fd = open_as_master(
+        session,
+        path,
+        STARTUP_OPEN_WAIT,
+        Duration::from_millis(100),
+        is_master,
+    )?;
     Ok(DrmDeviceFd::new(DeviceFd::from(fd)))
+}
+
+/// What kept the GPU from opening as it should at startup
+/// (`open_as_master`).
+#[derive(Debug)]
+enum StartupOpen<E> {
+    /// The session couldn't open it.
+    Open(E),
+    /// It opened, but without DRM master.
+    NoMaster(std::io::Error),
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for StartupOpen<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Open(err) => err.fmt(f),
+            Self::NoMaster(err) => write!(f, "opened without DRM master: {err}"),
+        }
+    }
+}
+
+/// The DRM device at `path`, opened through `session` and DRM master, tried
+/// again while it's busy or refused (`retry_while_busy`), or opens without
+/// master (`master` says so). seatd hands the device over even when another
+/// session still holds master (a greeter's compositor quitting), and logind
+/// may hand it over paused then: without master, the reset commit Smithay
+/// makes as the device is set up fails and Pila would exit, while a device
+/// opened again once the other session let go gets master (the kernel won't
+/// let an fd that never was master take it without privileges, so the fd
+/// is closed first). Still without master after `wait`, it's opened as it
+/// comes, as before.
+fn open_as_master<S: Session>(
+    session: &mut S,
+    path: &Path,
+    wait: Duration,
+    pause: Duration,
+    master: impl Fn(std::os::fd::BorrowedFd<'_>) -> std::io::Result<()>,
+) -> Result<std::os::fd::OwnedFd, Box<dyn std::error::Error>>
+where
+    S::Error: std::error::Error + 'static,
+{
+    use smithay::backend::session::AsErrno;
+    use std::os::fd::AsFd;
+    let opened = retry_while_busy(wait, pause, || {
+        let fd = session.open(path, DEVICE_FLAGS).map_err(|err| {
+            let errno = err.as_errno();
+            (StartupOpen::Open(err), errno)
+        })?;
+        match master(fd.as_fd()) {
+            Ok(()) => Ok(fd),
+            Err(err) => {
+                let errno = err.raw_os_error();
+                if let Err(close) = session.close(fd) {
+                    debug!(%close, "couldn't close the GPU opened without DRM master");
+                }
+                Err((StartupOpen::NoMaster(err), errno))
+            }
+        }
+    });
+    match opened {
+        Ok(fd) => Ok(fd),
+        Err(StartupOpen::Open(err)) => Err(Box::new(err)),
+        Err(StartupOpen::NoMaster(err)) => {
+            warn!(%err, "the GPU opened without DRM master; going on without it");
+            Ok(session.open(path, DEVICE_FLAGS)?)
+        }
+    }
+}
+
+/// Whether the DRM device `fd` is DRM master (`Ok`), as libdrm's
+/// `drmIsMaster` tells: authenticating a client takes master, and nothing
+/// else (`EACCES` otherwise). Not by taking master, which the kernel
+/// refuses an unprivileged process whose fd a session manager opened and
+/// made master (logind), though the fd is master.
+fn is_master(fd: std::os::fd::BorrowedFd<'_>) -> std::io::Result<()> {
+    use smithay::reexports::drm::Device as _;
+    struct Client<'a>(std::os::fd::BorrowedFd<'a>);
+    impl std::os::fd::AsFd for Client<'_> {
+        fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+            self.0
+        }
+    }
+    impl smithay::reexports::drm::Device for Client<'_> {}
+    let client = Client(fd);
+    // This fd's own token: authenticating it changes nothing (an fd
+    // opened by the session manager is authenticated already).
+    #[expect(
+        deprecated,
+        reason = "the token is this fd's own, only to ask whether it's master"
+    )]
+    let token = client.generate_auth_token()?;
+    client.authenticate_auth_token(token)
 }
 
 /// `attempt` until it works, fails other than busy or refused (`EBUSY`,
@@ -1508,6 +1601,108 @@ mod tests {
             Err(("refused", Some(libc::EACCES)))
         });
         assert_eq!((refused, tries), (Err("refused"), 1), "no time left");
+    }
+
+    /// A session opening devices: `/dev/null` for each, counting opens and
+    /// closes.
+    #[derive(Default)]
+    struct FakeSession {
+        opened: u32,
+        closed: u32,
+    }
+
+    #[derive(Debug)]
+    struct FakeError;
+
+    impl std::fmt::Display for FakeError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("fake")
+        }
+    }
+
+    impl std::error::Error for FakeError {}
+
+    impl smithay::backend::session::AsErrno for FakeError {
+        fn as_errno(&self) -> Option<i32> {
+            None
+        }
+    }
+
+    impl Session for FakeSession {
+        type Error = FakeError;
+        fn open(&mut self, _: &Path, _: OFlags) -> Result<std::os::fd::OwnedFd, Self::Error> {
+            self.opened += 1;
+            std::fs::File::open("/dev/null")
+                .map(Into::into)
+                .map_err(|_| FakeError)
+        }
+        fn close(&mut self, _: std::os::fd::OwnedFd) -> Result<(), Self::Error> {
+            self.closed += 1;
+            Ok(())
+        }
+        fn change_vt(&mut self, _: i32) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn is_active(&self) -> bool {
+            true
+        }
+        fn seat(&self) -> String {
+            "seat0".into()
+        }
+    }
+
+    /// The GPU opened at startup without DRM master (another session still
+    /// has it) is closed and opened again until it opens as master; still
+    /// without after the wait, it's opened as it comes. Another failure to
+    /// say whether it's master doesn't wait.
+    #[test]
+    fn a_gpu_opened_without_drm_master_at_startup_is_opened_again() {
+        let path = Path::new("/dev/dri/card0");
+        let refused = || std::io::Error::from_raw_os_error(libc::EACCES);
+        let tries = std::cell::Cell::new(0);
+        let mut session = FakeSession::default();
+        let opened = open_as_master(
+            &mut session,
+            path,
+            Duration::from_secs(5),
+            Duration::ZERO,
+            |_| {
+                tries.set(tries.get() + 1);
+                if tries.get() < 3 {
+                    Err(refused())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert!(opened.is_ok());
+        assert_eq!((session.opened, session.closed), (3, 2));
+
+        let mut session = FakeSession::default();
+        let opened = open_as_master(&mut session, path, Duration::ZERO, Duration::ZERO, |_| {
+            Err(refused())
+        });
+        assert!(opened.is_ok(), "opened as it comes");
+        assert_eq!((session.opened, session.closed), (2, 1));
+
+        let mut session = FakeSession::default();
+        let opened = open_as_master(
+            &mut session,
+            path,
+            Duration::from_secs(5),
+            Duration::ZERO,
+            |_| Err(std::io::Error::from_raw_os_error(libc::EINVAL)),
+        );
+        assert!(opened.is_ok());
+        assert_eq!((session.opened, session.closed), (2, 1), "no wait");
+    }
+
+    /// An fd that isn't a DRM device isn't taken for a master.
+    #[test]
+    fn a_file_that_isnt_a_drm_device_isnt_master() {
+        use std::os::fd::AsFd;
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        assert!(is_master(null.as_fd()).is_err());
     }
 
     #[test]
