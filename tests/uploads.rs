@@ -451,7 +451,7 @@ fn an_output_too_small_for_room_still_sets_the_upload_buffers_limit() {
 }
 
 /// Output settings applied again with nothing that moves the room or its
-/// limit (an output moved) leave the upload buffers as they are, those
+/// limit (an output's position) leave the upload buffers as they are, those
 /// grown for an upload too: making one anew holds the event loop.
 #[test]
 fn output_settings_that_leave_the_room_as_it_was_make_no_buffer_anew() {
@@ -467,10 +467,10 @@ fn output_settings_that_leave_the_room_as_it_was_make_no_buffer_anew() {
     let state = pila.settle();
     let made = buffers_made(&state);
     assert_eq!(upload_room(&state), 4 * ROOM);
+    // Applied again: a lone output's position, which the layout starts at
+    // 0,0 whatever it says, moves nothing.
     pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nposition = [100, 0]\n");
-    pila.wait("the output moved", |s| {
-        rect(&s["outputs"][0]["geometry"]).0 == 100
-    });
+    pila.wait_log("config reloaded");
     let state = pila.settle();
     assert_eq!(
         buffers_made(&state),
