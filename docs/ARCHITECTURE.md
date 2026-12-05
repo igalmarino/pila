@@ -936,7 +936,10 @@ Key flows and invariants:
   `i32::MAX` its debug assertion panics before Pila sees it (debug builds only; release
   builds reach the check). A new request carrying a client's size or position gets a check
   here. Outside surfaces: a screencopy region past the limit fails its frame (`position_ok`,
-  `size_ok`); points that only get added to others (a cursor's hotspot, where an app asks for
+  `size_ok`); a text cursor (text-input-v3, which allows any rectangle) is clamped into the
+  limits before it places a candidate window (`clamp_rect`, from
+  `Pila::place_input_method_popup`);
+  points that only get added to others (a cursor's hotspot, where an app asks for
   its window menu, a drag icon's accumulated offset) go through Smithay's `Point` arithmetic,
   which saturates, and are tested far off (`tests/surface_limits.rs`). Surface trees are
   limited too, when a subsurface is made (`check_new_subsurface`, from

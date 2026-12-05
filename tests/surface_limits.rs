@@ -301,6 +301,37 @@ fn a_window_menu_asked_for_far_off_stays_on_the_output() {
     assert!(pila.alive());
 }
 
+/// An app's text cursor rectangle (text-input-v3) is a place and size a
+/// client gives too, any at all: far off and huge, Pila places the
+/// candidate window by it and goes on (adding them overflowed: a panic in a
+/// debug build). It's kept within the output's width.
+#[test]
+fn a_text_cursor_far_off_and_huge_places_the_candidate_window_without_overflow() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    app.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let ime = pila.client();
+    let input_method = ime.input_method();
+    let text_input = app.text_input();
+    app.wait_logged("text_input", "Enter");
+    let far = (i32::MAX - 1, i32::MAX - 1, i32::MAX, i32::MAX);
+    app.enable_text_input(&text_input, far);
+    ime.wait_logged("input_method", "Activate");
+    let _popup = ime.ime_popup(&input_method, RED, (200, 50));
+    let state = pila.wait("the candidate window", |s| {
+        s["input_method"]["popups"][0]["geometry"].is_array()
+    });
+    let x = state["input_method"]["popups"][0]["geometry"][0]
+        .as_i64()
+        .unwrap();
+    assert_eq!(x, 1280 - 200, "{state}");
+    // And far off the other way.
+    app.move_text_cursor(&text_input, (i32::MIN, i32::MIN, i32::MAX, i32::MAX));
+    pila.settle();
+    assert!(pila.alive());
+}
+
 /// A drag icon moves by its buffer's offsets, which add up over commits:
 /// far off, Pila goes on drawing (Smithay's point arithmetic saturates).
 #[test]

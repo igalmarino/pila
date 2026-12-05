@@ -140,7 +140,9 @@ impl Pila {
         let Some(parent) = popup.get_parent().map(|parent| parent.surface.clone()) else {
             return;
         };
-        let cursor = popup.text_input_rectangle();
+        // Any size anywhere, as the app sent it: within the limits before
+        // anything is added to it.
+        let cursor = crate::surface_limits::clamp_rect(popup.text_input_rectangle());
         let Some(bounds) = self.popup_bounds(popup, cursor) else {
             return;
         };

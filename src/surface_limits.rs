@@ -12,7 +12,7 @@
 use smithay::{
     backend::renderer::buffer_dimensions,
     reexports::wayland_server::{protocol::wl_surface, Resource},
-    utils::{Logical, Point, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{
             get_parent, with_surface_tree_downward, BufferAssignment, SubsurfaceCachedState,
@@ -78,6 +78,18 @@ pub fn position_ok(x: i64, y: i64) -> bool {
 
 pub fn size_ok(w: i32, h: i32) -> bool {
     (0..=MAX_EXTENT).contains(&w) && (0..=MAX_EXTENT).contains(&h)
+}
+
+/// A rectangle a client gives that the protocol lets be anything (a text
+/// cursor's), brought within the limits: its place within ±`MAX_EXTENT`,
+/// its size within `0..=MAX_EXTENT`.
+pub fn clamp_rect(rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let place = |v: i32| v.clamp(-MAX_EXTENT, MAX_EXTENT);
+    let size = |v: i32| v.clamp(0, MAX_EXTENT);
+    Rectangle::new(
+        (place(rect.loc.x), place(rect.loc.y)).into(),
+        (size(rect.size.w), size(rect.size.h)).into(),
+    )
 }
 
 fn past(what: &str, value: impl std::fmt::Debug) -> String {

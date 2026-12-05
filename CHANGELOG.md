@@ -21,6 +21,8 @@
   its menu is open, such as Noctalia's tray menu) gives it back to a window at once; what you
   typed used to go to the panel until you clicked a window. And a Top-layer surface that takes
   the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
+- **Fixed:** an app that reports a text cursor far off and huge (text-input-v3) no longer misplaces
+  the input method's candidate window by an overflow, or ends a debug build of Pila.
 - **Fixed:** a night-light tool that writes its gamma ramps to a file without going back to its
   start, or sends the same file again, sets them instead of being disconnected
   (wlr-gamma-control's `invalid_gamma`).
