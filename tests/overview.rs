@@ -458,6 +458,44 @@ fn one_workspace_has_no_strip() {
     assert!(strip(&state).is_empty(), "{}", state["overview"]);
 }
 
+/// The thumbnails' textures kept (`output:workspace`), open or not.
+fn textures(state: &Value) -> Vec<String> {
+    state["overview"]["textures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The thumbnails' textures are kept from one opening to the next, but not
+/// those of an output unplugged or of workspaces a reload took away.
+#[test]
+fn thumbnails_of_an_output_or_workspaces_gone_are_dropped() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        config: "workspaces = 4\n".into(),
+        ..Options::default()
+    });
+    let _ = windows(&mut pila, &["a"]);
+    open(&mut pila);
+    let all: Vec<String> = ["A", "B"]
+        .iter()
+        .flat_map(|o| (1..=4).map(move |w| format!("{o}:{w}")))
+        .collect();
+    pila.wait("every thumbnail drawn", |s| textures(s) == all);
+    pila.key("Escape");
+    pila.wait("closed", |s| s["overview"]["open"] == false);
+    assert_eq!(textures(&pila.settle()), all, "kept while closed");
+
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("B's dropped", |s| {
+        textures(s) == ["A:1", "A:2", "A:3", "A:4"]
+    });
+    pila.write_config("workspaces = 2\n");
+    pila.wait("3 and 4 dropped", |s| textures(s) == ["A:1", "A:2"]);
+}
+
 #[test]
 fn a_click_on_a_thumbnail_goes_to_that_workspace_and_stays_open() {
     let mut pila = TestPila::start();

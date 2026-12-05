@@ -387,6 +387,7 @@ impl Pila {
     /// The number of workspaces changed (config reload): windows on
     /// workspaces that are gone move to the last one left.
     pub fn apply_workspace_count(&mut self) {
+        self.drop_thumbnails_gone();
         let last = self.config.workspaces - 1;
         let active_gone = self.workspaces.active > last;
         // Before the switch below gives the focus to a window of `last`.

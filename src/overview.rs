@@ -246,6 +246,17 @@ pub struct SceneOverview {
 }
 
 impl Overview {
+    /// Drop the thumbnails' textures of outputs not in `outputs` or of
+    /// workspaces past `workspaces`: kept otherwise for the whole session.
+    /// Called when an output goes and when the number of workspaces changes.
+    pub(crate) fn drop_thumbnails_gone(&self, outputs: &[String], workspaces: usize) {
+        for thumbnails in [&self.thumbnails, &self.capture_thumbnails] {
+            thumbnails.borrow_mut().retain(|(output, workspace), _| {
+                outputs.contains(output) && *workspace < workspaces
+            });
+        }
+    }
+
     /// Drop the thumbnails' textures of captures with something blocked out,
     /// once none has.
     pub(crate) fn forget_capture_thumbnails(&self) {
@@ -442,6 +453,14 @@ impl Action {
 }
 
 impl Pila {
+    /// Drop the overview's thumbnails of outputs and workspaces gone
+    /// (`Overview::drop_thumbnails_gone`).
+    pub fn drop_thumbnails_gone(&self) {
+        let outputs: Vec<String> = self.space.outputs().map(Output::name).collect();
+        self.overview
+            .drop_thumbnails_gone(&outputs, self.config.workspaces);
+    }
+
     pub fn overview_open(&self) -> bool {
         self.overview.open.is_some()
     }
@@ -1190,13 +1209,23 @@ impl Pila {
     /// window's place.
     pub fn overview_json(&self) -> serde_json::Value {
         let shown = self.overview_shown(self.animation_time());
+        // The thumbnails' textures kept, open or not: "output:workspace".
+        let mut textures: Vec<String> = self
+            .overview
+            .thumbnails
+            .borrow()
+            .keys()
+            .map(|(output, workspace)| format!("{output}:{}", workspace + 1))
+            .collect();
+        textures.sort();
         let Some(open) = self.overview.open.as_ref() else {
-            return serde_json::json!({ "open": false, "shown": shown });
+            return serde_json::json!({ "open": false, "shown": shown, "textures": textures });
         };
         let rect = crate::introspect::rect;
         serde_json::json!({
             "open": true,
             "shown": shown,
+            "textures": textures,
             "selected": open.selected.as_ref().map(crate::foreign_toplevel::app_id),
             "dragging": open.press.as_ref().filter(|p| p.dragging).map(|p| crate::foreign_toplevel::app_id(&p.window)),
             "dragged": open.press.as_ref().filter(|p| p.dragging).map(|p| rect(p.rect(p.last))),

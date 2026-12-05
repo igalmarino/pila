@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** the overview's workspace thumbnails of a monitor unplugged, or of workspaces a reload
+  took away, stayed in GPU memory for the rest of the session.
 - **Fixed:** an app on a monitor turned off (`power-off-monitors` when idle, or `wlopm --off`)
   got no frame callbacks until it came back, so one that draws in step with them (EGL's swap)
   froze; it now gets one about once a second, as a covered window does.
