@@ -774,6 +774,30 @@ fn unplugging_an_output_finishes_its_head() {
     assert!(client.events_of(&b).iter().any(|e| e == "Finished"));
 }
 
+/// A configuration naming a head that's finished (its monitor unplugged),
+/// under the serial that followed, configures only the heads there are: the
+/// old head's monitor isn't kept disabled for when it's plugged in again.
+#[test]
+fn a_finished_head_in_a_configuration_is_ignored() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let b = head(&client, "B");
+    let before = last_serial(&client);
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    client.wait("B's head finished, and a new serial", |s| {
+        s.logged("head").iter().any(|e| e == "Finished") && serial_in(s) != Some(before)
+    });
+    let config = configuration(&client, &manager);
+    config.enable_head(&head(&client, "A"), &client.qh, "config_head".into());
+    config.disable_head(&b);
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
+    let state = pila.wait("B back", |s| s["outputs"].as_array().unwrap().len() == 2);
+    assert_eq!(state["outputs"][1]["enabled"], true, "{state}");
+}
+
 #[test]
 fn stopping_the_manager_finishes_it() {
     let pila = two_outputs();

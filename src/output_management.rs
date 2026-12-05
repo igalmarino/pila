@@ -108,6 +108,18 @@ pub struct OutputManagement {
     configurations: HashMap<ZwlrOutputConfigurationV1, Configuration>,
 }
 
+impl OutputManagement {
+    /// The name of `head` if it's one listed now, not one finished (its
+    /// output unplugged) that a client still holds.
+    fn current_head(&self, head: &ZwlrOutputHeadV1) -> Option<String> {
+        let name = head.data::<String>()?;
+        self.managers
+            .values()
+            .any(|client| client.heads.get(name).is_some_and(|(h, _)| h == head))
+            .then(|| name.clone())
+    }
+}
+
 /// What's known and set about outputs beyond the `Space` (`Pila::outputs`).
 #[derive(Default)]
 pub struct Outputs {
@@ -705,12 +717,20 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
         _: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
+        // A finished head configures nothing: its name may be an output's
+        // that's gone, which an override would keep for when it's back.
+        let current = match &request {
+            configuration::Request::EnableHead { head, .. }
+            | configuration::Request::DisableHead { head } => {
+                state.outputs.management.current_head(head)
+            }
+            _ => None,
+        };
         // Gone once cancelled (a stale serial) or used.
         let live = state.outputs.management.configurations.get_mut(resource);
         match request {
-            configuration::Request::EnableHead { id, head } => {
-                let name = head.data::<String>().cloned().unwrap_or_default();
-                let Some(configuration) = live else {
+            configuration::Request::EnableHead { id, .. } => {
+                let (Some(configuration), Some(name)) = (live, current) else {
                     data_init.init(id, None::<(String, ZwlrOutputConfigurationV1)>);
                     return;
                 };
@@ -731,11 +751,10 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
                 );
                 data_init.init(id, Some((name, resource.clone())));
             }
-            configuration::Request::DisableHead { head } => {
-                let Some(configuration) = live else {
+            configuration::Request::DisableHead { .. } => {
+                let (Some(configuration), Some(name)) = (live, current) else {
                     return;
                 };
-                let name = head.data::<String>().cloned().unwrap_or_default();
                 if configuration.heads.contains_key(&name) {
                     resource.post_error(
                         configuration::Error::AlreadyConfiguredHead,
