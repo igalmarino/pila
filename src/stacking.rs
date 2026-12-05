@@ -239,6 +239,20 @@ impl Pila {
         let Some(window) = self.focused_window() else {
             return;
         };
+        let Some(from) = self.window_output(&window) else {
+            return;
+        };
+        let Some(to) = neighbor(&self.outputs_in_order(), &from, target) else {
+            return;
+        };
+        self.move_window_to_output(&window, &to);
+    }
+
+    /// Send `window`, with its family, to output `to` (`move_focused_to_output`;
+    /// the overview's drop on another output's thumbnail). Nothing if it's
+    /// already there, or not on the `Space`, or being moved or resized.
+    pub(crate) fn move_window_to_output(&mut self, window: &Window, to: &Output) {
+        let window = window.clone();
         let family = self.transient_family(&window);
         if self
             .grabbed_window()
@@ -249,9 +263,10 @@ impl Pila {
         let Some(from) = self.window_output(&window) else {
             return;
         };
-        let Some(to) = neighbor(&self.outputs_in_order(), &from, target) else {
+        if &from == to {
             return;
-        };
+        }
+        let to = to.clone();
         let (Some(from_area), Some(to_area)) =
             (self.output_area(&from, true), self.output_area(&to, true))
         else {

@@ -1232,8 +1232,9 @@ Key flows and invariants:
     workspace; window presses start a `Press`;
     panel clicks pass to panels; empty space closes) and releases to `overview_release` (picks the
     window via `activate_toplevel`, or—after exceeding `DRAG_THRESHOLD` via `overview_drag`—drops
-    it onto another workspace thumbnail using `move_window_to_workspace`, carrying its transient
-    family and keeping minimized windows minimized; dropping elsewhere snaps back). Dragged windows
+    it onto a workspace thumbnail using `move_window_to_output` for the thumbnail's output and
+    `move_window_to_workspace`, carrying its transient family and keeping minimized windows
+    minimized (on their output); dropping elsewhere snaps back). Dragged windows
     shrink toward `DRAGGED_MAX` over `SHRINK_DISTANCE` (`dragged_rect`). Keyboard input goes to
     `overview_key` (Escape, arrows via `step`, Enter); other bindings close the overview before
     running except `Action::keeps_overview` (overview, workspace switches, moves to workspace,

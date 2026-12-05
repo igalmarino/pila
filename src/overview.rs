@@ -726,8 +726,8 @@ impl Pila {
     }
 
     /// A button released while it's open: the one held on a window picks
-    /// it, or, dragged, drops it: on another workspace's thumbnail it goes
-    /// there, anywhere else back to its place. `true` if it was that one.
+    /// it, or, dragged, drops it: on a thumbnail it goes to that workspace
+    /// and output, anywhere else back to its place. `true` if it was that one.
     pub(crate) fn overview_release(&mut self, location: Point<f64, Logical>, button: u32) -> bool {
         let Some(open) = self.overview.open.as_mut() else {
             return false;
@@ -741,6 +741,8 @@ impl Pila {
         }
         self.queue_redraw_rect(self.grown_by_shadow(press.rect(press.last)));
         if let Some(thumb) = self.overview_thumb_at(location) {
+            // Each output has its strip: the thumbnail's output too.
+            self.move_window_to_output(&press.window, &thumb.output);
             self.move_window_to_workspace(&press.window, thumb.workspace);
         }
         // Wherever it went, the places changed (`overview_laid_out`).

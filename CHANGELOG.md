@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** in the overview, a window dropped on a thumbnail of another monitor's strip went to
+  that workspace on its own monitor, or nowhere for the active workspace; it now goes to that
+  monitor.
 - **Fixed:** the overview's workspace thumbnails of a monitor unplugged, or of workspaces a reload
   took away, stayed in GPU memory for the rest of the session.
 - **Fixed:** an app on a monitor turned off (`power-off-monitors` when idle, or `wlopm --off`)

@@ -625,6 +625,60 @@ fn dragging_a_window_onto_a_thumbnail_moves_it_to_that_workspace() {
     assert_eq!(client.buttons().len(), buttons, "{:?}", client.buttons());
 }
 
+/// The thumbnail of `workspace` on `output`.
+fn thumb_center_on(state: &Value, output: &str, workspace: u64) -> (f64, f64) {
+    let thumb = strip(state)
+        .into_iter()
+        .find(|t| t["output"] == output && t["workspace"] == workspace)
+        .unwrap_or_else(|| panic!("no thumbnail {output}:{workspace}: {}", state["overview"]));
+    center(rect(&thumb["rect"]))
+}
+
+/// Each output has its strip: a window dropped on another output's
+/// thumbnail goes to that output, the active workspace's too (it stays on
+/// it), and another's (it's there when that workspace is shown).
+#[test]
+fn a_window_dropped_on_another_outputs_thumbnail_goes_to_that_output() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    pila.move_to(640.0, 400.0);
+    let _client = windows(&mut pila, &["a", "b"]);
+    let state = open(&mut pila);
+    drag(
+        &mut pila,
+        center(slot(&state, "a")),
+        thumb_center_on(&state, "B", 1),
+    );
+    pila.wait("a dragged", |s| s["overview"]["dragging"] == "a");
+    pila.release("left");
+    let state = pila.wait("a on B", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["output"] == "B" && a["workspace"] == 1
+    });
+    assert_eq!(state["overview"]["open"], true, "still open");
+    let a = window_in(&state, "a").unwrap();
+    let (x, _, w, _) = rect(&a["geometry"]);
+    assert!(x >= 1280 && x + w <= 2560, "inside B: {a}");
+
+    drag(
+        &mut pila,
+        center(slot(&state, "b")),
+        thumb_center_on(&state, "B", 2),
+    );
+    pila.wait("b dragged", |s| s["overview"]["dragging"] == "b");
+    pila.release("left");
+    pila.wait("b on workspace 2", |s| {
+        window_in(s, "b").unwrap()["workspace"] == 2
+    });
+    pila.key("Escape");
+    pila.combo("Super+2");
+    pila.wait("b shown on B", |s| {
+        s["workspace"] == 2 && window_in(s, "b").unwrap()["output"] == "B"
+    });
+}
+
 #[test]
 fn a_window_dropped_anywhere_else_goes_back_to_its_place() {
     let mut pila = TestPila::start();
