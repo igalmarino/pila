@@ -1444,6 +1444,8 @@ impl Pila {
         }
         self.cancel_orphaned_drag();
         let capture_due = std::mem::take(&mut self.capture_due);
+        // Its window's state can change by any path, seen or not.
+        self.defer_redraws(Self::refresh_window_menu);
         if !std::mem::take(&mut self.housekeeping) && !capture_due {
             // A change no frame follows (every monitor turned off).
             self.send_ipc_events_due();

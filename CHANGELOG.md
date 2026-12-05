@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** the window menu could go on showing Maximize after its window was maximized meanwhile
+  (by its app, with the window minimized), until something else redrew it.
 - **Changed:** a modal dialog no longer has a place of its own in the overview, nor an entry of
   its own in Mod+Tab: it's drawn over its window's place, and the two are one entry, both leading
   to the dialog as before.

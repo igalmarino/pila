@@ -424,6 +424,36 @@ fn the_window_menu_looks_like_pilas_other_panels() {
     );
 }
 
+/// The menu's rows follow its window while it's open, and are redrawn
+/// when they change though nothing else on screen does: its window
+/// minimized, then maximized by its app (Maximize becomes Restore).
+#[test]
+fn the_window_menu_is_redrawn_when_its_window_changes_out_of_sight() {
+    let (mut pila, client, a, _) = one_window();
+    pila.combo("Alt+space");
+    let state = pila.wait("the menu", |s| !menu(s).is_null());
+    assert_eq!(menu(&state)["items"][1], "Maximize", "{}", menu(&state));
+    client.request(a, |t| t.set_minimized());
+    pila.wait("minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    let state = pila.settle();
+    assert!(!menu(&state).is_null(), "still open");
+    client.request(a, |t| t.set_maximized());
+    pila.wait("maximized", |s| {
+        window_in(s, "a").unwrap()["maximized"] == true
+    });
+    let state = pila.wait("Restore", |s| menu(s)["items"][1] == "Restore");
+    // Drawn as it is: the check of redraws (`PILA_HEADLESS_CHECK_REDRAWS`)
+    // finds nothing changed that no redraw was asked for.
+    for _ in 0..5 {
+        pila.settle();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(pila.alive());
+    let _ = state;
+}
+
 /// Alt+Space (`window-menu`) opens the focused window's menu from the
 /// keyboard, as on other desktops, at the top-left of its contents; it runs
 /// with the keys, and the app sees neither the space nor them (108: Down).

@@ -2194,7 +2194,10 @@ Key flows and invariants:
   client's last press within a second, `recent_press`: GTK asks after the release of a quick
   click; its position is surface-local). Its rows are the window's as it opens (`items_for`:
   no Maximize for a window that can't be maximized, `fill::resizable`, as its title bar has no
-  maximize button). It's `Pila::window_menu` plus a pointer grab
+  maximize button); their labels and marks follow its window while it's open (Restore, a
+  toggle that's on), kept as drawn (`WindowMenu::shown`) and compared every iteration
+  (`refresh_window_menu`, from `after_frames`): its window's state changes by many paths, some
+  that redraw nothing where the menu is (the window minimized). It's `Pila::window_menu` plus a pointer grab
   (`WindowMenuGrab`): no client gets the pointer while it's open. The press that opened it,
   known by its serial, reaches the grab right after and counts for nothing; the release of
   that click runs nothing within `OPENING_CLICK` (the menu opens under the pointer); any other

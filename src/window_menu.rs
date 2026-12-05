@@ -144,6 +144,10 @@ pub struct WindowMenu {
     rounding: crate::panel::Shape,
     padding: i32,
     buffers: Rc<RefCell<MenuBuffers>>,
+    /// The rows as drawn: label and mark (`rows`). Its window's state can
+    /// change while it's open, out of sight (minimized): `refresh_window_menu`
+    /// redraws it then.
+    shown: Vec<(&'static str, bool)>,
 }
 
 /// Kept between frames so an unchanged menu adds no damage.
@@ -187,14 +191,18 @@ impl WindowMenu {
         (0..self.items.len()).find(|&i| self.row_rect(i).to_f64().contains(location))
     }
 
+    /// Its rows' labels and marks as its window is now.
+    fn rows(&self) -> Vec<(&'static str, bool)> {
+        self.items
+            .iter()
+            .map(|item| (item.label(&self.window), item.checked(&self.window)))
+            .collect()
+    }
+
     pub fn scene(&self) -> SceneMenu {
         SceneMenu {
             rect: self.rect,
-            rows: self
-                .items
-                .iter()
-                .map(|item| (item.label(&self.window), item.checked(&self.window)))
-                .collect(),
+            rows: self.shown.clone(),
             hover: self.hover,
             rounding: self.rounding,
             padding: self.padding,
@@ -275,7 +283,7 @@ impl Pila {
             ?rect,
             "window menu"
         );
-        self.window_menu = Some(WindowMenu {
+        let mut menu = WindowMenu {
             window: window.clone(),
             items,
             rect,
@@ -283,7 +291,10 @@ impl Pila {
             rounding,
             padding,
             buffers: Default::default(),
-        });
+            shown: Vec::new(),
+        };
+        menu.shown = menu.rows();
+        self.window_menu = Some(menu);
         let grab = WindowMenuGrab {
             start_data,
             opened: std::time::Instant::now(),
@@ -353,6 +364,22 @@ impl Pila {
     }
 
     /// The menu of `window` is open: close it (it went away).
+    /// The open menu's rows changed with its window's state (maximized,
+    /// always on top, on all workspaces; by an app, a binding, a taskbar,
+    /// perhaps with the window out of sight): drawn again. Every iteration,
+    /// from `after_frames`; a few comparisons while a menu is open.
+    pub(crate) fn refresh_window_menu(&mut self) {
+        let Some(menu) = &mut self.window_menu else {
+            return;
+        };
+        let rows = menu.rows();
+        if rows != menu.shown {
+            menu.shown = rows;
+            let rect = menu.rect;
+            self.queue_redraw_rect(rect);
+        }
+    }
+
     pub fn close_window_menu_of(&mut self, window: &Window) {
         if self
             .window_menu
