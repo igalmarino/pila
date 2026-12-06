@@ -37,7 +37,8 @@ pub enum Content {
     /// doesn't wait, once per wait.
     Client,
     /// A change of Pila's own (a window moved, an animation, the cursor
-    /// drawn): never waits.
+    /// drawn): doesn't wait, up to `SURE_STREAK` redraws in a row that find
+    /// nothing (`udev/draw.rs`).
     Sure,
 }
 

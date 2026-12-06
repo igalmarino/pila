@@ -68,7 +68,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   out of date fails there, not locally), does a staged install, builds the AUR package, runs
   `scripts/apps` and `shellcheck --severity=warning --external-sources` on the scripts (and
   parses the Python ones): run that after editing one. The other workflows are in
-  `.github/workflows/` (fuzzing and vkms weekly; the package ones in the `release` skill);
+  `.github/workflows/` (fuzz, vkms, compat weekly; the package ones in the `release` skill);
   `aur.yml` publishes only once approved: a release's `pkgver` commit by Claude, any other
   change by the user.
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)
@@ -191,9 +191,9 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
       portal share's frame held back, sent when due (`Pila::retry_cast`);
     - on bare metal, the wait of an output that just redrew with nothing new, until half a
       period before its next vblank (`udev/draw.rs::idle_wait`). A client committing no new
-      picture (no buffer, or one without damage) in a loop of frame callbacks or fifo
-      barriers would otherwise make it redraw as fast as it loops. A change of Pila's own
-      never waits, and a client's new picture waits once (`redraw::Content`, `idle_streak`);
+      picture (no buffer, or no damage) in a loop of frame callbacks or fifo barriers would
+      otherwise make it redraw as fast as it loops. A change of Pila's own skips it (up to
+      `SURE_STREAK` in a row), a client's new picture once (`redraw::Content`);
     - on bare metal, the wait of a frame held to be drawn its margin before the vblank
       (`udev/render_late.rs`: the vblank paces it, the timer only places it in the period).
     - nested, the wait for the window's size to settle before making room for uploads
@@ -241,7 +241,7 @@ Privileged protocols are hidden from sandboxed apps: a client that connected thr
 wp-security-context (Flatpak) fails `clients::is_privileged` (`ClientState::security_context`;
 Xwayland counts as privileged). Smithay globals take it as their filter (those Smithay
 gives none, keyboard-shortcuts-inhibit and ext-idle-notify, are made again hidden with
-`clients::hide_from_sandboxes`), Pila's own as `GlobalDispatch::can_view` (grep those for
+`clients::hide_from_sandboxes`), Pila's own as `clients::privileged_global` (grep it for
 the list; xwayland-keyboard-grab is shown to Xwayland alone, by Smithay). A new
 global that exposes or controls other clients, input or outputs must get it too.
 
