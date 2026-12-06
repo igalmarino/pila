@@ -882,8 +882,8 @@ impl UdevData {
         surface.render_timing.gpu_done(started, signal)
     }
 
-    /// Draw `id` again at `at` (monotonic), when its wait after a redraw
-    /// with nothing new ends (`draw::idle_until`). One timer per output.
+    /// Draw `id` again after `delay`, when its wait after a redraw with
+    /// nothing new ends (`draw::idle_until`). One timer per output.
     fn schedule_idle_redraw(&mut self, id: OutputId, delay: Duration) {
         let Some(surface) = self.outputs.get_mut(&id) else {
             return;
@@ -1222,6 +1222,66 @@ impl UdevData {
     }
 }
 
+/// The session is back from a VT switch: libinput and the DRM devices
+/// resume, and every output starts over, monitors plugged or unplugged
+/// meanwhile with them.
+fn session_activated(state: &mut Pila) {
+    info!("session resumed");
+    if let Some(Backend::Udev(data)) = &mut state.backend {
+        if let Err(err) = data.libinput.resume() {
+            error!(?err, "failed to resume libinput");
+        }
+        // Take master first: resetting the device needs it.
+        data.take_master();
+        // Start from a clean device: another compositor on the
+        // seat may have left the connectors on other CRTCs than
+        // pila's, and moving them over piecemeal fails
+        // (EINVAL). Disabling everything costs one modeset.
+        // One that fails (DRM master not granted) is tried
+        // again later (`UdevData::retry_activation`).
+        for (node, device) in data.devices.iter_mut() {
+            device.needs_activate = false;
+            // Failures of an earlier time back don't lengthen
+            // this one's wait (but a retry still due stays).
+            if !device.activation.blocks_render() {
+                device.activation = Recovery::default();
+            }
+            if let Err(err) = device.drm.lock().activate(true) {
+                error!(
+                    ?err,
+                    gpu = %node,
+                    "failed to resume the DRM device: trying again later"
+                );
+                device.needs_activate = true;
+            }
+        }
+        let ids: Vec<_> = data.outputs.keys().copied().collect();
+        for id in ids {
+            data.start_over(id);
+        }
+        // A device that failed is activated again by a retry of
+        // its own, whether it has outputs or not.
+        let inactive: Vec<DrmNode> = data
+            .devices
+            .iter()
+            .filter(|(_, d)| d.needs_activate)
+            .map(|(node, _)| *node)
+            .collect();
+        for node in inactive {
+            data.retry_activation(node);
+        }
+        // Powered on while away.
+        data.power_on_waiting(None);
+    }
+    // Monitors plugged or unplugged while away. Those it found
+    // then couldn't come on without DRM master: they do here.
+    scan_connectors(state, None);
+    // And GPUs added meanwhile, which couldn't be opened then.
+    secondary::apply_other_gpus(state);
+    state.apply_outputs();
+    state.queue_redraw();
+}
+
 /// `node`'s device was activated on a retry (`UdevData::activate_again`):
 /// as at `ActivateSession`, monitors plugged in meanwhile and those that
 /// couldn't come on without it come on, and its outputs are drawn.
@@ -1535,62 +1595,7 @@ pub fn init_udev(
                     }
                 }
             }
-            SessionEvent::ActivateSession => {
-                info!("session resumed");
-                if let Some(Backend::Udev(data)) = &mut state.backend {
-                    if let Err(err) = data.libinput.resume() {
-                        error!(?err, "failed to resume libinput");
-                    }
-                    // Take master first: resetting the device needs it.
-                    data.take_master();
-                    // Start from a clean device: another compositor on the
-                    // seat may have left the connectors on other CRTCs than
-                    // pila's, and moving them over piecemeal fails
-                    // (EINVAL). Disabling everything costs one modeset.
-                    // One that fails (DRM master not granted) is tried
-                    // again later (`UdevData::retry_activation`).
-                    for (node, device) in data.devices.iter_mut() {
-                        device.needs_activate = false;
-                        // Failures of an earlier time back don't lengthen
-                        // this one's wait (but a retry still due stays).
-                        if !device.activation.blocks_render() {
-                            device.activation = Recovery::default();
-                        }
-                        if let Err(err) = device.drm.lock().activate(true) {
-                            error!(
-                                ?err,
-                                gpu = %node,
-                                "failed to resume the DRM device: trying again later"
-                            );
-                            device.needs_activate = true;
-                        }
-                    }
-                    let ids: Vec<_> = data.outputs.keys().copied().collect();
-                    for id in ids {
-                        data.start_over(id);
-                    }
-                    // A device that failed is activated again by a retry of
-                    // its own, whether it has outputs or not.
-                    let inactive: Vec<DrmNode> = data
-                        .devices
-                        .iter()
-                        .filter(|(_, d)| d.needs_activate)
-                        .map(|(node, _)| *node)
-                        .collect();
-                    for node in inactive {
-                        data.retry_activation(node);
-                    }
-                    // Powered on while away.
-                    data.power_on_waiting(None);
-                }
-                // Monitors plugged or unplugged while away. Those it found
-                // then couldn't come on without DRM master: they do here.
-                scan_connectors(state, None);
-                // And GPUs added meanwhile, which couldn't be opened then.
-                secondary::apply_other_gpus(state);
-                state.apply_outputs();
-                state.queue_redraw();
-            }
+            SessionEvent::ActivateSession => session_activated(state),
         })?;
 
     // Vblanks.

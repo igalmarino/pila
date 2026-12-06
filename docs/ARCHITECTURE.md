@@ -492,7 +492,7 @@ Key flows and invariants:
     `ALLOW_MODESET` (or power-cycles with `initialize_with_fallback` / `fallback_for_unlisted` and
     `Pila::fit_to_outputs`; outputs that fail to come back stay off as `off_until_input`).
   - *Sessions, VT switches, and hotplug:* Session locks confirm only after every enabled output
-    displays a locked frame. `PauseSession` releases held keys; `ActivateSession` takes DRM master,
+    displays a locked frame. `PauseSession` releases held keys; `ActivateSession` (`udev::session_activated`) takes DRM master,
     resets devices (`activate(true)`: every connector off in one modeset, since another compositor
     may have left them on other CRTCs; a device whose `activate` fails, DRM master not granted, is
     marked `GpuDevice::needs_activate` and activated again by a retry of its own, keyed by the
