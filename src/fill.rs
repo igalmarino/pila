@@ -181,7 +181,7 @@ impl Pila {
                 let on = window.user_data().get_or_insert(FullscreenOn::default);
                 *on.0.borrow_mut() = filled.map(|o| o.name());
             }
-            let Some(mut output_geo) = output_geo else {
+            let Some(output_geo) = output_geo else {
                 // No output at all (unplugged, or off the bus): the state is
                 // kept, and filled once one comes (`fixup_windows` refits).
                 debug!("no output to fill: the state waits for one");
@@ -191,14 +191,7 @@ impl Pila {
                 }
                 return;
             };
-            if !fullscreen {
-                output_geo = crate::snap::gapped(output_geo, self.config.gaps);
-            }
-            // A maximized window's title bar stays visible above it; on an
-            // output too short for it, the window keeps a pixel.
-            let bar = decoration::layout_offset(window, fullscreen);
-            output_geo.loc.y += bar;
-            output_geo.size.h = (output_geo.size.h - bar).max(1);
+            let output_geo = self.fill_rect(window, output_geo, fullscreen);
             write_fill_states(window, maximized, fullscreen, |state| {
                 state.size = Some(output_geo.size);
             });
@@ -282,6 +275,27 @@ impl Pila {
         };
         let bar = decoration::layout_offset(window, false);
         rect.loc = crate::placement::fit_in_area(rect.loc, size, bar, area);
+        rect
+    }
+
+    /// Where `window` goes, filling `area` (its output's, the usable part
+    /// unless `fullscreen`): with `gaps` around it unless fullscreen, and
+    /// its title bar visible above it, inside; on an area too short for the
+    /// bar, the window keeps a pixel.
+    pub fn fill_rect(
+        &self,
+        window: &Window,
+        area: Rectangle<i32, Logical>,
+        fullscreen: bool,
+    ) -> Rectangle<i32, Logical> {
+        let mut rect = if fullscreen {
+            area
+        } else {
+            crate::snap::gapped(area, self.config.gaps)
+        };
+        let bar = decoration::layout_offset(window, fullscreen);
+        rect.loc.y += bar;
+        rect.size.h = (rect.size.h - bar).max(1);
         rect
     }
 

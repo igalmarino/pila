@@ -151,10 +151,8 @@ impl Pila {
         let location = if let Some(location) = dragged {
             debug!(?location, "placed by a toplevel drag");
             location
-        } else if fullscreen {
-            output_geo.loc + Point::from((0, bar))
-        } else if maximized {
-            crate::snap::gapped(output_geo, self.config.gaps).loc + Point::from((0, bar))
+        } else if maximized || fullscreen {
+            self.fill_rect(&window, output_geo, fullscreen).loc
         } else if let Some((x, y)) = props.position {
             debug!(target: "pila::rules", x, y, "placed by rule");
             output_geo.loc + Point::from((x, y + bar))
