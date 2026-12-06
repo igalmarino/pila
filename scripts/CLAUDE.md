@@ -79,7 +79,9 @@ to leave fullscreen when a header-bar drag starts; once found, reproduce such bu
 test using the GTK-like helpers in `tests/common/client.rs`). Run it after changing grabs,
 decorations, fill states, or input; CI also runs it on every push (`ci.yml`'s *Real apps* job,
 uploading `pila-apps/` on failure). A behavior that only real apps show gets a step. Written in
-stdlib Python.
+stdlib Python; its control-socket client, `scripts/pila_control.py` (not installed), is
+`scripts/demo-scenes`' too: a request Pila refuses (`ok: false`) or leaves unanswered stops the
+run.
 
 - **Window drag/click checks (`gtk4`, `foot`, `kitty`, `weston-terminal`, `xterm`):** verifies
   title-bar drags (Pila's or the app's own) and `Mod` + drags move windows by the exact pointer

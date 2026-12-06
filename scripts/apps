@@ -92,12 +92,16 @@ import os
 import shlex
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
+
+# The control socket's client, next to this script: put on the path by hand,
+# since `python3 -I` leaves the script's directory out of it.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import pila_control  # noqa: E402
 
 # name: (command, how it decorates itself: "pila" draws the title bar, "app"
 # draws its own)
@@ -174,29 +178,10 @@ class Workload:
         self.mark(f"check {'ok' if ok else 'failed'}: {label}{'' if ok else ' (' + detail + ')'}")
         return ok
 
-    def ctl(self, **request):
-        """A request to Pila's control socket; its answer. One Pila refuses
-        (`ok: false`) stops the run here, as scripts/demo-scenes' does, rather
-        than failing a later check for another reason. Only `quit` may get
-        no answer: Pila goes."""
-        s = socket.socket(socket.AF_UNIX)
-        s.connect(self.control)
-        s.sendall(json.dumps(request).encode() + b"\n")
-        data = b""
-        while not data.endswith(b"\n"):
-            chunk = s.recv(1 << 20)
-            if not chunk:
-                break
-            data += chunk
-        s.close()
-        if not data.strip():
-            if request.get("cmd") == "quit":
-                return {}
-            raise RuntimeError(f"{request.get('cmd')}: no answer from Pila")
-        answer = json.loads(data)
-        if not answer.get("ok"):
-            raise RuntimeError(f"{request.get('cmd')}: {answer.get('error')}")
-        return answer
+    def ctl(self, cmd, **fields):
+        """A request to Pila's control socket; its answer (`pila_control`:
+        one Pila refuses stops the run here)."""
+        return pila_control.request(self.control, cmd, **fields)
 
     def state(self):
         return self.ctl(cmd="state")

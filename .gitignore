@@ -14,3 +14,5 @@
 # What scripts/report writes
 /pila-report.txt
 /mutants.out*
+# Python caches of the scripts that import scripts/pila_control.py
+__pycache__/

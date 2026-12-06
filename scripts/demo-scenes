@@ -25,10 +25,14 @@ import json
 import os
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
+
+# The control socket's client, next to this script: put on the path by hand,
+# since `python3 -I` leaves the script's directory out of it.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import pila_control  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 FPS = 60
@@ -52,25 +56,17 @@ def fail(message):
 # --- Pila's control socket ---------------------------------------------------
 
 class Control:
+    """Requests to Pila's control socket (`pila_control`); one Pila refuses
+    ends the scenes."""
+
     def __init__(self):
-        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"] + ".control")
-        self.sock = socket.socket(socket.AF_UNIX)
-        self.sock.connect(path)
-        self.buf = b""
+        self.path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"] + ".control")
 
     def __call__(self, cmd, **fields):
-        fields["cmd"] = cmd
-        self.sock.sendall(json.dumps(fields).encode() + b"\n")
-        while b"\n" not in self.buf:
-            chunk = self.sock.recv(1 << 20)
-            if not chunk:
-                fail("Pila closed its control socket")
-            self.buf += chunk
-        line, self.buf = self.buf.split(b"\n", 1)
-        answer = json.loads(line)
-        if not answer.get("ok"):
-            fail(f"{cmd}: {answer.get('error')}")
-        return answer
+        try:
+            return pila_control.request(self.path, cmd, **fields)
+        except pila_control.Refused as refused:
+            fail(str(refused))
 
 
 ctl = None
