@@ -630,18 +630,24 @@ fn rasterize_round_close(
             let dist = (p.0 - r).hypot(p.1 - r);
             let disc = ((r - dist) * s + 0.5).clamp(0.0, 1.0) as f32;
             let glyph = glyph_coverage(Icon::Close, p, (r, r), s) as f32 * disc;
-            let channel = |i: usize| color[i] * glyph + background[i] * disc * (1.0 - glyph);
-            let alpha = glyph + disc * (1.0 - glyph);
-            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            pixels.extend([
-                byte(channel(2)),
-                byte(channel(1)),
-                byte(channel(0)),
-                byte(alpha),
-            ]);
+            pixels.extend(over_bgra((color, glyph), (background, disc)));
         }
     }
     pixels
+}
+
+/// A pixel of `color` at its coverage over `back` at its alpha, as
+/// premultiplied ARGB8888 (little-endian: B, G, R, A).
+fn over_bgra((color, coverage): ([f32; 3], f32), (back, back_alpha): ([f32; 3], f32)) -> [u8; 4] {
+    let channel = |i: usize| color[i] * coverage + back[i] * back_alpha * (1.0 - coverage);
+    let alpha = coverage + back_alpha * (1.0 - coverage);
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [
+        byte(channel(2)),
+        byte(channel(1)),
+        byte(channel(0)),
+        byte(alpha),
+    ]
 }
 
 /// Premultiplied ARGB8888 pixels (little-endian: B, G, R, A) for a button,
@@ -676,15 +682,7 @@ fn rasterize_button(
                 Some(bg) => (bg, shape),
                 None => ([0.0; 3], 0.0),
             };
-            let channel = |i: usize| color[i] * coverage + bg[i] * bg_alpha * (1.0 - coverage);
-            let alpha = coverage + bg_alpha * (1.0 - coverage);
-            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            pixels.extend([
-                byte(channel(2)),
-                byte(channel(1)),
-                byte(channel(0)),
-                byte(alpha),
-            ]);
+            pixels.extend(over_bgra((color, coverage), (bg, bg_alpha)));
         }
     }
     pixels
