@@ -420,6 +420,10 @@
   kept on top above it (a picture in picture), as lowering a window already did.
 - **Fixed:** a window going back to a monitor plugged in again keeps its place among the others,
   instead of coming up above the windows you used while that monitor was away.
+- **Fixed:** on bare metal, a session whose only monitor is off in the config (`enabled = false`,
+  or a setting kept from `wlr-randr`) starts with that monitor on and says why, instead of with no
+  screen at all; when the config would turn every monitor off, the built-in screen is the one that
+  stays on, else the leftmost, and the notification says so also when a monitor is unplugged.
 - **Changed:** `[environment]` warns about every variable it can't change, as it did for
   `WAYLAND_DISPLAY` and the others Pila sets: the activation token (`XDG_ACTIVATION_TOKEN`,
   `DESKTOP_STARTUP_ID`), `XCURSOR_THEME` and `XCURSOR_SIZE` when `[cursor]` sets them, and those Pila

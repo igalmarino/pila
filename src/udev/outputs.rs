@@ -323,11 +323,20 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         .collect();
 
     // Enabling and disabling first: they change what the space holds. Never
-    // none on: with every output off in the config, the first (leftmost)
-    // stays on, and one isn't turned off while no other is on (those it
-    // turns on failed); the user is told (`Pila::no_output_left_on`).
+    // none on: with every output off in the config, one stays on
+    // (`output_to_keep`), and one isn't turned off while no other is on
+    // (those it turns on failed); the user is told (`Pila::no_output_left_on`).
     let any_on = configs.iter().any(|(_, c)| c.enabled.unwrap_or(true));
-    let first = configs.first().map(|(id, _)| *id).filter(|_| !any_on);
+    let places: Vec<_> = configs
+        .iter()
+        .map(|(id, _)| {
+            let output = &data.outputs[id].output;
+            (output.name(), output.current_location())
+        })
+        .collect();
+    let first = crate::output_management::output_to_keep(&places)
+        .map(|i| configs[i].0)
+        .filter(|_| !any_on);
     let wanted_on =
         |id: &OutputId, config: &OutputConfig| config.enabled.unwrap_or(true) || Some(*id) == first;
     for (id, config) in &configs {
@@ -1258,8 +1267,10 @@ pub(super) fn apply_vrr(surface: &OutputSurface) {
 }
 
 /// With no output left on (the external monitor went, and the config turns the
-/// built-in screen off), the built-in screen comes back: there'd be nothing to
-/// see otherwise, not even how to change that.
+/// built-in screen off; or at startup, the only monitor off in the config), one
+/// comes back, as `apply_output_config` keeps one (`output_to_keep`; the next
+/// if it can't be set up), and the user is told: there'd be nothing to see
+/// otherwise, not even how to change that.
 pub(super) fn keep_a_screen_on(state: &mut Pila) {
     let Some(Backend::Udev(data)) = &state.backend else {
         return;
@@ -1267,18 +1278,23 @@ pub(super) fn keep_a_screen_on(state: &mut Pila) {
     if data.outputs.values().any(|s| s.enabled()) {
         return;
     }
-    let internal: Vec<OutputId> = data
-        .outputs
+    let mut ids: Vec<OutputId> = data.outputs.keys().copied().collect();
+    let mut places: Vec<_> = ids
         .iter()
-        .filter(|(_, s)| crate::output_management::is_internal(&s.output.name()))
-        .map(|(id, _)| *id)
+        .map(|id| {
+            let output = &data.outputs[id].output;
+            (output.name(), output.current_location())
+        })
         .collect();
-    if internal.is_empty() {
-        return;
-    }
-    warn!("no output is on: turning the built-in screen on");
-    for id in internal {
-        enable_output(state, id);
+    loop {
+        let Some(i) = crate::output_management::output_to_keep(&places) else {
+            return;
+        };
+        let (id, (name, _)) = (ids.remove(i), places.remove(i));
+        if enable_output(state, id) {
+            state.no_output_left_on(&name);
+            break;
+        }
     }
     state.fixup_windows();
     state.refit_to_usable_area();

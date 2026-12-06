@@ -531,12 +531,13 @@ Key flows and invariants:
     the pointer put back on a remaining output keeps its focus otherwise, on what was under it there, a lock
     surface just dropped while locked) and retire `wl_output` globals via
     `clients::retire_global` (disabled immediately, destroyed 10 s later). `keep_a_screen_on`
-    re-enables internal panels (`is_internal`: eDP/LVDS/DSI) if no output remains, at the end of
-    `scan_connectors` and in `connector_disconnected` before the gone output is unmapped, so its
-    windows move there. `apply_output_config` (both backends) never leaves none on either: with
-    every output off in the config the first (leftmost) stays on, and on udev one isn't turned
+    turns one output back on if none is (`output_management::output_to_keep`: the internal panel,
+    `is_internal`: eDP/LVDS/DSI, else the leftmost; the next if its CRTC can't be set up), at the
+    end of `scan_connectors` (startup and hotplug) and in `connector_disconnected` before the gone
+    output is unmapped, so its windows move there. `apply_output_config` (both backends) never
+    leaves none on either: with every output off in the config `output_to_keep` stays on, and on udev one isn't turned
     off while no other is on (those it turns on failed, a lid closed over an external monitor
-    whose modeset fails); the user gets a notification (`Pila::no_output_left_on`). A closed lid (libinput's lid switch, `InputEvent::SwitchToggle`:
+    whose modeset fails); either way the user gets a notification (`Pila::no_output_left_on`). A closed lid (libinput's lid switch, `InputEvent::SwitchToggle`:
     `Pila::set_lid_closed`, then `apply_outputs`) turns internal panels off while a non-internal
     output is connected and configured on: `Pila::effective_output_config` applies
     `Pila::lid_rule` on top of `configured_output_config`, so every path that applies outputs

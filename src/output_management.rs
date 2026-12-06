@@ -159,6 +159,20 @@ pub fn is_internal(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
+/// The output that stays on when the config would leave none on
+/// (`Pila::no_output_left_on`), its index in `outputs` (each one's name and
+/// place): the built-in screen, else the leftmost (the top one of those),
+/// the first of equals. Every backend asks it.
+pub fn output_to_keep(
+    outputs: &[(String, smithay::utils::Point<i32, smithay::utils::Logical>)],
+) -> Option<usize> {
+    outputs
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, (name, loc))| (!is_internal(name), loc.x, loc.y))
+        .map(|(i, _)| i)
+}
+
 impl Pila {
     /// The lid was closed or opened: with it closed and a monitor on, the
     /// built-in screen goes off, its windows onto the monitor; opened, it
@@ -909,5 +923,26 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
             },
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::output_to_keep;
+
+    #[test]
+    fn the_output_kept_is_the_built_in_one_else_the_leftmost() {
+        let at = |name: &str, x: i32, y: i32| (name.to_string(), (x, y).into());
+        assert_eq!(output_to_keep(&[]), None);
+        let monitors = [
+            at("DP-1", 1920, 0),
+            at("HDMI-A-1", 0, 300),
+            at("DP-2", 0, 0),
+        ];
+        assert_eq!(output_to_keep(&monitors), Some(2));
+        let docked = [at("DP-1", 0, 0), at("eDP-1", 1920, 0)];
+        assert_eq!(output_to_keep(&docked), Some(1));
+        let same = [at("DP-1", 0, 0), at("DP-2", 0, 0)];
+        assert_eq!(output_to_keep(&same), Some(0));
     }
 }

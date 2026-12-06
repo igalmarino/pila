@@ -2002,6 +2002,29 @@ fn a_title_bar_stays_inside_an_output_that_shrinks() {
     });
 }
 
+/// With every output off in the config, the built-in screen is the one
+/// that stays on, wherever it is; and at startup too, said as on a reload.
+#[test]
+fn every_output_off_keeps_the_built_in_screen_on() {
+    let off = "[[output]]\nname = \"HDMI-A-1\"\nenabled = false\n\n\
+               [[output]]\nname = \"eDP-1\"\nenabled = false\n";
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("HDMI-A-1:1280x800,eDP-1:1024x768".into()),
+        config: off.into(),
+        ..Options::default()
+    });
+    pila.wait_log("summary=\"No screen would be on\"");
+    let state = pila.settle();
+    let on: Vec<&str> = state["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["enabled"] == true)
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(on, ["eDP-1"], "{}", state["outputs"]);
+}
+
 /// A config that turns every output off (`enabled = false` on the only
 /// one) keeps one on and says so: a black screen has no way back but
 /// another VT.

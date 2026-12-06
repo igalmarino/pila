@@ -736,11 +736,12 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         .map(|o| state.effective_output_config(&o.output.name()))
         .collect();
     let any_on = configs.iter().any(|c| c.enabled.unwrap_or(true));
-    let kept = data
+    let places: Vec<_> = data
         .outputs
-        .first()
-        .filter(|_| !any_on)
-        .map(|o| o.output.name());
+        .iter()
+        .map(|o| (o.output.name(), o.output.current_location()))
+        .collect();
+    let kept = crate::output_management::output_to_keep(&places).filter(|_| !any_on);
     let display_handle = state.display_handle.clone();
     let loop_handle = state.loop_handle.clone();
     let Some(Backend::Headless(data)) = &mut state.backend else {
@@ -750,8 +751,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     let mut placed = Vec::new();
     let mut disabled = Vec::new();
     for (i, (o, config)) in data.outputs.iter_mut().zip(&configs).enumerate() {
-        // Never zero outputs: the first stays on.
-        let enabled = config.enabled.unwrap_or(true) || (!any_on && i == 0);
+        // Never zero outputs: one stays on.
+        let enabled = config.enabled.unwrap_or(true) || kept == Some(i);
         let mode = pick_mode(&o.modes, config.mode);
         let scale = config.scale.unwrap_or(1.0);
         let transform = config.transform.unwrap_or(Transform::Normal);
@@ -802,8 +803,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         state.space.unmap_output(&output);
         state.output_removed(&output);
     }
-    if let Some(name) = kept {
-        state.no_output_left_on(&name);
+    if let Some((name, _)) = kept.and_then(|i| places.get(i)) {
+        state.no_output_left_on(name);
     }
     true
 }
