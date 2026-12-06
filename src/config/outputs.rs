@@ -135,6 +135,15 @@ impl ModeSpec {
 /// to it.
 pub const MAX_OUTPUT_POSITION: i32 = 1_000_000;
 
+/// An output's scale as Pila takes it, from a config file or a client
+/// (wlr-output-management): from 0.5 to 8 (`None` outside), in the 1/120ths
+/// clients get it in, so they render at exactly what they're told.
+pub fn checked_output_scale(scale: f64) -> Option<f64> {
+    (0.5..=8.0)
+        .contains(&scale)
+        .then(|| (scale * 120.0).round() / 120.0)
+}
+
 /// Whether an output position is within `MAX_OUTPUT_POSITION`.
 pub fn output_position_in_range((x, y): (i32, i32)) -> bool {
     let range = -MAX_OUTPUT_POSITION..=MAX_OUTPUT_POSITION;
@@ -190,14 +199,9 @@ impl OutputFile {
             return Err("an [[output]] has no name".into());
         }
         let scale = match self.scale {
-            Some(scale) if !(0.5..=8.0).contains(&scale) => {
-                return Err(format!(
-                    "output {:?}: scale {scale} is outside 0.5..8",
-                    self.name
-                ))
-            }
-            // Clients get it in 1/120ths: render at exactly what they're told.
-            Some(scale) => Some((scale * 120.0).round() / 120.0),
+            Some(scale) => Some(checked_output_scale(scale).ok_or_else(|| {
+                format!("output {:?}: scale {scale} is outside 0.5..8", self.name)
+            })?),
             None => None,
         };
         if let Some([x, y]) = self.position {

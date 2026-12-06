@@ -533,7 +533,7 @@ impl Pila {
                 _ => {}
             }
             if let Some(scale) = config.scale {
-                if !(0.5..=8.0).contains(&scale) {
+                if crate::config::checked_output_scale(scale).is_none() {
                     return Err(format!(
                         "head {}: scale {scale} is outside 0.5..8",
                         info.name
@@ -616,7 +616,7 @@ impl Pila {
                 }),
                 scale: config
                     .scale
-                    .map(|s| (s * 120.0).round() / 120.0)
+                    .and_then(crate::config::checked_output_scale)
                     .or(info.map(|h| h.scale)),
                 position: config.position.or(info.map(|h| h.position)),
                 transform: config.transform.or(info.map(|h| h.transform)),
