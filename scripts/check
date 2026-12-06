@@ -648,7 +648,7 @@ EOF
             # A build older than the sources would test old code without
             # saying so. A binary given by hand isn't this checkout's.
             if [ -z "${PILA_BIN:-}" ]; then
-                newer="$(find src build.rs Cargo.toml Cargo.lock -newer "$bin" -type f -print -quit 2>/dev/null || true)"
+                newer="$("$here/stale-build" "$bin" || true)"
                 if [ -n "$newer" ]; then
                     echo "$bin is older than the sources (e.g. $newer); rebuild it: cargo build --release" >&2
                     exit 1

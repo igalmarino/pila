@@ -49,7 +49,9 @@ Additional `INFO` lines report unjudged metrics:
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on
   `pila::frames`), and that VRR persists after `wlopm` powers monitors off and back on. (Visual
   confirmation of variable refresh remains manual.)
-- `PILA_BIN`: run a specific `pila` binary.
+- `PILA_BIN`: run a specific `pila` binary. Otherwise `target/release/pila`, refused if
+  `scripts/stale-build` finds a file it's built from newer than it (the code, `config.example.toml`,
+  `po/`, `resources/`); `scripts/tty`, `scripts/apps` and `scripts/demo-video` ask it too.
 - `PILA_CHECK_RENDER_LATE=false`: disable late rendering to compare latency.
 - `PILA_CHECK_RUST_LOG`: append extra `RUST_LOG` directives (for example,
   `smithay::backend::drm::compositor=trace` to inspect direct scanout decisions).

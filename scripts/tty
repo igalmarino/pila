@@ -54,7 +54,7 @@ fi
 # given by hand isn't this checkout's.
 newer=""
 if [ -z "${PILA_BIN:-}" ]; then
-    newer="$(find src build.rs Cargo.toml Cargo.lock -newer "$bin" -type f -print -quit 2>/dev/null || true)"
+    newer="$(scripts/stale-build "$bin" || true)"
 fi
 if [ -n "$newer" ]; then
     echo "$bin is older than the sources (e.g. $newer); rebuild it: $build" >&2

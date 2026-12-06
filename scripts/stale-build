@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# scripts/stale-build BIN: whether BIN, a build of this checkout, is older than
+# what it's built from. Prints the first newer file and exits 1 if it is, so a
+# script that runs target/*/pila doesn't test old code without saying so.
+#
+# What the build reads: the code, and what it embeds (the example config, the
+# translations, the tools' configs and the session script under resources/).
+# For the scripts run from this checkout (tty, check --nested, apps,
+# demo-video); not installed.
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+    echo "usage: scripts/stale-build BIN" >&2
+    exit 2
+fi
+bin="$(realpath "$1")"
+cd "$(dirname "$0")/.."
+newer="$(find src build.rs Cargo.toml Cargo.lock config.example.toml po resources \
+    -newer "$bin" -type f -print -quit 2>/dev/null || true)"
+if [ -n "$newer" ]; then
+    echo "$newer"
+    exit 1
+fi

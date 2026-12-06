@@ -954,6 +954,19 @@ def main(argv):
     if not os.access(pila, os.X_OK):
         print(f"no {pila}: build it (cargo build --release) or set PILA_BIN", file=sys.stderr)
         return 2
+    # A build older than the sources would test old code without saying so.
+    # A binary given by hand isn't this checkout's.
+    if not os.environ.get("PILA_BIN"):
+        stale = subprocess.run(
+            [os.path.join(repo, "scripts/stale-build"), pila], capture_output=True, text=True
+        )
+        if stale.returncode != 0:
+            newer = stale.stdout.strip()
+            print(
+                f"{pila} is older than the sources (e.g. {newer}): cargo build --release",
+                file=sys.stderr,
+            )
+            return 2
     for tool in ("dbus-run-session",):
         if not shutil.which(tool):
             print(f"{tool} is missing (package dbus)", file=sys.stderr)
