@@ -5993,6 +5993,11 @@ fn a_drag_between_two_x11_apps_goes_on_in_x() {
     source.log.wait("pressed");
     pila.move_by(10.0, 0.0);
     source.log.wait("dragging");
+    // The window manager takes the drag once it sees the app's
+    // XdndSelection; its proxy for Wayland windows is mapped over all then,
+    // and gets out of the way at the pointer's next move over an X11
+    // window. Over the other app before that, a drop could find the proxy.
+    pila.wait("the drag's grab", |s| s["pointer"]["grab"] == "drag");
     let entered = format!("entered {id:#x}");
     move_about_until(&mut pila, spot, "the drag over the other X11 app", || {
         source.log.has(&entered)

@@ -362,8 +362,16 @@ impl Pila {
                             "button"
                         } else if grab.downcast_ref::<crate::grabs::MenuPointerGrab>().is_some() {
                             "popup"
-                        } else {
+                        } else if grab
+                            .downcast_ref::<smithay::input::pointer::ClickGrab<Pila>>()
+                            .is_some()
+                        {
                             "click"
+                        } else {
+                            // Smithay's drag and drop, a Wayland app's or an
+                            // X11 app's (whose grab Smithay's window manager
+                            // sets: its source's type isn't public).
+                            "drag"
                         }
                     })
                 }),
