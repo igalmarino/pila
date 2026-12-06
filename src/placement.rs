@@ -3,6 +3,7 @@
 
 use smithay::{
     desktop::Window,
+    output::Output,
     utils::{Logical, Point, Rectangle, Size},
 };
 
@@ -33,14 +34,9 @@ impl Pila {
         }
     }
 
-    /// Geometry of the output a window is mostly on, else the one under its
-    /// middle; for one not placed yet, where it opens: all of it, or only the
-    /// `usable` part.
-    pub(crate) fn output_geometry_for_window(
-        &self,
-        window: &Window,
-        usable: bool,
-    ) -> Option<Rectangle<i32, Logical>> {
+    /// The output a window is mostly on, else the one under its middle; for
+    /// one not placed yet, where it opens.
+    pub(crate) fn output_for_window(&self, window: &Window) -> Option<Output> {
         let pos = match self.window_location(window) {
             Some(loc) => {
                 // The output it overlaps most, as `window_output` picks the
@@ -48,25 +44,30 @@ impl Pila {
                 // shorter output).
                 let rect = Rectangle::new(loc, window.geometry().size);
                 if let Some(output) = self.output_overlapping(rect) {
-                    return self.output_area(&output, usable);
+                    return Some(output);
                 }
                 (loc + window.geometry().size.downscale(2).to_point()).to_f64()
             }
             // Not placed yet: where its rules or session put it, or at the
             // pointer.
-            None => match self
-                .opening_output(window)
-                .and_then(|output| self.space.output_geometry(&output))
-            {
-                Some(geo) => geo.loc.to_f64(),
-                None => self.seat.get_pointer()?.current_location(),
+            None => match self.opening_output(window) {
+                Some(output) if self.space.output_geometry(&output).is_some() => {
+                    return Some(output)
+                }
+                _ => self.seat.get_pointer()?.current_location(),
             },
         };
-        if usable {
-            self.usable_geometry_at(pos)
-        } else {
-            self.output_geometry_at(pos)
-        }
+        self.output_at(pos)
+    }
+
+    /// Geometry of the output a window is on (`output_for_window`): all of
+    /// it, or only the `usable` part.
+    pub(crate) fn output_geometry_for_window(
+        &self,
+        window: &Window,
+        usable: bool,
+    ) -> Option<Rectangle<i32, Logical>> {
+        self.output_area(&self.output_for_window(window)?, usable)
     }
 
     /// Map a window the first time it has content: centered on the pointer's

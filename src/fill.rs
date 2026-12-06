@@ -160,26 +160,20 @@ impl Pila {
             if let Some(before) = before {
                 *restore.borrow_mut() = Some(before);
             }
-            let usable = !fullscreen;
-            let output_geo = match output {
-                Some(output) => self.output_area(output, usable),
+            let target = match output {
+                Some(output) => Some(output.clone()),
                 // A refit stays on the output it fills.
-                None if fullscreen && was_fullscreen => self.fullscreen_area(window),
-                None => self.output_geometry_for_window(window, usable),
+                None if fullscreen && was_fullscreen => self.fullscreen_output(window),
+                None => self.output_for_window(window),
             };
+            let output_geo = target
+                .as_ref()
+                .and_then(|o| self.output_area(o, !fullscreen));
             if fullscreen {
                 // Remembered: its commits at another size, before it takes
                 // this one, could be mostly over another output.
-                let filled = output.cloned().or_else(|| {
-                    self.space
-                        .outputs()
-                        .find(|o| {
-                            output_geo.is_some() && self.space.output_geometry(o) == output_geo
-                        })
-                        .cloned()
-                });
                 let on = window.user_data().get_or_insert(FullscreenOn::default);
-                *on.0.borrow_mut() = filled.map(|o| o.name());
+                *on.0.borrow_mut() = target.as_ref().map(|o| o.name());
             }
             let Some(output_geo) = output_geo else {
                 // No output at all (unplugged, or off the bus): the state is
@@ -527,7 +521,7 @@ fn set_state(
 #[derive(Default)]
 struct FullscreenBlack(RefCell<SolidColorBuffer>);
 
-/// The output a fullscreen window was put on, by name (`Pila::fullscreen_area`).
+/// The output a fullscreen window was put on, by name (`Pila::fullscreen_output`).
 #[derive(Default)]
 struct FullscreenOn(RefCell<Option<String>>);
 
@@ -596,15 +590,17 @@ impl Pila {
     /// old size, drawn before it takes the new one, can be mostly over
     /// another output).
     pub(crate) fn fullscreen_area(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        self.space.output_geometry(&self.fullscreen_output(window)?)
+    }
+
+    /// The output a fullscreen window fills (`fullscreen_area`).
+    fn fullscreen_output(&self, window: &Window) -> Option<Output> {
         let on = window
             .user_data()
             .get::<FullscreenOn>()
             .and_then(|on| on.0.borrow().clone());
-        on.and_then(|name| {
-            let output = self.space.outputs().find(|o| o.name() == name)?;
-            self.space.output_geometry(output)
-        })
-        .or_else(|| self.output_geometry_for_window(window, false))
+        let put_on = on.and_then(|name| self.space.outputs().find(|o| o.name() == name).cloned());
+        put_on.or_else(|| self.output_for_window(window))
     }
 }
 
