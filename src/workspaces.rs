@@ -271,10 +271,9 @@ impl Pila {
         } else if !self.overview_open() {
             self.start_workspace_slide(index, staying.clone());
         }
+        // Never `index`: both callers switch to another workspace.
         let from = self.workspaces.active;
-        if from != index {
-            self.workspaces.previous = Some(from);
-        }
+        self.workspaces.previous = Some(from);
         let shown: Vec<Window> = self
             .space
             .elements()
