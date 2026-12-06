@@ -286,6 +286,29 @@ fn without_adjustments_a_popup_stays_where_asked() {
     assert_eq!(client.wait_surface_configured(menu), (380, 10, 500, 80));
 }
 
+/// An app closing its window with a menu open (the menu destroyed first,
+/// in the same go) gives the focus to the window under it, as closing it
+/// without one does.
+#[test]
+fn a_window_closed_with_its_menu_open_gives_the_focus_back() {
+    let mut pila = TestPila::start();
+    let other = pila.client();
+    other.window("b").create();
+    pila.wait_focus("b");
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    press_in(&mut pila, &client, x + 20, y + 20);
+    let (menu, popup) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
+    client.wait_surface_configured(menu);
+    pila.release("left");
+    pila.wait("the grab", |s| s["keyboard_focus"] == "popup:a");
+    popup.destroy();
+    client.destroy(window);
+    pila.wait_focus("b");
+}
+
 #[test]
 fn a_grabbing_popup_takes_the_keyboard_and_a_click_outside_dismisses_it() {
     let (mut pila, client, window, (x, y, ..)) = window_at_its_place();

@@ -178,6 +178,19 @@ impl Pila {
         })
     }
 
+    /// `window` closed or unmapped by its app: forgotten and taken off the
+    /// screen, with its close animation if `animate`. Returns the window it
+    /// was set on (`closing_parent`), for `focus_after_closing`.
+    pub(crate) fn take_closed_window(&mut self, window: &Window, animate: bool) -> Option<Window> {
+        let parent = self.closing_parent(window);
+        self.forget_window(window);
+        if animate {
+            self.animate_close(window);
+        }
+        self.unmap_window(window);
+        parent
+    }
+
     /// The windows set on `window`, back to front.
     pub fn transient_children(&self, window: &Window) -> Vec<Window> {
         self.managed_windows()

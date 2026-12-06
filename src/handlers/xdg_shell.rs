@@ -71,15 +71,10 @@ impl XdgShellHandler for Pila {
             .unmapped
             .retain(|w| w.toplevel().is_some_and(|t| t.wl_surface() != wl_surface));
 
-        let was_focused = self.keyboard_focus().as_ref() == Some(wl_surface);
-
-        let mut parent = None;
-        if let Some(window) = self.window_for_surface(wl_surface) {
-            parent = self.closing_parent(&window);
-            self.forget_window(&window);
-            self.animate_close(&window);
-            self.unmap_window(&window);
-        }
+        let window = self.window_for_surface(wl_surface);
+        // Its menu may hold the keyboard: still its window's focus.
+        let was_focused = window.is_some() && self.focused_window() == window;
+        let parent = window.and_then(|window| self.take_closed_window(&window, true));
         if was_focused {
             self.focus_after_closing(parent);
         }
@@ -601,9 +596,7 @@ impl Pila {
         let app_id = crate::foreign_toplevel::app_id(&window);
         debug!(app_id, "window unmapped by its client");
         let was_focused = self.focused_window().as_ref() == Some(&window);
-        let parent = self.closing_parent(&window);
-        self.forget_window(&window);
-        self.unmap_window(&window);
+        let parent = self.take_closed_window(&window, false);
         self.windows
             .unmapped
             .push(Window::new_wayland_window(toplevel));
