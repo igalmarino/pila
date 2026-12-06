@@ -9,7 +9,7 @@ command (`src/main.rs`: arguments, `USAGE`, `--check-config`, the panic hook, `m
 library is what the fuzz targets (`fuzz/`, cargo-fuzz, a workspace of its own on nightly; see
 CONTRIBUTING.md) call: `ipc::parse_request`, `Config::from_toml`, `edid::parse`,
 `gamma_control::read_ramp`, `app_shortcuts`' trigger and store parsing (with `portal::app_name`),
-`session_management::parse_sessions` and `fit_in_area`, and a headless Pila for the protocol
+`session_management::parse_sessions` and `placement::fit_in_area`, and a headless Pila for the protocol
 target.
 
 Structure follows Smithay's `smallvil`. One state struct, `Pila` (`src/state.rs`),
@@ -103,7 +103,8 @@ Key flows and invariants:
   presses against `Config::bindings` with exact modifiers (ignoring Caps/Num Lock; keys without Mod
   such as media keys are allowed). Intercepted keycodes go into `suppressed_keys` so their releases
   are not forwarded to clients. The filter returns what it took the key for (`Taken`:
-  a binding, a key for a modal panel, the window menu, Mod+Tab, a drag or the overview), and
+  a binding, a key for a modal panel, the window menu, Mod+Tab, a drag or the overview, or one
+  that only hides the cheatsheet), and
   `on_keyboard` acts on it in one `match` once the key is handled.
 
   - *Key repeat:* Bindings with `repeat = true` (`config::Binding::repeat`, parsed via
@@ -114,7 +115,7 @@ Key flows and invariants:
     the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
     `InputState::repeat_firing` handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
-    (`action_for` skips `tap_sym` keysyms); instead, press arms `InputState::mod_tap`. Any other key
+    (`Config::binding_for` skips `tap_sym` keysyms); instead, press arms `InputState::mod_tap`. Any other key
     press, pointer button, scroll, gesture, touch, or `release_all_keys` disarms it. If still armed
     on release, `tap_action` runs after forwarding the release to the client (which already saw the
     press).
@@ -127,9 +128,10 @@ Key flows and invariants:
   - *Priority and filters:* The filter runs before any input method's keyboard grab so Pila's keys
     never reach the IME. Before normal bindings, waking powered-off monitors consumes the key,
     `Ctrl+Alt+F<N>` (`XF86_Switch_VT_<N>`) runs `Action::ChangeVt` (allowed while locked), an open
-    window menu captures all presses, Escape cancels an active move/resize (`Pila::cancel_drag`),
-    and open modal panels (`Pila::modal_panel_open`) capture all keys (`ModalKey` →
-    `Pila::modal_panel_key`) and pointer presses (`Pila::modal_panel_press`). Opening a modal panel
+    modal panel (`Pila::modal_panel_open`) captures all presses (`ModalKey` →
+    `Pila::modal_panel_key`; pointer presses through `Pila::modal_panel_press`), an open window
+    menu captures all presses, during Mod+Tab Escape and the arrows go to the switch
+    (`Taken::Switch`), and Escape cancels an active move/resize (`Pila::cancel_drag`). Opening a modal panel
     closes transient panels (`Pila::close_transient_panels`: switcher, cheatsheet, overview, window
     menu); closing one reveals queued share or capture prompts (`Pila::show_waiting_panels`).
     Normal bindings do not run while locked, while the focused surface (or its menu's parent) holds
@@ -172,8 +174,8 @@ Key flows and invariants:
   physical key or button press (`Pila::release_echoed_modifiers`: an echo of Super late would
   otherwise leave Super held, and Mod+Tab not ending; a Ctrl, a Ctrl+click) or as its keyboard
   goes, and its next key brings them back, as if each keyboard
-  had its own modifiers. Pila's modal panels that answer a program (the capture permission prompt, the
-  share picker, the global shortcuts panel, the color picker) take a virtual keyboard's keys and
+  had its own modifiers. Pila's modal panels (the capture permission prompt, the share picker, the global
+  shortcuts panel, the color picker, the quit dialog) take a virtual keyboard's keys and
   do nothing with them (`on_keyboard`'s `from_program`): a program mustn't allow its own
   capture or confirm its own shortcuts. The pointer still answers them.
 - **Input methods** (`input_method.rs`, text-input-v3 and input-method-v2, both Smithay's):
@@ -593,13 +595,16 @@ Key flows and invariants:
   callback times and feedback both use `Pila::clock` (CLOCK_MONOTONIC). Once per event-loop
   iteration, however many outputs were drawn, `Pila::after_frames` (`state.rs`, from
   `main.rs`'s `event_loop.run` callback, a flush after it) tells the idle notifier of the
-  iteration's input (once: each call re-arms every timer), saves sessions and sends keyboard
-  layout events, then, when an output was drawn, `Pila::housekeeping` is set or a capture is
-  due: applies the commits fifo unblocked (skipped when none were signaled), captures and
-  screencopies (only when an output was drawn or `capture_due` and `Captures::has_work`, a
-  screencast is streaming or the share picker is open; see "Redraws are on demand, per output"),
-  `space.refresh()`, taskbar updates, IPC events, idle inhibitors, `popups.cleanup()`, animations
-  (skipped when nothing is animating), hidden surfaces' frames (when dirty) and slide textures
+  iteration's input (once: each call re-arms every timer), saves sessions, sends keyboard
+  layout and window-switch events, updates the capture indicator, draws the cheatsheet's content
+  once it can, cancels an orphaned drag and refreshes the window menu, then, when an output was
+  drawn, `Pila::housekeeping` is set or a capture is due: applies the commits fifo unblocked
+  (skipped when none were signaled), updates suspensions, captures, screencopies, screencasts and
+  the share picker's previews (only when an output was drawn or `capture_due` and
+  `Captures::has_work`, a screencast is streaming or the share picker is open; see "Redraws are
+  on demand, per output"), `space.refresh()`, taskbar updates, IPC events, idle inhibitors,
+  `popups.cleanup()`, animations (skipped when nothing is animating), the overview's layout
+  (`overview_laid_out`), hidden surfaces' frames (when dirty) and slide textures
   (`prepare_slide_textures`, skipped when `SlidePool` already matches the outputs); else only
   the IPC events already due (`send_ipc_events_due`). Buffer age (for partial repaints) needs
   the window's EGL surface made current first (`winit::make_surface_current`); Smithay's `bind`
@@ -613,7 +618,9 @@ Key flows and invariants:
   under the overview), the windows (`window_under`, giving a `Hit`: a client surface or a part
   Pila draws or handles, such as its title bar or the black around a fullscreen window), then the layer surfaces below; while locked, only the lock surface of the
   output under the point (`Under::Lock`). `surface_under` is the client surface for pointer
-  focus, `None` over Pila's decorations. The modal panels sit above both: `modal_panel` names
+  focus, `None` over Pila's decorations. Nothing is hit over the switcher or the cheatsheet
+  (`switcher_view_covers`, `shortcuts_view_covers`), and only the upper layers while the
+  overview is open. The modal panels sit above both: `modal_panel` names
   the one shown (share picker, color picker, apps' shortcuts, capture permission, quit dialog),
   which takes all input (`modal_panel_key`, `modal_panel_press`); opening one closes what of
   Pila's own would sit under it (`close_transient_panels`: the switcher, the cheatsheet, the
@@ -658,7 +665,7 @@ Key flows and invariants:
   resolves a subsurface, popup, window, layer, lock, cursor or drag-icon surface; a surface
   unknown both before and after has no role and redraws nothing, one newly placed redraws where
   it shows now, and one that became unknown falls back to every output); every change to the `Space`'s windows goes through `map_window`/`unmap_window`/
-  `raise_window`, which redraw where the window was and is (a test reads the sources for a
+  `raise_window`/`move_window`, which redraw where the window was and is (a test reads the sources for a
   direct `space.map_element`, which moves a window and redraws nothing); input asks in
   `process_input_event` (a key or scroll a client gets is the client's to show); a destroyed
   surface or popup, a layer surface removed, a title, a lock, an output powered on ask for
@@ -737,9 +744,10 @@ Key flows and invariants:
   surface's presentation hint is double-buffered surface state (`TearingHint`, applied on
   commit; destroying the object goes back to vsync on the next commit; a second object for a
   surface is `tearing_control_exists`). `Scene::tears` decides per output: not locked, no
-  workspace slide or window menu, and the window in front there is fullscreen over all of it and
-  `SceneWindow::tearing` (its main surface asks, and the config allows it). `render_output` passes
-  `PresentationMode::Async` to `render_frame` then, and Smithay's `DrmCompositor` (Pila's fork:
+  workspace slide, window menu, switcher, cheatsheet, overview or modal panel, no shared region's
+  outline or capture light over the output, and the window in front there is fullscreen over all
+  of it, not animating, and `SceneWindow::tearing` (its main surface asks, and the config allows
+  it). `udev/draw.rs::draw` passes `PresentationMode::Async` to `render_frame` then, and Smithay's `DrmCompositor` (Pila's fork:
   Smithay's pull request #1948) flips asynchronously only when nothing but the primary plane
   changed in a way the last flip shows the plane took (the pointer moving over the game is a
   normal flip), and goes back to a normal flip, until the plane changes, when the driver refuses
@@ -1050,7 +1058,8 @@ Key flows and invariants:
   place of whichever of the two had the focus last). `cycle-focus`/`cycle-focus-back` step through the snapshot;
   the switch ends (`end_switch`, which records the choice) when Ctrl/Alt/Super are all
   released (checked after every key in `on_keyboard`), on a click, when a switching swipe
-  lifts, on a workspace switch or move, on an activation from IPC or a taskbar, and in
+  lifts, on a workspace switch or move, on any activation (`activate_window`: xdg-activation, a taskbar,
+  IPC, the overview, an X11 request), and in
   `release_all_keys`. The windows only passed over leave no trace: `focus_changed` keeps their
   urgency while switching (`end_switch` clears the pick's), and `end_switch` puts the stacking
   order the switch started from back (`Switch::stacking`) with the pick on top. Escape cancels
@@ -1153,7 +1162,7 @@ Key flows and invariants:
   `rounded-corners`; `render::solid_element`, the border's radius a pixel bigger to follow the
   curve; square where the shaders didn't compile), its buffers kept in `FrameBuffers`. What's
   selected sits on the accent (`panel::accent`, `snap-preview` made opaque), its text in
-  `hover-icon`. A modal panel (the cheatsheet and welcome, the share picker, the quit dialog) dims every output
+  `hover-icon`. The cheatsheet and welcome, the share picker and the dialogs below dim every output
   with `DIM` (`panel::dim`), so it redraws them all when it shows or goes. The dialogs that ask
   one question (the quit dialog, the capture prompt, the apps' shortcuts) are drawn alike by
   `panel::modal_elements` from their `ModalBuffers`, centered (`panel::centered`) with their two
@@ -1185,9 +1194,11 @@ Key flows and invariants:
   and tabs keep their size. The switcher and
   the window menu have no title, and tighter room of their own. Texts and keycaps are `Item`s
   drawn by `draw_text` on a thread into one image the size of the panel (`TextKey` says what it
-  shows, the keycaps in `key_caps`), shown as one texture by `ContentImage`. Every panel asks
-  for it through `Pila::draw_panel_text` (skipped when drawn or on its way; the panel keeps
-  what's pending and takes the image), except the region guide, which draws one at a time. A
+  shows, the keycaps in `key_caps`), shown as one texture by `ContentImage`. Every such panel
+  asks for it through `Pila::draw_panel_text` (skipped when drawn or on its way; the panel keeps
+  what's pending and takes the image), except the region guide, which draws one at a time; the
+  switcher, the window menu and the overview draw their labels one by one instead
+  (`panel::label`, cached per key). A
   draw that finds no fonts yet (`NoText::NoFonts`) is asked again when they come
   (`Pila::draw_panels_text`, from the fonts' ping in `main.rs`, and on a config reload), or at
   once if they came while it was on its way; one that fails with them (`NoText::Failed`) stays
@@ -1613,9 +1624,9 @@ Key flows and invariants:
     `chunk.size = 0` corrupted buffers so consumers keep the last frame). Every buffer writes
     `SPA_META_Header` (`write_header`, `pts` on `CLOCK_MONOTONIC`) so GStreamer (`pipewiresrc` /
     Kooha) doesn't record 0-second files.
-  - *Buffer negotiation and lifecycle:* `screencast_buffers.rs` (`ALLOC_BUFFERS`) offers renderer
-    dmabuf modifiers (`DmabufTarget::modifiers`, `DONT_FIXATE`) plus shm fallback; modifier sets are
-    fixated with a GBM test allocation (`Allocator::pick_modifier`), then backed by GBM dmabufs or
+  - *Buffer negotiation and lifecycle:* `screencast.rs` (`ALLOC_BUFFERS`, `format_params`) offers
+    renderer dmabuf modifiers (`DmabufTarget::modifiers`, `DONT_FIXATE`) plus shm fallback; modifier sets are
+    fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
     renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
     errors end the cast and notify the app (`portal::end_session` → `Closed`).
@@ -1663,7 +1674,7 @@ Key flows and invariants:
   (`emit_app_shortcut`, `portal::emit_shortcut`). Closing a session drops its shortcuts.
 - **Color picker** (`color_pick.rs`, the portal's `PickColor`, `portal::Request::PickColor`):
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
-  the share picker or an app's shortcuts panel asks). Modal: the keyboard filter gives it every press (Escape cancels),
+  another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, front of `output_elements`; it
@@ -1671,8 +1682,8 @@ Key flows and invariants:
   elements drawn into a 1x1 texture with the pointer's pixel at its origin, read back
   (`Captures::read_back`, `when_copied`). Locking cancels it (`SessionLockHandler::lock`).
 - **Share picker** (`share_picker.rs`): the consent to share, or to take a screenshot (`Ask`:
-  either kind waits in `ScreenCasts::waiting`, also while the color picker or an app's
-  shortcuts panel is open, both of which show it when they close; a screenshot's panel offers
+  either kind waits in `ScreenCasts::waiting`, also while another modal panel is
+  shown, each showing it when it closes, `show_waiting_panels`; a screenshot's panel offers
   both kinds of source, says Take). A panel on the output under the
   pointer names the app (`portal::Request::Start`'s `app`: its desktop entry's `Name`, read on
   the bus's thread, else its app id; an app with none, outside a sandbox, by the window it asks
@@ -2028,7 +2039,7 @@ Key flows and invariants:
   `run_action` itself, save `runs_while_locked`, a VT switch and Quit in debug builds). `lock` ends grabs before the state changes (ending one sends its focus a motion);
   so does `drop_lock_surface` (an output gone) for a grab on the lock surface it drops (a button
   held there), before it's no longer one of the lock's.
-  Pila's own panels (share picker, color picker, app shortcuts, capture permission prompt, window menu) take input before
+  Pila's own panels (share picker, color picker, app shortcuts, capture permission prompt, quit dialog, window menu) take input before
   the focus types see it, so the focus types don't guard them: `lock` closes them, cancelling
   the portal and capture permission requests waiting first (else cancelling the shown picker would show the next one,
   the session not locked yet), the input paths skip them while locked, and `start_cast` and
@@ -2270,12 +2281,14 @@ Key flows and invariants:
   known by its serial, reaches the grab right after and counts for nothing; the release of
   that click runs nothing within `OPENING_CLICK` (the menu opens under the pointer); any other
   release over a row runs it. A press outside closes it, and a right one is then replayed
-  (`pointer_button` from an idle callback: another title bar's menu, an app's own). Inside
+  (`pointer_button` from an idle callback: another title bar's menu, an app's own), with its
+  release if that came meanwhile (`InputState::menu_press_replay`). Opening a menu closes one
+  already open first (`open_window_menu`). Inside
   the grab the pointer is locked, so the grab ends itself through its `handle` and runs an
   item from an idle callback (with the `wake` ping); `close_window_menu` (keys,
   `forget_window`, a lock, a workspace switch) ends it through the pointer. The keyboard
-  filter gives it every press while open (kept as `menu_key` for after the filter, in
-  `on_keyboard`). Drawn first by
+  filter gives it every press while open (returned as `Taken::Menu`, acted on after the
+  filter in `on_keyboard`). Drawn first by
   `output_elements` from `Scene::window_menu` (in front of Pila's other panels), as they are
   (`panel::frame`, the windows' corners), the row under the pointer on the accent with its
   label in `hover-icon`; its rows are inset from its sides by `padding`, more than `PADDING`
@@ -2338,8 +2351,8 @@ Key flows and invariants:
   `keep_on_top` itself (a new window's, in `place_new_window_with`: the focus that would raise
   it goes to the lock screen while locked), but X11
   override-redirect windows' (on top by design) and `unpark_active`'s (`show_workspace` ends in
-  `keep_on_top`). `Pila::fullscreen_on_top` skips a marked window that isn't fullscreen itself,
-  so one kept over a fullscreen window brings neither the panels (`top_layer_covered`) nor the
+  `keep_on_top`). `Pila::fullscreen_on_top` skips a marked window that isn't fullscreen itself
+  and X11 menus (`stacking::is_x11_menu`), so one kept over a fullscreen window brings neither the panels (`top_layer_covered`) nor the
   hot corner back.
   A window on all workspaces is never parked: `show_workspace` leaves it in the `Space`, raises
   it after focusing, and a slide draws it fixed (`SceneSlide::carried`); `workspace_of` says the
@@ -2424,7 +2437,8 @@ Key flows and invariants:
   `send_keyboard_events` (`keyboard_layouts_are`, reading `keyboard_layout.rs`; while a virtual
   keymap is active, the physical keyboard's names and layout, `saved_layout`, remain authoritative).
   `send_colors_event` (`ipc_colors`, `hex`) fires on `apply_config` color changes, and
-  `send_switch_events` fires immediately on window-switch changes.
+  `send_switch_events` runs at the end of the loop iteration the switch changed in, frame or not
+  (`after_frames`).
 - **Maximize/fullscreen** (`fill.rs`): the state lives in the toplevel's *pending* xdg state
   (`fill_state` reads it). `set_fill_state` is the single entry point; it stores the pre-fill geometry in
   the window's user data (`RestoreGeometry`: its place and the size it was last asked for,
