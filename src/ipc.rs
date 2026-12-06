@@ -38,7 +38,7 @@ use serde_json::{json, Value};
 use smithay::{
     desktop::Window,
     reexports::calloop::{generic::Generic, Interest, Mode, PostAction},
-    utils::{IsAlive, Transform, SERIAL_COUNTER},
+    utils::{IsAlive, SERIAL_COUNTER},
 };
 use tracing::{debug, info, warn};
 
@@ -593,20 +593,6 @@ fn hex([r, g, b, a]: [f32; 4]) -> String {
 /// A window's geometry in IPC answers.
 const GEOMETRY: [&str; 4] = ["x", "y", "width", "height"];
 
-/// As in the config's `[[output]]`.
-fn transform_name(transform: Transform) -> &'static str {
-    match transform {
-        Transform::Normal => "normal",
-        Transform::_90 => "90",
-        Transform::_180 => "180",
-        Transform::_270 => "270",
-        Transform::Flipped => "flipped",
-        Transform::Flipped90 => "flipped-90",
-        Transform::Flipped180 => "flipped-180",
-        Transform::Flipped270 => "flipped-270",
-    }
-}
-
 impl Pila {
     /// Subscribe `client` to `kinds` (again, if it already was: the new list
     /// replaces the old). Its first events are what's there now.
@@ -882,7 +868,7 @@ impl Pila {
                     "height": geo.size.h,
                     "refresh": output.current_mode().map(|mode| mode.refresh),
                     "scale": output.current_scale().fractional_scale(),
-                    "transform": transform_name(output.current_transform()),
+                    "transform": crate::config::transform_name(output.current_transform()),
                     "focused": geo.to_f64().contains(pointer),
                     "power": self
                         .backend
@@ -955,31 +941,6 @@ impl Pila {
 
 #[cfg(test)]
 mod tests {
-    use smithay::utils::Transform;
-
-    /// `outputs` names a transform as `[[output]]` does: each name reads
-    /// back as the transform it came from.
-    #[test]
-    fn transform_names_are_the_configs() {
-        for transform in [
-            Transform::Normal,
-            Transform::_90,
-            Transform::_180,
-            Transform::_270,
-            Transform::Flipped,
-            Transform::Flipped90,
-            Transform::Flipped180,
-            Transform::Flipped270,
-        ] {
-            let name = super::transform_name(transform);
-            assert_eq!(
-                crate::config::parse_transform(name),
-                Ok(transform),
-                "{name}"
-            );
-        }
-    }
-
     /// `colors` writes a color as `[colors]` does, translucent ones
     /// included (premultiplied inside Pila).
     #[test]
