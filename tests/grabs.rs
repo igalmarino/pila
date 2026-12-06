@@ -127,6 +127,10 @@ fn a_window_unmapped_mid_resize_gets_no_configure_and_stays_unmapped() {
     pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
     client.unmap(window);
     pila.wait("a unmapped", |s| window_in(s, "a").is_none());
+    // Configures Pila sent before the unmap reached it may still be on
+    // their way (CI, under load): counted once they're in.
+    pila.settle();
+    client.roundtrip();
     let configures = client.configures(window).len();
     pila.release("right");
     pila.key_release("Super");
