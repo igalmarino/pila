@@ -406,6 +406,8 @@
   (a picture in picture), as the panels stay hidden.
 - **Fixed:** an X11 window unmaximized and made fullscreen in quick succession (as Wine games do)
   comes back from fullscreen at its own size, not the size of the whole screen.
+- **Fixed:** an X11 window placing itself across two monitors whose tops differ keeps its title
+  bar on the monitor it's mostly on, not above that monitor's top edge.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

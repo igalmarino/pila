@@ -4656,6 +4656,38 @@ fn an_x11_keyboard_grab_doesnt_keep_the_focus() {
 /// xterm does for an escape sequence, a game for a new resolution, Wine for
 /// its windows): it gets both, though Pila's title bar stays on the output
 /// (5, 5 asked for, the window goes below its bar).
+/// An X11 window moving itself across two outputs whose tops differ keeps
+/// Pila's title bar on the output it's mostly on: it was kept on the first
+/// output that overlapped, and the title bar went above the second's top.
+#[test]
+fn an_x11_window_moving_across_outputs_keeps_its_title_bar_on_the_one_its_mostly_on() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        config: "[[output]]\nname = \"B\"\nposition = [1280, 200]\n".into(),
+        ..Options::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    // 80 px on A, 420 on B; its top above B's.
+    x.conn
+        .configure_window(
+            id,
+            &ConfigureWindowAux::new()
+                .x(1200)
+                .y(150)
+                .width(500)
+                .height(300),
+        )
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("moved under B's top", |s| {
+        x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]) == (1200, 228, 500, 300))
+    });
+}
+
 #[test]
 fn an_x11_window_can_resize_and_move_itself() {
     let mut pila = TestPila::start();

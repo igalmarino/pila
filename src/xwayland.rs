@@ -1740,7 +1740,8 @@ impl Pila {
 
     /// Where an X11 window whose app asks for X's rectangle `start`, `size`
     /// (its shadow included) shows: there, but low enough for Pila's title
-    /// bar to stay on the output it's on; `None` if that's on no output.
+    /// bar to stay on the output it's mostly on; `None` if that's on no
+    /// output.
     fn x11_place_asked(
         &self,
         window: &Window,
@@ -1757,11 +1758,10 @@ impl Pila {
             )
                 .into(),
         );
-        let output = self
-            .space
-            .outputs()
-            .filter_map(|output| self.space.output_geometry(output))
-            .find(|geo| geo.overlaps(shown))?;
+        // The whole output, not its usable area: over a panel is where the
+        // app asked.
+        let output = self.output_overlapping(shown)?;
+        let output = self.space.output_geometry(&output)?;
         let bar = crate::decoration::layout_offset(window, false);
         Some(Point::from((
             shown.loc.x,
