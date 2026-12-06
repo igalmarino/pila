@@ -987,14 +987,7 @@ fn a_blurred_windows_backdrop_is_kept_while_it_is_hidden() {
     });
     pila.settle();
     let id = pila.window("glass")["id"].as_str().unwrap().to_string();
-    let focused = std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
-        .args(["msg", "focus", &id])
-        .env_remove("PILA_SOCKET")
-        .env("WAYLAND_DISPLAY", &pila.display)
-        .env("XDG_RUNTIME_DIR", &pila.dir)
-        .status()
-        .expect("run pila msg");
-    assert!(focused.success());
+    assert!(pila.msg(&["focus", &id]).status.success());
     pila.wait("restored", |s| {
         window_in(s, "glass").is_some_and(|w| w["minimized"] == false)
     });

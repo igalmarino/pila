@@ -111,16 +111,22 @@ fn full_config(config: &str) -> String {
 }
 
 impl TestPila {
-    /// `pila msg <args>` as a program in this session would run it.
-    pub fn msg(&self, args: &[&str]) -> std::process::Output {
-        std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
+    /// `pila msg <args>` as a program in this session would run it, to
+    /// spawn (`subscribe`) or run (`msg`).
+    pub fn msg_command(&self, args: &[&str]) -> std::process::Command {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_pila"));
+        command
             .arg("msg")
             .args(args)
             .env_remove("PILA_SOCKET")
             .env("WAYLAND_DISPLAY", &self.display)
-            .env("XDG_RUNTIME_DIR", &self.dir)
-            .output()
-            .expect("run pila msg")
+            .env("XDG_RUNTIME_DIR", &self.dir);
+        command
+    }
+
+    /// `pila msg <args>` run to the end.
+    pub fn msg(&self, args: &[&str]) -> std::process::Output {
+        self.msg_command(args).output().expect("run pila msg")
     }
 
     pub fn start() -> Self {

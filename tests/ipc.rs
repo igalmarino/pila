@@ -945,11 +945,8 @@ fn subscribing_to_something_unknown_says_so() {
 #[test]
 fn pila_msg_subscribe_prints_events_as_they_come_until_pila_quits() {
     let mut pila = TestPila::start();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_pila"))
-        .args(["msg", "subscribe", "workspaces"])
-        .env_remove("PILA_SOCKET")
-        .env("WAYLAND_DISPLAY", &pila.display)
-        .env("XDG_RUNTIME_DIR", &pila.dir)
+    let mut child = pila
+        .msg_command(&["subscribe", "workspaces"])
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();

@@ -800,14 +800,8 @@ fn a_candidate_window_gets_its_outputs_scale_before_its_first_picture() {
     app.enable_text_input(&text_input, (10, 10, 2, 20));
     ime.wait_logged("input_method", "Activate");
     // No frame to send it after: the monitor is off.
-    let off = std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
-        .args(["msg", "action", "power-off-monitors"])
-        .env_remove("PILA_SOCKET")
-        .env("WAYLAND_DISPLAY", &pila.display)
-        .env("XDG_RUNTIME_DIR", &pila.dir)
-        .status()
-        .expect("run pila msg");
-    assert!(off.success());
+    let off = pila.msg(&["action", "power-off-monitors"]);
+    assert!(off.status.success());
     pila.wait("off", |s| s["outputs"][0]["power"] == false);
     let (surf, _popup) = ime.ime_popup_unpainted(&input_method, IME_COLOR, (200, 50));
     ime.roundtrip();

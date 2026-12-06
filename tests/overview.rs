@@ -18,24 +18,12 @@ fn windows(pila: &mut TestPila, names: &[&str]) -> (Client, Vec<common::client::
     (client, handles)
 }
 
-/// `pila msg <args>` as a program in this session would run it.
-fn msg(pila: &TestPila, args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
-        .arg("msg")
-        .args(args)
-        .env_remove("PILA_SOCKET")
-        .env("WAYLAND_DISPLAY", &pila.display)
-        .env("XDG_RUNTIME_DIR", &pila.dir)
-        .output()
-        .expect("run pila msg")
-}
-
 /// `pila msg action <words>`, which must succeed.
 #[track_caller]
 fn action(pila: &TestPila, words: &[&str]) {
     let mut all = vec!["action"];
     all.extend_from_slice(words);
-    let out = msg(pila, &all);
+    let out = pila.msg(&all);
     assert!(out.status.success(), "{words:?}: {:?}", out);
 }
 
@@ -518,7 +506,7 @@ fn locking_closes_it_and_it_doesnt_open_while_locked() {
         s["locked"] == true && s["overview"]["open"] == false
     });
     // `pila msg` refuses it while locked.
-    let out = msg(&pila, &["action", "overview", "open"]);
+    let out = pila.msg(&["action", "overview", "open"]);
     assert!(!out.status.success());
     pila.combo("Super+w");
     pila.stays("closed while locked", Duration::from_millis(300), |s| {

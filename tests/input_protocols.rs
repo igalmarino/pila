@@ -1891,14 +1891,7 @@ fn a_virtual_keyboard_doesnt_change_the_layouts_told() {
     typist.flush();
     app.wait("the virtual keyboard's keymap", has_marked_keymap);
     let msg = |args: &[&str]| {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
-            .arg("msg")
-            .args(args)
-            .env_remove("PILA_SOCKET")
-            .env("WAYLAND_DISPLAY", &pila.display)
-            .env("XDG_RUNTIME_DIR", &pila.dir)
-            .output()
-            .unwrap();
+        let out = pila.msg(args);
         assert!(
             out.status.success(),
             "{}",

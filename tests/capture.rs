@@ -2729,11 +2729,8 @@ fn pila_msg_lists_the_captures_and_follows_them_for_waybar() {
         String::from_utf8_lossy(&out.stdout).trim(),
         "nothing is capturing the screen"
     );
-    let mut waybar = std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
-        .args(["msg", "--waybar", "captures"])
-        .env_remove("PILA_SOCKET")
-        .env("WAYLAND_DISPLAY", &pila.display)
-        .env("XDG_RUNTIME_DIR", &pila.dir)
+    let mut waybar = pila
+        .msg_command(&["--waybar", "captures"])
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
