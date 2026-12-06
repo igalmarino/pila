@@ -496,7 +496,7 @@ fn scripts_copy(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("pila-scripts-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
-    for script in ["check", "tty"] {
+    for script in ["check", "tty", "stale-build"] {
         let from = format!("{}/scripts/{script}", env!("CARGO_MANIFEST_DIR"));
         std::fs::copy(from, dir.join("scripts").join(script)).unwrap();
     }
