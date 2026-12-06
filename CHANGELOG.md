@@ -425,6 +425,8 @@
   `DESKTOP_STARTUP_ID`), `XCURSOR_THEME` and `XCURSOR_SIZE` when `[cursor]` sets them, and those Pila
   takes out of what it starts (other compositors' sockets such as `SWAYSOCK`, `NOTIFY_SOCKET`).
   They were dropped without a word.
+- **Changed:** the quit dialog's and the capture prompt's lines under their title sit where the
+  other panels' do (the quit dialog 6 px higher and as much shorter, the prompt's 2 px higher).
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

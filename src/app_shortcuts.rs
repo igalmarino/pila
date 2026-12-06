@@ -882,7 +882,7 @@ fn items(panel: &Panel, layout: &Layout, colors: &Colors) -> Vec<Item> {
     });
     let mut items = vec![
         panel::title(&title, width, colors),
-        panel::note(&note, 56, width, colors),
+        panel::note(&note, panel::NOTE_AT, width, colors),
     ];
     for (i, row) in panel
         .rows

@@ -58,9 +58,11 @@ use crate::{
 /// long program name (`the_question_fits_for_a_long_program_name`), the
 /// Allow/Deny buttons where `panel::footer_buttons` puts them.
 const WIDTH: i32 = 720;
-const PATH_AT: i32 = 58;
-const NOTE_AT: i32 = 82;
-const LASTS_AT: i32 = 106;
+/// Its lines under the title: the program's path, what it asks, and how
+/// long an answer lasts.
+const PATH_AT: i32 = panel::NOTE_AT;
+const NOTE_AT: i32 = PATH_AT + 24;
+const LASTS_AT: i32 = NOTE_AT + 24;
 
 /// How long Allow does nothing once the prompt shows: it may pop up while
 /// the user is typing, and an Enter meant for the app mustn't allow a capture.

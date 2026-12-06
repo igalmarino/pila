@@ -23,7 +23,6 @@ use crate::{
 
 /// Panel geometry (logical pixels); the buttons are `panel::footer_buttons`.
 const WIDTH: i32 = 520;
-const NOTE_AT: i32 = 62;
 
 /// The dialog's state (`Pila::quit_dialog`).
 #[derive(Default)]
@@ -45,8 +44,11 @@ pub struct Layout {
 /// longer language, `panel::fit`), narrower on an output that is.
 pub fn layout(area: Rectangle<i32, Logical>, grow: i32) -> Layout {
     let width = panel::dialog_width(WIDTH, grow, area, panel::DIALOG_MIN_WIDTH);
-    let height =
-        NOTE_AT + panel::LINE_HEIGHT + panel::FOOTER_GAP + panel::BUTTON_HEIGHT + panel::PADDING;
+    let height = panel::NOTE_AT
+        + panel::LINE_HEIGHT
+        + panel::FOOTER_GAP
+        + panel::BUTTON_HEIGHT
+        + panel::PADDING;
     let panel = panel::centered(area, Size::from((width, height)));
     let (quit, cancel) = panel::footer_buttons(panel);
     Layout {
@@ -206,7 +208,12 @@ fn items(layout: &Layout, colors: &Colors) -> Vec<Item> {
     let width = layout.panel.size.w;
     let mut items = vec![
         panel::title(tr("Quit Pila?"), width, colors),
-        panel::note(tr("Every window will close."), NOTE_AT, width, colors),
+        panel::note(
+            tr("Every window will close."),
+            panel::NOTE_AT,
+            width,
+            colors,
+        ),
     ];
     items.extend(panel::button_labels(
         layout.panel,
@@ -255,7 +262,7 @@ mod tests {
         }
         assert!(!l.cancel.overlaps(l.quit), "{l:?}");
         assert!(
-            l.panel.loc.y + NOTE_AT + panel::LINE_HEIGHT < l.quit.loc.y,
+            l.panel.loc.y + panel::NOTE_AT + panel::LINE_HEIGHT < l.quit.loc.y,
             "{l:?}"
         );
         l

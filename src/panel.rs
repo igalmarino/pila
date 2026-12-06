@@ -59,6 +59,8 @@ const CAP_GAP: i32 = 18;
 pub const PADDING: i32 = 28;
 pub const TITLE_AT: i32 = 20;
 pub const TITLE_HEIGHT: i32 = 34;
+/// Where the first line under a titled panel's title (`note`) goes.
+pub const NOTE_AT: i32 = 56;
 /// The row a line of text is laid out in, at any of the type scale's sizes
 /// but the titles'.
 pub const LINE_HEIGHT: i32 = 20;

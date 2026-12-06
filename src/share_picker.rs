@@ -59,10 +59,8 @@ use crate::{
     Pila,
 };
 
-/// The panel's room around its content (Pila's titled panels'), and where
-/// the note under its title goes.
+/// The panel's room around its content (Pila's titled panels').
 const PADDING: i32 = crate::panel::PADDING;
-const NOTE_AT: i32 = 56;
 /// Where the content starts: the tabs (with both kinds), the sources under
 /// them, else the sources.
 const TILES_AT: i32 = 100;
@@ -1451,7 +1449,7 @@ fn items(
     };
     let mut items = vec![
         crate::panel::title(&title, panel.size.w, colors),
-        crate::panel::note(note, NOTE_AT, panel.size.w, colors),
+        crate::panel::note(note, crate::panel::NOTE_AT, panel.size.w, colors),
     ];
     // Share's label on the accent, as the switcher's selected title, and
     // the tab shown's, and the button selected's.
