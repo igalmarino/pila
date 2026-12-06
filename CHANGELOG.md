@@ -2,6 +2,121 @@
 
 ## Unreleased
 
+- **Added:** the overview shows each window's title under it, the selected one's on the accent
+  color; a click on a title picks its window.
+- **Added:** typing in the overview finds a window: only those whose title or app id contains the
+  text stay, the first one selected for Enter; the text shows above them, and Escape clears it
+  before closing the overview.
+- **Added:** an X11 taskbar or `wmctrl -c` can close an X11 window (`_NET_CLOSE_WINDOW`): the app is
+  asked, as with the close button.
+- **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
+  workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
+  apps stop drawing, animating and decoding video in it, which saves battery; it's told at once
+  when it shows again. A window being shared or recorded, or previewed by the switcher, isn't.
+- **Added:** a window whose app doesn't answer says "(not responding)" in its title bar (and in
+  `pila msg windows`, a new `not_responding` field): Pila asks the app when you close or focus
+  one of its windows (xdg_wm_base's ping, X11's `_NET_WM_PING`), and an app that doesn't answer
+  within 5 seconds is marked until it does. Force close ends it; Pila never does by itself.
+- **Added:** Escape cancels `Mod+Tab` (the window you started from keeps the focus), and the
+  arrow keys step through it while `Mod` is held.
+- **Added:** `move-to-workspace <n> follow` moves the focused window to a workspace and goes there
+  with it, and `workspace back` goes to the workspace shown before (again, and you're back: one key
+  flips between the last two); `move-to-workspace back` sends the window there. No default keys:
+  bind them in `[bindings]`.
+- **Added:** "Force close" in the window menu, and the `force-close` action (no default key), end
+  the app of a window that's hung and ignores Close: a Wayland app is disconnected, an X11 app's
+  connection to X closed (as `xkill` does), without touching the other X11 apps. Unsaved work in
+  it is lost.
+- **Added:** X11 apps learn what panels leave of the screen (`_NET_WORKAREA`), kept up to date as
+  panels and monitors change: Wine, Qt and Java apps maximize and place their menus clear of a
+  panel instead of under it.
+- **Added:** `close-button-position` in `[overview]` puts the overview's close button on a
+  window's `top-left` corner, or above the middle of its top edge (`top-center`, clear of the
+  title), instead of its `top-right` corner.
+- **Added:** when the hot corner opens or closes the overview, a ring in the accent color grows
+  from the corner and fades, showing where it fired (`hot-corner` in `[animations]`, 1 s;
+  `false` turns it off).
+- **Added:** X11 apps can make their windows always on top, show them on all workspaces, ask for
+  attention, and bring a window of their own to the front while one of theirs has the focus
+  (`_NET_WM_STATE`, `_NET_ACTIVE_WINDOW`); otherwise the window is marked urgent.
+- **Added:** `wl_fixes`, so clients can destroy their registry objects.
+- **Added:** X11 apps see a primary monitor (RandR), where Wine and games go full screen:
+  `primary = true` in an `[[output]]` section, else the leftmost monitor.
+- **Added:** XSETTINGS for X11 apps (GTK on X): the cursor theme and size, a new one as soon as
+  it's saved, and 96 DPI.
+- **Added:** what display tools (`wlr-randr`, `wdisplays`, a shell's settings) set is kept for the
+  monitors connected: it comes back after a restart and when the same monitors are connected again.
+- **Changed:** in the overview an arrow key held goes on from window to window, and when the
+  selected window closes the selection moves to the nearest one instead of to none.
+- **Changed:** in the overview only the left button picks a window, closes one or goes to a
+  workspace; a middle or right click on them does nothing.
+- **Changed:** what Xwayland writes to its error output (why it failed to start, a missing
+  driver) now goes to Pila's log, a flood of it only so fast.
+- **Changed:** a modal dialog no longer has a place of its own in the overview, nor an entry of
+  its own in Mod+Tab: it's drawn over its window's place, and the two are one entry, both leading
+  to the dialog as before.
+- **Changed:** on bare metal, a burst of monitor hotplug events (a dock, some drivers) probes the
+  monitors once instead of once per event, each probe a pause of the desktop while the monitors'
+  EDIDs are read.
+- **Changed:** a program's screenshots of one monitor (wlr-screencopy) are taken one at a time: a
+  frame asked for while another of that program's waits for the monitor fails. Many regions asked
+  for at once used to make every refresh draw them all.
+- **Changed:** an X11 window no longer takes the keyboard as it opens when its app had no input
+  since your last in the focused X11 window, or asks not to be focused (`_NET_WM_USER_TIME`): a late
+  popup of Steam, a chat app or Wine opens just below the window you're in, marked urgent, instead
+  of taking what you type (and minimizing a game). Utility windows and toolbars open unfocused;
+  docks, desktop windows and notifications never take the keyboard; an app bringing its window to
+  the front with a request older than your last input only marks it urgent. A window rule's
+  `open-focused = true` keeps the old behavior for an app.
+- **Changed:** monitors placed left of or above 0,0 (`[[output]] position = [-1920, 0]`, or by a
+  display tool) are shifted, all together, so the layout starts at 0,0: X11 apps on such a monitor
+  got no clicks, as X's screen starts there. Tools (`wlr-randr`, `pila msg outputs`) see the
+  shifted positions. Windows, and now the pointer too, stay where they were on a monitor that
+  moves.
+- **Changed:** Wine's menus and tooltips no longer take the keyboard as they open, even from a
+  Wayland window: an X11 override-redirect window set on another window (`WM_TRANSIENT_FOR`) or
+  whose app asks not to be focused (`_NET_WM_USER_TIME` 0) leaves the keyboard where it is.
+  Launchers like dmenu, with neither, still get it.
+- **Changed:** a window kept on top no longer covers a fullscreen window that has the focus (a
+  game, a video): on that monitor it goes below it until the fullscreen window loses the focus or
+  leaves fullscreen. Any X11 app can ask to be kept on top (`_NET_WM_STATE_ABOVE`), which put it
+  over a game.
+- **Changed:** an X11 window opens where its app asks, if it gives a place (`xterm -geometry
+  +100+50`), and an app moving its own floating window (Wine, a game going to the top-left corner)
+  moves it: all X11 windows were centered and their own moves ignored, so a borderless game of
+  the monitor's size ended up below the panel, cut. Pila's title bar is kept on the monitor;
+  maximized, fullscreen and snapped windows stay where Pila put them.
+- **Changed:** closing a dialog gives the focus back to its window, as other desktops do, even
+  when another window was focused in between (a look at a terminal before confirming a Save As),
+  instead of to that other window; a file chooser a portal opens for an app (a browser's Save As)
+  too.
+- **Changed:** a window alone on its monitor in the overview is shown smaller (at most 80 % of the
+  room each way), leaving the screen less crowded.
+- **Changed:** the journal (and syslog) gets each line of Pila's log at its level, so
+  `journalctl -t pila -b -p warning` lists only warnings and errors.
+- **Changed:** dialogs open centered over the window they belong to, on its monitor, instead of
+  in the middle of the monitor under the pointer.
+- **Changed:** resizing an X11 window that supports it (Steam, Electron, Java and Wine apps) goes
+  at the pace it draws, one size at a time, without edges showing a size it hasn't drawn yet.
+- **Changed:** an app opens on the workspace it was launched from, even if you went to another
+  while it started.
+- **Changed:** windows a monitor's unplugging moved to another go back where they were when it's
+  plugged in again (or the lid opened), unless moved meanwhile.
+- **Improved:** an X11 window with resize increments (xterm, urxvt, Emacs: their character cells)
+  is resized by whole steps from its base size, with the pointer and the keyboard, so it no
+  longer ends with a partial cell at its edge.
+- **Improved:** the Noctalia preset's `Mod+L` starts Noctalia again first if it isn't running, so
+  after a crash while locked (the session left black) `Mod+L` brings its lock screen back. A
+  config copied from the preset keeps the old binding: copy the new `"Mod+L"` line from
+  `resources/noctalia.toml` (`/usr/share/doc/pila/noctalia.toml`).
+- **Improved:** the frame statistics (`RUST_LOG=pila::frames=debug`) and `scripts/check` on bare
+  metal give the KMS commit's part of each frame's CPU time (`queue_avg_ms`, `queue_max_ms`), to
+  tell a slow frame's time in the driver from Pila's own.
+- **Improved:** a lock screen that crashed, leaving the session locked and black, can be started
+  again with its binding (`Mod+L` for `swaylock`): once the locker is gone, the spawn binding of
+  its program runs on the lock screen, and only that one.
+- **Improved:** a monitor that freezes because its graphics driver lost a frame's vblank is said
+  in the log ("page flip timed out"), once, instead of nothing.
 - **Fixed:** a capture of a monitor that's turned off with ext-image-copy-capture (`grim`, a
   lock screen's background taken from a sleep hook after the monitors went off) waited for a frame
   that never came; it now gets what the monitor would show, and a window on such a monitor shared
@@ -10,17 +125,6 @@
   came back minimized when the app showed it again; it now shows. Pila now removes the states it
   wrote to the window (minimized, kept on top, on all workspaces, urgent) when its app withdraws
   it, as the window manager standard asks.
-- **Added:** the overview shows each window's title under it, the selected one's on the accent
-  color; a click on a title picks its window.
-- **Added:** typing in the overview finds a window: only those whose title or app id contains the
-  text stay, the first one selected for Enter; the text shows above them, and Escape clears it
-  before closing the overview.
-- **Changed:** in the overview an arrow key held goes on from window to window, and when the
-  selected window closes the selection moves to the nearest one instead of to none.
-- **Changed:** in the overview only the left button picks a window, closes one or goes to a
-  workspace; a middle or right click on them does nothing.
-- **Changed:** what Xwayland writes to its error output (why it failed to start, a missing
-  driver) now goes to Pila's log, a flood of it only so fast.
 - **Fixed:** X11 menus, tooltips and combo lists that go through the window manager (Java apps,
   JetBrains IDEs) got a title bar and the keyboard, and showed in Mod+Tab, the overview and
   taskbars; they're now treated as popups.
@@ -30,9 +134,6 @@
   session was locked (`swaylock -f` never went to the background); it's now told at once.
 - **Fixed:** the window menu could go on showing Maximize after its window was maximized meanwhile
   (by its app, with the window minimized), until something else redrew it.
-- **Changed:** a modal dialog no longer has a place of its own in the overview, nor an entry of
-  its own in Mod+Tab: it's drawn over its window's place, and the two are one entry, both leading
-  to the dialog as before.
 - **Fixed:** in the overview, a window dropped on a thumbnail of another monitor's strip went to
   that workspace on its own monitor, or nowhere for the active workspace; it now goes to that
   monitor.
@@ -43,8 +144,6 @@
   froze; it now gets one about once a second, as a covered window does.
 - **Fixed:** a snapped window that went fullscreen and back came back floating at its old size;
   it now goes back to its half or quarter.
-- **Added:** an X11 taskbar or `wmctrl -c` can close an X11 window (`_NET_CLOSE_WINDOW`): the app is
-  asked, as with the close button.
 - **Fixed:** a virtual keyboard whose keymap file was shorter than the size it gave crashed Pila
   (SIGBUS); the keymap is now read, not mapped.
 - **Fixed:** an input method that grabbed the keyboard again and released its first grab lost the
@@ -53,7 +152,6 @@
   with a panic.
 - **Fixed:** an X11 window's opaque region is read only up to 256 rectangles, so an app can't make
   Pila read a huge property.
-
 - **Fixed:** with several X11 menus or tooltips open at once, Pila kept restacking them and
   redrawing without end (a busy loop until they closed).
 - **Fixed:** when the event loop fails (the seat lost, with seatd or logind gone), Pila still saves
@@ -78,9 +176,6 @@
   were when a monitor connects: Pila no longer looks washed out until the monitor is replugged.
 - **Fixed:** on bare metal, a frame still on its way to a monitor when you return to Pila's VT
   can no longer freeze that monitor.
-- **Changed:** on bare metal, a burst of monitor hotplug events (a dock, some drivers) probes the
-  monitors once instead of once per event, each probe a pause of the desktop while the monitors'
-  EDIDs are read.
 - **Fixed:** on bare metal, changing the modes of two monitors at once (`[[output]]` or a display
   tool) no longer depends on their order: one going up that only fits once the other went down (a
   dock sharing one link) is tried again after the others instead of failing.
@@ -89,23 +184,15 @@
   the progressive one; if an interlaced mode doesn't come on, 1080p60 is tried next instead of
   being skipped for 1080p50.
 - **Fixed:** on bare metal, Pila no longer fails to start right after login when the greeter's
-  session still holds the display (DRM master) as the GPU is handed over, as seatd and logind
-  may do: the GPU is opened again for up to 5 seconds until it comes with the display.
-
+  session hasn't quite let go of the GPU, or still holds the display (DRM master) as the GPU is
+  handed over, as seatd and logind may do: the GPU is opened again for up to 5 seconds until it
+  comes with the display.
 - **Fixed:** an X11 app that stops taking a large clipboard it asked for (a hung app pasting) no
   longer makes Pila hold all of it in memory: Pila reads the copying app's data only as fast as
   the X11 app takes it.
 - **Fixed:** a window going on and off the screen as it is (fullscreen video, games, on bare
   metal) is no longer sent the same table of buffer formats again each time, a new file
   descriptor in the app each time, which an app that keeps them runs out of.
-- **Added:** a window you can't see for 3 seconds (covered by another, minimized, on another
-  workspace) is told it's suspended (xdg_toplevel's `suspended` state), so browsers and GTK 4
-  apps stop drawing, animating and decoding video in it, which saves battery; it's told at once
-  when it shows again. A window being shared or recorded, or previewed by the switcher, isn't.
-- **Added:** a window whose app doesn't answer says "(not responding)" in its title bar (and in
-  `pila msg windows`, a new `not_responding` field): Pila asks the app when you close or focus
-  one of its windows (xdg_wm_base's ping, X11's `_NET_WM_PING`), and an app that doesn't answer
-  within 5 seconds is marked until it does. Force close ends it; Pila never does by itself.
 - **Fixed:** a click on another window while a menu is open closes the menu and focuses and
   raises that window; it used to get the click but leave the keyboard on the window of the menu
   (or the panel's), so what you typed next, a password in a dialog that had just opened, went
@@ -116,9 +203,6 @@
   the keyboard as it opens no longer takes it from a focused Overlay one (a launcher).
 - **Fixed:** a taskbar using the first version of wlr-foreign-toplevel-management is no longer
   sent the fullscreen state, which that version doesn't have.
-- **Changed:** a program's screenshots of one monitor (wlr-screencopy) are taken one at a time: a
-  frame asked for while another of that program's waits for the monitor fails. Many regions asked
-  for at once used to make every refresh draw them all.
 - **Fixed:** a display tool that still listed a monitor you unplugged could keep it disabled (and
   saved so) for when it's plugged in again, by naming it in a configuration; Pila now ignores
   monitors that are gone.
@@ -150,25 +234,9 @@
 - **Fixed:** on bare metal, a fullscreen game or video shown without compositing (direct scanout)
   whose frame the kernel refuses is drawn again at once, composited, instead of freezing for
   100 ms or more (longer each time it happened again).
-- **Changed:** an X11 window no longer takes the keyboard as it opens when its app had no input
-  since your last in the focused X11 window, or asks not to be focused (`_NET_WM_USER_TIME`): a late
-  popup of Steam, a chat app or Wine opens just below the window you're in, marked urgent, instead
-  of taking what you type (and minimizing a game). Utility windows and toolbars open unfocused;
-  docks, desktop windows and notifications never take the keyboard; an app bringing its window to
-  the front with a request older than your last input only marks it urgent. A window rule's
-  `open-focused = true` keeps the old behavior for an app.
 - **Fixed:** an X11 window Pila raises without focusing it (one behind that its app maximizes) is
   raised for X too: X kept it below, and handed drags and pointer queries to the window it thought
   was on top.
-- **Changed:** monitors placed left of or above 0,0 (`[[output]] position = [-1920, 0]`, or by a
-  display tool) are shifted, all together, so the layout starts at 0,0: X11 apps on such a monitor
-  got no clicks, as X's screen starts there. Tools (`wlr-randr`, `pila msg outputs`) see the
-  shifted positions. Windows, and now the pointer too, stay where they were on a monitor that
-  moves.
-- **Changed:** Wine's menus and tooltips no longer take the keyboard as they open, even from a
-  Wayland window: an X11 override-redirect window set on another window (`WM_TRANSIENT_FOR`) or
-  whose app asks not to be focused (`_NET_WM_USER_TIME` 0) leaves the keyboard where it is.
-  Launchers like dmenu, with neither, still get it.
 - **Fixed:** a virtual keyboard that holds a modifier (`wtype -M ctrl`) and goes away, ended or
   killed, no longer leaves that modifier held for every key you type after.
 - **Fixed:** an input method (fcitx5) that crashes, or lets go of the keyboard, between handing
@@ -181,10 +249,8 @@
 - **Fixed:** an X11 window that opens fullscreen or maximized at a place its app gives (a game set
   to the second monitor, an app restoring a maximized window there) fills the monitor that place
   is on, not the pointer's, and goes back to that place and size when restored.
-
 - **Fixed:** an IPC client (`pila msg`) turned away when Pila is out of file descriptors is
   always logged: one taken with the very last descriptor used to be closed without a word.
-
 - **Fixed:** an app opening a menu while another app's menu is open is no longer disconnected
   (a protocol error that wasn't its own): its menu is dismissed. A window its app hides while
   it's being resized no longer comes back by itself when the resize ends.
@@ -206,25 +272,12 @@
   at a lower resolution) is centered on black, as the protocol asks, instead of sitting in the
   top-left corner with the desktop showing around it; a click on the black no longer reaches the
   windows below.
-- **Added:** Escape cancels `Mod+Tab` (the window you started from keeps the focus), and the
-  arrow keys step through it while `Mod` is held.
 - **Fixed:** the windows `Mod+Tab` only passes over no longer lose their urgency, and no longer
   end up reshuffled in the stacking order: the one you switch to is on top and the rest stay as
   they were (the window you came from used to end up buried under the ones passed over).
 - **Fixed:** a Wayland window that asks to be minimized before it first shows (an app set to
   start minimized, as a torrent client or an editor can be) opens minimized, without taking the
   focus; it used to open normally.
-- **Added:** `move-to-workspace <n> follow` moves the focused window to a workspace and goes there
-  with it, and `workspace back` goes to the workspace shown before (again, and you're back: one key
-  flips between the last two); `move-to-workspace back` sends the window there. No default keys:
-  bind them in `[bindings]`.
-- **Added:** "Force close" in the window menu, and the `force-close` action (no default key), end
-  the app of a window that's hung and ignores Close: a Wayland app is disconnected, an X11 app's
-  connection to X closed (as `xkill` does), without touching the other X11 apps. Unsaved work in
-  it is lost.
-- **Improved:** an X11 window with resize increments (xterm, urxvt, Emacs: their character cells)
-  is resized by whole steps from its base size, with the pointer and the keyboard, so it no
-  longer ends with a partial cell at its edge.
 - **Fixed:** the window menu of a window of a fixed size (a dialog) no longer offers Maximize,
   which did nothing; its title bar already had no maximize button.
 - **Fixed:** moving a window from the keyboard (`Mod+Shift+arrows`) stops where a move with the
@@ -239,18 +292,6 @@
 - **Fixed:** resizing a window from the keyboard (`Mod+Ctrl+arrows`) keeps within its minimum and
   maximum size, as a resize with the pointer does: shrinking past the minimum made the next grow
   do nothing for a few presses, and a dialog of a fixed size could be resized.
-- **Changed:** a window kept on top no longer covers a fullscreen window that has the focus (a
-  game, a video): on that monitor it goes below it until the fullscreen window loses the focus or
-  leaves fullscreen. Any X11 app can ask to be kept on top (`_NET_WM_STATE_ABOVE`), which put it
-  over a game.
-- **Added:** X11 apps learn what panels leave of the screen (`_NET_WORKAREA`), kept up to date as
-  panels and monitors change: Wine, Qt and Java apps maximize and place their menus clear of a
-  panel instead of under it.
-- **Changed:** an X11 window opens where its app asks, if it gives a place (`xterm -geometry
-  +100+50`), and an app moving its own floating window (Wine, a game going to the top-left corner)
-  moves it: all X11 windows were centered and their own moves ignored, so a borderless game of
-  the monitor's size ended up below the panel, cut. Pila's title bar is kept on the monitor;
-  maximized, fullscreen and snapped windows stay where Pila put them.
 - **Fixed:** an X11 launcher's popup that takes the keyboard (a second dmenu-like window over the
   first) gives the keyboard back to the launcher still open when it closes, instead of to the
   window under both, so typing in the launcher goes on.
@@ -268,23 +309,9 @@
 - **Fixed:** the same keys bound twice in one file, written two ways (`"Mod+L"` and `"Super+L"`
   with `mod = "Super"`) to do different things, are a config warning (and `pila --check-config`'s):
   one replaced the other with nothing said, so editing the line that lost changed nothing.
-- **Improved:** the Noctalia preset's `Mod+L` starts Noctalia again first if it isn't running, so
-  after a crash while locked (the session left black) `Mod+L` brings its lock screen back. A
-  config copied from the preset keeps the old binding: copy the new `"Mod+L"` line from
-  `resources/noctalia.toml` (`/usr/share/doc/pila/noctalia.toml`).
-- **Improved:** the frame statistics (`RUST_LOG=pila::frames=debug`) and `scripts/check` on bare
-  metal give the KMS commit's part of each frame's CPU time (`queue_avg_ms`, `queue_max_ms`), to
-  tell a slow frame's time in the driver from Pila's own.
 - **Fixed:** an X11 app's splash screen no longer takes the keyboard from the window being typed
   in, nor shows in Mod+Tab or on the taskbar; an X11 window asking to stay off the taskbar
   (`_NET_WM_STATE_SKIP_TASKBAR`) is no longer listed there.
-- **Improved:** a lock screen that crashed, leaving the session locked and black, can be started
-  again with its binding (`Mod+L` for `swaylock`): once the locker is gone, the spawn binding of
-  its program runs on the lock screen, and only that one.
-- **Changed:** closing a dialog gives the focus back to its window, as other desktops do, even
-  when another window was focused in between (a look at a terminal before confirming a Save As),
-  instead of to that other window; a file chooser a portal opens for an app (a browser's Save As)
-  too.
 - **Fixed:** text or files dragged from a Wayland app can be dropped on an X11 app, and from one
   X11 app on another: such drags went nowhere.
 - **Fixed:** a drag and drop whose app quits (or crashes) mid-drag ends there: the window under
@@ -297,10 +324,6 @@
   the next click go to it; a menu a minimized window opens takes no grab.
 - **Fixed:** unplugging a monitor while locked, with a button held on its lock screen, no longer
   keeps sending the pointer there.
-- **Fixed:** logging in right after another session (a greeter) let go of the GPU no longer fails
-  when that session hadn't quite let go yet: Pila tries again for a few seconds.
-- **Improved:** a monitor that freezes because its graphics driver lost a frame's vblank is said
-  in the log ("page flip timed out"), once, instead of nothing.
 - **Fixed:** a monitor turned off by `power-off-monitors` (or the idle timeout) that drops off and
   comes back while off, as many DisplayPort monitors do, stays off until input instead of lighting
   up by itself.
@@ -345,14 +368,6 @@
   next click or scroll goes to what's on top there, no longer to what was there before.
 - **Fixed:** a quick right click away from the window menu, which closes it and reaches the app
   under the pointer, no longer leaves the button held for that app (and the pointer stuck on it).
-- **Added:** `close-button-position` in `[overview]` puts the overview's close button on a
-  window's `top-left` corner, or above the middle of its top edge (`top-center`, clear of the
-  title), instead of its `top-right` corner.
-- **Changed:** a window alone on its monitor in the overview is shown smaller (at most 80 % of the
-  room each way), leaving the screen less crowded.
-- **Added:** when the hot corner opens or closes the overview, a ring in the accent color grows
-  from the corner and fades, showing where it fired (`hot-corner` in `[animations]`, 1 s;
-  `false` turns it off).
 - **Fixed:** an X11 app resizing its own window while it's fullscreen, maximized or snapped (a game
   changing resolution) no longer leaves it smaller and still marked fullscreen.
 - **Fixed:** a window that inhibits shortcuts (a virtual machine, a remote desktop) gets
@@ -369,34 +384,14 @@
 - **Fixed:** on bare metal, a frame that failed to draw is followed by one of the whole screen,
   leaving nothing stale; and a monitor unplugged or turned off with a display tool gives the
   others back the compression a mode too large for the link had taken from them.
-- **Added:** X11 apps can make their windows always on top, show them on all workspaces, ask for
-  attention, and bring a window of their own to the front while one of theirs has the focus
-  (`_NET_WM_STATE`, `_NET_ACTIVE_WINDOW`); otherwise the window is marked urgent.
 - **Fixed:** X11 windows that set no cursor of their own show the cursor theme's arrow instead of
   X's.
-- **Added:** `wl_fixes`, so clients can destroy their registry objects.
+- **Fixed:** `pila.log` no longer ends with a note that it reached its size limit when it didn't.
+- **Fixed:** on bare metal, a degamma table or color matrix another session (KWin, gamescope)
+  left on a monitor no longer tints Pila's colors.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.
-- **Fixed:** `pila.log` no longer ends with a note that it reached its size limit when it didn't.
-- **Changed:** the journal (and syslog) gets each line of Pila's log at its level, so
-  `journalctl -t pila -b -p warning` lists only warnings and errors.
-- **Fixed:** on bare metal, a degamma table or color matrix another session (KWin, gamescope)
-  left on a monitor no longer tints Pila's colors.
-- **Changed:** dialogs open centered over the window they belong to, on its monitor, instead of
-  in the middle of the monitor under the pointer.
-- **Added:** X11 apps see a primary monitor (RandR), where Wine and games go full screen:
-  `primary = true` in an `[[output]]` section, else the leftmost monitor.
-- **Added:** XSETTINGS for X11 apps (GTK on X): the cursor theme and size, a new one as soon as
-  it's saved, and 96 DPI.
-- **Changed:** resizing an X11 window that supports it (Steam, Electron, Java and Wine apps) goes
-  at the pace it draws, one size at a time, without edges showing a size it hasn't drawn yet.
-- **Changed:** an app opens on the workspace it was launched from, even if you went to another
-  while it started.
-- **Added:** what display tools (`wlr-randr`, `wdisplays`, a shell's settings) set is kept for the
-  monitors connected: it comes back after a restart and when the same monitors are connected again.
-- **Changed:** windows a monitor's unplugging moved to another go back where they were when it's
-  plugged in again (or the lid opened), unless moved meanwhile.
 
 ## 0.11.2 (2026-12-03)
 
