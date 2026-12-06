@@ -37,6 +37,30 @@ fn pinned_and_other(pila: &mut TestPila, client: &Client) {
     pila.wait_focus("other");
 }
 
+/// A fullscreen window goes above the windows kept on top of its output
+/// only while it's on one: once every output is gone, those go back above
+/// it (found by `random_sequences`).
+#[test]
+fn windows_kept_on_top_go_back_above_a_fullscreen_one_left_with_no_output() {
+    let mut pila = two_outputs("");
+    let client = pila.client();
+    client.window("pin").size(300, 200).create();
+    pila.wait_focus("pin");
+    pila.combo("Super+t");
+    pila.wait("marked", |s| {
+        window_in(s, "pin").unwrap()["always_on_top"] == true
+    });
+    pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("one output", |s| {
+        s["outputs"].as_array().unwrap().len() == 1
+    });
+    client.window("full").fullscreen().create();
+    pila.wait_focus("full");
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("no output", |s| s["outputs"].as_array().unwrap().is_empty());
+    pila.wait("pin on top", |s| top(s) == "pin");
+}
+
 #[test]
 fn a_window_on_top_stays_above_one_that_opens_and_takes_the_focus() {
     let mut pila = TestPila::start();

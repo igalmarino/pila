@@ -981,6 +981,10 @@ impl Pila {
         // Where those that left an output went (`windows_return.rs`): once
         // put, a later fixup leaves them be.
         self.note_windows_placed();
+        // What's kept on top depends on the outputs: an active fullscreen
+        // window goes above those of its own output only while it has one
+        // (`kept_on_top`).
+        self.keep_on_top();
     }
 
     /// The usable area (minus panels) of the output a window is mostly on.
