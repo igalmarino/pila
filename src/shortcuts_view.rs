@@ -876,14 +876,12 @@ pub fn elements(
         return elements;
     };
     if output_name == view.output {
-        // Shown at the panel's size: smaller than drawn where it was shrunk
-        // to fit its monitor.
-        elements.extend(text.element(renderer, view.rect, origin, scale));
-        elements.extend(crate::panel::frame(
+        elements.extend(crate::panel::body(
             renderer,
+            text,
+            [],
             &mut buffers.frame,
-            view.rect,
-            view.rounding,
+            (view.rect, view.rounding),
             colors,
             origin,
             scale,

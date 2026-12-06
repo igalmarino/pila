@@ -434,27 +434,50 @@ pub fn modal_elements(
     let Some(text) = buffers.text.as_mut().filter(|_| output_name == on) else {
         return vec![dim];
     };
+    let solids = self::solids(renderer, &mut buffers.solids, solids, origin, scale);
+    let mut elements = body(
+        renderer,
+        text,
+        solids,
+        &mut buffers.frame,
+        (rect, rounding),
+        colors,
+        origin,
+        scale,
+    );
+    elements.push(dim);
+    elements
+}
+
+/// A panel at `rect` with the corners of `rounding`, front to back: its
+/// text, shown at the panel's size (smaller than drawn where it was shrunk
+/// to fit its output), what goes `between` (its buttons' solids), and its
+/// frame.
+#[allow(clippy::too_many_arguments)]
+pub fn body(
+    renderer: &mut GlesRenderer,
+    text: &mut ContentImage,
+    between: impl IntoIterator<Item = PilaRenderElement>,
+    frame_buffers: &mut FrameBuffers,
+    (rect, rounding): (Rectangle<i32, Logical>, Shape),
+    colors: &Colors,
+    origin: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<PilaRenderElement> {
     let mut elements: Vec<PilaRenderElement> = text
         .element(renderer, rect, origin, scale)
         .into_iter()
         .collect();
-    elements.extend(self::solids(
-        renderer,
-        &mut buffers.solids,
-        solids,
-        origin,
-        scale,
-    ));
+    elements.extend(between);
     elements.extend(frame(
         renderer,
-        &mut buffers.frame,
+        frame_buffers,
         rect,
         rounding,
         colors,
         origin,
         scale,
     ));
-    elements.push(dim);
     elements
 }
 

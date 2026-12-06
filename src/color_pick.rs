@@ -300,18 +300,14 @@ pub fn elements(
     let Some(text) = buffers.text.as_mut() else {
         return Vec::new();
     };
-    let mut elements: Vec<PilaRenderElement> = text
-        .element(renderer, view.rect, origin, scale)
-        .into_iter()
-        .collect();
-    elements.extend(panel::frame(
+    panel::body(
         renderer,
+        text,
+        [],
         &mut buffers.frame,
-        view.rect,
-        view.rounding,
+        (view.rect, view.rounding),
         colors,
         origin,
         scale,
-    ));
-    elements
+    )
 }

@@ -507,12 +507,12 @@ pub fn elements(
     let mut elements = Vec::new();
     if output_name == view.guide_output {
         if let Some(text) = buffers.text.as_mut() {
-            elements.extend(text.element(renderer, view.guide, origin, scale));
-            elements.extend(panel::frame(
+            elements.extend(panel::body(
                 renderer,
+                text,
+                [],
                 &mut buffers.frame,
-                view.guide,
-                view.rounding,
+                (view.guide, view.rounding),
                 colors,
                 origin,
                 scale,
