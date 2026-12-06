@@ -117,6 +117,8 @@
   its program runs on the lock screen, and only that one.
 - **Improved:** a monitor that freezes because its graphics driver lost a frame's vblank is said
   in the log ("page flip timed out"), once, instead of nothing.
+- **Fixed:** an app placing a subsurface above or below itself (`wl_subsurface.place_above` with
+  its own surface) crashed Pila, ending the session; it now gets a protocol error.
 - **Fixed:** a capture of a monitor that's turned off with ext-image-copy-capture (`grim`, a
   lock screen's background taken from a sleep hook after the monitors went off) waited for a frame
   that never came; it now gets what the monitor would show, and a window on such a monitor shared

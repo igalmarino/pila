@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "450504c6edd9d4eb5652fe63de75d9bd7713b912", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "f2c250f4c4cb41161303f096c42c56b057f642d2", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -127,13 +127,16 @@ pipewire = "0.10"
 #   without);
 # - `_NET_CLOSE_WINDOW`, handed to `XwmHandler::close_window_request`
 #   (`x11::net_close_window_asks_an_x11_window_to_close` doesn't build
-#   without).
+#   without);
+# - a subsurface placed above or below itself is a protocol error
+#   (`surface_limits::a_subsurface_placed_above_itself_is_an_error` fails
+#   without: a panic that ended Pila, from any client).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags), rebase that branch on the new rev, or go back to
 # `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "450504c6edd9d4eb5652fe63de75d9bd7713b912"
+rev = "f2c250f4c4cb41161303f096c42c56b057f642d2"
 default-features = false
 features = [
     "backend_winit",

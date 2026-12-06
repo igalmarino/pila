@@ -466,7 +466,6 @@ fn a_chain_of_subsurfaces_built_from_the_bottom_is_too_deep_too() {
 /// A subsurface placed above or below itself is no sibling of its own: a
 /// protocol error, not a crash.
 #[test]
-#[ignore = "bug: Smithay's PrivateSurfaceData::reorder (wayland/compositor/tree.rs) takes a surface placed relative to itself as a sibling and inserts it past the end of its parent's children: a panic that ends the session (found by the protocol fuzz target): the fix goes in the fork"]
 fn a_subsurface_placed_above_itself_is_an_error() {
     let mut pila = TestPila::start();
     let client = pila.client();
