@@ -718,11 +718,7 @@ fn a_dock_menu_that_goes_away_leaves_no_grab_behind() {
         // 740..800) opens its menu above it, grabbing.
         pila.move_to(640.0, 770.0);
         pila.press("right");
-        shell.wait("the press", |s| {
-            s.events
-                .iter()
-                .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-        });
+        shell.wait_pressed();
         let placement = Placement {
             size: (200, 100),
             anchor_rect: (150, 0, 1, 1),
@@ -856,11 +852,7 @@ fn a_dock_menu_dismissed_on_the_desktop_leaves_the_keyboard_to_a_window() {
     });
     pila.move_to(640.0, 770.0);
     pila.press("right");
-    shell.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    shell.wait_pressed();
     let placement = Placement {
         size: (200, 100),
         anchor_rect: (150, 0, 1, 1),

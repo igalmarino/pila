@@ -43,11 +43,7 @@ fn window_at_its_place() -> (
 fn press_in(pila: &mut TestPila, client: &Client, x: i64, y: i64) {
     pila.move_to(x as f64, y as f64);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
 }
 
 #[test]
@@ -723,11 +719,7 @@ fn a_context_menu_opened_by_a_press_takes_the_drag_and_the_release() {
     let (from_x, from_y) = ((x + 200) as f64, (y + 200) as f64);
     pila.move_to(from_x, from_y);
     pila.press("right");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let (menu, popup) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
     client.wait_surface_configured(menu);
     let state = pila.wait("the menu's grab", |s| {
@@ -867,11 +859,7 @@ fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
     panels.roundtrip();
     pila.move_to(640.0, 15.0);
     pila.press("left");
-    panels.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    panels.wait_pressed();
     let placement = Placement {
         size: (100, 200),
         anchor_rect: (0, 30, 1, 1),

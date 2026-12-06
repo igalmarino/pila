@@ -1850,11 +1850,7 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     pila.wait_focus("secret");
     pila.move_to(150.0, 150.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
@@ -1886,11 +1882,7 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     let (x, y, ..) = rect(&pila.window("plain")["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
-    other.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    other.wait_pressed();
     let source = other.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = other.bind("wl_data_device_manager", 3);

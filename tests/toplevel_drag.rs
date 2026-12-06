@@ -30,11 +30,7 @@ struct Drag {
 fn press_and_prepare(pila: &mut TestPila, client: &Client, x: f64, y: f64) -> Drag {
     pila.move_to(x, y);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "a tab");
     source.set_actions(DndAction::Move);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);

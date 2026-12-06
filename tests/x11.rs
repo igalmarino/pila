@@ -5942,11 +5942,7 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     let (sx, sy, sw, sh) = source_rect;
     pila.move_to((sx + sw / 2) as f64, (sy + sh / 2) as f64);
     pila.press("left");
-    source_client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    source_client.wait_pressed();
     // As GTK offers text.
     let source = source_client.data_source("drag", "dragged to X");
     source.offer("text/plain;charset=utf-8".into());

@@ -128,11 +128,7 @@ fn unplugging_the_output_a_drag_started_on() {
     let (window, (x, y, ..)) = a_window_on_b(&mut pila, &client);
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
@@ -163,11 +159,7 @@ fn unplugging_the_output_of_a_menu_with_a_grab() {
     let (window, (x, y, ..)) = a_window_on_b(&mut pila, &client);
     pila.move_to((x + 20) as f64, (y + 20) as f64);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let (menu, _) = client.popup(
         "menu",
         Ok(window),

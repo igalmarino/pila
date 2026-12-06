@@ -187,11 +187,7 @@ fn an_app_can_open_its_window_menu() {
     // A right press on its own title bar; it asks with that press's serial.
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.press("right");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let serial = client.last_serial();
     let seat = client.seat();
     client.request(a, |t| t.show_window_menu(&seat, serial, 50, 10));

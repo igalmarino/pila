@@ -662,6 +662,16 @@ impl Client {
         }
     }
 
+    /// Wait until a pointer button press reaches the client.
+    #[track_caller]
+    pub fn wait_pressed(&self) {
+        self.wait("the press", |s| {
+            s.events
+                .iter()
+                .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
+        });
+    }
+
     /// The connection's error, if it failed.
     pub fn error(&self) -> Option<String> {
         self.lock().error.clone()

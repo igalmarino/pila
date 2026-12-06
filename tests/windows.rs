@@ -1602,11 +1602,7 @@ fn the_still_pointer_follows_menus_drags_title_bars_and_outputs_under_it() {
     // A drag started in the window leaves it at once.
     client.clear_events();
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     let manager: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager =
         client.bind("wl_data_device_manager", 3);

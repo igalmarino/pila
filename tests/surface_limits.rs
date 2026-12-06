@@ -283,11 +283,7 @@ fn a_window_menu_asked_for_far_off_stays_on_the_output() {
     let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.press("right");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let serial = client.last_serial();
     let seat = client.seat();
     client.request(a, |t| t.show_window_menu(&seat, serial, i32::MAX, i32::MAX));
@@ -344,11 +340,7 @@ fn a_drag_icon_offset_adding_up_far_off_is_drawn_without_overflow() {
     let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);

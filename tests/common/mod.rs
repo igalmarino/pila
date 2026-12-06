@@ -486,6 +486,15 @@ impl TestPila {
         self.request(json!({ "cmd": "button", "button": button, "state": "release" }));
     }
 
+    /// Press the left button at `at` from the top left of `app_id`'s
+    /// window, and wait until `app` has the press.
+    pub fn press_in(&mut self, app: &Client, app_id: &str, at: (i64, i64)) {
+        let (x, y, ..) = rect(&self.window(app_id)["geometry"]);
+        self.move_to((x + at.0) as f64, (y + at.1) as f64);
+        self.press("left");
+        app.wait_pressed();
+    }
+
     /// Move to (x, y) and click there with the left button.
     pub fn click_at(&mut self, x: f64, y: f64) {
         self.move_to(x, y);

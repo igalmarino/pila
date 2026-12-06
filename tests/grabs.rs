@@ -465,11 +465,7 @@ fn a_client_can_start_a_move_while_its_button_is_held() {
     pila.move_to((x + 100) as f64, (y + 10) as f64);
     pila.press("left");
     client.wait("the press", |s| !s.events.is_empty() && s.last_serial != 0);
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let serial = client.last_serial();
     let seat = client.seat();
     client.request(window, |t| t._move(&seat, serial));
@@ -522,11 +518,7 @@ fn a_client_can_start_a_resize() {
     let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Client);
     pila.move_to((x + w - 5) as f64, (y + h - 5) as f64);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let serial = client.last_serial();
     let seat = client.seat();
     client.request(window, |t| t.resize(&seat, serial, ResizeEdge::BottomRight));
@@ -592,11 +584,7 @@ fn a_resize_asked_for_twice_is_one_resize() {
     let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Client);
     pila.move_to((x + 5) as f64, (y + 5) as f64);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let serial = client.last_serial();
     let seat = client.seat();
     client.request(window, |t| t.resize(&seat, serial, ResizeEdge::TopLeft));
@@ -893,11 +881,7 @@ fn header_drag(
         s.pointer_name.as_deref() == Some("a")
     });
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     for i in 1..=20 {
         pila.move_to(
             at.0 as f64 + by.0 * i as f64 / 20.0,

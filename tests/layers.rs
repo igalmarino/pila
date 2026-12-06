@@ -738,11 +738,7 @@ fn a_bar_back_to_no_keyboard_after_its_menu_gives_the_keyboard_back() {
     // A press on the bar opens its menu, which grabs.
     pila.move_to(640.0, 15.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let placement = Placement {
         size: (100, 200),
         anchor_rect: (0, 30, 1, 1),

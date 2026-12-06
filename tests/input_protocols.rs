@@ -1041,11 +1041,7 @@ fn a_drag_reaches_another_window_follows_the_pointer_and_drops() {
     let (tx, ty, tw, th) = rect(&window_in(&state, "target").unwrap()["geometry"]);
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
-    source_client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    source_client.wait_pressed();
     let source = source_client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
@@ -1124,11 +1120,7 @@ fn dragging(source: Option<&str>) -> Dragging {
     let target = rect(&window_in(&state, "target").unwrap()["geometry"]);
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
-    source_client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    source_client.wait_pressed();
     let data_source = source.map(|text| {
         let data_source = source_client.data_source("drag", text);
         data_source.set_actions(DndAction::Copy);
@@ -1409,11 +1401,7 @@ fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
     let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
@@ -1457,11 +1445,7 @@ fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
     let (tx, ty, tw, th) = rect(&window_in(&state, "target").unwrap()["geometry"]);
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
-    source_client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    source_client.wait_pressed();
     let source = source_client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
@@ -1516,11 +1500,7 @@ fn locking_cancels_a_drag_and_takes_its_icon_away() {
     let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
@@ -1568,11 +1548,7 @@ fn a_drag_shows_its_icon_under_the_pointer() {
     let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
-    client.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
     let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);

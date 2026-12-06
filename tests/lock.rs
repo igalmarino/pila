@@ -826,11 +826,7 @@ fn unplugging_the_output_under_a_held_button_while_locked() {
         s["locked"] == true && s["lock_pending"] == false
     });
     pila.press("left");
-    locker.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, common::client::Ev::Button { pressed: true, .. }))
-    });
+    locker.wait_pressed();
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     pila.wait("B gone", |s| s["outputs"].as_array().unwrap().len() == 1);
     pila.move_by(10.0, 10.0);

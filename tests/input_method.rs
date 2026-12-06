@@ -450,14 +450,7 @@ fn a_menu_opens_while_the_input_method_holds_the_keyboard() {
         s["keyboard_grab"] == "input_method"
     });
     let window = common::client::Window(0);
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
-    pila.move_to((x + 20) as f64, (y + 20) as f64);
-    pila.press("left");
-    app.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    pila.press_in(&app, "a", (20, 20));
     let (menu, _) = app.popup(
         "menu",
         Ok(window),
@@ -636,14 +629,7 @@ fn an_input_method_grabbing_in_an_open_menu_leaves_no_grab_behind() {
     pila.wait_focus("a");
     let ime = pila.client();
     let input_method = ime.input_method();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
-    pila.move_to((x + 20) as f64, (y + 20) as f64);
-    pila.press("left");
-    app.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    pila.press_in(&app, "a", (20, 20));
     let (menu, _) = app.popup(
         "menu",
         Ok(window),
@@ -758,11 +744,7 @@ fn a_panels_menu_opened_while_typing_closes_when_the_focus_moves() {
         s.pointer_name.as_deref() == Some("panel")
     });
     pila.press("left");
-    panel.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    panel.wait_pressed();
     let (menu, _) = panel.popup(
         "menu",
         Err(bar),
@@ -860,11 +842,7 @@ fn a_text_field_in_a_popup_gets_its_candidate_window_below_its_cursor() {
     let (x, y, ..) = rect(&pila.window("a")["geometry"]);
     pila.move_to((x + 20) as f64, (y + 20) as f64);
     pila.press("left");
-    app.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    app.wait_pressed();
     // A popover: at (300, 10) of the window, with a shadow 5 px wide around
     // its geometry, as GTK's.
     let (menu, _) = app.popup(
@@ -933,14 +911,7 @@ fn a_click_on_the_candidate_window_of_a_text_field_in_a_popover_leaves_it_open()
     pila.wait_focus("a");
     let ime = pila.client();
     let input_method = ime.input_method();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
-    pila.move_to((x + 20) as f64, (y + 20) as f64);
-    pila.press("left");
-    app.wait("the press", |s| {
-        s.events
-            .iter()
-            .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
-    });
+    pila.press_in(&app, "a", (20, 20));
     // A popover with a text field, as a GTK search entry in a menu.
     let (menu, _) = app.popup(
         "menu",
