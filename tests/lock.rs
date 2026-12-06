@@ -822,8 +822,10 @@ fn unplugging_the_output_under_a_held_button_while_locked() {
         locker.wait_surface_configured(surf);
     }
     locker.wait_logged("lock", "Locked");
-    pila.wait("locked", |s| {
-        s["locked"] == true && s["lock_pending"] == false
+    // Locked may come before B's lock surface shows (nothing was shown to
+    // hide): the press waits for the pointer to be on it.
+    pila.wait("locked, the pointer on B's lock surface", |s| {
+        s["locked"] == true && s["lock_pending"] == false && s["pointer"]["entered"] == "lock"
     });
     pila.press("left");
     locker.wait_pressed();
