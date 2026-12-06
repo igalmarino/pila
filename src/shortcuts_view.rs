@@ -682,7 +682,6 @@ impl Pila {
         let Some(view) = self.scene_shortcuts() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
         let colors = &self.config.colors;
         let items = match view.heading {
             Heading::Welcome => {
@@ -691,16 +690,14 @@ impl Pila {
             }
             Heading::Shortcuts => shortcuts_items(&columns(&view.sections), view.extra, colors),
         };
-        let key = TextKey {
+        let key = self.panel_text_key(
+            &view.output,
             items,
-            caps: crate::panel::key_caps(colors),
-            size: (view.layout_size.w, view.layout_size.h),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+            (view.layout_size.w, view.layout_size.h),
+        );
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-shortcuts",
             |state| &mut state.shortcuts_view.pending,
             Self::draw_shortcuts_text,

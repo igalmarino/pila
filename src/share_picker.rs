@@ -1130,7 +1130,7 @@ impl Pila {
                 _ => buttons.push(index),
             }
         }
-        let layout = crate::panel::fit(
+        let (layout, _) = crate::panel::fit(
             |grow| {
                 layout(
                     area,
@@ -1301,7 +1301,6 @@ impl Pila {
         let Some(shown) = self.share_picker.shown.as_ref() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
         // The labels of the tiles shown: an output's name and size, a
         // window's title (its app id without one).
         let labels: Vec<String> = view
@@ -1328,24 +1327,20 @@ impl Pila {
                 None => String::new(),
             })
             .collect();
-        let key = TextKey {
-            items: items(
-                &view.layout,
-                shown.app.as_deref(),
-                shown.ask.sources(),
-                matches!(shown.ask, Ask::Screenshot(_)),
-                &labels,
-                Some(shown.selected),
-                &self.config.colors,
-            ),
-            caps: crate::panel::key_caps(&self.config.colors),
-            size: (view.layout.panel.size.w, view.layout.panel.size.h),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+        let items = items(
+            &view.layout,
+            shown.app.as_deref(),
+            shown.ask.sources(),
+            matches!(shown.ask, Ask::Screenshot(_)),
+            &labels,
+            Some(shown.selected),
+            &self.config.colors,
+        );
+        let size = (view.layout.panel.size.w, view.layout.panel.size.h);
+        let key = self.panel_text_key(&view.output, items, size);
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-share-picker",
             |state| &mut state.share_picker.pending,
             Self::draw_share_picker_text,

@@ -252,17 +252,14 @@ impl Pila {
         let Some(view) = self.scene_color_pick() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
-        let key = TextKey {
-            items: items(&self.config.colors, view.rect.size.w),
-            caps: panel::key_caps(&self.config.colors),
-            size: (view.rect.size.w, panel::BANNER_HEIGHT),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+        let key = self.panel_text_key(
+            &view.output,
+            items(&self.config.colors, view.rect.size.w),
+            (view.rect.size.w, panel::BANNER_HEIGHT),
+        );
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-color-pick",
             |state| &mut state.color_pick.pending,
             Self::draw_color_pick_text,

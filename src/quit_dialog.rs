@@ -16,7 +16,7 @@ use tracing::{debug, info};
 
 use crate::{
     config::{Action, Colors},
-    panel::{self, Item, ModalBuffers, TextKey},
+    panel::{self, Item, ModalBuffers, ModalText},
     render::PilaRenderElement,
     Pila,
 };
@@ -31,8 +31,7 @@ const NOTE_HEIGHT: i32 = 20;
 pub struct QuitDialog {
     /// The output it's on, by name, while it's shown.
     shown: Option<String>,
-    buffers: Rc<RefCell<ModalBuffers>>,
-    pending_text: Option<TextKey>,
+    text: ModalText,
 }
 
 /// Where the panel and its buttons are, global.
@@ -63,6 +62,8 @@ pub struct SceneQuit {
     pub output: String,
     pub layout: Layout,
     pub rounding: panel::Shape,
+    /// What its text shows, for this layout.
+    items: Vec<Item>,
     buffers: Rc<RefCell<ModalBuffers>>,
 }
 
@@ -88,8 +89,7 @@ impl Pila {
         self.close_transient_panels();
         info!("asking whether to quit");
         self.quit_dialog.shown = Some(output.name());
-        self.quit_dialog.pending_text = None;
-        *self.quit_dialog.buffers.borrow_mut() = ModalBuffers::default();
+        self.quit_dialog.text.reset();
         // It dims every output.
         self.queue_redraw();
         self.draw_quit_dialog_text();
@@ -105,8 +105,7 @@ impl Pila {
             return;
         }
         info!("quit cancelled");
-        self.quit_dialog.pending_text = None;
-        *self.quit_dialog.buffers.borrow_mut() = ModalBuffers::default();
+        self.quit_dialog.text.reset();
         self.queue_redraw();
         self.show_waiting_panels();
     }
@@ -150,15 +149,17 @@ impl Pila {
     pub(crate) fn scene_quit_dialog(&self) -> Option<SceneQuit> {
         let shown = self.quit_dialog.shown.as_ref()?;
         let (output, area) = self.output_named_or_first(Some(shown))?;
+        let (layout, items) = panel::fit(
+            |grow| layout(area, grow),
+            |l| l.panel,
+            |l| items(l, &self.config.colors),
+        );
         Some(SceneQuit {
             output: output.name(),
-            layout: panel::fit(
-                |grow| layout(area, grow),
-                |l| l.panel,
-                |l| items(l, &self.config.colors),
-            ),
+            layout,
             rounding: panel::rounding(&self.config),
-            buffers: self.quit_dialog.buffers.clone(),
+            items,
+            buffers: self.quit_dialog.text.buffers.clone(),
         })
     }
 
@@ -167,22 +168,19 @@ impl Pila {
         let Some(view) = self.scene_quit_dialog() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
-        let key = TextKey {
-            items: items(&view.layout, &self.config.colors),
-            caps: panel::key_caps(&self.config.colors),
-            size: (view.layout.panel.size.w, view.layout.panel.size.h),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+        let key = self.panel_text_key(
+            &view.output,
+            view.items,
+            (view.layout.panel.size.w, view.layout.panel.size.h),
+        );
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-quit-text",
-            |state| &mut state.quit_dialog.pending_text,
+            |state| &mut state.quit_dialog.text.pending,
             Self::draw_quit_dialog_text,
             |state, text| {
-                state.quit_dialog.buffers.borrow_mut().text = Some(text);
+                state.quit_dialog.text.buffers.borrow_mut().text = Some(text);
                 state.queue_redraw();
             },
         );

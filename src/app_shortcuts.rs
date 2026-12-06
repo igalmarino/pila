@@ -33,7 +33,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     config::{Colors, KeyCombo, Mods, Trigger},
-    panel::{self, Align, Item, ModalBuffers, TextKey},
+    panel::{self, Align, Item, ModalBuffers, ModalText},
     portal::{Refused, Reply},
     render::PilaRenderElement,
     Pila,
@@ -233,8 +233,7 @@ pub struct AppShortcuts {
     held: HashMap<u32, (String, String)>,
     /// The panel, while it asks.
     panel: Option<Panel>,
-    pending: Option<TextKey>,
-    buffers: Rc<RefCell<ModalBuffers>>,
+    text: ModalText,
     /// Save waits `permissions::ALLOW_DELAY` from when the panel is seen: it
     /// gives the app keys that work in every window.
     arming: crate::permissions::Arming,
@@ -307,6 +306,8 @@ pub struct ScenePanel {
     /// Save takes input (`permissions::ALLOW_DELAY`): until then it's veiled.
     pub armed: bool,
     pub rounding: panel::Shape,
+    /// What its text shows, for this layout.
+    items: Vec<Item>,
     buffers: Rc<RefCell<ModalBuffers>>,
 }
 
@@ -552,9 +553,8 @@ impl Pila {
             output: output.name(),
             reply,
         });
-        self.app_shortcuts.pending = None;
+        self.app_shortcuts.text.reset();
         self.app_shortcuts.arming = Default::default();
-        *self.app_shortcuts.buffers.borrow_mut() = ModalBuffers::default();
         self.queue_redraw();
         self.draw_app_shortcuts_text();
     }
@@ -565,9 +565,8 @@ impl Pila {
 
     fn take_app_shortcuts_panel(&mut self) -> Option<Panel> {
         let panel = self.app_shortcuts.panel.take()?;
-        self.app_shortcuts.pending = None;
+        self.app_shortcuts.text.reset();
         self.app_shortcuts.arming = Default::default();
-        *self.app_shortcuts.buffers.borrow_mut() = ModalBuffers::default();
         self.queue_redraw();
         // A share or capture permission asked meanwhile waited for it.
         self.show_waiting_panels();
@@ -783,44 +782,40 @@ impl Pila {
     pub(crate) fn scene_app_shortcuts(&self) -> Option<ScenePanel> {
         let panel = self.app_shortcuts.panel.as_ref()?;
         let (output, area) = self.output_named_or_first(Some(&panel.output))?;
+        let (layout, items) = crate::panel::fit(
+            |grow| layout(area, panel.rows.len(), panel.selected, grow),
+            |l| l.panel,
+            |l| items(panel, l, &self.config.colors),
+        );
         Some(ScenePanel {
             output: output.name(),
-            layout: crate::panel::fit(
-                |grow| layout(area, panel.rows.len(), panel.selected, grow),
-                |l| l.panel,
-                |l| items(panel, l, &self.config.colors),
-            ),
+            layout,
             selected: panel.selected,
             armed: self.app_shortcuts.arming.armed(),
             rounding: panel::rounding(&self.config),
-            buffers: self.app_shortcuts.buffers.clone(),
+            items,
+            buffers: self.app_shortcuts.text.buffers.clone(),
         })
     }
 
     /// Draw the panel's texts on a thread if what they say changed.
     pub(crate) fn draw_app_shortcuts_text(&mut self) {
-        let (Some(view), Some(panel)) = (
-            self.scene_app_shortcuts(),
-            self.app_shortcuts.panel.as_ref(),
-        ) else {
+        let Some(view) = self.scene_app_shortcuts() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
-        let key = TextKey {
-            items: items(panel, &view.layout, &self.config.colors),
-            caps: panel::key_caps(&self.config.colors),
-            size: (view.layout.panel.size.w, view.layout.panel.size.h),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+        let key = self.panel_text_key(
+            &view.output,
+            view.items,
+            (view.layout.panel.size.w, view.layout.panel.size.h),
+        );
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-app-shortcuts-text",
-            |state| &mut state.app_shortcuts.pending,
+            |state| &mut state.app_shortcuts.text.pending,
             Self::draw_app_shortcuts_text,
             |state, text| {
-                state.app_shortcuts.buffers.borrow_mut().text = Some(text);
+                state.app_shortcuts.text.buffers.borrow_mut().text = Some(text);
                 // Seen from its next frame: Save counts from now, and is
                 // drawn again when it takes input.
                 if state.app_shortcuts.arming.seen() {

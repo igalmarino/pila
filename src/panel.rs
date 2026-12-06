@@ -19,7 +19,7 @@
 //!   None shows key hints: their keys are in the manual. The switcher and
 //!   the window menu have no title: their room is their own, tighter.
 
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
     backend::{
@@ -385,6 +385,22 @@ pub struct ModalBuffers {
     pub solids: HashMap<&'static str, SolidColorBuffer>,
     pub dims: HashMap<String, SolidColorBuffer>,
     pub text: Option<ContentImage>,
+}
+
+/// A dialog's text: the buffers it's shown with (shared with its scene
+/// view) and the text on its way (`Pila::draw_panel_text`).
+#[derive(Default)]
+pub struct ModalText {
+    pub buffers: Rc<RefCell<ModalBuffers>>,
+    pub pending: Option<TextKey>,
+}
+
+impl ModalText {
+    /// Shown anew or gone: nothing drawn, nothing on its way.
+    pub fn reset(&mut self) {
+        self.pending = None;
+        *self.buffers.borrow_mut() = ModalBuffers::default();
+    }
 }
 
 /// A modal dialog's elements for the output `output_name` at `output_geo`,
@@ -791,18 +807,22 @@ fn overflow_by(
 /// A layout that fits its lines in the language in use: `layout` for a
 /// panel that much wider (logical pixels), first for none, then by as much
 /// as the `items` it shows overflow (`overflow`, inset `PADDING`); the
-/// panel is `panel`'s, and the layout keeps it within its output.
+/// panel is `panel`'s, and the layout keeps it within its output. With
+/// the items of the layout it gives.
 pub fn fit<L>(
     layout: impl Fn(i32) -> L,
     panel: impl Fn(&L) -> Rectangle<i32, Logical>,
     items: impl Fn(&L) -> Vec<Item>,
-) -> L {
+) -> (L, Vec<Item>) {
     let base = layout(0);
-    let grow = overflow(&items(&base), panel(&base).size.w, PADDING);
+    let base_items = items(&base);
+    let grow = overflow(&base_items, panel(&base).size.w, PADDING);
     if grow > 0 {
-        layout(grow)
+        let grown = layout(grow);
+        let items = items(&grown);
+        (grown, items)
     } else {
-        base
+        (base, base_items)
     }
 }
 
@@ -894,7 +914,7 @@ impl crate::Pila {
 
     /// The buffer scale a panel's text is drawn at on the output named
     /// `output` (1 without it).
-    pub(crate) fn panel_text_scale(&self, output: &str) -> i32 {
+    fn panel_text_scale(&self, output: &str) -> i32 {
         self.space
             .outputs()
             .find(|o| o.name() == output)
@@ -902,8 +922,24 @@ impl crate::Pila {
             .unwrap_or(1)
     }
 
-    /// Draw a panel's text, `key`, on a thread named `thread`, unless it's
-    /// `drawn` already or on its way: the panel keeps what's on its way in
+    /// The key of a panel's text: `items` in a panel of `size` (logical) on
+    /// the output named `output`, in the panels' palette.
+    pub(crate) fn panel_text_key(
+        &self,
+        output: &str,
+        items: Vec<Item>,
+        size: (i32, i32),
+    ) -> TextKey {
+        TextKey {
+            items,
+            caps: key_caps(&self.config.colors),
+            size,
+            scale: self.panel_text_scale(output),
+        }
+    }
+
+    /// Draw a panel's text, `key`, on a thread named `thread`, unless the
+    /// image it shows, `drawn`, has it already, or it's on its way: the panel keeps what's on its way in
     /// `pending`, and `shown` takes the image once it's back (and redraws).
     /// With no fonts yet their coming asks again (`draw_panels_text`), or
     /// `again`, if they came while it was drawn; a draw that failed with
@@ -911,7 +947,7 @@ impl crate::Pila {
     pub(crate) fn draw_panel_text(
         &mut self,
         key: TextKey,
-        drawn: bool,
+        drawn: Option<&ContentImage>,
         thread: &str,
         pending: fn(&mut Self) -> &mut Option<TextKey>,
         again: fn(&mut Self),
@@ -920,7 +956,7 @@ impl crate::Pila {
         // Texts its layout didn't find measured: once they are, it's laid
         // out and drawn again.
         self.measure_missing_texts();
-        if drawn || pending(self).as_ref() == Some(&key) {
+        if drawn.is_some_and(|image| image.key == key) || pending(self).as_ref() == Some(&key) {
             return;
         }
         *pending(self) = Some(key.clone());

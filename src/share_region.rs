@@ -395,18 +395,17 @@ impl Pila {
             return;
         };
         let screenshot = self.share_picker_screenshot();
-        let scale = self.panel_text_scale(&view.guide_output);
-        let key = TextKey {
-            items: items(
-                &self.config.colors,
-                screenshot,
-                self.region_size(),
-                view.guide.size.w,
-            ),
-            caps: panel::key_caps(&self.config.colors),
-            size: (view.guide.size.w, panel::BANNER_HEIGHT),
-            scale,
-        };
+        let items = items(
+            &self.config.colors,
+            screenshot,
+            self.region_size(),
+            view.guide.size.w,
+        );
+        let key = self.panel_text_key(
+            &view.guide_output,
+            items,
+            (view.guide.size.w, panel::BANNER_HEIGHT),
+        );
         let Some(selecting) = self.share_picker.region.as_mut() else {
             return;
         };

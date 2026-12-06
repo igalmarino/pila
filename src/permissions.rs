@@ -48,7 +48,7 @@ use tracing::{debug, info, warn};
 use crate::{
     clients::ClientState,
     config::{Colors, PermissionAccess, PermissionRule},
-    panel::{self, Item, ModalBuffers, TextKey},
+    panel::{self, Item, ModalBuffers, ModalText},
     render::PilaRenderElement,
     rules::wildcard_match,
     Pila,
@@ -210,6 +210,8 @@ pub struct ScenePrompt {
     /// Allow takes input (`ALLOW_DELAY`): until then it's veiled.
     pub armed: bool,
     pub rounding: panel::Shape,
+    /// What its text shows, for this layout.
+    items: Vec<Item>,
     buffers: Rc<RefCell<ModalBuffers>>,
 }
 
@@ -236,9 +238,8 @@ pub struct CapturePermissions {
     waiting: VecDeque<Queued>,
     /// The modal prompt currently shown.
     shown: Option<Shown>,
-    /// Text key currently being rendered on a thread.
-    pending_text: Option<TextKey>,
-    buffers: Rc<RefCell<ModalBuffers>>,
+    /// The prompt's text.
+    text: ModalText,
 }
 
 /// The decision of policy evaluation for an executable.
@@ -561,8 +562,7 @@ impl Pila {
                 asked_by,
                 arming: Arming::default(),
             });
-            self.capture_permissions.pending_text = None;
-            *self.capture_permissions.buffers.borrow_mut() = ModalBuffers::default();
+            self.capture_permissions.text.reset();
             self.queue_redraw();
             self.draw_capture_permission_text();
             return;
@@ -607,8 +607,7 @@ impl Pila {
 
     fn take_capture_permission(&mut self) -> Option<Shown> {
         let shown = self.capture_permissions.shown.take()?;
-        self.capture_permissions.pending_text = None;
-        *self.capture_permissions.buffers.borrow_mut() = ModalBuffers::default();
+        self.capture_permissions.text.reset();
         self.queue_redraw();
         Some(shown)
     }
@@ -959,43 +958,39 @@ impl Pila {
     pub(crate) fn scene_capture_permission(&self) -> Option<ScenePrompt> {
         let shown = self.capture_permissions.shown.as_ref()?;
         let (output, area) = self.output_named_or_first(Some(&shown.output))?;
+        let (layout, items) = panel::fit(
+            |grow| layout(area, grow),
+            |l| l.panel,
+            |l| items(shown, l, &self.config.colors),
+        );
         Some(ScenePrompt {
             output: output.name(),
             armed: shown.armed(),
-            layout: panel::fit(
-                |grow| layout(area, grow),
-                |l| l.panel,
-                |l| items(shown, l, &self.config.colors),
-            ),
+            layout,
             rounding: panel::rounding(&self.config),
-            buffers: self.capture_permissions.buffers.clone(),
+            items,
+            buffers: self.capture_permissions.text.buffers.clone(),
         })
     }
 
     /// Render the prompt's text on a background thread when needed.
     pub(crate) fn draw_capture_permission_text(&mut self) {
-        let (Some(view), Some(shown)) = (
-            self.scene_capture_permission(),
-            self.capture_permissions.shown.as_ref(),
-        ) else {
+        let Some(view) = self.scene_capture_permission() else {
             return;
         };
-        let scale = self.panel_text_scale(&view.output);
-        let key = TextKey {
-            items: items(shown, &view.layout, &self.config.colors),
-            caps: panel::key_caps(&self.config.colors),
-            size: (view.layout.panel.size.w, view.layout.panel.size.h),
-            scale,
-        };
-        let drawn = view.buffers.borrow().text.as_ref().map(|t| &t.key) == Some(&key);
+        let key = self.panel_text_key(
+            &view.output,
+            view.items,
+            (view.layout.panel.size.w, view.layout.panel.size.h),
+        );
         self.draw_panel_text(
             key,
-            drawn,
+            view.buffers.borrow().text.as_ref(),
             "pila-permission-text",
-            |state| &mut state.capture_permissions.pending_text,
+            |state| &mut state.capture_permissions.text.pending,
             Self::draw_capture_permission_text,
             |state, text| {
-                state.capture_permissions.buffers.borrow_mut().text = Some(text);
+                state.capture_permissions.text.buffers.borrow_mut().text = Some(text);
                 // Seen from its next frame: Allow counts from now, and is
                 // drawn again when it takes input.
                 if let Some(shown) = state.capture_permissions.shown.as_mut() {
