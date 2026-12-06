@@ -397,6 +397,8 @@
   fullscreen, as a Wayland window does; it stayed maximized only.
 - **Fixed:** a window recorded with the cursor (ext-image-copy-capture) while it's minimized or
   on another workspace no longer shows a cursor where the pointer is on the screen.
+- **Fixed:** the panel where you confirm an app's global shortcuts fits on a narrow monitor (such
+  as 1366 px wide at scale 2) instead of running past its edges with Save cut off.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

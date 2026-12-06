@@ -392,9 +392,7 @@ pub fn layout(
         _ if !screens => Tab::Windows,
         _ => Tab::Screens,
     };
-    let width = (WIDTH + grow.max(0))
-        .min(area.size.w - 2 * PADDING)
-        .max(MIN_WIDTH);
+    let width = crate::panel::dialog_width(WIDTH, grow, area, MIN_WIDTH);
     let top = sources_at(tabbed);
     let rows = rows_shown(area, tabbed, remember);
     let content_height = rows as i32 * ROW_HEIGHT;

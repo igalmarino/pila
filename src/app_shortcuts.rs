@@ -47,6 +47,16 @@ const ROWS_AT: i32 = 100;
 const ROW: i32 = 36;
 const ROWS_SHOWN: usize = 8;
 const KEYS_AT: i32 = 420;
+/// The narrowest the panel gets: room for a short description beside the
+/// keys.
+const MIN_WIDTH: i32 = 480;
+
+/// Where a row's keys go in a panel `width` wide: `KEYS_AT`, or as much
+/// less as the panel is narrower than `WIDTH` (an output that is), the keys
+/// keeping their room and the descriptions giving theirs.
+fn keys_at(width: i32) -> i32 {
+    KEYS_AT.min(width - (WIDTH - KEYS_AT))
+}
 
 /// A shortcut an app asks for: its id, what it does, the keys it would like
 /// (the shortcuts XDG specification's text).
@@ -260,7 +270,7 @@ pub struct Layout {
 /// `area`, `grow` wider than `WIDTH` (its text in a longer language,
 /// `panel::fit`) as far as `area` has room.
 pub fn layout(area: Rectangle<i32, Logical>, rows: usize, selected: usize, grow: i32) -> Layout {
-    let width = WIDTH + grow.min(area.size.w - 2 * panel::PADDING - WIDTH).max(0);
+    let width = panel::dialog_width(WIDTH, grow, area, MIN_WIDTH);
     let shown = rows.clamp(1, ROWS_SHOWN);
     let first = crate::switcher_view::first_shown(rows, ROWS_SHOWN, Some(selected));
     let height = ROWS_AT + shown as i32 * ROW + panel::FOOTER_GAP - (ROW - panel::CAP_HEIGHT)
@@ -862,10 +872,11 @@ fn items(panel: &Panel, layout: &Layout, colors: &Colors) -> Vec<Item> {
         .take(ROWS_SHOWN)
     {
         let y = ROWS_AT + (i - layout.first) as i32 * ROW;
+        let keys_at = keys_at(width);
         items.push(Item::Text {
             text: row.description.clone(),
             at: (panel::PADDING, y),
-            w: KEYS_AT - panel::PADDING - 16,
+            w: keys_at - panel::PADDING - 16,
             h: panel::CAP_HEIGHT,
             font: panel::BODY,
             align: Align::Left,
@@ -874,14 +885,14 @@ fn items(panel: &Panel, layout: &Layout, colors: &Colors) -> Vec<Item> {
         match &row.keys {
             Some(keys) => items.push(Item::Keys {
                 caps: crate::shortcuts_view::combo_caps(keys),
-                at: (KEYS_AT, y),
-                w: width - KEYS_AT - panel::PADDING,
+                at: (keys_at, y),
+                w: width - keys_at - panel::PADDING,
                 size: panel::KEY,
             }),
             None => items.push(Item::Text {
                 text: tr("Not set").into(),
-                at: (KEYS_AT, y),
-                w: width - KEYS_AT - panel::PADDING,
+                at: (keys_at, y),
+                w: width - keys_at - panel::PADDING,
                 h: panel::CAP_HEIGHT,
                 font: panel::NOTE,
                 align: Align::Left,
@@ -986,5 +997,17 @@ mod tests {
             assert!(many.panel.contains_rect(*row));
             assert!(!row.overlaps(many.save));
         }
+    }
+
+    /// On an output narrower than the panel (1280 wide at scale 2), the
+    /// panel narrows to fit, as the other dialogs do: it went past the
+    /// output's edges, its Save button cut off.
+    #[test]
+    fn the_panel_fits_a_narrow_output() {
+        let area = Rectangle::new((0, 0).into(), (640, 400).into());
+        let narrow = layout(area, 3, 0, 0);
+        assert!(area.contains_rect(narrow.panel), "{:?}", narrow.panel);
+        assert!(narrow.panel.contains_rect(narrow.save));
+        assert!(keys_at(narrow.panel.size.w) > panel::PADDING);
     }
 }

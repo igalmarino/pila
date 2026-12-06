@@ -46,7 +46,7 @@ pub struct Layout {
 /// The panel centered in `area`, `grow` wider than `WIDTH` (its text in a
 /// longer language, `panel::fit`), narrower on an output that is.
 pub fn layout(area: Rectangle<i32, Logical>, grow: i32) -> Layout {
-    let width = (WIDTH + grow).min(area.size.w - 2 * panel::PADDING);
+    let width = panel::dialog_width(WIDTH, grow, area, panel::DIALOG_MIN_WIDTH);
     let height = NOTE_AT + NOTE_HEIGHT + panel::FOOTER_GAP + panel::BUTTON_HEIGHT + panel::PADDING;
     let panel = panel::centered(area, Size::from((width, height)));
     let (quit, cancel) = panel::footer_buttons(panel);

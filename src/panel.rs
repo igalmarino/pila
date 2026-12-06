@@ -70,6 +70,8 @@ pub const BUTTON_HEIGHT: i32 = 36;
 pub const PRIMARY_WIDTH: i32 = 120;
 pub const SECONDARY_WIDTH: i32 = 110;
 pub const BUTTON_GAP: i32 = 12;
+/// The narrowest a dialog gets: its footer's buttons, with its padding.
+pub const DIALOG_MIN_WIDTH: i32 = 2 * PADDING + PRIMARY_WIDTH + BUTTON_GAP + SECONDARY_WIDTH;
 
 /// The type scale. A panel's title; the welcome's, larger; what it says;
 /// a note, dimmed; a section's heading, in the accent and capitals.
@@ -295,6 +297,13 @@ pub fn centered(
 /// A dialog's two buttons in its bottom right corner, `PADDING` in: the
 /// primary at the right, the secondary `BUTTON_GAP` left of it.
 /// (primary, secondary).
+/// A dialog's width: `base`, `grow` wider for its text in a longer
+/// language (`fit`), narrower on an output that is (`PADDING` left on each
+/// side), but never narrower than `min`.
+pub fn dialog_width(base: i32, grow: i32, area: Rectangle<i32, Logical>, min: i32) -> i32 {
+    (base + grow.max(0)).min(area.size.w - 2 * PADDING).max(min)
+}
+
 pub fn footer_buttons(
     panel: Rectangle<i32, Logical>,
 ) -> (Rectangle<i32, Logical>, Rectangle<i32, Logical>) {

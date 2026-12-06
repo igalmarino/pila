@@ -174,7 +174,7 @@ fn connected(dh: &smithay::reexports::wayland_server::backend::Handle, id: &Clie
 /// Lay out the prompt centered in `area`, `grow` wider than `WIDTH` (its
 /// text in a longer language, `panel::fit`), narrower on an output that is.
 pub fn layout(area: Rectangle<i32, Logical>, grow: i32) -> Layout {
-    let width = (WIDTH + grow).min(area.size.w - 2 * panel::PADDING);
+    let width = panel::dialog_width(WIDTH, grow, area, panel::DIALOG_MIN_WIDTH);
     let body_bottom = LASTS_AT + NOTE_HEIGHT;
     let height = body_bottom + panel::FOOTER_GAP + panel::BUTTON_HEIGHT + panel::PADDING;
     let panel = panel::centered(area, Size::from((width, height)));
