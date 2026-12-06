@@ -21,16 +21,7 @@ impl Pila {
     /// had before fullscreen (`snap_after_fullscreen`).
     pub fn clear_fill_state(&mut self, window: &Window) {
         self.forget_snap_under_fullscreen(window);
-        if let Some(toplevel) = window.toplevel() {
-            toplevel.with_pending_state(|state| {
-                state.states.unset(xdg_toplevel::State::Maximized);
-                state.states.unset(xdg_toplevel::State::Fullscreen);
-            });
-        }
-        if let Some(x11) = window.x11_surface() {
-            let _ = x11.set_maximized(false);
-            let _ = x11.set_fullscreen(false);
-        }
+        write_fill_states(window, false, false, |_| {});
         if let Some(restore) = window.user_data().get::<RestoreGeometry>() {
             restore.0.borrow_mut().take();
         }
@@ -194,20 +185,7 @@ impl Pila {
                 // No output at all (unplugged, or off the bus): the state is
                 // kept, and filled once one comes (`fixup_windows` refits).
                 debug!("no output to fill: the state waits for one");
-                if let Some(toplevel) = &toplevel {
-                    toplevel.with_pending_state(|state| {
-                        set_state(&mut state.states, xdg_toplevel::State::Maximized, maximized);
-                        set_state(
-                            &mut state.states,
-                            xdg_toplevel::State::Fullscreen,
-                            fullscreen,
-                        );
-                    });
-                }
-                if let Some(x11) = &x11 {
-                    let _ = x11.set_maximized(maximized);
-                    let _ = x11.set_fullscreen(fullscreen);
-                }
+                write_fill_states(window, maximized, fullscreen, |_| {});
                 if let Some(toplevel) = toplevel.filter(|t| t.is_initial_configure_sent()) {
                     toplevel.send_pending_configure();
                 }
@@ -221,21 +199,11 @@ impl Pila {
             let bar = decoration::layout_offset(window, fullscreen);
             output_geo.loc.y += bar;
             output_geo.size.h = (output_geo.size.h - bar).max(1);
-            if let Some(toplevel) = toplevel {
-                toplevel.with_pending_state(|state| {
-                    set_state(&mut state.states, xdg_toplevel::State::Maximized, maximized);
-                    set_state(
-                        &mut state.states,
-                        xdg_toplevel::State::Fullscreen,
-                        fullscreen,
-                    );
-                    state.size = Some(output_geo.size);
-                });
-            }
+            write_fill_states(window, maximized, fullscreen, |state| {
+                state.size = Some(output_geo.size);
+            });
             if let Some(x11) = x11 {
                 // X applies the new geometry directly (no configure/ack cycle).
-                let _ = x11.set_maximized(maximized);
-                let _ = x11.set_fullscreen(fullscreen);
                 crate::xwayland::configure_shown(x11, output_geo);
             }
             let loc = if fullscreen && was_fullscreen {
@@ -273,22 +241,14 @@ impl Pila {
                     saved.map(|rect| self.within_area(window, rect))
                 }
             };
-            if let Some(toplevel) = toplevel {
-                toplevel.with_pending_state(|state| {
-                    state.states.unset(xdg_toplevel::State::Maximized);
-                    state.states.unset(xdg_toplevel::State::Fullscreen);
-                    if let Some((side, _)) = resnapped {
-                        crate::snap::set_tiled(state, side);
-                    }
-                    state.size = saved.map(|r| r.size);
-                });
-            }
-            if let Some(x11) = x11 {
-                let _ = x11.set_maximized(false);
-                let _ = x11.set_fullscreen(false);
-                if let Some(saved) = saved {
-                    crate::xwayland::configure_shown(x11, saved);
+            write_fill_states(window, false, false, |state| {
+                if let Some((side, _)) = resnapped {
+                    crate::snap::set_tiled(state, side);
                 }
+                state.size = saved.map(|r| r.size);
+            });
+            if let (Some(x11), Some(saved)) = (x11, saved) {
+                crate::xwayland::configure_shown(x11, saved);
             }
             if let Some(saved) = saved {
                 self.place_window(window, saved.loc, raise);
@@ -501,6 +461,32 @@ pub fn asked_size(window: &Window) -> Size<i32, Logical> {
         .or_else(configured)
         .filter(|size| size.w > 0 && size.h > 0)
         .unwrap_or_else(|| window.geometry().size)
+}
+
+/// Tell `window`'s app it's `maximized` and `fullscreen` or not: the
+/// pending xdg states, with what `edit` changes along (a size, tiled
+/// edges), or X11's `_NET_WM_STATE`. Sending the configure is the caller's.
+fn write_fill_states(
+    window: &Window,
+    maximized: bool,
+    fullscreen: bool,
+    edit: impl FnOnce(&mut smithay::wayland::shell::xdg::ToplevelState),
+) {
+    if let Some(toplevel) = window.toplevel() {
+        toplevel.with_pending_state(|state| {
+            set_state(&mut state.states, xdg_toplevel::State::Maximized, maximized);
+            set_state(
+                &mut state.states,
+                xdg_toplevel::State::Fullscreen,
+                fullscreen,
+            );
+            edit(state);
+        });
+    }
+    if let Some(x11) = window.x11_surface() {
+        let _ = x11.set_maximized(maximized);
+        let _ = x11.set_fullscreen(fullscreen);
+    }
 }
 
 fn set_state(
