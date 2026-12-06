@@ -47,12 +47,12 @@ use smithay::{
         timer::{TimeoutAction, Timer},
         Interest, Mode, PostAction, RegistrationToken,
     },
-    utils::{Physical, Rectangle, Scale, Size, Transform},
+    utils::{Physical, Scale, Size, Transform},
 };
 use tracing::{debug, info, warn};
 
 use crate::{
-    capture::{CopyError, ReadBack, Source, Target, Write},
+    capture::{CopyError, ReadBack, Source, Target, View, Write},
     cursor::CursorPixels,
     portal::{self, CursorMode, Refused, Reply, Request},
     render::{self, PilaRenderElement},
@@ -185,17 +185,6 @@ enum CastEvent {
     Negotiated(Kind, (u32, u32)),
     /// The connection to PipeWire failed.
     Disconnected(String),
-}
-
-/// What a cast draws this frame: part of the screen (an output's, or a
-/// region of it), or a window.
-enum View {
-    Screen {
-        name: String,
-        geo: Rectangle<i32, smithay::utils::Logical>,
-        area: Rectangle<i32, smithay::utils::Logical>,
-    },
-    Window(smithay::desktop::Window),
 }
 
 /// A started session's stream.
@@ -863,16 +852,8 @@ impl Pila {
         // The pointer shows over an output's stream, over a region's where
         // it's in it, and over a window's where it's over the window (and
         // the window on the screen).
-        let shown = match &view {
-            View::Screen { area, .. } => crate::capture::Shown::Area(*area),
-            View::Window(window) => crate::capture::Shown::Window(window),
-        };
-        let pointer_over = self.pointer_shown(shown, input.pointer);
-        let window = match &view {
-            View::Window(window) => Some(window.clone()),
-            View::Screen { .. } => None,
-        };
-        let clear = crate::capture::clear_for(window.as_ref(), &input.scene);
+        let pointer_over = self.pointer_shown(view.shown(), input.pointer);
+        let clear = crate::capture::clear_for(view.window(), &input.scene);
         let cursor_frame = (cast.cursor == CursorMode::Metadata).then(|| {
             let frame = self.cursor_frame(input.pointer, origin, scale);
             if pointer_over {
@@ -1036,7 +1017,7 @@ impl Pila {
         // A window off the screen (or covered) draws for the share: frame
         // callbacks now, one window frame per frame sent
         // (`Pila::send_capture_frames`, as screen captures do).
-        if let Some(window) = &window {
+        if let Some(window) = view.window() {
             self.send_capture_frames(window);
         }
         match copied {

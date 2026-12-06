@@ -583,6 +583,34 @@ pub(crate) enum Shown<'a> {
     Window(&'a Window),
 }
 
+/// What a capture draws this frame: part of the screen (an output's, named
+/// `name` at `geo`, or a region of it: `area`, global), or a window.
+pub(crate) enum View {
+    Screen {
+        name: String,
+        geo: Rectangle<i32, Logical>,
+        area: Rectangle<i32, Logical>,
+    },
+    Window(Window),
+}
+
+impl View {
+    /// What the pointer must be over to show (`Pila::pointer_shown`).
+    pub(crate) fn shown(&self) -> Shown<'_> {
+        match self {
+            View::Screen { area, .. } => Shown::Area(*area),
+            View::Window(window) => Shown::Window(window),
+        }
+    }
+
+    pub(crate) fn window(&self) -> Option<&Window> {
+        match self {
+            View::Window(window) => Some(window),
+            View::Screen { .. } => None,
+        }
+    }
+}
+
 impl Pila {
     /// Whether the pointer shows in a capture of `shown`, at `pointer`
     /// (global): where it's in the area, or over the window while the window
@@ -772,36 +800,38 @@ impl Pila {
         self.capture.building = Some(Instant::now());
         let input = &*input.get_or_insert_with(|| self.capture_input());
         let scene = &input.scene;
-        let (origin, window) = match &session.target {
+        // What's captured; it was there for `capture_geometry`, this pass.
+        let view = match &session.target {
             Target::Output(_) | Target::Region(..) => {
-                let area = self.target_area(&session.target);
-                (area.map(|a| a.area.loc).unwrap_or_default(), None)
+                let Some(TargetArea { output, area, geo }) = self.target_area(&session.target)
+                else {
+                    return;
+                };
+                View::Screen {
+                    name: output.name(),
+                    geo,
+                    area,
+                }
             }
             Target::Toplevel(identifier) => {
-                let window = self.window_for_identifier(identifier);
-                let loc = window
-                    .as_ref()
-                    .and_then(|w| self.space.element_location(w))
-                    .unwrap_or_default();
-                (loc, window)
+                let Some(window) = self.window_for_identifier(identifier) else {
+                    return;
+                };
+                View::Window(window)
             }
             Target::Gone => return,
+        };
+        let origin = match &view {
+            View::Screen { area, .. } => area.loc,
+            View::Window(window) => self.space.element_location(window).unwrap_or_default(),
         };
         // Where the frame's content shows, for its presentation time.
         let shown_on = self.target_output(&session.target);
         let Some(shown) = self.next_presentation(shown_on.as_ref(), session.last_presented) else {
             return;
         };
-        let clear = clear_for(window.as_ref(), scene);
-
-        let target_area = self.target_area(&session.target);
-        let with_pointer = session.paint_cursors
-            && match (&window, &target_area) {
-                (Some(window), _) => self.pointer_shown(Shown::Window(window), input.pointer),
-                (None, Some(area)) => self.pointer_shown(Shown::Area(area.area), input.pointer),
-                (None, None) => false,
-            };
-        let output_for_blur = target_area.map(|a| (a.output.name(), a.geo));
+        let clear = clear_for(view.window(), scene);
+        let with_pointer = session.paint_cursors && self.pointer_shown(view.shown(), input.pointer);
         let Pila {
             backend,
             blur,
@@ -821,15 +851,13 @@ impl Pila {
         if with_pointer {
             elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
         }
-        match (&window, &output_for_blur) {
-            (Some(window), _) => elements.extend(window_elements(renderer, window, scale)),
+        match &view {
+            View::Window(window) => elements.extend(window_elements(renderer, window, scale)),
             // Blurred backdrops are part of the screen; they're prepared
             // for this output as the backends do.
-            (None, Some((name, geo))) => elements.extend(render::output_elements(
+            View::Screen { name, geo, .. } => elements.extend(render::output_elements(
                 renderer, blur, scene, name, *geo, origin, scale,
             )),
-            // The output went away since its geometry was checked.
-            (None, None) => return,
         }
 
         // Changes since the last copied frame; later frames wait for one.
