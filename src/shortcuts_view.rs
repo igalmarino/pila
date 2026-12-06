@@ -757,22 +757,13 @@ impl Pila {
         self.queue_redraw();
     }
 
-    /// The panel (where it shows, and its size as laid out), its sections,
-    /// notes and output, while it's shown.
-    #[allow(clippy::type_complexity)]
-    fn shortcuts_layout(
-        &self,
-    ) -> Option<(
-        Rectangle<i32, Logical>,
-        Size<i32, Logical>,
-        Extra,
-        Vec<Section>,
-        Vec<String>,
-        String,
-    )> {
+    /// The cheatsheet for `Pila::scene`, while it's shown: where it shows,
+    /// and its size as laid out, its sections, notes and output.
+    pub(crate) fn scene_shortcuts(&self) -> Option<SceneShortcuts> {
         let shown = self.shortcuts_view.shown.as_ref()?;
+        let heading = shown.heading;
         let (output, area) = self.output_named_or_first(shown.output.as_deref())?;
-        let sections = match shown.heading {
+        let sections = match heading {
             Heading::Welcome => vec![Section {
                 title: "",
                 rows: welcome_rows(&self.config),
@@ -780,7 +771,7 @@ impl Pila {
             Heading::Shortcuts => sections(&self.config),
         };
         let mut notes = Vec::new();
-        if shown.heading == Heading::Welcome {
+        if heading == Heading::Welcome {
             if let Some(path) = &self.config_path {
                 notes.push(tr_with(
                     "Settings: {path}",
@@ -788,32 +779,18 @@ impl Pila {
                 ));
             }
         }
-        let extra = extra(shown.heading, &sections);
-        let layout_size = panel_size(shown.heading, &sections, extra);
+        let extra = extra(heading, &sections);
+        let layout_size = panel_size(heading, &sections, extra);
         let scale = fit(layout_size, area.size);
         let size = Size::from((
             (f64::from(layout_size.w) * scale).round() as i32,
             (f64::from(layout_size.h) * scale).round() as i32,
         ));
-        let loc = crate::panel::centered(area, size).loc;
-        Some((
-            Rectangle::new(loc, size),
-            layout_size,
-            extra,
-            sections,
-            notes,
-            output.name(),
-        ))
-    }
-
-    /// The cheatsheet for `Pila::scene`, while it's shown.
-    pub(crate) fn scene_shortcuts(&self) -> Option<SceneShortcuts> {
-        let heading = self.shortcuts_view.shown.as_ref()?.heading;
-        let (rect, layout_size, extra, sections, notes, output) = self.shortcuts_layout()?;
+        let rect = Rectangle::new(crate::panel::centered(area, size).loc, size);
         // Its corners shrink with it.
-        let shrunk = f64::from(rect.size.w) / f64::from(layout_size.w.max(1));
+        let shrunk = f64::from(size.w) / f64::from(layout_size.w.max(1));
         Some(SceneShortcuts {
-            output,
+            output: output.name(),
             rect,
             layout_size,
             extra,
@@ -829,8 +806,11 @@ impl Pila {
     /// Whether the cheatsheet is shown at `location` (global): nothing under
     /// it gets the pointer.
     pub fn shortcuts_view_covers(&self, location: Point<f64, Logical>) -> bool {
-        self.shortcuts_layout()
-            .is_some_and(|(rect, ..)| crate::panel::with_border(rect).to_f64().contains(location))
+        self.scene_shortcuts().is_some_and(|view| {
+            crate::panel::with_border(view.rect)
+                .to_f64()
+                .contains(location)
+        })
     }
 
     /// For the state dump: whether it's shown, as what, where and its rows.

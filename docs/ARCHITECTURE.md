@@ -1301,7 +1301,7 @@ Key flows and invariants:
   `config::create_default_file` has just written the config (the first run); and the full
   cheatsheet, `show-shortcuts` (Mod+? by default), in titled sections over two columns
   (`sections`, `columns`), which toggles it. Its output is the one under the pointer when it was
-  shown (the first before there's one), and it's centered there (`shortcuts_layout`, computed
+  shown (the first before there's one), and it's centered there (`scene_shortcuts`, computed
   for each scene, so a changed binding shows at once; `panel_size` from the rows alone), shrunk
   as a whole where it's bigger than its monitor with `FIT_MARGIN` around it (`fit`: its content
   is drawn at its layout size, `SceneShortcuts::layout_size`, and shown at the panel's, its
