@@ -573,3 +573,42 @@ fn force_close_disconnects_the_app() {
     // It was never asked to close: it wouldn't have.
     assert!(!client.with_window(a, |w| w.close_requested));
 }
+
+/// The menu opened again while one is open (an app asking again with the
+/// same press, `window-menu` from `pila msg`) takes its place: the new one
+/// stays open, and the output the old one showed on is redrawn without it
+/// (the headless check of redraws fails otherwise).
+#[test]
+fn a_window_menu_opened_again_replaces_the_open_one() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let a = client
+        .window("a")
+        .size(400, 300)
+        .decorations(common::client::Decorations::Client)
+        .create();
+    let state = pila.wait_focus("a");
+    let (x, y, w, _) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    assert!(x + w <= 1280, "a is on A alone");
+    // A right press on it; it asks for the menu on B first, where nothing
+    // else of it shows, then again on A.
+    pila.move_to((x + 50) as f64, (y + 10) as f64);
+    pila.press("right");
+    client.wait_pressed();
+    let serial = client.last_serial();
+    let seat = client.seat();
+    let on_b = (1280 + 100 - x) as i32;
+    client.request(a, |t| t.show_window_menu(&seat, serial, on_b, 10));
+    let state = pila.wait("the menu on B", |s| !menu(s).is_null());
+    assert_eq!(rect(&menu(&state)["geometry"]).0, 1280 + 100);
+    pila.settle();
+    client.request(a, |t| t.show_window_menu(&seat, serial, 10, 10));
+    let state = pila.wait("the menu again, on A", |s| {
+        !menu(s).is_null() && rect(&menu(s)["geometry"]).0 == x + 10
+    });
+    assert_eq!(menu(&state)["window"], "a");
+    pila.settle();
+}

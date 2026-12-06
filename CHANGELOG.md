@@ -430,6 +430,8 @@
   one shown; while the screen is locked it stays minimized.
 - **Fixed:** moving the pointer over the window menu's items redraws only the monitor the menu is
   on, not every monitor.
+- **Fixed:** a window menu opened while another was open (an app asking for it again, or
+  `window-menu` run meanwhile) closed at once, leaving none; it now takes the old one's place.
 - **Fixed:** a screen share frame that failed to copy into a multi-plane buffer (a GPU format with
   more than one plane) is marked empty on every plane, not on the first alone, so apps keep the
   last frame instead of reading the others.

@@ -267,6 +267,10 @@ impl Pila {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        // One open already (`window-menu` again, an app asking again) goes
+        // first, redrawn away: its grab's end would otherwise take the new
+        // one with it.
+        self.close_window_menu();
         self.dismiss_popup_grab();
         let rounding = crate::panel::rounding(&self.config);
         let padding = padding(rounding);
@@ -363,7 +367,6 @@ impl Pila {
         }
     }
 
-    /// The menu of `window` is open: close it (it went away).
     /// The open menu's rows changed with its window's state (maximized,
     /// always on top, on all workspaces; by an app, a binding, a taskbar,
     /// perhaps with the window out of sight): drawn again. Every iteration,
@@ -387,6 +390,7 @@ impl Pila {
         }
     }
 
+    /// The menu of `window` is open: close it (it went away).
     pub fn close_window_menu_of(&mut self, window: &Window) {
         if self
             .window_menu
