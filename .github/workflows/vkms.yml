@@ -159,7 +159,7 @@ jobs:
             "${launch[@]}" timeout -s TERM 45 \
             target/release/pila --backend udev --config vkms-config.toml \
             -c 'touch "$XDG_RUNTIME_DIR/started"; weston-simple-egl & sleep 3; gammastep -m wayland -O 4000 & sleep 1
-                first=$(wlr-randr | head -n 1 | cut -d" " -f1)
+                first=$(wlr-randr | grep -o "^Virtual-[0-9]*" | head -n 1)
                 wlr-randr --output "$first" --scale 2; sleep 1
                 wlr-randr --output "$first" --mode 800x600; sleep 5
                 pila msg action power-off-monitors; sleep 6
