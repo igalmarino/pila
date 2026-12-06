@@ -2136,11 +2136,13 @@ fn hidden_x11_window_over_another(hide: &str) {
         x.conn
             .configure_window(id, &ConfigureWindowAux::new().x(at.0).y(at.1))
             .unwrap();
+        // Checked: X reports the pointer's events before the test moves it.
         x.conn
             .change_window_attributes(id, &ChangeWindowAttributesAux::new().event_mask(pointer))
+            .unwrap()
+            .check()
             .unwrap();
     }
-    x.conn.flush().unwrap();
     pila.wait("placed, w away from both", |s| {
         x11_window(s, "C").is_some_and(|w| w["geometry"]["x"] == 200)
             && x11_window(s, "B").is_some_and(|w| w["geometry"]["x"] == 100)
@@ -5569,6 +5571,9 @@ impl XdndApp {
     /// accepted, it drops; Escape cancels.
     fn source(x: X11, window: u32, text: &'static str) -> Self {
         use x11rb::protocol::xproto::{ChangeWindowAttributesAux, GrabMode};
+        // Checked (a round trip): X has the button's motion selected before
+        // the test presses. A press that comes first takes the implicit grab
+        // with the window's mask then, and that grab never reports motion.
         x.conn
             .change_window_attributes(
                 window,
@@ -5580,8 +5585,9 @@ impl XdndApp {
                         | EventMask::FOCUS_CHANGE,
                 ),
             )
+            .unwrap()
+            .check()
             .unwrap();
-        x.conn.flush().unwrap();
         Self::spawn(x, move |x, log, go_on| {
             let a = XdndAtoms::new(&x);
             let types: Vec<u32> = TEXT_TYPES.iter().map(|t| x.atom(t)).collect();
