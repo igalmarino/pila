@@ -400,27 +400,19 @@ impl Pila {
     fn window_saved_state(&self, window: &Window, previous: Saved) -> Option<Saved> {
         let location = self.window_location(window)?;
         let (maximized, fullscreen) = fill_state(window);
+        // Filled with no place to go back to: saved without one.
         let rect = if let Some(before) = snapped_from(window) {
-            before
+            Some(before)
         } else if maximized || fullscreen {
-            match restore_geometry(window).or(previous.rect()) {
-                Some(rect) => rect,
-                None => {
-                    return Some(Saved {
-                        rect: None,
-                        maximized,
-                        fullscreen,
-                    })
-                }
-            }
+            restore_geometry(window).or(previous.rect())
         } else {
-            Rectangle::new(location, window.geometry().size)
+            Some(Rectangle::new(location, window.geometry().size))
         };
-        if rect.is_empty() {
+        if rect.is_some_and(|rect| rect.is_empty()) {
             return None;
         }
         Some(Saved {
-            rect: Some((rect.loc.x, rect.loc.y, rect.size.w, rect.size.h)),
+            rect: rect.map(|rect| (rect.loc.x, rect.loc.y, rect.size.w, rect.size.h)),
             maximized,
             fullscreen,
         })
@@ -428,9 +420,6 @@ impl Pila {
 
     /// What `restore_toplevel` found for this window, not yet placed.
     fn session_restoring(&self, window: &Window) -> Option<Saved> {
-        if self.session_management.tracked.is_empty() {
-            return None;
-        }
         self.session_management
             .tracked_for(window.toplevel()?.wl_surface())?
             .restoring
