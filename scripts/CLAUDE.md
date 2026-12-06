@@ -109,7 +109,7 @@ run.
   (read via clipboard), verifying: `fcitx5` attaches and takes keyboard focus; typing `nihao` shows
   the candidate popup beside the text cursor on screen (including GTK's zero-width cursor rectangle,
   which Smithay preserves since 54cf9c10) with a blurred backdrop (`blur.entries`); `Space` commits
-  `你好`; `Super+m` still maximizes; and in GTK a context menu opens and closes on `Escape` without
+  `你好`; `Super+f` still makes the window fullscreen; and in GTK a context menu opens and closes on `Escape` without
   leaving a grab. Container CJK fonts (`wqy-microhei`, `noto-fonts-cjk`) keep `candidates.png`
   readable. Run after changing `input_method.rs`, keyboard input, grabs, popup rendering/blur, or
   the Smithay rev.

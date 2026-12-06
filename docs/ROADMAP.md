@@ -98,10 +98,6 @@ for a change.
 - **Screen sharing while locked:** An approved monitor share keeps streaming while the session is
   locked, showing the lock screen and pointer. Pausing it instead would be a small change if users
   prefer the other side to see nothing.
-- **Turning off the last monitor:** `wlr-randr` (or any output-management client) can disable
-  every monitor, leaving a black screen until a monitor is re-enabled by another command or from a
-  TTY. Refusing to disable the last monitor would prevent mistakes, but would break scripts that do
-  so intentionally.
 - **Screen magnifier** (accessibility): zooming an output around the pointer, with hit testing
   mapped through the zoom.
 - **Push-to-talk keys for X11 apps:** forwarding chosen keys to X11 apps without focus (Discord or
@@ -118,10 +114,10 @@ for a change.
   screencopy, foreign toplevel management, gamma control, output management and power, virtual
   keyboard, and input method) will be replaced by its `ext-` successor once available in
   `wayland-protocols` and Smithay.
-- **Upstreaming Smithay fork patches:** Once Smithay merges the fixes Pila currently carries
-  (async page flips, reserving X displays separately from Xwayland, striped shared-memory uploads
-  with preallocated pixel unpack buffers, and `xdg-foreign` surface lookup), Pila will switch back
-  to upstream Smithay.
+- **Upstreaming Smithay fork patches:** Once Smithay merges the fixes Pila currently carries (the
+  list is in `Cargo.toml`: among them async page flips, reserving X displays separately from
+  Xwayland, striped shared-memory uploads with preallocated pixel unpack buffers, and `xdg-foreign`
+  surface lookup), Pila will switch back to upstream Smithay.
 - **Direct scanout of OpenGL apps on AMD GPUs:** On AMD Renoir with Mesa 26.3.1 (`radeonsi`),
   fullscreen OpenGL apps (such as `kitty` or `weston-simple-egl`) keep a render-only compressed
   (DCC) buffer layout that the display engine cannot scan out, even after Pila advertises

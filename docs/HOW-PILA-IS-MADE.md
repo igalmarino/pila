@@ -62,8 +62,8 @@ lands quickly, skipping any of it isn't an option.
 
 Every feature gets integration tests. Each test launches a real Pila instance on a headless
 backend, connects real clients (a synthetic Wayland client, plus Xwayland for X11 tests), injects
-input, and verifies state through a control socket. There are over 1,100 integration tests across
-48 files and over 300 unit tests, all run in CI on every push to `main` and every pull request.
+input, and verifies state through a control socket. There are over 1,400 integration tests across
+51 files and over 400 unit tests, all run in CI on every push to `main` and every pull request.
 [tests/FEATURES.md](../tests/FEATURES.md) maps every feature to its tests (or explains why it can't
 be automated, such as bare-metal hardware or visual checks), and a test fails if that inventory ever falls
 out of sync with the suite.
@@ -147,11 +147,13 @@ real input by `scripts/apps`, an AUR package build (the same way users build it)
 `.rpm` build, a staged install, and `shellcheck`. Each release's `.deb` and `.rpm` packages are
 built and installed in clean Ubuntu, Debian, and Fedora containers
 before they reach the package repositories. Weekly, and whenever dependencies change, CI also
-builds on Debian, Ubuntu, Fedora, and Nix, checks the minimum supported Rust version, and runs
-`cargo audit`. Also weekly, the `cargo-fuzz` targets (the config parser, EDID, gamma ramps, IPC
-requests, saved app shortcuts and sessions, and Wayland protocol streams) run for a few minutes
-each, the DRM/KMS backend runs on the kernel's `vkms` virtual display driver, and thousands of
-random window-management sequences run against the invariants (see above).
+builds on Debian, Ubuntu, Fedora, Alpine (musl), and Nix, checks the minimum supported Rust
+version, and runs `cargo audit`. Also weekly, the `cargo-fuzz` targets (the config parser, EDID,
+gamma ramps, IPC requests, saved app shortcuts and sessions, and Wayland protocol streams) run for
+a few minutes each, mutation testing checks that the tests catch changed code, the screen sharing
+and capture tests run under AddressSanitizer, the DRM/KMS backend runs on the kernel's `vkms`
+virtual display driver, and thousands of random window-management sequences run against the
+invariants (see above).
 
 ### Documentation
 
