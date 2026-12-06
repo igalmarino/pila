@@ -295,6 +295,7 @@ impl Pila {
         };
         menu.shown = menu.rows();
         self.window_menu = Some(menu);
+        self.redraw_window_menu();
         let grab = WindowMenuGrab {
             start_data,
             opened: std::time::Instant::now(),
@@ -302,7 +303,6 @@ impl Pila {
         };
         pointer.set_grab(self, grab, serial, Focus::Clear);
         self.set_cursor(CursorImageStatus::default_named());
-        self.queue_redraw();
     }
 
     /// `window-menu`: the focused window's menu, from the keyboard, at the
@@ -350,10 +350,10 @@ impl Pila {
 
     /// Close the menu, if one is open, without running anything.
     pub fn close_window_menu(&mut self) {
+        self.redraw_window_menu();
         if self.window_menu.take().is_none() {
             return;
         }
-        self.queue_redraw();
         // Its grab ends with it (`WindowMenuGrab::unset` finds no menu).
         if let Some(pointer) = self.seat.get_pointer() {
             if pointer.is_grabbed() {
@@ -375,7 +375,14 @@ impl Pila {
         let rows = menu.rows();
         if rows != menu.shown {
             menu.shown = rows;
-            let rect = menu.rect;
+            self.redraw_window_menu();
+        }
+    }
+
+    /// Redraw the outputs the open menu shows on (its border too).
+    fn redraw_window_menu(&mut self) {
+        if let Some(menu) = &self.window_menu {
+            let rect = crate::panel::with_border(menu.rect);
             self.queue_redraw_rect(rect);
         }
     }
@@ -394,7 +401,7 @@ impl Pila {
         if let Some(menu) = &mut self.window_menu {
             if menu.hover != hover {
                 menu.hover = hover;
-                self.queue_redraw();
+                self.redraw_window_menu();
             }
         }
     }
@@ -636,9 +643,8 @@ impl PointerGrab<Pila> for WindowMenuGrab {
     }
 
     fn unset(&mut self, data: &mut Pila) {
-        if data.window_menu.take().is_some() {
-            data.queue_redraw();
-        }
+        data.redraw_window_menu();
+        data.window_menu = None;
         data.set_cursor(CursorImageStatus::default_named());
     }
 }

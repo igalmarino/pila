@@ -289,6 +289,37 @@ fn the_spaces_windows_change_only_through_the_helpers_that_redraw() {
     );
 }
 
+/// The window menu's rows hovered on one output redraw that output alone.
+/// (Opening it with a click and closing it with a key redraw everything, as
+/// any click or key Pila acts on: `process_input_event`.)
+#[test]
+fn hovering_the_window_menu_on_one_output_doesnt_redraw_another() {
+    let mut pila = two_fast_outputs();
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    let state = pila.wait_focus("a");
+    assert_eq!(window_in(&state, "a").unwrap()["output"], "A");
+    client.roundtrip();
+    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    pila.move_to(x as f64 + 60.0, y as f64 - 14.0);
+    pila.click("right");
+    pila.wait("the menu", |s| !s["window_menu"].is_null());
+    let before = pila.settle();
+    let (mx, my, mw, _) = rect(&before["window_menu"]["geometry"]);
+    for i in 0..6 {
+        pila.move_to((mx + mw / 2) as f64, (my + 4 + i * 28 + 14) as f64);
+        pila.wait("the row under the pointer", |s| {
+            s["window_menu"]["hover"] == i
+        });
+    }
+    let after = pila.settle();
+    assert_eq!(
+        redraws(&after, "B"),
+        redraws(&before, "B"),
+        "B was redrawn for the window menu's rows hovered on A"
+    );
+}
+
 /// The event loop's iterations and those that did all of `after_frames`'
 /// bookkeeping, since startup (`frame_stats::LoopStats`).
 fn loop_counts(state: &Value) -> (u64, u64) {

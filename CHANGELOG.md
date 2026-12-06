@@ -428,6 +428,8 @@
 - **Fixed:** an X11 window restored by its app (a tray icon raising it) while you're on another
   workspace brings you to its workspace, as a taskbar's restore does, instead of coming onto the
   one shown; while the screen is locked it stays minimized.
+- **Fixed:** moving the pointer over the window menu's items redraws only the monitor the menu is
+  on, not every monitor.
 - **Changed:** `[environment]` warns about every variable it can't change, as it did for
   `WAYLAND_DISPLAY` and the others Pila sets: the activation token (`XDG_ACTIVATION_TOKEN`,
   `DESKTOP_STARTUP_ID`), `XCURSOR_THEME` and `XCURSOR_SIZE` when `[cursor]` sets them, and those Pila
