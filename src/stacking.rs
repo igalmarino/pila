@@ -362,15 +362,18 @@ impl Pila {
             f64::from(geo.loc.y) + f64::from(geo.size.h) / 2.0,
         ));
         self.warp_pointer(middle);
-        let top = self
-            .space
-            .elements()
-            .rev()
-            .find(|w| {
+        // The regular window on top there, not one kept on top above it
+        // (as `lower_family`), unless only those are there.
+        let candidates = || {
+            self.space.elements().rev().filter(|w| {
                 !is_override_redirect(w)
                     && !crate::xwayland::takes_no_input(w)
                     && self.window_output(w).as_ref() == Some(&to)
             })
+        };
+        let top = candidates()
+            .find(|w| !is_always_on_top(w))
+            .or_else(|| candidates().next())
             .cloned();
         self.focus_window(top, SERIAL_COUNTER.next_serial());
         self.queue_redraw_pointer(at, middle, crate::redraw::Content::Sure);

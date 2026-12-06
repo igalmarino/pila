@@ -2339,7 +2339,8 @@ Key flows and invariants:
   side (`move_snapped_to`), and translates where it goes back to; the move animates
   (`animate_geometry`, see "Animations"). `focus_output` moves the pointer
   to the output's middle through `warp_pointer` (not if a client holds it) and focuses the top window
-  there that takes input (else none). Outputs go by position, around the end.
+  there that takes input and isn't kept on top above the others (as `lower_family`; one that is if
+  only those are there; else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent and remembers them (`Windows::desktop_shown`); again, `show_window` in their
   order. `show_window` and `place_new_window` forget them, so the next press starts over.

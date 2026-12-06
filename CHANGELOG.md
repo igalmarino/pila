@@ -416,6 +416,8 @@
   (Enter or a click) for half a second after it appears, as the capture prompt's Allow and the
   share picker's Share: an Enter typed into an app as the panel pops up no longer gives the app
   keys that work in every window.
+- **Fixed:** `focus-output` focuses the regular window on top of the other monitor, not a window
+  kept on top above it (a picture in picture), as lowering a window already did.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

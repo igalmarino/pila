@@ -40,6 +40,32 @@ fn pinned_and_other(pila: &mut TestPila, client: &Client) {
 /// A fullscreen window goes above the windows kept on top of its output
 /// only while it's on one: once every output is gone, those go back above
 /// it (found by `random_sequences`).
+/// `focus-output` focuses the regular window on top there, not one kept on
+/// top above it (a picture in picture the next key would reach), as
+/// lowering a window does; one kept on top is focused if it's all there is.
+#[test]
+fn focus_output_passes_over_a_window_kept_on_top() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    pila.move_to(1920.0, 400.0);
+    client.window("work").create();
+    pila.wait_focus("work");
+    client.window("pip").size(300, 200).create();
+    pila.wait_focus("pip");
+    pila.combo("Super+t");
+    pila.wait("pip on top", |s| {
+        window_in(s, "pip").unwrap()["always_on_top"] == true
+    });
+    pila.move_to(640.0, 400.0);
+    client.window("a").create();
+    pila.wait_focus("a");
+    pila.combo("Super+o");
+    pila.wait_focus("work");
+}
+
 #[test]
 fn windows_kept_on_top_go_back_above_a_fullscreen_one_left_with_no_output() {
     let mut pila = two_outputs("");
