@@ -908,7 +908,7 @@ impl Pila {
         self.overview_pointer_moved(location);
         self.color_pick_moved();
         self.share_picker_moved(location);
-        self.hot_corner(location, pushed, pointer.is_grabbed());
+        self.hot_corner(location, pushed);
 
         if !pointer.is_grabbed() {
             // Over pila's own decorations no client sets the cursor, so pila does.

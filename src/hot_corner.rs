@@ -175,7 +175,6 @@ impl Pila {
         &mut self,
         location: Point<f64, Logical>,
         pushed: Point<f64, Logical>,
-        held: bool,
     ) {
         let config = self.config.overview;
         let corner = config
@@ -213,7 +212,7 @@ impl Pila {
         let delay = Duration::from_millis(config.hot_corner_delay.into());
         let left = delay.saturating_sub(visit.since.elapsed());
         if left.is_zero() {
-            self.hot_corner_act(held);
+            self.hot_corner_act();
             return;
         }
         if visit.timer.is_some() {
@@ -233,11 +232,7 @@ impl Pila {
                     state.leave_hot_corner();
                     return TimeoutAction::Drop;
                 }
-                let held = state
-                    .seat
-                    .get_pointer()
-                    .is_some_and(|pointer| pointer.is_grabbed());
-                state.hot_corner_act(held);
+                state.hot_corner_act();
                 TimeoutAction::Drop
             })
             .ok();
@@ -295,7 +290,8 @@ impl Pila {
 
     /// Pushed far enough and long enough: open or close the overview,
     /// unless something refuses it now. Either way, once per visit.
-    fn hot_corner_act(&mut self, held: bool) {
+    fn hot_corner_act(&mut self) {
+        let held = self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         let Some(visit) = self.overview.hot_corner.visit.as_mut() else {
             return;
         };
