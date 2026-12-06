@@ -249,8 +249,16 @@ pub fn init_winit(
                         // Only animations: other redraws go at the host's
                         // pace, which may well pause.
                         let missed = pacing.frame(at, state.animating(), period);
-                        state.record_missed(&output, missed);
-                        state.record_frame(&output, started.elapsed());
+                        let shown = crate::frame_stats::Shown {
+                            missed,
+                            ..Default::default()
+                        };
+                        state.record_shown(&output, shown);
+                        let frame = crate::frame_stats::Drawn {
+                            cpu: started.elapsed(),
+                            ..Default::default()
+                        };
+                        state.record_frame(&output, frame);
                     }
                     // Again while a lock still waits for its first locked frame.
                     queue_redraw = state.lock_pending();

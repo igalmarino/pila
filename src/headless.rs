@@ -1244,7 +1244,11 @@ fn render_output(
             0,
             wp_presentation_feedback::Kind::Vsync,
         );
-        state.record_frame(&output, started.elapsed());
+        let frame = crate::frame_stats::Drawn {
+            cpu: started.elapsed(),
+            ..Default::default()
+        };
+        state.record_frame(&output, frame);
         if let Some(gpu) = gpu {
             state.watch_gpu(&output, gpu);
         }

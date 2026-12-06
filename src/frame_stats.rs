@@ -88,6 +88,37 @@ use crate::Pila;
 /// How often each output's statistics are logged (when it drew anything).
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 
+/// A frame drawn and queued (`Pila::record_frame`).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Drawn {
+    /// The CPU time Pila spent on it.
+    pub cpu: Duration,
+    /// A client's buffer as it is, on the primary plane (see the module
+    /// docs; bare metal).
+    pub direct: bool,
+    /// Held to be drawn this margin before its vblank
+    /// (`udev/render_late.rs`).
+    pub held: Option<Duration>,
+    /// The part of `cpu` its KMS commit took (bare metal).
+    pub queue: Duration,
+}
+
+/// What a vblank, or the refreshes since the last frame nested, showed
+/// (`Pila::record_shown`).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Shown {
+    /// Refreshes that went by without the frame that was due.
+    pub missed: u32,
+    /// The refreshes a frame asked for in time was shown late by (counted
+    /// in `missed` by the caller).
+    pub late: u32,
+    /// From the redraw that asked for the frame to the vblank (see the
+    /// module docs).
+    pub latency: Option<Duration>,
+    /// The frame was shown at once, torn (`tearing.rs`).
+    pub torn: bool,
+}
+
 /// One output's frames since its last report.
 #[derive(Debug, Default)]
 pub struct FrameStats {
@@ -178,6 +209,50 @@ impl FrameStats {
         self.report_if_due(now)
     }
 
+    /// An output's frame was drawn at `now`: `record`, with what else is
+    /// known of it (`Drawn`).
+    pub fn drawn(&mut self, now: Duration, frame: &Drawn) -> Option<Report> {
+        let Drawn {
+            cpu,
+            direct,
+            held,
+            queue,
+        } = *frame;
+        if direct {
+            self.direct += 1;
+        }
+        if let Some(margin) = held {
+            self.held += 1;
+            self.margin_total += margin;
+            self.margin_max = self.margin_max.max(margin);
+        }
+        self.queue_total += queue;
+        self.queue_max = self.queue_max.max(queue);
+        self.record(now, cpu)
+    }
+
+    /// What a vblank showed (`Shown`).
+    pub fn shown(&mut self, shown: &Shown) {
+        let Shown {
+            missed,
+            late,
+            latency,
+            torn,
+        } = *shown;
+        self.missed += missed;
+        if late > 0 {
+            self.late += 1;
+        }
+        if let Some(latency) = latency {
+            self.latency_frames += 1;
+            self.latency_total += latency;
+            self.latency_max = self.latency_max.max(latency);
+        }
+        if torn {
+            self.torn += 1;
+        }
+    }
+
     /// A redraw at `now` took `cpu` and had nothing to show (no frame
     /// queued). Returns a report when one is due, as `record`.
     pub fn record_idle(&mut self, now: Duration, cpu: Duration) -> Option<Report> {
@@ -264,53 +339,11 @@ impl FrameStats {
         Some(gpu)
     }
 
-    /// `count` refreshes went by without the frame that was due.
-    pub fn missed(&mut self, count: u32) {
-        self.missed += count;
-    }
-
-    /// A frame was shown late (its refreshes go to `missed`).
-    pub fn late(&mut self) {
-        self.late += 1;
-    }
-
-    /// The frame about to be recorded is a client's buffer as it is.
-    pub fn direct(&mut self) {
-        self.direct += 1;
-    }
-
-    /// A frame was shown at once, torn.
-    pub fn torn(&mut self) {
-        self.torn += 1;
-    }
-
-    /// The frame recorded next took `queue` of its CPU time in its KMS
-    /// commit.
-    pub fn queue(&mut self, queue: Duration) {
-        self.queue_total += queue;
-        self.queue_max = self.queue_max.max(queue);
-    }
-
-    /// The frame about to be recorded was held to be drawn `margin` before
-    /// its vblank.
-    pub fn held(&mut self, margin: Duration) {
-        self.held += 1;
-        self.margin_total += margin;
-        self.margin_max = self.margin_max.max(margin);
-    }
-
     /// A held frame was ready `spare` before its vblank.
     pub fn spare(&mut self, spare: Duration) {
         self.spare_frames += 1;
         self.spare_total += spare;
         self.spare_min = Some(self.spare_min.map_or(spare, |min| min.min(spare)));
-    }
-
-    /// A frame was shown `latency` after the redraw that asked for it.
-    pub fn latency(&mut self, latency: Duration) {
-        self.latency_frames += 1;
-        self.latency_total += latency;
-        self.latency_max = self.latency_max.max(latency);
     }
 }
 
@@ -678,8 +711,9 @@ fn ms(duration: Duration) -> f64 {
 }
 
 impl Pila {
-    /// `output` drew a frame that took `cpu` (see the module docs).
-    pub fn record_frame(&mut self, output: &Output, cpu: Duration) {
+    /// `output` drew a frame (see the module docs).
+    pub fn record_frame(&mut self, output: &Output, frame: Drawn) {
+        let cpu = frame.cpu;
         let name = output.name();
         let period = refresh_period(output);
         if cpu > period / 2 {
@@ -696,7 +730,7 @@ impl Pila {
             .frame_stats
             .entry(name.clone())
             .or_default()
-            .record(now, cpu);
+            .drawn(now, &frame);
         if let Some(report) = report {
             log_report(&name, &report);
         }
@@ -835,21 +869,6 @@ impl Pila {
         }
     }
 
-    /// The frame of `output` recorded next is a client's buffer as it is, on
-    /// the primary plane (see the module docs).
-    pub fn record_direct_frame(&mut self, output: &Output) {
-        self.frame_stats.entry(output.name()).or_default().direct();
-    }
-
-    /// The frame of `output` recorded next was held to be drawn `margin`
-    /// before its vblank (`udev/render_late.rs`).
-    pub fn record_held_frame(&mut self, output: &Output, margin: Duration) {
-        self.frame_stats
-            .entry(output.name())
-            .or_default()
-            .held(margin);
-    }
-
     /// A held frame of `output` was ready `spare` before its vblank.
     pub fn record_spare(&mut self, output: &Output, spare: Duration) {
         self.frame_stats
@@ -858,49 +877,17 @@ impl Pila {
             .spare(spare);
     }
 
-    /// A frame of `output` was shown `latency` after the redraw that asked
-    /// for it (see the module docs).
-    pub fn record_latency(&mut self, output: &Output, latency: Duration) {
-        self.frame_stats
-            .entry(output.name())
-            .or_default()
-            .latency(latency);
-    }
-
-    /// The frame of `output` recorded next took `queue` in its KMS commit
-    /// (see the module docs).
-    pub fn record_queue(&mut self, output: &Output, queue: Duration) {
-        self.frame_stats
-            .entry(output.name())
-            .or_default()
-            .queue(queue);
-    }
-
-    /// A frame of `output` was shown at once, torn (`tearing.rs`).
-    pub fn record_torn_frame(&mut self, output: &Output) {
-        self.frame_stats.entry(output.name()).or_default().torn();
-    }
-
-    /// A frame of `output` was shown `count` refreshes late (counted in
-    /// `missed` by the caller).
-    pub fn record_late(&mut self, output: &Output, count: u32) {
-        if count == 0 {
-            return;
+    /// What a vblank of `output` showed, or nested the refreshes since its
+    /// last frame (`Shown`).
+    pub fn record_shown(&mut self, output: &Output, shown: Shown) {
+        let name = output.name();
+        if shown.missed > 0 {
+            debug!(target: "pila::frames", output = name, count = shown.missed, "missed refresh");
         }
-        debug!(target: "pila::frames", output = output.name(), count, "late frame");
-        self.frame_stats.entry(output.name()).or_default().late();
-    }
-
-    /// `output` missed `count` refreshes.
-    pub fn record_missed(&mut self, output: &Output, count: u32) {
-        if count == 0 {
-            return;
+        if shown.late > 0 {
+            debug!(target: "pila::frames", output = name, count = shown.late, "late frame");
         }
-        debug!(target: "pila::frames", output = output.name(), count, "missed refresh");
-        self.frame_stats
-            .entry(output.name())
-            .or_default()
-            .missed(count);
+        self.frame_stats.entry(name).or_default().shown(&shown);
     }
 }
 
@@ -914,7 +901,10 @@ mod tests {
     fn reports_every_few_seconds_and_starts_over() {
         let mut stats = FrameStats::default();
         assert_eq!(stats.record(Duration::ZERO, 2 * MS), None);
-        stats.missed(1);
+        stats.shown(&Shown {
+            missed: 1,
+            ..Default::default()
+        });
         assert_eq!(stats.record(1000 * MS, 4 * MS), None);
         let report = stats.record(5000 * MS, 3 * MS).expect("due after 5 s");
         assert_eq!(report.frames, 3);
@@ -953,10 +943,13 @@ mod tests {
     #[test]
     fn frames_that_are_a_clients_buffer_are_counted_apart_and_as_frames() {
         let mut stats = FrameStats::default();
-        stats.record(1000 * MS, MS);
-        stats.direct();
-        stats.record(2000 * MS, MS);
-        stats.direct();
+        let direct = Drawn {
+            cpu: MS,
+            direct: true,
+            ..Default::default()
+        };
+        stats.drawn(1000 * MS, &direct);
+        stats.drawn(2000 * MS, &direct);
         let report = stats.record(6000 * MS, MS).expect("due after 5 s");
         assert_eq!((report.frames, report.direct), (3, 2));
         // And start over with the report.
@@ -1008,10 +1001,13 @@ mod tests {
     #[test]
     fn the_kms_commits_time_is_reported_with_the_frames() {
         let mut stats = FrameStats::default();
-        stats.queue(MS);
-        stats.record(Duration::ZERO, 2 * MS);
-        stats.queue(3 * MS);
-        stats.record(1000 * MS, 4 * MS);
+        let queued = |cpu, queue| Drawn {
+            cpu,
+            queue,
+            ..Default::default()
+        };
+        stats.drawn(Duration::ZERO, &queued(2 * MS, MS));
+        stats.drawn(1000 * MS, &queued(4 * MS, 3 * MS));
         // A frame whose commit took no time (no measure: none recorded).
         let report = stats.record(5000 * MS, MS).expect("due after 5 s");
         assert_eq!(report.frames, 3);
@@ -1027,13 +1023,21 @@ mod tests {
     #[test]
     fn held_frames_and_latencies_are_reported_with_the_frames() {
         let mut stats = FrameStats::default();
-        stats.held(6 * MS);
+        let shown = |latency| Shown {
+            latency: Some(latency),
+            ..Default::default()
+        };
         stats.spare(3 * MS);
         stats.spare(MS);
-        stats.record(Duration::ZERO, MS);
-        stats.latency(10 * MS);
+        let held = Drawn {
+            cpu: MS,
+            held: Some(6 * MS),
+            ..Default::default()
+        };
+        stats.drawn(Duration::ZERO, &held);
+        stats.shown(&shown(10 * MS));
         stats.record(1000 * MS, MS);
-        stats.latency(20 * MS);
+        stats.shown(&shown(20 * MS));
         let report = stats.record(5000 * MS, MS).expect("due after 5 s");
         assert_eq!((report.frames, report.held), (3, 1));
         assert_eq!((report.margin_avg, report.margin_max), (6 * MS, 6 * MS));
@@ -1043,6 +1047,22 @@ mod tests {
         assert_eq!((report.latency_avg, report.latency_max), (15 * MS, 20 * MS));
         let report = stats.record(10_000 * MS, MS).expect("due again");
         assert_eq!((report.held, report.latency_frames), (0, 0));
+    }
+
+    #[test]
+    fn a_late_frame_counts_once_and_its_refreshes_as_missed() {
+        let mut stats = FrameStats::default();
+        stats.record(Duration::ZERO, MS);
+        stats.shown(&Shown {
+            missed: 2,
+            late: 2,
+            torn: true,
+            ..Default::default()
+        });
+        // Nothing late nor torn: nothing counted.
+        stats.shown(&Shown::default());
+        let report = stats.record(5000 * MS, MS).expect("due after 5 s");
+        assert_eq!((report.missed, report.late, report.torn), (2, 1, 1));
     }
 
     #[test]

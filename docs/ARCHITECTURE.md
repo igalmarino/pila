@@ -750,9 +750,11 @@ Key flows and invariants:
   period after that vblank: `draw::in_flight_shown`); the frame statistics count it apart (`torn`). The headless backend can't tear: the state
   tells what the DRM backend would ask (`tears` per output).
 - **Frame statistics** (`frame_stats.rs`, `RUST_LOG=pila::frames=debug`): every backend calls
-  `Pila::record_frame` with a frame's CPU time (logged per output every 5 s: frames, average
-  and worst, missed refreshes; each frame over half the period on its own); winit and udev
-  also call `record_missed` with the refreshes missed. Bare metal counts them from the DRM sequence of
+  `Pila::record_frame` with a frame's CPU time and, on bare metal, what else is known of it
+  (`frame_stats::Drawn`; logged per output every 5 s: frames, average and worst, missed
+  refreshes; each frame over half the period on its own); winit and udev also call
+  `record_shown` with the refreshes missed (and on bare metal what the vblank showed: late,
+  torn, latency; `frame_stats::Shown`). Bare metal counts them from the DRM sequence of
   the vblanks that showed frames while an animation runs and the output has a frame on its
   way (`missed_refreshes`, `back_to_back`: an output resting while another animates misses
   nothing); nested
@@ -769,7 +771,7 @@ Key flows and invariants:
   (no frame queued: a commit with no new picture, the pointer moving with no cursor drawn) is counted
   apart, `idle` and its summed CPU `idle_cpu_ms` (`record_idle_frame`, udev and headless), and a
   frame that was a client's buffer as it is in `frames` and apart, `direct`
-  (`record_direct_frame`, udev); an
+  (`Drawn::direct`, udev); an
   output with only those still reports. On bare metal a frame with something new asked for in
   time for a vblank (`frame_stats::IN_TIME`, 4 ms or half a period, before it; with a frame in
   flight, the vblank after the one that really showed it: one shown late doesn't make the next
@@ -800,7 +802,7 @@ Key flows and invariants:
   redraw asked for with something new (`CrtcState::request`) to the vblank that showed it
   (`latency_frames`, `latency_avg_ms`, `latency_max_ms`), and the part of the frames' CPU time
   their KMS commit took (`queue_avg_ms`, `queue_max_ms`: `queue_frame`, timed in `udev/draw.rs`
-  after any wait for the render, `Pila::record_queue`). Each connector scan on bare metal
+  after any wait for the render, `Drawn::queue`). Each connector scan on bare metal
   (`udev::scan_connectors`, run on the event loop after udev change events of a GPU, where the
   kernel probes every connector, an EDID read over DDC for each monitor) is logged with its time,
   `connector scan`: `probe_ms`, the kernel's probe, and `total_ms`, with the outputs set up or

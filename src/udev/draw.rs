@@ -784,17 +784,16 @@ fn draw(
                 "first frame after setting the output up"
             );
         } else {
-            if direct {
-                state.record_direct_frame(&output);
-            }
-            if let Some(hold) = held {
-                state.record_held_frame(&output, hold.margin());
-            }
             if let Some(spare) = spare {
                 state.record_spare(&output, spare);
             }
-            state.record_queue(&output, queue);
-            state.record_frame(&output, cpu);
+            let frame = crate::frame_stats::Drawn {
+                cpu,
+                direct,
+                held: held.map(|hold| hold.margin()),
+                queue,
+            };
+            state.record_frame(&output, frame);
             if let Some(gpu) = gpu {
                 state.watch_gpu(&output, gpu);
             }
@@ -982,14 +981,13 @@ pub(super) fn frame_finish(
 
     // A late frame during an animation is counted once.
     let missed = u32::try_from(missed).unwrap_or(u32::MAX).max(late);
-    state.record_missed(&output, missed);
-    state.record_late(&output, late);
-    if let Some(latency) = latency {
-        state.record_latency(&output, latency);
-    }
-    if torn {
-        state.record_torn_frame(&output);
-    }
+    let shown = crate::frame_stats::Shown {
+        missed,
+        late,
+        latency,
+        torn,
+    };
+    state.record_shown(&output, shown);
     if state.lock_pending() {
         maybe_confirm_lock(state);
     }
