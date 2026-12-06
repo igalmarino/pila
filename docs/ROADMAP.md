@@ -61,7 +61,7 @@ far, and by whom, is in [TESTERS.md](TESTERS.md).
 ## Bare metal, with a symptom or a TTY session
 
 The bare-metal backend (`src/udev/`) can only be tested on real hardware from a TTY, so changes
-there wait for a reported problem or a session set aside for testing them. Two are being watched:
+there wait for a reported problem or a session set aside for testing them. Three are being watched:
 
 - **Two refreshes missed once in a `scripts/check` run, not repeated in the next:** before 0.11.2,
   a frame held to render late was drawn 0.6 ms before its vblank while the session's first
@@ -73,6 +73,12 @@ there wait for a reported problem or a session set aside for testing them. Two a
   and drawn at once, but showed one refresh late: with up to 1.5 ms of CPU and 2.1 ms of GPU per
   frame then, it could be ready only a few tenths of a millisecond before the vblank began. If it
   comes back, the `noctalia` scenario gets a look with `RUST_LOG=pila::frames=trace`.
+- **Display devices without a real vblank (after 0.12.0):** a device that reports each page flip
+  done the moment it's queued (seen on a CI runner's boot GPU next to vkms) lets Pila redraw as
+  fast as it can while something changes, about 2,000 frames a second, and clients' frame
+  callbacks follow. Real monitors aren't affected. The fix would detect flips completing well
+  inside a refresh period and pace that device by a timer at its mode's rate: an exception to
+  frames paced by vblank, so it waits until after 0.12.0 and a device to test it on.
 
 ## Under consideration
 
