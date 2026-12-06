@@ -141,15 +141,35 @@ struct Shown {
     /// the prompt up while one of them is connected
     /// (`close_abandoned_capture_prompt`).
     asked_by: Vec<ClientId>,
-    /// Since when it can be seen (its text drawn): Allow waits `ALLOW_DELAY`
-    /// from then.
-    visible_since: Option<Instant>,
+    /// Allow waits `ALLOW_DELAY` from when it's seen.
+    arming: Arming,
 }
 
 impl Shown {
     fn armed(&self) -> bool {
-        self.visible_since
-            .is_some_and(|since| since.elapsed() >= ALLOW_DELAY)
+        self.arming.armed()
+    }
+}
+
+/// When a consent panel (this prompt, the share picker, an app's shortcuts)
+/// was first seen, its text drawn: its consent (Allow, Share, Remember,
+/// Save) takes input `ALLOW_DELAY` after, so keys typed for an app or a
+/// click meant for what was there before don't give it.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Arming(Option<Instant>);
+
+impl Arming {
+    pub(crate) fn armed(&self) -> bool {
+        self.0.is_some_and(|since| since.elapsed() >= ALLOW_DELAY)
+    }
+
+    /// The panel is seen (its text is drawn), from its next frame. `true`
+    /// the first time: the caller has it drawn again when it takes input
+    /// (`Pila::redraw_when_armed`).
+    pub(crate) fn seen(&mut self) -> bool {
+        let first = self.0.is_none();
+        self.0.get_or_insert_with(Instant::now);
+        first
     }
 }
 
@@ -539,7 +559,7 @@ impl Pila {
                 output: output.name(),
                 requests: queued.requests,
                 asked_by,
-                visible_since: None,
+                arming: Arming::default(),
             });
             self.capture_permissions.pending_text = None;
             *self.capture_permissions.buffers.borrow_mut() = ModalBuffers::default();
@@ -979,8 +999,7 @@ impl Pila {
                 // Seen from its next frame: Allow counts from now, and is
                 // drawn again when it takes input.
                 if let Some(shown) = state.capture_permissions.shown.as_mut() {
-                    if shown.visible_since.is_none() {
-                        shown.visible_since = Some(Instant::now());
+                    if shown.arming.seen() {
                         state.redraw_when_armed(|state| {
                             if let Some(view) = state.scene_capture_permission() {
                                 state.queue_redraw_named_output(&view.output);
@@ -1073,18 +1092,16 @@ pub fn elements(
         output_geo,
         scale,
     );
-    // Allow veiled, in front of its label, until it takes input.
-    if !view.armed && output_name == view.output && elements.len() > 1 {
-        let veil = panel::unarmed_veil(
-            &mut view.buffers.borrow_mut().solids,
-            "allow-veil",
-            layout.allow,
-            colors,
-            output_geo.loc,
-            scale,
-        );
-        elements.insert(0, veil);
-    }
+    panel::veil_until_armed(
+        &mut elements,
+        view.armed,
+        &mut view.buffers.borrow_mut(),
+        output_name == view.output,
+        layout.allow,
+        colors,
+        output_geo.loc,
+        scale,
+    );
     elements
 }
 

@@ -163,17 +163,14 @@ struct Shown {
     remember: Option<bool>,
     /// The wheel's turn not yet a whole notch (`Pila::share_picker_scroll`).
     scroll: f64,
-    /// Since when it can be seen (its text drawn): Share and Remember wait
-    /// `permissions::ALLOW_DELAY` from then, as the capture permission
-    /// prompt's Allow does, so keys typed for an app as it pops up don't
-    /// share or remember.
-    visible_since: Option<std::time::Instant>,
+    /// Share and Remember wait `permissions::ALLOW_DELAY` from when it's
+    /// seen, as the capture permission prompt's Allow does.
+    arming: crate::permissions::Arming,
 }
 
 impl Shown {
     fn armed(&self) -> bool {
-        self.visible_since
-            .is_some_and(|since| since.elapsed() >= crate::permissions::ALLOW_DELAY)
+        self.arming.armed()
     }
 }
 
@@ -745,7 +742,7 @@ impl Pila {
             other_selected,
             remember,
             scroll: 0.0,
-            visible_since: None,
+            arming: crate::permissions::Arming::default(),
         });
         *self.share_picker.buffers.borrow_mut() = Buffers::default();
         self.share_picker.pending = None;
@@ -1359,8 +1356,7 @@ impl Pila {
                 // Seen from its next frame: Share counts from now, and is
                 // drawn again when it takes input.
                 if let Some(shown) = state.share_picker.shown.as_mut() {
-                    if shown.visible_since.is_none() {
-                        shown.visible_since = Some(std::time::Instant::now());
+                    if shown.arming.seen() {
                         state.redraw_when_armed(|state| {
                             if let Some(view) = state.scene_share_picker() {
                                 state.queue_redraw_named_output(&view.output);

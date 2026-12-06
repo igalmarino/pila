@@ -235,6 +235,9 @@ pub struct AppShortcuts {
     panel: Option<Panel>,
     pending: Option<TextKey>,
     buffers: Rc<RefCell<ModalBuffers>>,
+    /// Save waits `permissions::ALLOW_DELAY` from when the panel is seen: it
+    /// gives the app keys that work in every window.
+    arming: crate::permissions::Arming,
     /// Where signals go to be emitted, on a thread of their own.
     signals: Option<std::sync::mpsc::Sender<(String, String, Signal, u64)>>,
 }
@@ -301,6 +304,8 @@ pub struct ScenePanel {
     pub output: String,
     pub layout: Layout,
     pub selected: usize,
+    /// Save takes input (`permissions::ALLOW_DELAY`): until then it's veiled.
+    pub armed: bool,
     pub rounding: panel::Shape,
     buffers: Rc<RefCell<ModalBuffers>>,
 }
@@ -548,6 +553,7 @@ impl Pila {
             reply,
         });
         self.app_shortcuts.pending = None;
+        self.app_shortcuts.arming = Default::default();
         *self.app_shortcuts.buffers.borrow_mut() = ModalBuffers::default();
         self.queue_redraw();
         self.draw_app_shortcuts_text();
@@ -560,6 +566,7 @@ impl Pila {
     fn take_app_shortcuts_panel(&mut self) -> Option<Panel> {
         let panel = self.app_shortcuts.panel.take()?;
         self.app_shortcuts.pending = None;
+        self.app_shortcuts.arming = Default::default();
         *self.app_shortcuts.buffers.borrow_mut() = ModalBuffers::default();
         self.queue_redraw();
         // A share or capture permission asked meanwhile waited for it.
@@ -634,7 +641,12 @@ impl Pila {
         match sym {
             Keysym::Up if plain => panel.selected = (panel.selected + count - 1) % count,
             Keysym::Down | Keysym::Tab if plain => panel.selected = (panel.selected + 1) % count,
-            Keysym::Return | Keysym::KP_Enter if plain => return self.save_app_shortcuts(),
+            Keysym::Return | Keysym::KP_Enter if plain => {
+                if self.app_shortcuts.arming.armed() {
+                    self.save_app_shortcuts();
+                }
+                return;
+            }
             Keysym::Escape if plain => return self.cancel_app_shortcuts(),
             Keysym::BackSpace | Keysym::Delete if plain => {
                 panel.rows[panel.selected].keys = None;
@@ -686,7 +698,9 @@ impl Pila {
         };
         let layout = &view.layout;
         if layout.save.to_f64().contains(location) {
-            self.save_app_shortcuts();
+            if self.app_shortcuts.arming.armed() {
+                self.save_app_shortcuts();
+            }
         } else if layout.cancel.to_f64().contains(location) {
             self.cancel_app_shortcuts();
         } else if let Some(i) = layout
@@ -777,6 +791,7 @@ impl Pila {
                 |l| items(panel, l, &self.config.colors),
             ),
             selected: panel.selected,
+            armed: self.app_shortcuts.arming.armed(),
             rounding: panel::rounding(&self.config),
             buffers: self.app_shortcuts.buffers.clone(),
         })
@@ -806,6 +821,15 @@ impl Pila {
             Self::draw_app_shortcuts_text,
             |state, text| {
                 state.app_shortcuts.buffers.borrow_mut().text = Some(text);
+                // Seen from its next frame: Save counts from now, and is
+                // drawn again when it takes input.
+                if state.app_shortcuts.arming.seen() {
+                    state.redraw_when_armed(|state| {
+                        if let Some(view) = state.scene_app_shortcuts() {
+                            state.queue_redraw_named_output(&view.output);
+                        }
+                    });
+                }
                 state.queue_redraw();
             },
         );
@@ -836,6 +860,7 @@ impl Pila {
                     "save": rect(view.layout.save),
                     "cancel": rect(view.layout.cancel),
                     "text": view.buffers.borrow().text.is_some(),
+                    "armed": view.armed,
                 })
             });
         serde_json::json!({
@@ -928,7 +953,7 @@ pub fn elements(
     let solids = selected
         .into_iter()
         .chain(panel::buttons(layout.save, layout.cancel, colors));
-    panel::modal_elements(
+    let mut elements = panel::modal_elements(
         renderer,
         &mut view.buffers.borrow_mut(),
         &view.output,
@@ -939,7 +964,18 @@ pub fn elements(
         output_name,
         output_geo,
         scale,
-    )
+    );
+    panel::veil_until_armed(
+        &mut elements,
+        view.armed,
+        &mut view.buffers.borrow_mut(),
+        output_name == view.output,
+        layout.save,
+        colors,
+        output_geo.loc,
+        scale,
+    );
+    elements
 }
 
 #[cfg(test)]

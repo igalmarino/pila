@@ -412,6 +412,10 @@
   on bare metal, not only the two every compositor must offer.
 - **Fixed:** the window switcher's and the shortcuts cheatsheet's 1 px border no longer lets the
   pointer through to the window below.
+- **Security (portal):** the panel where you confirm an app's global shortcuts doesn't take Save
+  (Enter or a click) for half a second after it appears, as the capture prompt's Allow and the
+  share picker's Share: an Enter typed into an app as the panel pops up no longer gives the app
+  keys that work in every window.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

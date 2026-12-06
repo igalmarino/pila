@@ -981,7 +981,8 @@ push-to-talk in voice chat or start/stop in a recorder) work regardless of which
 On first request, Pila opens a panel showing the app's suggested keys. Pick an entry with arrows or
 clicks and press your desired shortcut (using Ctrl, Alt, or Super, or a non-typing key like F1–F12
 or a media key), or press Backspace to leave it unbound, then click **Save** (Enter) or **Cancel**
-(Escape). Keys already bound by Pila or another app are rejected. Choices are saved in
+(Escape). Save takes effect only half a second after the panel appears, so an Enter typed into an
+app as it pops up doesn't confirm it. Keys already bound by Pila or another app are rejected. Choices are saved in
 `~/.local/state/pila/app-shortcuts.json` (and can be edited later if the app offers a configure
 button). Bound keys go exclusively to that app, not to the focused window, and are ignored while
 locked or while an app inhibits shortcuts.

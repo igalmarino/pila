@@ -218,6 +218,33 @@ pub fn unarmed_veil<K: Eq + std::hash::Hash>(
     keyed_solid(buffers, key, rect, background, VEIL_ALPHA, origin, scale)
 }
 
+/// `elements` of a modal panel (`modal_elements`) with its consent control
+/// at `rect` veiled in front until it's `armed`: where the panel is drawn
+/// (`here`, its output) once its text is in.
+#[allow(clippy::too_many_arguments)]
+pub fn veil_until_armed(
+    elements: &mut Vec<PilaRenderElement>,
+    armed: bool,
+    buffers: &mut ModalBuffers,
+    here: bool,
+    rect: Rectangle<i32, Logical>,
+    colors: &Colors,
+    origin: Point<i32, Logical>,
+    scale: Scale<f64>,
+) {
+    if !armed && here && elements.len() > 1 {
+        let veil = unarmed_veil(
+            &mut buffers.solids,
+            "consent-veil",
+            rect,
+            colors,
+            origin,
+            scale,
+        );
+        elements.insert(0, veil);
+    }
+}
+
 /// A secondary button at `rect` (Cancel, the Remember box): its fill inside
 /// an edge a pixel wide, rounded as the keycaps; its solids named `names`
 /// (fill, edge).

@@ -1645,7 +1645,9 @@ Key flows and invariants:
   them (`keys_taken`). The keyboard filter gives the panel every press but a modifier's
   (`app_shortcuts_key`: arrows pick, Backspace clears, Enter saves, Escape cancels, other keys
   become the selected row's, unless taken: `refused` says by whom); `pointer_button` every press
-  (rows, Save, Cancel); `Pila::under` hits nothing; every output is dimmed. Saving answers
+  (rows, Save, Cancel); Save, by key or click, waits `permissions::ALLOW_DELAY` from when the
+  panel's text is drawn (`permissions::Arming`, as the capture prompt's Allow; veiled until then,
+  `panel::veil_until_armed`); `Pila::under` hits nothing; every output is dimmed. Saving answers
   `BindShortcuts` (or, from `ConfigureShortcuts`, sends `ShortcutsChanged`) and stores the keys
   (`format_trigger`; empty for unset). A bound shortcut's press, after Pila's own bindings and
   unless the screen is locked, a client inhibits shortcuts or a panel is modal
@@ -2357,8 +2359,9 @@ Key flows and invariants:
   coalescing concurrent requests from the same executable, and queuing with `share_picker`,
   `color_pick`, and `app_shortcuts`; a queued prompt is decided again by the rules and grants as it
   comes up, `show_capture_permission`). Allow (`Enter`, gated by `permissions::ALLOW_DELAY` from
-  `Shown::visible_since` to prevent accidental confirmation; veiled until then,
-  `panel::unarmed_veil`, redrawn as it ends by `Pila::redraw_when_armed`) grants for the session and proceeds
+  when it's seen, `permissions::Arming`, shared with the share picker and the app-shortcuts panel,
+  to prevent accidental confirmation; veiled until then, `panel::veil_until_armed`, redrawn as it
+  ends by `Pila::redraw_when_armed`) grants for the session and proceeds
   after the panel closes so the prompt isn't captured; Deny (`Esc`) rejects and records
   `CapturePermissions::client_denials` for the connections that asked (`Shown::asked_by`) and are
   still there. A request given up (a client that times out its frame, and asks again when the

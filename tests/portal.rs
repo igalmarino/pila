@@ -1995,6 +1995,40 @@ fn an_apps_shortcuts_sessions_are_bounded() {
 }
 
 /// The next shortcut signal within the timeout.
+/// The shortcuts panel once its text is drawn and Save takes input
+/// (`ALLOW_DELAY` after it's seen).
+fn wait_shortcuts_panel(pila: &mut TestPila) -> Value {
+    pila.wait("the panel, Save taking input", |s| {
+        s["app_shortcuts"]["panel"]["text"] == true && s["app_shortcuts"]["panel"]["armed"] == true
+    })
+}
+
+/// A panel that pops up while the user is typing mustn't take an Enter
+/// meant for the app as a Save, which gives the app keys that work in
+/// every window: Save does nothing for a moment after the panel shows, by
+/// key or click, as the capture prompt's Allow; Cancel works at once.
+#[test]
+fn save_waits_a_moment_after_the_shortcuts_panel_shows() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("early", "org.example.Talk");
+    let bound = portal.bind_shortcuts("early", &[("talk", "Push to talk", "CTRL+F12")]);
+    let state = pila.wait("the panel drawn, Save not taking input yet", |s| {
+        s["app_shortcuts"]["panel"]["text"] == true
+    });
+    assert_eq!(state["app_shortcuts"]["panel"]["armed"], false);
+    let save = &state["app_shortcuts"]["panel"]["save"];
+    let (x, y, w, h) = rect(save);
+    pila.key("Return");
+    pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
+    pila.stays("still asking", std::time::Duration::from_millis(100), |s| {
+        !s["app_shortcuts"]["panel"].is_null()
+    });
+    wait_shortcuts_panel(&mut pila);
+    pila.key("Return");
+    assert_eq!(bound.join().unwrap().0, 0, "saved");
+}
+
 fn next_signal(signals: &std::sync::mpsc::Receiver<(String, String, String)>) -> (String, String) {
     let (signal, _, id) = signals
         .recv_timeout(std::time::Duration::from_secs(5))
@@ -2018,7 +2052,7 @@ fn an_apps_global_shortcut_is_confirmed_then_sent_to_it() {
     let signals = portal.shortcut_signals();
     portal.shortcuts_session("s1", "org.example.Talk");
     let bound = portal.bind_shortcuts("s1", &[("talk", "Push to talk", "CTRL+F12")]);
-    let state = pila.wait("the panel", |s| s["app_shortcuts"]["panel"]["text"] == true);
+    let state = wait_shortcuts_panel(&mut pila);
     let panel = &state["app_shortcuts"]["panel"];
     assert_eq!(panel["app"], "org.example.Talk");
     assert_eq!(panel["rows"][0]["keys"], "Ctrl+F12");
@@ -2212,7 +2246,7 @@ fn an_apps_global_shortcut_waits_while_locked() {
     let signals = portal.shortcut_signals();
     portal.shortcuts_session("s4", "org.example.Talk");
     let bound = portal.bind_shortcuts("s4", &[("talk", "Push to talk", "CTRL+F12")]);
-    pila.wait("the panel", |s| !s["app_shortcuts"]["panel"].is_null());
+    wait_shortcuts_panel(&mut pila);
     pila.key("Return");
     assert_eq!(bound.join().unwrap().0, 0);
     let locker = pila.client();
