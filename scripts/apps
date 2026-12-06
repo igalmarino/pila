@@ -175,6 +175,10 @@ class Workload:
         return ok
 
     def ctl(self, **request):
+        """A request to Pila's control socket; its answer. One Pila refuses
+        (`ok: false`) stops the run here, as scripts/demo-scenes' does, rather
+        than failing a later check for another reason. Only `quit` may get
+        no answer: Pila goes."""
         s = socket.socket(socket.AF_UNIX)
         s.connect(self.control)
         s.sendall(json.dumps(request).encode() + b"\n")
@@ -185,7 +189,14 @@ class Workload:
                 break
             data += chunk
         s.close()
-        return json.loads(data) if data.strip() else {}
+        if not data.strip():
+            if request.get("cmd") == "quit":
+                return {}
+            raise RuntimeError(f"{request.get('cmd')}: no answer from Pila")
+        answer = json.loads(data)
+        if not answer.get("ok"):
+            raise RuntimeError(f"{request.get('cmd')}: {answer.get('error')}")
+        return answer
 
     def state(self):
         return self.ctl(cmd="state")
