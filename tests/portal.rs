@@ -128,11 +128,6 @@ fn center(rect: &Value) -> (f64, f64) {
     ((x + w / 2) as f64, (y + h / 2) as f64)
 }
 
-/// A client's color (ARGB) as a pixel reads (RGBA).
-fn rgba([a, r, g, b]: [u8; 4]) -> [u8; 4] {
-    [r, g, b, a]
-}
-
 fn answered_with(started: Started) -> u32 {
     started.answer().0
 }
@@ -288,7 +283,7 @@ fn pointer_with_a_cursor_surface(
 ) -> (u32, u32) {
     client.window("app").size(600, 440).color(BLUE).create();
     pila.wait_focus("app");
-    let (x, y, ..) = rect(&pila.window("app")["geometry"]);
+    let (x, y, ..) = pila.geometry("app");
     let (px, py) = ((x + 200) as f64, (y + 150) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| {
@@ -320,7 +315,7 @@ fn the_pointers_metadata_is_at_the_streams_scale() {
     let client = pila.client();
     client.window("app").size(300, 200).color(BLUE).create();
     pila.wait_focus("app");
-    let (x, y, ..) = rect(&pila.window("app")["geometry"]);
+    let (x, y, ..) = pila.geometry("app");
     let (px, py) = ((x + 100) as f64, (y + 80) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| {
@@ -372,7 +367,7 @@ fn a_huge_viewport_on_a_cursor_sends_no_picture_of_it() {
     let client = pila.client();
     client.window("app").size(600, 440).color(BLUE).create();
     pila.wait_focus("app");
-    let (x, y, ..) = rect(&pila.window("app")["geometry"]);
+    let (x, y, ..) = pila.geometry("app");
     let (px, py) = ((x + 200) as f64, (y + 150) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| {
@@ -1442,7 +1437,7 @@ fn a_shared_windows_pointer_is_where_it_is_over_it() {
     let client = pila.client();
     client.window("app").size(300, 200).color(BLUE).create();
     pila.wait_focus("app");
-    let (x, y, ..) = rect(&pila.window("app")["geometry"]);
+    let (x, y, ..) = pila.geometry("app");
     pila.move_to((x + 50) as f64, (y + 40) as f64);
     pila.settle();
     let mut portal = Portal::connect(&bus.address);

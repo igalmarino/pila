@@ -572,10 +572,6 @@ fn strip(state: &Value) -> Vec<Value> {
 /// The accent color, `[colors] snap-preview` made opaque.
 const ACCENT: [u8; 4] = [68, 119, 204, 255];
 
-fn near(a: [u8; 4], b: [u8; 4]) -> bool {
-    (0..3).all(|i| (a[i] as i32 - b[i] as i32).abs() <= 3)
-}
-
 #[test]
 fn the_strip_has_a_thumbnail_per_workspace_above_the_windows_the_active_one_marked() {
     let mut pila = TestPila::start();
@@ -600,7 +596,7 @@ fn the_strip_has_a_thumbnail_per_workspace_above_the_windows_the_active_one_mark
         (x - 2) as f64,
         (y + h / 2) as f64,
         "the accent border",
-        |px| near(px, ACCENT),
+        |px| near(px, ACCENT, 3),
     );
 }
 
@@ -1378,11 +1374,11 @@ fn the_selected_windows_outline_takes_its_corners() {
     let max = slot(&state, "max");
     let (cx, cy) = corner(max);
     assert!(
-        near(pila.pixel(cx, cy), ACCENT),
+        near(pila.pixel(cx, cy), ACCENT, 3),
         "a square corner around it"
     );
     let (sx, sy) = side(max);
-    assert!(near(pila.pixel(sx, sy), ACCENT), "its side");
+    assert!(near(pila.pixel(sx, sy), ACCENT, 3), "its side");
 
     let round = slot(&state, "round");
     let (x, y) = center(round);
@@ -1390,10 +1386,10 @@ fn the_selected_windows_outline_takes_its_corners() {
     pila.wait("it selected", |s| s["overview"]["selected"] == "round");
     pila.settle();
     let (sx, sy) = side(round);
-    assert!(near(pila.pixel(sx, sy), ACCENT), "its side");
+    assert!(near(pila.pixel(sx, sy), ACCENT, 3), "its side");
     let (cx, cy) = corner(round);
     assert!(
-        !near(pila.pixel(cx, cy), ACCENT),
+        !near(pila.pixel(cx, cy), ACCENT, 3),
         "a rounded corner around it"
     );
 }

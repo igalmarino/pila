@@ -53,10 +53,6 @@ fn popups(state: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-fn saw_key(client: &Client, key: u32, pressed: bool) -> bool {
-    client.events().contains(&Ev::Key { key, pressed })
-}
-
 /// evdev keycodes.
 const KEY_Q: u32 = 16;
 const KEY_N: u32 = 49;
@@ -137,7 +133,7 @@ fn the_input_method_gets_the_keys_and_hands_back_those_it_doesnt_use() {
             .any(|l| l.tag == "ime_grab" && l.event.contains("key: 16"))
     });
     assert!(
-        !saw_key(&app, KEY_Q, true),
+        !app.saw_key(KEY_Q, true),
         "the window got the key past the input method"
     );
     let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
@@ -359,7 +355,7 @@ fn keys_an_input_method_hands_back_late_keep_their_modifiers() {
 #[test]
 fn the_candidate_window_goes_below_the_text_cursor() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     let state = pila.settle();
@@ -375,7 +371,7 @@ fn the_candidate_window_goes_below_the_text_cursor() {
 #[test]
 fn the_candidate_window_stays_on_the_output() {
     let (mut pila, app, text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     let state = pila.state();
@@ -411,7 +407,7 @@ fn the_candidate_window_stays_on_the_output() {
 #[test]
 fn the_candidate_window_goes_with_the_text_field() {
     let (mut pila, app, text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     pila.settle();
@@ -426,7 +422,7 @@ fn the_candidate_window_goes_with_the_text_field() {
 #[test]
 fn a_click_on_the_candidate_window_goes_to_the_input_method() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let (surf, _popup) = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     pila.click_at((x + 30) as f64, (y + 60) as f64);
@@ -602,7 +598,7 @@ fn a_candidate_window_is_placed_in_a_client_decorated_windows_surface() {
         .csd_shadow(20)
         .create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let ime = pila.client();
     let input_method = ime.input_method();
     let text_input = app.text_input();
@@ -665,7 +661,7 @@ fn an_input_method_grabbing_in_an_open_menu_leaves_no_grab_behind() {
 #[test]
 fn a_candidate_window_growing_as_one_types_stays_on_the_output() {
     let (mut pila, app, text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let (surf, _popup) = ime.ime_popup(&input_method, IME_COLOR, (100, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     let ow = pila.state()["outputs"][0]["geometry"]["w"]
@@ -692,7 +688,7 @@ fn a_candidate_window_growing_as_one_types_stays_on_the_output() {
 #[test]
 fn the_candidate_window_shows_again_in_the_next_text_field() {
     let (mut pila, app, text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     app.disable_text_input(&text_input);
@@ -839,7 +835,7 @@ fn a_text_field_in_a_popup_gets_its_candidate_window_below_its_cursor() {
     pila.wait_focus("a");
     let ime = pila.client();
     let input_method = ime.input_method();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 20) as f64, (y + 20) as f64);
     pila.press("left");
     app.wait_pressed();
@@ -976,7 +972,7 @@ fn the_candidate_window_stays_clear_of_a_panel() {
     panel.wait_surface_configured(bar);
     panel.roundtrip();
     pila.settle();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     let oh = pila.state()["outputs"][0]["geometry"]["h"]
@@ -1002,7 +998,7 @@ fn a_window_on_two_outputs_gets_its_candidate_window_where_the_text_is() {
     app.window("a").size(400, 300).create();
     pila.wait_focus("a");
     // Mostly on A, its right end on B.
-    let (x, y, w, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, _) = pila.geometry("a");
     let (tx, ty) = (x + 100, y - 10);
     pila.move_to(tx as f64, ty as f64);
     pila.press("left");
@@ -1116,7 +1112,7 @@ fn keys_released_for_the_lock_screen_dont_reach_the_input_method() {
 #[test]
 fn a_text_cursor_with_no_width_places_the_candidate_window() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((20, 30, 0, 20));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let _popup = ime.ime_popup(&input_method, IME_COLOR, (200, 50));
     pila.wait("the candidate window", |s| !popups(s).is_empty());
     let state = pila.settle();
@@ -1151,7 +1147,7 @@ fn releasing_an_input_methods_older_grab_keeps_its_newer_one() {
     pila.key_release("q");
     pila.settle();
     assert!(
-        !saw_key(&app, KEY_Q, true),
+        !app.saw_key(KEY_Q, true),
         "the window got the key past the input method"
     );
 }

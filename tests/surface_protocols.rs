@@ -20,9 +20,7 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
 };
 
 use common::*;
-use wayland_client::protocol::{
-    wl_data_device_manager::WlDataDeviceManager, wl_pointer::WlPointer,
-};
+use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
 use wayland_protocols::{
     ext::data_control::v1::client::ext_data_control_manager_v1::ExtDataControlManagerV1,
     wp::{
@@ -469,7 +467,7 @@ fn a_window_moved_to_another_output_gets_its_scale() {
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
     assert_ne!(client.with_window(window, |w| w.preferred_scale), Some(2));
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     pila.key_press("Super");
     pila.press("left");
@@ -517,13 +515,6 @@ fn a_viewport_sets_the_window_size_and_single_pixel_buffers_fill_it() {
 
 // --- wp-alpha-modifier ---
 
-fn near(pixel: [u8; 4], expected: [u8; 4]) -> bool {
-    pixel
-        .iter()
-        .zip(expected)
-        .all(|(a, b)| (*a as i32 - b as i32).abs() <= 3)
-}
-
 #[test]
 fn an_alpha_multiplier_fades_a_surface_without_a_new_buffer() {
     let mut pila = TestPila::start();
@@ -536,7 +527,7 @@ fn an_alpha_multiplier_fades_a_surface_without_a_new_buffer() {
     pila.wait_focus("a");
     client.set_auto_draw(window, false);
     pila.settle();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let (px, py) = ((x + 200) as f64, (y + 150) as f64);
     // What's behind the window: the background next to it.
     let behind = pila.pixel((x + 500) as f64, py);
@@ -556,11 +547,11 @@ fn an_alpha_multiplier_fades_a_surface_without_a_new_buffer() {
     for _ in 0..50 {
         pila.settle();
         seen = pila.pixel(px, py);
-        if near(seen, expected) {
+        if near(seen, expected, 3) {
             break;
         }
     }
-    assert!(near(seen, expected), "{seen:?}, not about {expected:?}");
+    assert!(near(seen, expected, 3), "{seen:?}, not about {expected:?}");
 }
 
 #[test]
@@ -625,7 +616,7 @@ fn a_client_warps_the_pointer_within_its_surface() {
     let client = pila.client();
     let (warp, serial) = pointer_on_a(&mut pila, &client);
     let surface = client.surface(common::client::Window(0));
-    warp.warp_pointer(&surface, &pointer(&client), 300.0, 150.0, serial);
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
     client.flush();
     pila.wait("the pointer where the client put it", |s| {
         pointer_at(s) == (400.0, 250.0)
@@ -653,21 +644,21 @@ fn a_warp_off_the_surface_with_a_stale_serial_or_while_locked_does_nothing() {
         });
     };
     // Past its edge, onto the other client's window.
-    warp.warp_pointer(&surface, &pointer(&client), 550.0, 50.0, serial);
+    warp.warp_pointer(&surface, &client.pointer(), 550.0, 50.0, serial);
     client.flush();
     unmoved(&mut pila, "onto another window");
     // Past its edge, onto nothing.
-    warp.warp_pointer(&surface, &pointer(&client), 450.0, 250.0, serial);
+    warp.warp_pointer(&surface, &client.pointer(), 450.0, 250.0, serial);
     client.flush();
     unmoved(&mut pila, "onto the background");
     // Not the enter's serial.
-    warp.warp_pointer(&surface, &pointer(&client), 300.0, 150.0, serial + 1000);
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial + 1000);
     client.flush();
     unmoved(&mut pila, "a wrong serial");
     // The other client, which doesn't have the pointer.
     let other_warp: WpPointerWarpV1 = other.bind("wp_pointer_warp_v1", 1);
     let b = other.surface(common::client::Window(0));
-    other_warp.warp_pointer(&b, &pointer(&other), 10.0, 10.0, serial);
+    other_warp.warp_pointer(&b, &other.pointer(), 10.0, 10.0, serial);
     other.flush();
     unmoved(&mut pila, "a client without the pointer");
     // Locked.
@@ -675,16 +666,12 @@ fn a_warp_off_the_surface_with_a_stale_serial_or_while_locked_does_nothing() {
     let lock = locker.lock_session();
     locker.lock_surface(&lock, "HEADLESS-1", [255, 0, 0, 0]);
     pila.wait("locked", |s| s["locked"] == true);
-    warp.warp_pointer(&surface, &pointer(&client), 300.0, 150.0, serial);
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
     client.flush();
     unmoved(&mut pila, "locked");
 }
 
 // --- Cursors --------------------------------------------------------------------
-
-fn pointer(client: &Client) -> WlPointer {
-    client.lock().pointer.clone().expect("a pointer")
-}
 
 #[test]
 fn a_client_sets_named_hidden_and_surface_cursors() {
@@ -692,16 +679,16 @@ fn a_client_sets_named_hidden_and_surface_cursors() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     let serial = client.lock().pointer_enter_serial;
     let shapes: WpCursorShapeManagerV1 = client.bind("wp_cursor_shape_manager_v1", 1);
-    let device = shapes.get_pointer(&pointer(&client), &client.qh, "shape".into());
+    let device = shapes.get_pointer(&client.pointer(), &client.qh, "shape".into());
     device.set_shape(serial, Shape::Text);
     client.flush();
     pila.wait("a text cursor", |s| s["pointer"]["cursor"] == "text");
-    pointer(&client).set_cursor(serial, None, 0, 0);
+    client.pointer().set_cursor(serial, None, 0, 0);
     client.flush();
     pila.wait("no cursor", |s| s["pointer"]["cursor"] == "hidden");
     let (cursor, _) = {
@@ -711,7 +698,7 @@ fn a_client_sets_named_hidden_and_surface_cursors() {
         common::client::paint(&shm, &client.qh, &surface, [255, 255, 255, 255], (16, 16));
         (surface, ())
     };
-    pointer(&client).set_cursor(serial, Some(&cursor), 0, 0);
+    client.pointer().set_cursor(serial, Some(&cursor), 0, 0);
     client.flush();
     pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
     // Leaving the window: the default arrow again.
@@ -727,14 +714,14 @@ fn a_stale_serial_cant_set_the_cursor() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     let old = client.lock().pointer_enter_serial;
     pila.move_to(5.0, 5.0);
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait("a second enter", |s| s.pointer_enter_serial != old);
-    pointer(&client).set_cursor(old, None, 0, 0);
+    client.pointer().set_cursor(old, None, 0, 0);
     client.flush();
     client.roundtrip();
     pila.stays("not hidden", std::time::Duration::from_millis(100), |s| {
@@ -763,7 +750,7 @@ fn a_subsurface_is_drawn_and_gets_the_pointer() {
     );
     client.surface(a).commit();
     client.flush();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.wait("drawn", |_| true);
     pila.settle();
     assert_eq!(
@@ -804,7 +791,7 @@ fn window_with_subsurface(
     let (sub, subsurface) = client.subsurface(&parent, "sub", (20, 30), (60, 40), [255, 0, 255, 0]);
     parent.commit();
     client.flush();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let inside = ((x + 40) as f64, (y + 50) as f64);
     pila.wait("the subsurface drawn", |_| true);
     pila.settle();

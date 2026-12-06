@@ -845,7 +845,7 @@ fn a_subscriber_gets_only_what_it_asked_for_and_a_drag_once_done() {
     assert_eq!(first["ok"], true);
     let before = windows.line().unwrap();
     let start = named(&before, "a")["x"].as_i64().expect("x in events");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     pila.key_press("Super");
     pila.press("left");

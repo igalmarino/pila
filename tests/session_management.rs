@@ -397,7 +397,7 @@ fn rules_win_over_the_session() {
     let session = client.session(None, "session");
     let window = add(&client, &session, "main");
     pila.wait_focus("a");
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     assert_eq!((w, h), (500, 350));
     drag(&mut pila, (x, y), 200.0, 200.0);
     wait_geometry(&mut pila, (x + 200, y + 200, w, h));

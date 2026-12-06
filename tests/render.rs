@@ -26,17 +26,13 @@ const BAR_FOCUSED: [u8; 4] = [47, 49, 54, 255];
 const BAR_UNFOCUSED: [u8; 4] = [38, 39, 43, 255];
 const RED: [u8; 4] = [255, 255, 0, 0];
 
-fn near(a: [u8; 4], b: [u8; 4], tolerance: i32) -> bool {
-    (0..3).all(|i| (a[i] as i32 - b[i] as i32).abs() <= tolerance)
-}
-
 #[test]
 fn the_title_bar_shows_focus() {
     let mut pila = TestPila::start();
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     let px = pila.pixel((x + 4) as f64, (y - BAR / 2) as f64);
     assert!(near(px, BAR_FOCUSED, 2), "{px:?}");
@@ -57,7 +53,7 @@ fn a_client_side_decorated_window_has_nothing_above_it() {
         .decorations(Decorations::Client)
         .create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     assert_eq!(pila.pixel((x + 4) as f64, (y - BAR / 2) as f64), BACKGROUND);
 }
@@ -68,7 +64,7 @@ fn hovering_the_close_button_highlights_it() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, w, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, _) = pila.geometry("a");
     // A corner of the close button, away from its icon.
     let (bx, by) = ((x + w - 3) as f64, (y - BAR + 3) as f64);
     pila.settle();
@@ -90,7 +86,7 @@ fn a_held_title_bar_button_is_lit_only_while_the_pointer_is_on_it() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, w, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, _) = pila.geometry("a");
     // Corners of the close and minimize buttons, away from their icons.
     let close = ((x + w - 3) as f64, (y - BAR + 3) as f64);
     let minimize = ((x + w - 3 * BUTTON + 3) as f64, (y - BAR + 3) as f64);
@@ -131,7 +127,7 @@ fn by_default_only_the_top_corners_are_rounded_as_gtks() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     pila.settle();
     assert_eq!(pila.pixel((x + 1) as f64, (y - BAR + 1) as f64), BACKGROUND);
     assert_eq!(
@@ -153,7 +149,7 @@ fn rounded_corners_include_the_bar_and_go_square_when_maximized() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     pila.settle();
     // The bar's top corners and the window's bottom ones are cut.
     assert_eq!(pila.pixel((x + 1) as f64, (y - BAR + 1) as f64), BACKGROUND);
@@ -183,7 +179,7 @@ fn the_bell_flash_lightens_the_window() {
         .color([255, 40, 40, 40])
         .create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     let base = pila.pixel((x + 200) as f64, (y + 150) as f64);
     use wayland_protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
@@ -210,7 +206,7 @@ fn the_snap_preview_is_drawn_while_dragging_to_an_edge() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     pila.key_press("Super");
     pila.press("left");
@@ -394,7 +390,7 @@ fn a_blur_on_a_second_output_shows_its_window() {
     client.window("a").maximized().color(BLUE).create();
     pila.wait_focus("a");
     pila.settle();
-    let (x, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, ..) = pila.geometry("a");
     assert!(x >= 1280, "on output B");
     wait_near(&mut pila, 1920.0, 400.0, [0, 0, 255, 255]);
 }
@@ -1141,7 +1137,7 @@ fn a_rounded_backdrop_cut_off_by_the_output_keeps_the_right_corners() {
     two_halves(&client);
     client.window("glass").color([0, 0, 0, 0]).create();
     pila.wait_focus("glass");
-    let (_, y, ..) = rect(&pila.window("glass")["geometry"]);
+    let (_, y, ..) = pila.geometry("glass");
     if y != 700 {
         eprintln!("placed at {y}, not off the output: skipped");
         return;
@@ -1389,7 +1385,7 @@ fn corner_radius_leaves_an_app_that_draws_its_own_shadow_to_it() {
             .csd_shadow(20)
             .create();
         pila.wait_focus("a");
-        let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+        let (x, y, ..) = pila.geometry("a");
         pila.settle();
         let corner = pila.pixel((x + 2) as f64, (y + 2) as f64);
         if rounded {
@@ -1423,7 +1419,7 @@ fn the_backdrop_of_an_app_that_draws_its_own_shadow_has_rounded_corners() {
         .csd_shadow(20)
         .create();
     pila.wait_focus("glass");
-    let (x, y, _, h) = rect(&pila.window("glass")["geometry"]);
+    let (x, y, _, h) = pila.geometry("glass");
     assert_eq!((x, y), (638, 300));
     wait_mixed(&mut pila, 639.0, 400.0);
     pila.settle();
@@ -1452,7 +1448,7 @@ fn the_backdrop_of_an_app_that_draws_its_own_corners_is_rounded_at_the_bottom_to
         .csd_shadow(20)
         .create();
     pila.wait_focus("glass");
-    let (_, y, _, h) = rect(&pila.window("glass")["geometry"]);
+    let (_, y, _, h) = pila.geometry("glass");
     wait_mixed(&mut pila, 639.0, 400.0);
     pila.settle();
     assert_eq!(pila.pixel(639.0, 301.0), CLEAR, "top left");

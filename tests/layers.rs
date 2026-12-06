@@ -16,10 +16,6 @@ const GREEN: [u8; 4] = [255, 0, 255, 0];
 const BLUE: [u8; 4] = [255, 0, 0, 255];
 const YELLOW: [u8; 4] = [255, 255, 255, 0];
 
-fn rgba(argb: [u8; 4]) -> [u8; 4] {
-    [argb[1], argb[2], argb[3], argb[0]]
-}
-
 fn layer_in<'a>(state: &'a Value, namespace: &str) -> Option<&'a Value> {
     state["layers"]
         .as_array()?
@@ -410,14 +406,14 @@ fn an_on_demand_layer_gets_the_keyboard_when_clicked() {
     pila.wait("the panel has the keyboard", |s| {
         s["keyboard_focus"] == "layer:panel"
     });
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.click_at((x + 10) as f64, (y + 10) as f64);
     pila.wait_focus("a");
     pila.click_at(600.0, 780.0);
     pila.wait("the panel has the keyboard", |s| {
         s["keyboard_focus"] == "layer:panel"
     });
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.click_at((x + 10) as f64, (y + 10) as f64);
     pila.wait_focus("a");
 }

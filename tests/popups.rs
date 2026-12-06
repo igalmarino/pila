@@ -35,7 +35,7 @@ fn window_at_its_place() -> (
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let geometry = rect(&pila.window("a")["geometry"]);
+    let geometry = pila.geometry("a");
     (pila, client, window, geometry)
 }
 
@@ -146,7 +146,7 @@ fn window_moved_on_two_outputs(
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + grab) as f64, (y + 100) as f64);
     pila.key_press("Super");
     pila.press("left");
@@ -294,7 +294,7 @@ fn a_window_closed_with_its_menu_open_gives_the_focus_back() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     press_in(&mut pila, &client, x + 20, y + 20);
     let (menu, popup) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
     client.wait_surface_configured(menu);
@@ -335,7 +335,7 @@ fn another_apps_menu_grab_while_a_menu_has_one_is_dismissed() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     press_in(&mut pila, &client, x + 20, y + 20);
     let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
     client.wait_surface_configured(menu);
@@ -465,7 +465,7 @@ fn mod_tab_dismisses_a_grabbing_popup() {
     pila.wait_focus("b");
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     press_in(&mut pila, &client, x + 20, y + 20);
     let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
     client.wait_surface_configured(menu);
@@ -543,7 +543,7 @@ fn a_bottom_layer_popup_is_above_the_windows() {
     let apps = pila.client();
     apps.window("a").size(1200, 780).create();
     pila.wait_focus("a");
-    let geometry = rect(&pila.window("a")["geometry"]);
+    let geometry = pila.geometry("a");
     let panels = pila.client();
     let (panel, _) = panels.layer_surface(
         "panel",
@@ -803,7 +803,7 @@ fn two_windows_side_by_side() -> (TestPila, Client, Client, common::client::Wind
 /// A click in `b`'s middle, outside an open menu: it closes the menu, and `b`
 /// gets the click, the keyboard and the top of the stack.
 fn click_in_b_takes_the_focus(pila: &mut TestPila, other: &Client) {
-    let (x, y, w, h) = rect(&pila.window("b")["geometry"]);
+    let (x, y, w, h) = pila.geometry("b");
     pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
     other.wait("b gets the click", |s| {
         s.events
@@ -823,7 +823,7 @@ fn click_in_b_takes_the_focus(pila: &mut TestPila, other: &Client) {
 #[test]
 fn a_click_outside_a_menu_on_another_window_focuses_it() {
     let (mut pila, client, other, window) = two_windows_side_by_side();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     press_in(&mut pila, &client, x + 20, y + 20);
     let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
     client.wait_surface_configured(menu);

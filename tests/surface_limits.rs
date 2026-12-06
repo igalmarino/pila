@@ -198,7 +198,7 @@ fn an_input_region_past_the_limit_is_fine() {
     surface.commit();
     client.flush();
     client.roundtrip();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait("the pointer on the window", |s| s.pointer_name.is_some());
     pila.settle();
@@ -242,7 +242,7 @@ fn a_cursor_hotspot_far_off_is_drawn_without_overflow() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     let serial = client.lock().pointer_enter_serial;

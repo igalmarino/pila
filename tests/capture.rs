@@ -105,7 +105,7 @@ fn an_output_capture_has_the_screens_pixels() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
@@ -139,7 +139,7 @@ fn a_capture_into_shm_is_written_off_the_event_loop() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let before = copies_off_loop(&pila.settle());
     let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
@@ -159,7 +159,7 @@ fn a_window_its_client_fades_is_faded_in_a_capture() {
     let window = client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
     client.set_auto_draw(window, false);
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let surface = client.surface(window);
     client.fade(&surface, 0.5);
     surface.commit();
@@ -314,7 +314,7 @@ fn an_output_turned_off_is_captured() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.msg(&["action", "power-off-monitors"]);
     pila.wait("off", |s| s["outputs"][0]["power"] == false);
     pila.settle();
@@ -477,7 +477,7 @@ fn capture_textures_are_kept_while_captures_go_on() {
     let (frame, file) = capture(&client, &screen, screen_size, "screen_again");
     client.wait_logged("screen_again", "Ready");
     frame.destroy();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     assert_eq!(
         read_pixel(&file, 1280, (x + 50) as i32, (y + 50) as i32),
         [0, 255, 0]
@@ -803,7 +803,7 @@ fn an_output_capture_while_locked_shows_the_lock() {
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     assert_eq!(
         read_pixel(&file, 1280, (x + 50) as i32, (y + 50) as i32),
         [0, 0, 255]
@@ -818,7 +818,7 @@ fn screencopy_copies_an_output() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert!(client.has_logged("copy", "width: 1280, height: 800, stride: 5120"));
@@ -881,7 +881,7 @@ fn screencopy_of_a_region() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     // Straddling the window's top-left corner.
@@ -1154,7 +1154,7 @@ fn screencopy_of_an_output_turned_off_is_copied() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.msg(&["action", "power-off-monitors"]);
     pila.wait("off", |s| s["outputs"][0]["power"] == false);
     pila.settle();
@@ -1502,7 +1502,7 @@ fn a_window_blocked_out_from_captures_is_black_in_them() {
     let client = pila.client();
     client.window("secret").size(400, 300).color(RED).create();
     pila.wait_focus("secret");
-    let (x, y, ..) = rect(&pila.window("secret")["geometry"]);
+    let (x, y, ..) = pila.geometry("secret");
     let (cx, cy) = ((x + 200) as i32, (y + 150) as i32);
     pila.settle();
     assert_eq!(pila.pixel(cx as f64, cy as f64), [255, 0, 0, 255]);
@@ -1556,7 +1556,7 @@ fn a_blocked_window_in_the_overview_is_black_where_it_shows() {
     let client = pila.client();
     client.window("secret").size(400, 300).color(RED).create();
     pila.wait_focus("secret");
-    let (x, y, ..) = rect(&pila.window("secret")["geometry"]);
+    let (x, y, ..) = pila.geometry("secret");
     pila.combo("Super+w");
     let state = pila.wait("the overview", |s| s["overview"]["open"] == true);
     let slot = state["overview"]["slots"]
@@ -1879,7 +1879,7 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     let other = pila.client();
     let window = other.window("plain").size(300, 200).create();
     pila.wait_focus("plain");
-    let (x, y, ..) = rect(&pila.window("plain")["geometry"]);
+    let (x, y, ..) = pila.geometry("plain");
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
     other.wait_pressed();
@@ -2196,7 +2196,7 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
     pila.wait_focus("secret");
     pila.settle();
 
-    let (x, y, ..) = rect(&pila.window("secret")["geometry"]);
+    let (x, y, ..) = pila.geometry("secret");
     // A popup past its bottom-right corner, where nothing else is red.
     let placement = common::protocols::Placement {
         anchor_rect: (390, 290, 1, 1),

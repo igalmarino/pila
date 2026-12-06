@@ -649,7 +649,7 @@ fn an_included_file_applies_as_it_is_written_quietly() {
         .create();
     pila.wait_focus("a");
     pila.settle();
-    let (x, y, _, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, _, _) = pila.geometry("a");
     let (bar_x, bar_y) = ((x + 4) as f64, (y - BAR / 2) as f64);
     let bar_is = |pila: &mut TestPila, rgb: [u8; 3], what: &str| {
         pila.wait_pixel_is(bar_x, bar_y, what, |px| {

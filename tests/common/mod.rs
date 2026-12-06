@@ -758,6 +758,17 @@ pub fn window_in<'a>(state: &'a Value, app_id: &str) -> Option<&'a Value> {
     first
 }
 
+/// Whether two pixels' colors are within `tolerance` of each other in
+/// every channel but alpha.
+pub fn near(a: [u8; 4], b: [u8; 4], tolerance: i32) -> bool {
+    (0..3).all(|i| (a[i] as i32 - b[i] as i32).abs() <= tolerance)
+}
+
+/// A client's ARGB color (`Client`'s buffers) in `TestPila::pixel`'s RGBA.
+pub fn rgba([a, r, g, b]: [u8; 4]) -> [u8; 4] {
+    [r, g, b, a]
+}
+
 /// A rectangle of the state as (x, y, w, h).
 /// Whether `veiled` is `lit` under a veil of `background` at `alpha` (a
 /// control that takes no input yet: `panel::unarmed_veil`), within a step

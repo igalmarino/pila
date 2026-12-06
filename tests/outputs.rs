@@ -114,7 +114,7 @@ fn unplugging_the_output_of_a_window_being_resized() {
     pila.move_by(-30.0, 0.0);
     pila.release("left");
     all_on_a_and_clicks_work(&mut pila, &client);
-    let (.., w, h) = rect(&pila.window("a")["geometry"]);
+    let (.., w, h) = pila.geometry("a");
     assert_eq!((w, h), (400, 300), "the size it had");
 }
 
@@ -363,10 +363,10 @@ fn windows_off_the_screen_go_back_to_a_monitor_plugged_in_again() {
     let client = pila.client();
     client.window("s").size(400, 300).create();
     pila.wait_focus("s");
-    let shown = rect(&pila.window("s")["geometry"]);
+    let shown = pila.geometry("s");
     let m = client.window("m").size(300, 200).create();
     pila.wait_focus("m");
-    let hidden = rect(&pila.window("m")["geometry"]);
+    let hidden = pila.geometry("m");
     assert_eq!(pila.window("m")["output"], "A");
     client.request(m, |t| t.set_minimized());
     pila.wait("minimized", |s| {
@@ -405,7 +405,7 @@ fn a_window_mostly_on_a_monitor_that_goes_is_moved_whole() {
     let client = pila.client();
     client.window("b").size(400, 300).create();
     pila.wait_focus("b");
-    let (x, y, ..) = rect(&pila.window("b")["geometry"]);
+    let (x, y, ..) = pila.geometry("b");
     // Dragged by its title bar until 30 px of it are on A.
     let bar = ((x + 200) as f64, (y - BAR / 2) as f64);
     pila.move_to(bar.0, bar.1);
@@ -543,7 +543,7 @@ fn a_window_belongs_to_the_output_holding_most_of_it() {
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
     // Moved right in 40 px steps until most of it is on B.
-    let (x, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, ..) = pila.geometry("a");
     let steps = (1280 - x - 400 / 2 + 40) / 40;
     for _ in 0..steps {
         pila.combo("Super+Shift+Right");

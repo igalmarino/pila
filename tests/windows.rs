@@ -723,7 +723,7 @@ fn a_parent_set_late_brings_the_child_above_it_without_the_focus() {
 /// Move "parent" with Mod+drag, grabbed `grab` pixels in, so its left edge
 /// lands at about `to`; its geometry after.
 fn drag_parent(pila: &mut TestPila, to: (i64, i64)) -> (i64, i64, i64, i64) {
-    let (x, y, ..) = rect(&pila.window("parent")["geometry"]);
+    let (x, y, ..) = pila.geometry("parent");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     pila.key_press("Super");
     pila.press("left");
@@ -907,7 +907,7 @@ fn set_dialog(client: &Client, window: common::client::Window, modal: bool) {
 
 /// A corner of the window that a centered child doesn't cover.
 fn click_corner_of(pila: &mut TestPila, app_id: &str) {
-    let geometry = rect(&pila.window(app_id)["geometry"]);
+    let geometry = pila.geometry(app_id);
     pila.click_at(geometry.0 as f64 + 10.0, geometry.1 as f64 + 10.0);
 }
 
@@ -1092,7 +1092,7 @@ fn scrolling_reaches_the_window_under_the_pointer() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     pila.scroll("wheel", 0.0, 1.0);
@@ -1140,7 +1140,7 @@ fn scroll_factor_scales_each_kind_of_scrolling() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     pila.scroll("wheel", 0.0, 1.0);

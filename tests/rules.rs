@@ -269,8 +269,8 @@ fn the_global_corner_radius_applies_and_a_rule_overrides_it() {
         pila.wait_window(app_id);
     }
     pila.settle();
-    let (x, y, ..) = rect(&pila.window("round")["geometry"]);
-    let (sx, sy, ..) = rect(&pila.window("square")["geometry"]);
+    let (x, y, ..) = pila.geometry("round");
+    let (sx, sy, ..) = pila.geometry("square");
     // "square" is on top (cascaded), its corner is its own.
     assert_eq!(
         pila.pixel((sx + 1) as f64, (sy + 1) as f64),

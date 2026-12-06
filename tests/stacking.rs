@@ -165,7 +165,7 @@ fn a_window_on_top_stays_above_whatever_moves_the_others() {
         assert_eq!(top(&pila.state()), "pin", "after {what}");
     };
 
-    let (x, y, ..) = rect(&pila.window("other")["geometry"]);
+    let (x, y, ..) = pila.geometry("other");
     pila.click_at((x + 5) as f64, (y + 395) as f64);
     check(&mut pila, "a click on the other");
 
@@ -176,7 +176,7 @@ fn a_window_on_top_stays_above_whatever_moves_the_others() {
     pila.combo("Super+c");
     check(&mut pila, "centering");
 
-    let (x, y, ..) = rect(&pila.window("other")["geometry"]);
+    let (x, y, ..) = pila.geometry("other");
     pila.move_to((x + 5) as f64, (y - BAR / 2) as f64);
     pila.press("left");
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
@@ -430,7 +430,7 @@ fn a_window_on_all_workspaces_goes_along_above_what_comes_in() {
     pila.wait("marked", |s| {
         window_in(s, "pin").unwrap()["all_workspaces"] == true
     });
-    let before = rect(&pila.window("pin")["geometry"]);
+    let before = pila.geometry("pin");
 
     pila.combo("Super+2");
     let state = pila.wait("workspace 2", |s| s["workspace"] == 2);
@@ -579,7 +579,7 @@ fn a_window_moves_to_the_next_output_and_back_around() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     pila.combo("Super+Shift+o");
     let state = pila.wait("on B", |s| window_in(s, "a").unwrap()["output"] == "B");
     assert_eq!(
@@ -637,7 +637,7 @@ fn a_filled_window_fills_the_next_output_and_comes_back_there() {
         let client = pila.client();
         client.window("a").size(400, 300).create();
         pila.wait_focus("a");
-        let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+        let (x, y, w, h) = pila.geometry("a");
         pila.combo(combo);
         pila.wait("filled", |s| window_in(s, "a").unwrap()[field] == true);
         pila.combo("Super+Shift+o");
@@ -665,7 +665,7 @@ fn a_snapped_window_snaps_to_the_same_side_of_the_next_output() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     pila.combo("Super+Right");
     pila.wait("snapped", |s| {
         window_in(s, "a").unwrap()["snapped"] == "right"
@@ -735,7 +735,7 @@ fn with_one_output_nothing_moves() {
     assert_eq!(after["focused"], "a");
     assert_eq!(after["pointer"]["x"], before["pointer"]["x"]);
     assert_eq!(
-        rect(&pila.window("a")["geometry"]),
+        pila.geometry("a"),
         rect(&window_in(&before, "a").unwrap()["geometry"])
     );
 }
@@ -782,7 +782,7 @@ fn the_quarters_take_a_quarter_of_the_output() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let before = rect(&pila.window("a")["geometry"]);
+    let before = pila.geometry("a");
     let (t, b, l, r) = (
         states::TILED_TOP,
         states::TILED_BOTTOM,
@@ -847,7 +847,7 @@ fn the_left_and_right_halves_by_their_actions() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let before = rect(&pila.window("a")["geometry"]);
+    let before = pila.geometry("a");
     for (combo, side, geometry, tiled) in [
         (
             "Super+1",
@@ -884,7 +884,7 @@ fn the_top_and_bottom_halves_take_half_of_the_output() {
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let before = rect(&pila.window("a")["geometry"]);
+    let before = pila.geometry("a");
     let (t, b, l, r) = (
         states::TILED_TOP,
         states::TILED_BOTTOM,
@@ -942,7 +942,7 @@ fn dragging_to_a_corner_snaps_to_a_quarter_with_a_preview() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     pila.key_press("Super");
     pila.press("left");

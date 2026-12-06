@@ -241,7 +241,7 @@ fn stacking_bindings_dont_run_while_locked() {
 #[test]
 fn clicks_dont_reach_windows_while_locked() {
     let (mut pila, apps, locker, _lock) = locked();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     apps.clear_events();
     pila.click_at((x + 10) as f64, (y + 10) as f64);
     locker.wait("the click on the lock surface", |s| {
@@ -285,7 +285,7 @@ fn a_dead_locker_leaves_the_session_locked_and_another_can_take_over() {
     pila.stays("still locked", std::time::Duration::from_millis(200), |s| {
         s["locked"] == true
     });
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.settle();
     // Nothing of the session shows.
     let px = pila.pixel((x + 10) as f64, (y + 10) as f64);
@@ -396,7 +396,7 @@ fn an_output_without_a_lock_surface_shows_black() {
 #[test]
 fn popup_grabs_and_moves_are_refused_while_locked() {
     let (mut pila, _apps, _locker, _lock) = locked();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 20) as f64, (y + 20) as f64);
     pila.key_press("Super");
     pila.press("left");

@@ -15,7 +15,7 @@ fn switching_parks_the_windows_and_brings_them_back() {
     let client = pila.client();
     client.window("a").create();
     pila.wait_focus("a");
-    let before = rect(&pila.window("a")["geometry"]);
+    let before = pila.geometry("a");
     pila.combo("Super+2");
     let state = pila.wait("workspace 2", |s| s["workspace"] == 2);
     let a = window_in(&state, "a").unwrap();
@@ -166,7 +166,7 @@ fn mod_wheel_steps_through_workspaces_and_the_window_doesnt_see_it() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
 
@@ -245,7 +245,7 @@ fn wheel_binding_cooldown_drops_the_notches_inside_it() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
 
@@ -489,7 +489,7 @@ fn a_window_dragged_with_mod_comes_along_to_the_workspace_the_wheel_picks() {
     gestures.get_pinch_gesture(&pointer, &client.qh, "pinch".into());
     client.flush();
     client.roundtrip();
-    let (x, y, w, h) = rect(&pila.window("dragged")["geometry"]);
+    let (x, y, w, h) = pila.geometry("dragged");
     pila.move_to((x + w / 2) as f64, (y + h / 2) as f64);
     pila.settle();
     client.roundtrip();

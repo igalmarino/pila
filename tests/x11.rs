@@ -1200,7 +1200,7 @@ fn an_x11_window_without_a_cursor_shows_pilas_arrow() {
     };
     x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let (wx, wy, ..) = rect(&pila.window("XApp")["geometry"]);
+    let (wx, wy, ..) = pila.geometry("XApp");
     pila.move_to((wx + 100) as f64, (wy + 100) as f64);
     pila.settle();
     x.conn.xfixes_query_version(5, 0).unwrap().reply().unwrap();
@@ -3001,7 +3001,7 @@ fn clicking_an_x11_window_focuses_it() {
     let client = pila.client();
     client.window("wayland").size(200, 100).create();
     pila.wait_focus("wayland");
-    let (gx, gy, ..) = rect(&pila.window("XApp")["geometry"]);
+    let (gx, gy, ..) = pila.geometry("XApp");
     pila.click_at((gx + 5) as f64, (gy + 5) as f64);
     pila.wait_focus("XApp");
     x.wait_event("the click", |e| matches!(e, Event::ButtonPress(_)));
@@ -3714,7 +3714,7 @@ fn a_moved_x11_window_is_told_where_it_is() {
     };
     let id = x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let (gx, gy, ..) = rect(&pila.window("XApp")["geometry"]);
+    let (gx, gy, ..) = pila.geometry("XApp");
     pila.combo("Super+Shift+Left");
     pila.wait("moved", |s| {
         x11_window(s, "XApp").unwrap()["geometry"]["x"] == gx - 40
@@ -4236,7 +4236,7 @@ fn mod_right_drag_resizes_an_x11_window_from_its_corner() {
     };
     x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let (gx, gy, gw, gh) = rect(&pila.window("XApp")["geometry"]);
+    let (gx, gy, gw, gh) = pila.geometry("XApp");
     pila.move_to((gx + 30) as f64, (gy + 30) as f64);
     pila.key_press("Super");
     pila.press("right");
@@ -4272,7 +4272,7 @@ fn an_x11_window_is_resized_by_its_increments() {
     x.conn.map_window(id).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("XApp");
-    let (gx, gy, gw, gh) = rect(&pila.window("XApp")["geometry"]);
+    let (gx, gy, gw, gh) = pila.geometry("XApp");
     assert_eq!((gw, gh), (305, 200));
 
     // 40 more each way: 2 more columns (30) and 2 more rows (36).
@@ -4419,7 +4419,7 @@ fn an_x11_window_is_resized_in_step_with_its_drawing() {
     x.conn.map_window(id).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("Synced");
-    let (gx, gy, gw, gh) = rect(&pila.window("Synced")["geometry"]);
+    let (gx, gy, gw, gh) = pila.geometry("Synced");
     x.pump();
     x.events.borrow_mut().clear();
 
@@ -5073,7 +5073,7 @@ fn an_x11_app_can_start_a_move_or_resize_of_its_window() {
     };
     let id = x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let (gx, gy, gw, gh) = rect(&pila.window("XApp")["geometry"]);
+    let (gx, gy, gw, gh) = pila.geometry("XApp");
     // `_NET_WM_MOVERESIZE`: x_root, y_root, direction, button, source (an app).
     let drag = |pila: &mut TestPila, at: (i64, i64), direction: u32, by: (f64, f64)| {
         press_on_x11(pila, &x, at);
@@ -5179,7 +5179,7 @@ fn an_x11_game_hiding_its_cursor_locks_the_pointer_where_it_warps_it() {
     };
     let id = x.window("Game", (400, 300), 0x0000ff);
     pila.wait_focus("Game");
-    let (gx, gy, _, _) = rect(&pila.window("Game")["geometry"]);
+    let (gx, gy, _, _) = pila.geometry("Game");
     pila.move_to((gx + 50) as f64, (gy + 50) as f64);
     pila.wait("the pointer over the game", |s| {
         s["pointer"]["focus"] == "Game"
@@ -5856,8 +5856,8 @@ fn x11_drag_over_wayland() -> Option<X11DragOverWayland> {
     let id = x.window("XSource", (300, 200), 0xff0000);
     pila.wait_focus("XSource");
     x.wait_event("focus in", |e| matches!(e, Event::FocusIn(_)));
-    let source_rect = rect(&pila.window("XSource")["geometry"]);
-    let spot = uncovered_corner(rect(&pila.window("target")["geometry"]), source_rect);
+    let source_rect = pila.geometry("XSource");
+    let spot = uncovered_corner(pila.geometry("target"), source_rect);
     let source = XdndApp::source(x, id, "dragged from X");
 
     let (sx, sy, sw, sh) = source_rect;
@@ -5936,8 +5936,8 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     let source_client = pila.client();
     let source_window = source_client.window("source").size(300, 200).create();
     pila.wait_focus("source");
-    let source_rect = rect(&pila.window("source")["geometry"]);
-    let over = uncovered_corner(rect(&pila.window("XTarget")["geometry"]), source_rect);
+    let source_rect = pila.geometry("source");
+    let over = uncovered_corner(pila.geometry("XTarget"), source_rect);
 
     let (sx, sy, sw, sh) = source_rect;
     pila.move_to((sx + sw / 2) as f64, (sy + sh / 2) as f64);
@@ -6115,8 +6115,8 @@ fn a_drag_between_two_x11_apps_goes_on_in_x() {
     let source_id = x.window("XSource", (300, 200), 0xff0000);
     pila.wait_focus("XSource");
     x.wait_event("focus in", |e| matches!(e, Event::FocusIn(_)));
-    let source_rect = rect(&pila.window("XSource")["geometry"]);
-    let spot = uncovered_corner(rect(&pila.window("XTarget")["geometry"]), source_rect);
+    let source_rect = pila.geometry("XSource");
+    let spot = uncovered_corner(pila.geometry("XTarget"), source_rect);
     let source = XdndApp::source(x, source_id, "between X apps");
 
     let (sx, sy, sw, sh) = source_rect;

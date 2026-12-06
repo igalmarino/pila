@@ -26,12 +26,8 @@ fn one_window(
         .decorations(decorations)
         .create();
     pila.wait_focus("a");
-    let geometry = rect(&pila.window("a")["geometry"]);
+    let geometry = pila.geometry("a");
     (pila, client, window, geometry)
-}
-
-fn geometry(pila: &mut TestPila) -> (i64, i64, i64, i64) {
-    rect(&pila.window("a")["geometry"])
 }
 
 /// With `mod` set to Alt or Ctrl (Alt is the default nested), that key
@@ -43,7 +39,7 @@ fn mod_drag_follows_the_configured_mod_key() {
         let client = pila.client();
         client.window("a").size(400, 300).create();
         pila.wait_focus("a");
-        let (x, y, w, h) = geometry(&mut pila);
+        let (x, y, w, h) = pila.geometry("a");
         pila.move_to((x + 100) as f64, (y + 100) as f64);
 
         pila.key_press("Super");
@@ -247,7 +243,7 @@ fn a_resize_respects_the_maximum_size() {
         .max_size(450, 320)
         .create();
     pila.wait_focus("a");
-    let (x, y, w, h) = geometry(&mut pila);
+    let (x, y, w, h) = pila.geometry("a");
     pila.move_to((x + w - 10) as f64, (y + h - 10) as f64);
     pila.key_press("Super");
     pila.press("right");
@@ -326,7 +322,7 @@ fn a_resize_respects_the_minimum_size() {
         .min_size(300, 250)
         .create();
     pila.wait_focus("a");
-    let (x, y, w, h) = geometry(&mut pila);
+    let (x, y, w, h) = pila.geometry("a");
     pila.move_to((x + w - 10) as f64, (y + h - 10) as f64);
     pila.key_press("Super");
     pila.press("right");
@@ -497,7 +493,7 @@ fn a_window_closed_under_a_held_button_lets_the_pointer_go() {
 #[test]
 fn a_client_cant_start_a_move_without_a_held_button() {
     let (mut pila, client, window, _) = one_window(Decorations::Client);
-    let (x, y, _, _) = geometry(&mut pila);
+    let (x, y, _, _) = pila.geometry("a");
     pila.click_at((x + 100) as f64, (y + 10) as f64);
     client.wait("the release", |s| {
         s.events
@@ -622,7 +618,7 @@ fn dragging_to_the_left_edge_snaps_with_a_preview() {
         a["snapped"] == "left" && a["geometry"]["w"] == 640
     });
     assert!(state["snap_preview"].is_null());
-    assert_eq!(geometry(&mut pila), (0, BAR, 640, 800 - BAR));
+    assert_eq!(pila.geometry("a"), (0, BAR, 640, 800 - BAR));
     client.wait_configure(window, "tiled", |c| c.has(states::TILED_LEFT));
 }
 
@@ -771,7 +767,7 @@ fn a_new_press_of_the_moving_button_ends_the_move() {
     pila.move_by(50.0, 50.0);
     pila.settle();
     assert_eq!(
-        geometry(&mut pila),
+        pila.geometry("a"),
         (x - 30, y + 20, w, h),
         "no longer moving"
     );
@@ -864,7 +860,7 @@ fn gtk_window() -> (
         .gtk_drag()
         .create();
     pila.wait_focus("a");
-    let geometry = rect(&pila.window("a")["geometry"]);
+    let geometry = pila.geometry("a");
     (pila, client, window, geometry)
 }
 

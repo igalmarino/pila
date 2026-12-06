@@ -48,10 +48,6 @@ fn dark(px: [u8; 4]) -> bool {
     px[0] == px[1] && px[1] == px[2] && px[0] < 230
 }
 
-fn near(a: [u8; 4], b: [u8; 4], tolerance: i32) -> bool {
-    (0..3).all(|i| (a[i] as i32 - b[i] as i32).abs() <= tolerance)
-}
-
 #[test]
 fn a_shadow_is_darkest_at_the_window_and_fades_away() {
     let (mut pila, _client) = one_window("", "");
@@ -206,7 +202,7 @@ fn own_shadow(pila: &mut TestPila, client: &Client) -> [u8; 4] {
         window_in(s, "a").unwrap()["geometry"]["w"] == 180
     });
     pila.settle();
-    let (x, y, w, h) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, h) = pila.geometry("a");
     pila.pixel((x + w / 2) as f64, (y + h + 13) as f64)
 }
 
@@ -394,7 +390,7 @@ fn colors_are_drawn() {
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
     pila.settle();
-    let (x, y, w, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, _) = pila.geometry("a");
     let bar_y = y - BAR / 2;
     // In the bar away from its title; in a corner of a button, away from its
     // icon; the middle of the close button's cross.
@@ -432,7 +428,7 @@ fn the_snap_preview_has_its_color() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     pila.key_press("Super");
     pila.press("left");
@@ -458,7 +454,7 @@ fn a_reload_recolors_whats_already_drawn() {
         .create();
     pila.wait_focus("a");
     pila.settle();
-    let (x, y, w, _) = rect(&pila.window("a")["geometry"]);
+    let (x, y, w, _) = pila.geometry("a");
     let bar_y = (y - BAR / 2) as f64;
     let cross = ((x + w - 18) as f64, bar_y);
     let before = pila.pixel(cross.0, cross.1);

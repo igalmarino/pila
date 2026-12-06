@@ -507,7 +507,7 @@ fn a_fill_before_the_app_redraws_comes_back_to_the_size_asked_for() {
     let client = pila.client();
     let a = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let before = rect(&pila.window("a")["geometry"]);
+    let before = pila.geometry("a");
     // The app acks configures but doesn't draw yet.
     client.set_auto_draw(a, false);
     pila.combo("Super+m");

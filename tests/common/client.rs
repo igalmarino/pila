@@ -672,6 +672,16 @@ impl Client {
         });
     }
 
+    /// The client's `wl_pointer`.
+    pub fn pointer(&self) -> wayland_client::protocol::wl_pointer::WlPointer {
+        self.lock().pointer.clone().expect("a pointer")
+    }
+
+    /// Whether the client got a key event of `key` (evdev) pressed or not.
+    pub fn saw_key(&self, key: u32, pressed: bool) -> bool {
+        self.events().contains(&Ev::Key { key, pressed })
+    }
+
     /// The connection's error, if it failed.
     pub fn error(&self) -> Option<String> {
         self.lock().error.clone()

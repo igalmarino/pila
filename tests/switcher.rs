@@ -434,7 +434,7 @@ fn minimizing_focuses_the_most_recent_window_left() {
 #[test]
 fn mod_tab_shows_a_minimized_window_while_selected_and_keeps_it_when_ending_there() {
     let (mut pila, _client, _) = windows(&["a", "b"]);
-    let before = rect(&pila.window("b")["geometry"]);
+    let before = pila.geometry("b");
     pila.combo("Super+n");
     pila.wait_focus("a");
     pila.key_press("Super");
@@ -511,10 +511,6 @@ fn colored(windows: &[(&str, [u8; 4])]) -> (TestPila, Client, Vec<common::client
     (pila, client, handles)
 }
 
-fn near(a: [u8; 4], b: [u8; 4]) -> bool {
-    (0..3).all(|i| (a[i] as i32 - b[i] as i32).abs() <= 3)
-}
-
 /// The tile of `app_id` in the switcher shown: its rect (x, y, w, h).
 fn tile(state: &Value, app_id: &str) -> (f64, f64, f64, f64) {
     let tile = state["switcher_view"]["tiles"]
@@ -586,10 +582,12 @@ fn a_held_mod_tab_shows_live_previews_centered_the_selected_one_in_the_accent_co
     );
     // b is selected: its tile in the accent color around its preview.
     let (x, y, ..) = tile(&state, "b");
-    pila.wait_pixel_is(x + 2.0, y + 2.0, "the accent color", |px| near(px, ACCENT));
+    pila.wait_pixel_is(x + 2.0, y + 2.0, "the accent color", |px| {
+        near(px, ACCENT, 3)
+    });
     for (app, color) in [("a", [200, 30, 30, 255]), ("b", [30, 200, 30, 255])] {
         let (x, y) = preview_center(&state, app);
-        pila.wait_pixel_is(x, y, &format!("{app}'s preview"), |px| near(px, color));
+        pila.wait_pixel_is(x, y, &format!("{app}'s preview"), |px| near(px, color, 3));
     }
     // Shrunk to fit as a whole, not cropped: a 400 x 300 window is 153 x
     // 115 in its 184 x 115 preview (0.383), the panel's color on either
@@ -597,18 +595,23 @@ fn a_held_mod_tab_shows_live_previews_centered_the_selected_one_in_the_accent_co
     // at 38, 38 in it, with red around.
     let (x, y, ..) = tile(&state, "a");
     let px = pila.pixel(x + 8.0 + 5.0, y + 8.0 + 57.0);
-    assert!(near(px, PANEL), "left of a's preview: {px:?}");
+    assert!(near(px, PANEL, 3), "left of a's preview: {px:?}");
     let (left, top) = (x + 8.0 + 15.5, y + 8.0);
     pila.wait_pixel_is(left + 57.0, top + 47.0, "a's green mark, shrunk", |px| {
-        near(px, [30, 200, 30, 255])
+        near(px, [30, 200, 30, 255], 3)
     });
     let px = pila.pixel(left + 100.0, top + 70.0);
-    assert!(near(px, [200, 30, 30, 255]), "beside the mark, red: {px:?}");
+    assert!(
+        near(px, [200, 30, 30, 255], 3),
+        "beside the mark, red: {px:?}"
+    );
     // Live: a drawing a new picture shows in its tile.
     client.with_window(handles[0], |w| w.color = BLUE);
     client.draw(handles[0], None);
     let (x, y) = preview_center(&state, "a");
-    pila.wait_pixel_is(x, y, "a's new picture", |px| near(px, [30, 30, 200, 255]));
+    pila.wait_pixel_is(x, y, "a's new picture", |px| {
+        near(px, [30, 30, 200, 255], 3)
+    });
     pila.key_release("Super");
     pila.wait("the switcher gone", |s| {
         s["switcher_view"]["shown"] == false
@@ -650,7 +653,7 @@ fn a_minimized_window_has_its_preview_too() {
     pila.key("Tab");
     let state = pila.wait("the switcher", |s| s["switcher_view"]["shown"] == true);
     let (x, y) = preview_center(&state, "a");
-    pila.wait_pixel_is(x, y, "a's preview", |px| near(px, [200, 30, 30, 255]));
+    pila.wait_pixel_is(x, y, "a's preview", |px| near(px, [200, 30, 30, 255], 3));
     pila.key_release("Super");
 }
 
@@ -675,7 +678,7 @@ fn a_preview_of_a_window_on_another_output_is_live_too() {
     let state = pila.wait("the switcher", |s| s["switcher_view"]["shown"] == true);
     assert_eq!(state["switcher_view"]["output"], "A");
     let (x, y) = preview_center(&state, "a");
-    pila.wait_pixel_is(x, y, "a's preview", |px| near(px, [200, 30, 30, 255]));
+    pila.wait_pixel_is(x, y, "a's preview", |px| near(px, [200, 30, 30, 255], 3));
     // Back on b, so a stays on B while it draws.
     pila.key("Tab");
     pila.wait_focus("b");
@@ -683,7 +686,9 @@ fn a_preview_of_a_window_on_another_output_is_live_too() {
     pila.settle();
     client.with_window(a, |w| w.color = BLUE);
     client.draw(a, None);
-    pila.wait_pixel_is(x, y, "a's new picture", |px| near(px, [30, 30, 200, 255]));
+    pila.wait_pixel_is(x, y, "a's new picture", |px| {
+        near(px, [30, 30, 200, 255], 3)
+    });
     pila.key_release("Super");
 }
 

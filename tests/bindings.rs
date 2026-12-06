@@ -31,7 +31,7 @@ fn one_window(
     let client = pila.client();
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
-    let geometry = rect(&pila.window("a")["geometry"]);
+    let geometry = pila.geometry("a");
     (pila, client, window, geometry)
 }
 

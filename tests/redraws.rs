@@ -123,7 +123,7 @@ fn a_window_across_two_outputs_redraws_both() {
     let window = client.window("a").size(400, 300).create();
     pila.wait_focus("a");
     // Moved right in 40 px steps until it straddles A's right edge.
-    let (x, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, ..) = pila.geometry("a");
     let steps = (1280 - x - 400 / 2) / 40;
     for _ in 0..steps {
         pila.combo("Super+Shift+Right");
@@ -355,7 +355,7 @@ fn setting_the_same_cursor_again_redraws_nothing() {
     pila.wait_focus("a");
     // Its frame for the configure that activates it, in before counting.
     client.roundtrip();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     pila.move_to((x + 200) as f64, (y + 150) as f64);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
     let serial = client.lock().pointer_enter_serial;

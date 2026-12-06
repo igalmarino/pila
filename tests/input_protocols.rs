@@ -9,7 +9,6 @@ use std::time::Duration;
 use common::client::Ev;
 use common::protocols::{keymap_of, memfd_with, virtual_keyboard, LayerSpec};
 use common::*;
-use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_protocols::{
     ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1,
     wp::{
@@ -23,10 +22,6 @@ use wayland_protocols::{
     xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1,
 };
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-
-fn pointer(client: &Client) -> WlPointer {
-    client.lock().pointer.clone().expect("a pointer")
-}
 
 // --- Idle --------------------------------------------------------------------
 
@@ -414,17 +409,17 @@ fn a_locked_pointer_stays_put_and_gets_relative_motion() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, ..) = rect(&pila.window("game")["geometry"]);
+    let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("game")
     });
     let relative: ZwpRelativePointerManagerV1 = client.bind("zwp_relative_pointer_manager_v1", 1);
-    let _rel = relative.get_relative_pointer(&pointer(&client), &client.qh, "relative".into());
+    let _rel = relative.get_relative_pointer(&client.pointer(), &client.qh, "relative".into());
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -461,7 +456,7 @@ fn going_to_another_output_leaves_a_locked_pointer_where_it_is() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, ..) = rect(&pila.window("game")["geometry"]);
+    let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("game")
@@ -469,7 +464,7 @@ fn going_to_another_output_leaves_a_locked_pointer_where_it_is() {
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -497,7 +492,7 @@ fn a_lock_only_activates_on_the_focused_window_under_the_pointer() {
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -506,7 +501,7 @@ fn a_lock_only_activates_on_the_focused_window_under_the_pointer() {
     client.flush();
     client.roundtrip();
     assert!(!client.has_logged("locked", "Locked"));
-    let (x, y, ..) = rect(&pila.window("game")["geometry"]);
+    let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 50) as f64, (y + 50) as f64);
     client.wait_logged("locked", "Locked");
 }
@@ -517,12 +512,12 @@ fn a_confined_pointer_stays_inside_the_surface() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, w, h) = rect(&pila.window("game")["geometry"]);
+    let (x, y, w, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _confined = constraints.confine_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -560,7 +555,7 @@ fn a_confined_pointer_left_outside_a_shrinking_window_comes_back_in() {
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _confined = constraints.confine_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -596,12 +591,12 @@ fn a_confined_pointer_reaches_the_edge_and_slides_along_it() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, w, h) = rect(&pila.window("game")["geometry"]);
+    let (x, y, w, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let confined = constraints.confine_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -643,7 +638,7 @@ fn a_confined_pointer_reaches_the_edge_and_slides_along_it() {
     region.add(50, 50, 100, 100);
     let _confined = constraints.confine_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         Some(&region),
         Lifetime::Persistent,
         &client.qh,
@@ -665,12 +660,12 @@ fn a_locked_pointer_follows_the_clients_hint_within_its_window() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, _, h) = rect(&pila.window("game")["geometry"]);
+    let (x, y, _, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -740,7 +735,7 @@ fn a_layer_surface_can_lock_the_pointer_and_hint_where_it_is() {
     let surface = client.wl_surface_of(overlay);
     let locked = constraints.lock_pointer(
         &surface,
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -769,12 +764,12 @@ fn switching_to_an_empty_workspace_releases_a_locked_pointer() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, ..) = rect(&pila.window("game")["geometry"]);
+    let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Persistent,
         &client.qh,
@@ -797,12 +792,12 @@ fn a_oneshot_lock_ends_when_released() {
     let client = pila.client();
     let window = client.window("game").size(400, 300).create();
     pila.wait_focus("game");
-    let (x, y, ..) = rect(&pila.window("game")["geometry"]);
+    let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let _locked = constraints.lock_pointer(
         &client.surface(window),
-        &pointer(&client),
+        &client.pointer(),
         None,
         Lifetime::Oneshot,
         &client.qh,
@@ -1580,10 +1575,6 @@ fn a_drag_shows_its_icon_under_the_pointer() {
 
 // --- Virtual keyboard ----------------------------------------------------------
 
-fn saw_key(client: &Client, key: u32, pressed: bool) -> bool {
-    client.events().contains(&Ev::Key { key, pressed })
-}
-
 #[test]
 fn a_virtual_keyboard_types_into_the_focused_window() {
     let mut pila = TestPila::start();
@@ -1628,7 +1619,7 @@ fn a_virtual_keyboard_runs_bindings() {
     }
     typist.flush();
     app.wait("the close request", |s| s.windows[window.0].close_requested);
-    assert!(!saw_key(&app, 16, true));
+    assert!(!app.saw_key(16, true));
 }
 
 /// A virtual keyboard's modifiers (`wtype -M ctrl`, an on-screen keyboard's
@@ -1673,7 +1664,7 @@ fn a_virtual_keyboards_modifiers_reach_the_app_and_bindings() {
     keyboard.modifiers(0, 0, 0, 0);
     typist.flush();
     app.wait("the close request", |s| s.windows[window.0].close_requested);
-    assert!(!saw_key(&app, 16, true));
+    assert!(!app.saw_key(16, true));
 }
 
 /// A virtual keyboard on the seat's keymap that holds a modifier with
@@ -1761,7 +1752,7 @@ fn a_virtual_release_doesnt_release_a_held_key() {
     keyboard.key(2, 30, 0);
     typist.roundtrip();
     app.roundtrip();
-    assert!(!saw_key(&app, 30, false), "released while held");
+    assert!(!app.saw_key(30, false), "released while held");
     pila.key_release("a");
     app.wait("a released", |s| {
         s.events.iter().any(|e| {

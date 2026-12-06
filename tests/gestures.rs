@@ -4,7 +4,6 @@
 mod common;
 
 use common::*;
-use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_protocols::wp::{
     keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
     pointer_gestures::zv1::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
@@ -18,10 +17,6 @@ fn swipe(pila: &mut TestPila, fingers: u32, steps: &[(f64, f64)]) {
     pila.gesture(json!({ "kind": "swipe", "phase": "end" }));
 }
 
-fn pointer(client: &Client) -> WlPointer {
-    client.lock().pointer.clone().expect("a pointer")
-}
-
 /// Two windows (b focused) and a client listening to gestures on them.
 fn setup() -> (TestPila, Client) {
     let mut pila = TestPila::start();
@@ -30,11 +25,11 @@ fn setup() -> (TestPila, Client) {
     pila.wait_focus("a");
     client.window("b").size(400, 300).create();
     pila.wait_focus("b");
-    let (x, y, ..) = rect(&pila.window("b")["geometry"]);
+    let (x, y, ..) = pila.geometry("b");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     client.wait("pointer on b", |s| s.pointer_name.as_deref() == Some("b"));
     let gestures: ZwpPointerGesturesV1 = client.bind("zwp_pointer_gestures_v1", 3);
-    let p = pointer(&client);
+    let p = client.pointer();
     gestures.get_swipe_gesture(&p, &client.qh, "swipe".into());
     gestures.get_pinch_gesture(&p, &client.qh, "pinch".into());
     gestures.get_hold_gesture(&p, &client.qh, "hold".into());

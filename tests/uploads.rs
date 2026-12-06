@@ -135,7 +135,7 @@ fn only_a_buffers_damage_is_uploaded_each_rectangle_in_its_place() {
     pila.wait_focus("a");
     client.roundtrip();
     pila.settle();
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let before = [0x20, 0x40, 0x60, 0xff];
     pila.wait_pixel((x + 500) as f64, (y + 350) as f64, before);
     // 600x400 and 300x200 pixels: about 1.2 MB, rows of 2400 and 1200
@@ -212,7 +212,7 @@ fn a_buffer_larger_than_the_outputs_isnt_kept_for_uploads() {
         .create();
     pila.wait_focus("big");
     client.roundtrip();
-    let (x, y, ..) = rect(&pila.window("big")["geometry"]);
+    let (x, y, ..) = pila.geometry("big");
     pila.wait_pixel(
         (x.max(0) + 10) as f64,
         (y.max(0) + 10) as f64,
@@ -243,7 +243,7 @@ fn a_window_across_two_outputs_still_uploads_through_the_buffers() {
         .create();
     pila.wait_focus("wide");
     client.roundtrip();
-    let (x, y, ..) = rect(&pila.window("wide")["geometry"]);
+    let (x, y, ..) = pila.geometry("wide");
     pila.wait_pixel(
         (x.max(0) + 10) as f64,
         (y.max(0) + 10) as f64,

@@ -126,7 +126,7 @@ fn a_client_cursor_surface_is_drawn_bigger_too() {
     let client = pila.client();
     client.window("a").size(500, 400).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let (px, py) = ((x + 300) as f64, (y + 150) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
@@ -193,7 +193,7 @@ fn the_cursor_theme_and_size_have_defaults() {
 fn white_cursor_over_a_window(pila: &mut TestPila, client: &Client) -> (f64, f64, [u8; 4]) {
     client.window("a").size(500, 400).create();
     pila.wait_focus("a");
-    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (x, y, ..) = pila.geometry("a");
     let (px, py) = ((x + 300) as f64, (y + 150) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
