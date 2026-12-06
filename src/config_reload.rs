@@ -347,7 +347,7 @@ impl Pila {
 
     /// Nested: only the scale of the `winit` output applies.
     pub(crate) fn apply_nested_scale(&mut self) {
-        let scale = self.effective_output_config("winit").scale.unwrap_or(1.0);
+        let scale = self.effective_output_config("winit").scale();
         for output in self.space.outputs() {
             output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
         }

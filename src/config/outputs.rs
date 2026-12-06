@@ -31,6 +31,17 @@ pub struct OutputConfig {
 }
 
 impl OutputConfig {
+    /// Its scale: 1 unless set. Outputs have no section in the example
+    /// config, so what one leaves unset is unchanged: at 1, and on.
+    pub fn scale(&self) -> f64 {
+        self.scale.unwrap_or(1.0)
+    }
+
+    /// Whether it's on: unless set off (see `scale`).
+    pub fn enabled(&self) -> bool {
+        self.enabled.unwrap_or(true)
+    }
+
     /// A section with nothing set: the defaults.
     pub fn named(name: &str) -> Self {
         OutputConfig {

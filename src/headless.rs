@@ -723,7 +723,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         .iter()
         .map(|o| state.effective_output_config(&o.output.name()))
         .collect();
-    let any_on = configs.iter().any(|c| c.enabled.unwrap_or(true));
+    let any_on = configs.iter().any(OutputConfig::enabled);
     let places: Vec<_> = data
         .outputs
         .iter()
@@ -740,9 +740,9 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     let mut disabled = Vec::new();
     for (i, (o, config)) in data.outputs.iter_mut().zip(&configs).enumerate() {
         // Never zero outputs: one stays on.
-        let enabled = config.enabled.unwrap_or(true) || kept == Some(i);
+        let enabled = config.enabled() || kept == Some(i);
         let mode = pick_mode(&o.modes, config.mode);
-        let scale = config.scale.unwrap_or(1.0);
+        let scale = config.scale();
         let transform = config.transform.unwrap_or(Transform::Normal);
         let loc: Point<i32, smithay::utils::Logical> =
             config.position.unwrap_or((right_edge, 0)).into();

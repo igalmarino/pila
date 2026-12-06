@@ -326,7 +326,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     // none on: with every output off in the config, one stays on
     // (`output_to_keep`), and one isn't turned off while no other is on
     // (those it turns on failed); the user is told (`Pila::no_output_left_on`).
-    let any_on = configs.iter().any(|(_, c)| c.enabled.unwrap_or(true));
+    let any_on = configs.iter().any(|(_, c)| c.enabled());
     let places: Vec<_> = configs
         .iter()
         .map(|(id, _)| {
@@ -337,8 +337,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     let first = crate::output_management::output_to_keep(&places)
         .map(|i| configs[i].0)
         .filter(|_| !any_on);
-    let wanted_on =
-        |id: &OutputId, config: &OutputConfig| config.enabled.unwrap_or(true) || Some(*id) == first;
+    let wanted_on = |id: &OutputId, config: &OutputConfig| config.enabled() || Some(*id) == first;
     for (id, config) in &configs {
         if wanted_on(id, config) {
             applied &= enable_output(state, *id);
@@ -462,8 +461,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
             reason = "the configs are made from these outputs"
         )]
         let surface = outputs.get_mut(&id).expect("listed above");
+        let scale = config.scale();
         let config = Some(config);
-        let scale = config.and_then(|c| c.scale).unwrap_or(1.0);
         let transform = config
             .and_then(|c| c.transform)
             .unwrap_or(surface.panel_transform);
@@ -981,7 +980,7 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
         warn!(name, "connector has no modes");
         return;
     };
-    let scale = output_config.scale.unwrap_or(1.0);
+    let scale = output_config.scale();
     let (panel, transform) = match &state.backend {
         Some(Backend::Udev(data)) => match data.devices.get(&id.node) {
             Some(device) => {
@@ -999,7 +998,7 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
             output_config.transform.unwrap_or(Transform::Normal),
         ),
     };
-    let enabled = output_config.enabled.unwrap_or(true);
+    let enabled = output_config.enabled();
 
     // Where the config puts it, else right of the outputs already there.
     let (x, y) = output_config.position.unwrap_or_else(|| {

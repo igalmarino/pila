@@ -16,7 +16,7 @@ use smithay::{
     },
     desktop::layer_map_for_output,
     input::pointer::CursorImageStatus,
-    output::{Mode, Output, PhysicalProperties, Scale as OutputScale, Subpixel},
+    output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{
             timer::{TimeoutAction, Timer},
@@ -179,15 +179,15 @@ pub fn init_winit(
     {
         warn!("nested, only the output's scale applies; mode, position and transform are ignored");
     }
-    let scale = output_config.and_then(|c| c.scale).unwrap_or(1.0);
     output.change_current_state(
         Some(mode),
         Some(Transform::Flipped180),
-        Some(OutputScale::Fractional(scale)),
+        None,
         Some((0, 0).into()),
     );
     output.set_preferred(mode);
     state.space.map_output(&output, (0, 0));
+    state.apply_nested_scale();
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
     // The refreshes missed between frames, by when they start

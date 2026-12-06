@@ -227,9 +227,9 @@ impl Pila {
             .as_ref()
             .map(|backend| backend.output_names())
             .unwrap_or_default();
-        names.iter().any(|name| {
-            !is_internal(name) && self.configured_output_config(name).enabled.unwrap_or(true)
-        })
+        names
+            .iter()
+            .any(|name| !is_internal(name) && self.configured_output_config(name).enabled())
     }
 
     /// The lid's rule on `config`, `name`'s: off while the lid is closed if
