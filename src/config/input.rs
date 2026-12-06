@@ -103,13 +103,15 @@ pub fn check_keymap(kb: &KeyboardConfig) -> Result<(), String> {
     if std::env::var_os("XKB_LOG_LEVEL").is_none() {
         context.set_log_level(xkb::LogLevel::Critical);
     }
+    // What Pila compiles (`state::xkb_config`), field for field.
+    let names = crate::state::xkb_config(kb);
     xkb::Keymap::new_from_names(
         &context,
-        "",
-        &kb.model,
-        &kb.layout,
-        &kb.variant,
-        kb.options.clone(),
+        names.rules,
+        names.model,
+        names.layout,
+        names.variant,
+        names.options,
         xkb::KEYMAP_COMPILE_NO_FLAGS,
     )
     .map(|_| ())
