@@ -93,25 +93,21 @@ impl Pila {
         if after == 0 {
             return;
         }
-        let left = Duration::from_millis(after.into())
-            .saturating_sub(self.cursor_hide.last_pointer_input.elapsed());
-        let inserted = self
-            .loop_handle
-            .insert_source(Timer::from_duration(left), |_, _, state| {
-                let after =
-                    Duration::from_millis(state.config.cursor.hide_after_inactive_ms.into());
-                let rested = state.cursor_hide.last_pointer_input.elapsed();
-                if after.is_zero() {
+        // A new time takes this timer's place (above): it always counts
+        // `rest`.
+        let rest = Duration::from_millis(after.into());
+        let left = rest.saturating_sub(self.cursor_hide.last_pointer_input.elapsed());
+        let inserted =
+            self.loop_handle
+                .insert_source(Timer::from_duration(left), move |_, _, state| {
+                    let rested = state.cursor_hide.last_pointer_input.elapsed();
+                    if rested < rest {
+                        return TimeoutAction::ToDuration(rest - rested);
+                    }
                     state.cursor_hide.timer = None;
-                    return TimeoutAction::Drop;
-                }
-                if rested < after {
-                    return TimeoutAction::ToDuration(after - rested);
-                }
-                state.cursor_hide.timer = None;
-                state.hide_cursor();
-                TimeoutAction::Drop
-            });
+                    state.hide_cursor();
+                    TimeoutAction::Drop
+                });
         match inserted {
             Ok(timer) => self.cursor_hide.timer = Some((timer, after)),
             Err(err) => warn!(?err, "can't time hiding the cursor"),
