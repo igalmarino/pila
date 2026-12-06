@@ -1685,10 +1685,10 @@ Key flows and invariants:
   fitted in the sources' box (`laid_out`), each inset so none touches another, its label on a
   plate at its bottom (`label_plate`), All screens and Region buttons in a row under them; on
   Windows the windows are a list of rows, a small preview at the left and the title, `ROWS`
-  shown, scrolled to the selected one's (`Shown::first_window_row`, with the switcher's
-  `first_shown`; the labels are drawn again as it scrolls). `Layout::tiles` are the places a
-  click picks, each with its source (`Layout::shown`, by index, so an output gone meanwhile just
-  isn't there) and its `Place`; an output gone (`share_picker_output_removed`, from
+  shown, scrolled to the selected one's (`Shown::selected_window`, for `layout` to call the
+  switcher's `first_shown`; the labels are drawn again as it scrolls). `Layout::tiles` are the
+  places a click picks, each a `Tile` with its source (`Tile::source`, by index, so an output gone
+  meanwhile just isn't there) and its `Place`; an output gone (`share_picker_output_removed`, from
   `output_removed`) leaves `Shown::sources` (All screens too, with one output left), the
   selections, by index, kept by what they select (one on it to the first screen), the panel moved
   off it, a region dragged on it dropped (`region_output_removed`), and its preview's textures go
