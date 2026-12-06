@@ -60,7 +60,7 @@ use smithay::{
 };
 use tracing::{debug, info, warn};
 
-use crate::{fill::fill_state, focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, Pila};
+use crate::{focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, Pila};
 
 /// Where X servers put their sockets. Usually created at boot (tmpfiles)
 /// or by the first X server; a minimal system or a container may lack it,
@@ -1210,12 +1210,7 @@ impl XwmHandler for Pila {
         // be maximized or fullscreen before mapping (or whose rules say so)
         // gets that size now.
         self.place_new_window_with(window.clone(), props.clone());
-        let (maximized, fullscreen) = fill_state(&window);
-        if maximized || fullscreen {
-            self.set_fill_state(&window, maximized, fullscreen);
-        } else if props.open_maximized == Some(true) || props.open_fullscreen == Some(true) {
-            self.apply_open_fill(&window, &props);
-        } else {
+        if !self.apply_open_fill(&window, &props) {
             self.x11_window_moved(&window);
         }
         // Filling it raised it again: below the focused window after.

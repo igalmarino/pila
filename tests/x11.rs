@@ -3313,6 +3313,31 @@ fn rules_size_and_fill_x11_windows() {
     pila.wait("fullscreen", |s| {
         x11_window(s, "Full").is_some_and(|w| rect(&w["geometry"]) == (0, 0, 1280, 800))
     });
+    // Maximized before mapping, its rule's fullscreen on top of that, as
+    // for a Wayland window.
+    let id = x.unmapped_window("Full", (100, 100), 0x0000ff, false);
+    let states = [
+        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
+    ];
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            id,
+            x.atom("_NET_WM_STATE"),
+            AtomEnum::ATOM,
+            &states,
+        )
+        .unwrap();
+    x.conn.map_window(id).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("maximized and fullscreen", |s| {
+        s["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["x11_window"] == id && w["fullscreen"] == true && w["maximized"] == true)
+    });
 }
 
 /// An X11 app sets the urgency hint (`WM_HINTS` UrgencyHint) when it wants

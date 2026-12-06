@@ -437,12 +437,13 @@ impl Pila {
             debug!(target: "pila::rules", app_id, w, h, "initial size");
             toplevel.with_pending_state(|state| state.size = Some((w, h).into()));
         }
-        self.apply_open_fill(window, &props);
+        let _ = self.apply_open_fill(window, &props);
     }
 
     /// Maximize or fullscreen a window opening, if its rules say so (on top
-    /// of what the client asked for).
-    pub fn apply_open_fill(&mut self, window: &Window, props: &WindowProps) {
+    /// of what the client asked for). Returns whether it's filled, and so
+    /// placed.
+    pub fn apply_open_fill(&mut self, window: &Window, props: &WindowProps) -> bool {
         let (maximized, fullscreen) = crate::fill::fill_state(window);
         let wanted = (
             maximized || props.open_maximized == Some(true),
@@ -464,6 +465,7 @@ impl Pila {
             // decorations (a title bar). Again, now that it's all known.
             self.set_fill_state(window, maximized, fullscreen);
         }
+        wanted != (false, false)
     }
 
     /// The output called `name` the way an `[[output]]` section names one
