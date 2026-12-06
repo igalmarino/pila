@@ -327,14 +327,11 @@ fn respond(state: &mut Pila, client: &Rc<RefCell<Client>>, line: &[u8]) -> Value
 #[derive(Debug, PartialEq)]
 pub enum Request {
     Version,
-    Windows,
-    Outputs,
-    Workspaces,
-    Keyboard,
-    /// `[colors]`, for clients that look like Pila (a bar's or launcher's theme).
-    Colors,
-    /// The Mod+Tab in progress, for a program that shows it.
-    Switch,
+    /// What an event of this kind tells, asked once: the windows, outputs,
+    /// workspaces, keyboard layouts, `[colors]` (for clients that look like
+    /// Pila), the Mod+Tab in progress, what's capturing the screen (with the
+    /// last capture), whether the config file is in use.
+    State(Kind),
     /// Events of these kinds, from now on.
     Subscribe(Vec<Kind>),
     Focused,
@@ -351,10 +348,6 @@ pub enum Request {
     ForgetScreenShare(Option<String>),
     /// What keeps the screen on now (`idle.rs`).
     IdleInhibitors,
-    /// What's capturing the screen now (`capture_indicator.rs`).
-    Captures,
-    /// Whether the config file is in use, and its warnings.
-    Config,
 }
 
 /// A line of the protocol as a request, or why it isn't one. Reads it and
@@ -369,12 +362,6 @@ pub fn parse_request(line: &[u8]) -> Result<Request, String> {
         .ok_or("a request needs a \"request\" string")?;
     Ok(match name {
         "version" => Request::Version,
-        "windows" => Request::Windows,
-        "outputs" => Request::Outputs,
-        "workspaces" => Request::Workspaces,
-        "keyboard" => Request::Keyboard,
-        "colors" => Request::Colors,
-        "switch" => Request::Switch,
         "subscribe" => Request::Subscribe(match request.get("events") {
             None => Kind::ALL.to_vec(),
             Some(Value::Array(names)) if !names.is_empty() => names
@@ -398,9 +385,10 @@ pub fn parse_request(line: &[u8]) -> Result<Request, String> {
             _ => Some(string_field(&request, "id")?.to_string()),
         }),
         "idle-inhibitors" => Request::IdleInhibitors,
-        "captures" => Request::Captures,
-        "config" => Request::Config,
-        other => return Err(format!("unknown request {other:?}")),
+        other => match Kind::named(other) {
+            Some(kind) => Request::State(kind),
+            None => return Err(format!("unknown request {other:?}")),
+        },
     })
 }
 
@@ -411,15 +399,11 @@ fn handle(
 ) -> Result<Value, String> {
     match request {
         Request::Version => Ok(json!({ "protocol": PROTOCOL, "version": crate::version() })),
-        Request::Windows => Ok(json!({ "protocol": PROTOCOL, "windows": state.ipc_windows() })),
-        Request::Outputs => Ok(json!({ "protocol": PROTOCOL, "outputs": state.ipc_outputs() })),
-        Request::Workspaces => {
-            Ok(json!({ "protocol": PROTOCOL, "workspaces": state.ipc_workspaces() }))
+        Request::State(kind) => {
+            let mut answer = state.kind_body(kind, false);
+            answer.insert("protocol".into(), PROTOCOL.into());
+            Ok(Value::Object(answer))
         }
-        Request::Keyboard => Ok(json!({ "protocol": PROTOCOL, "layouts": state.ipc_layouts() })),
-        Request::Colors => Ok(json!({ "protocol": PROTOCOL, "colors": state.ipc_colors() })),
-        Request::Config => Ok(json!({ "protocol": PROTOCOL, "config": state.ipc_config() })),
-        Request::Switch => Ok(json!({ "protocol": PROTOCOL, "switch": state.ipc_switch() })),
         Request::Subscribe(kinds) => {
             state.subscribe(client, kinds);
             Ok(json!({ "protocol": PROTOCOL }))
@@ -478,11 +462,6 @@ fn handle(
         Request::IdleInhibitors => Ok(json!({
             "protocol": PROTOCOL,
             "idle_inhibitors": state.ipc_idle_inhibitors(),
-        })),
-        Request::Captures => Ok(json!({
-            "protocol": PROTOCOL,
-            "captures": state.ipc_captures(),
-            "last": state.ipc_last_capture(),
         })),
     }
 }
@@ -752,8 +731,18 @@ impl Pila {
 
     /// An event line: `{"event": kind, field: [...]}` (`{...}` for colors).
     fn ipc_event(&mut self, kind: Kind) -> String {
+        let mut event = self.kind_body(kind, true);
+        event.insert("event".into(), kind.name().into());
+        Value::Object(event).to_string()
+    }
+
+    /// What a `kind` event tells, as the request of its name answers it
+    /// too: its field (`Kind::field`), and for captures the last one. The
+    /// windows `settled` (`ipc_windows_settled`) for an event.
+    fn kind_body(&mut self, kind: Kind, settled: bool) -> serde_json::Map<String, Value> {
         let value = match kind {
-            Kind::Windows => Value::Array(self.ipc_windows_settled()),
+            Kind::Windows if settled => Value::Array(self.ipc_windows_settled()),
+            Kind::Windows => Value::Array(self.ipc_windows()),
             Kind::Workspaces => Value::Array(self.ipc_workspaces()),
             Kind::Outputs => Value::Array(self.ipc_outputs()),
             Kind::Keyboard => Value::Array(self.ipc_layouts()),
@@ -762,14 +751,12 @@ impl Pila {
             Kind::Captures => Value::Array(self.ipc_captures()),
             Kind::Config => self.ipc_config(),
         };
-        let mut event = serde_json::Map::new();
-        event.insert("event".into(), kind.name().into());
-        event.insert(kind.field().into(), value);
-        // As the request answers it.
+        let mut body = serde_json::Map::new();
+        body.insert(kind.field().into(), value);
         if kind == Kind::Captures {
-            event.insert("last".into(), self.ipc_last_capture());
+            body.insert("last".into(), self.ipc_last_capture());
         }
-        Value::Object(event).to_string()
+        body
     }
 
     /// The windows, the one being moved or resized with the pointer where it
