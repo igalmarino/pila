@@ -25,7 +25,7 @@
 use crate::i18n::{tr, tr_with};
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeSet, HashMap, HashSet, VecDeque},
     path::Path,
     rc::Rc,
     time::{Duration, Instant},
@@ -118,12 +118,6 @@ impl PromptKey {
             PromptKey::Client(_) => None,
         }
     }
-}
-
-/// A capture permission given in the prompt, until Pila exits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Grant {
-    pub executable: String,
 }
 
 /// A queued prompt waiting for its turn behind another prompt or modal panel.
@@ -219,8 +213,9 @@ pub struct ScenePrompt {
 /// Capture permission state (`Pila::capture_permissions`).
 #[derive(Default)]
 pub struct CapturePermissions {
-    /// Grants given in the prompt, by executable path.
-    grants: Vec<Grant>,
+    /// Capture permissions given in the prompt until Pila exits, by
+    /// executable path.
+    grants: BTreeSet<String>,
     /// Session-only grants for clients whose executable couldn't be read.
     client_grants: HashSet<ClientId>,
     /// Connections whose request the user denied: the next ones that would
@@ -257,7 +252,7 @@ pub enum Decision {
 /// new capture and one going on (`stop_denied_captures`) are held to.
 fn decision(
     rules: &[PermissionRule],
-    grants: &[Grant],
+    grants: &BTreeSet<String>,
     client_grants: &HashSet<ClientId>,
     client: &ClientId,
     executable: Option<&str>,
@@ -270,7 +265,11 @@ fn decision(
 
 /// Evaluate `[[permission]]` rules (last match wins), falling back to the
 /// prompt's grants, then `Ask`.
-pub fn evaluate(rules: &[PermissionRule], grants: &[Grant], executable: Option<&str>) -> Decision {
+pub fn evaluate(
+    rules: &[PermissionRule],
+    grants: &BTreeSet<String>,
+    executable: Option<&str>,
+) -> Decision {
     let Some(exe) = executable else {
         return Decision::Ask;
     };
@@ -283,7 +282,7 @@ pub fn evaluate(rules: &[PermissionRule], grants: &[Grant], executable: Option<&
         Some(PermissionAccess::Allow) => Decision::Allow,
         Some(PermissionAccess::Deny) => Decision::Deny,
         Some(PermissionAccess::Ask) | None => {
-            if grants.iter().any(|g| g.executable == exe) {
+            if grants.contains(exe) {
                 Decision::Allow
             } else {
                 Decision::Ask
@@ -772,11 +771,7 @@ impl Pila {
     }
 
     fn record_capture_grant(&mut self, executable: String) {
-        let grants = &mut self.capture_permissions.grants;
-        if grants.iter().any(|g| g.executable == executable) {
-            return;
-        }
-        grants.push(Grant { executable });
+        self.capture_permissions.grants.insert(executable);
     }
 
     /// Re-evaluate open/queued prompts and active captures when `[permissions]`
@@ -913,11 +908,8 @@ impl Pila {
 
     /// The prompt's grants, for the state dump (`capture_permission_json`).
     fn grants_json(&self) -> Vec<Value> {
-        let mut grants = self.capture_permissions.grants.clone();
-        grants.sort_by(|a, b| a.executable.cmp(&b.executable));
-        grants
-            .into_iter()
-            .map(|g| json!({ "executable": g.executable }))
+        (self.capture_permissions.grants.iter())
+            .map(|executable| json!({ "executable": executable }))
             .collect()
     }
 
@@ -1112,12 +1104,6 @@ mod tests {
         }
     }
 
-    fn grant(executable: &str) -> Grant {
-        Grant {
-            executable: executable.to_string(),
-        }
-    }
-
     #[test]
     fn rules_apply_in_order_and_override_grants() {
         let rules = [
@@ -1125,7 +1111,7 @@ mod tests {
             rule("/usr/bin/grim", PermissionAccess::Allow),
             rule("/usr/bin/wf-*", PermissionAccess::Ask),
         ];
-        let grants = [grant("/usr/bin/wf-recorder"), grant("/usr/bin/secret")];
+        let grants = BTreeSet::from(["/usr/bin/wf-recorder".into(), "/usr/bin/secret".into()]);
         // Explicitly allowed by rule.
         assert_eq!(
             evaluate(&rules, &grants, Some("/usr/bin/grim")),

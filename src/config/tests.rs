@@ -1577,7 +1577,11 @@ fn the_noctalia_preset_puts_noctalia_in_the_default_tools_place() {
         crate::rules::resolve_window(&config.window_rules, "dev.noctalia.Noctalia", "", "");
     assert_eq!(settings.title_bar, Some(true));
     assert_eq!(
-        crate::permissions::evaluate(&config.permission_rules, &[], Some("/usr/bin/noctalia")),
+        crate::permissions::evaluate(
+            &config.permission_rules,
+            &Default::default(),
+            Some("/usr/bin/noctalia"),
+        ),
         crate::permissions::Decision::Allow
     );
     // Noctalia's colors, where its template writes them (the file's own
