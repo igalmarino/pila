@@ -58,6 +58,9 @@ together:
 3. `flake.nix`'s `pila-desktop` package (built by `compat.yml`)
 4. `docs/INSTALL.md` (*Packages for a full session*)
 
+`tests/packaging.rs` checks the four agree (by Arch name: a tool another distro names differently
+goes in its `arch_name`).
+
 # Arch package (AUR)
 
 `packaging/aur/pila-git` holds `PKGBUILD` and `.SRCINFO` (test locally with `makepkg -f`).
