@@ -275,9 +275,9 @@ impl Pila {
     /// it gets the pointer.
     pub fn switcher_view_covers(&self, location: Point<f64, Logical>) -> bool {
         self.switcher_view.shown()
-            && self
-                .switcher_layout()
-                .is_some_and(|(rect, ..)| rect.to_f64().contains(location))
+            && self.switcher_layout().is_some_and(|(rect, ..)| {
+                crate::panel::with_border(rect).to_f64().contains(location)
+            })
     }
 
     /// The window of the tile at `location` (global), if the switcher is

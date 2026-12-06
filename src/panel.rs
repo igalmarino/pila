@@ -169,10 +169,7 @@ pub fn frame(
         1.0,
         scale,
     );
-    let outer = Rectangle::new(
-        rect.loc - Point::from((BORDER, BORDER)),
-        rect.size + Size::from((2 * BORDER, 2 * BORDER)),
-    );
+    let outer = with_border(rect);
     let border = solid_buffer(&mut buffers.border, outer.size, rgb(colors.hover));
     let border = crate::render::solid_element(
         renderer,

@@ -255,6 +255,38 @@ fn an_activation_during_mod_tab_ends_the_switch() {
     });
 }
 
+/// The switcher's border is part of it: the pointer over it reaches
+/// nothing below, nor over the shortcuts cheatsheet's.
+#[test]
+fn the_pointer_over_a_panels_border_reaches_nothing_below() {
+    let (mut pila, client, _) = windows(&["a", "b"]);
+    client.window("big").size(1270, 760).create();
+    pila.wait_focus("big");
+    pila.settle();
+    pila.key_press("Super");
+    pila.key("Tab");
+    let state = pila.wait("the switcher", |s| s["switcher_view"]["shown"] == true);
+    let (x, y, _, h) = rect(&state["switcher_view"]["rect"]);
+    // Its 1 px border, left of it.
+    pila.move_to(x as f64 - 0.5, (y + h / 2) as f64);
+    pila.stays(
+        "nothing under the border",
+        Duration::from_millis(200),
+        |s| s["pointer"]["focus"].is_null(),
+    );
+    pila.key_release("Super");
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+    pila.combo("Super+Shift+slash");
+    let state = pila.wait("the cheatsheet", |s| s["shortcuts_view"]["shown"] == true);
+    let (x, y, _, h) = rect(&state["shortcuts_view"]["rect"]);
+    pila.move_to(x as f64 - 0.5, (y + h / 2) as f64);
+    pila.stays(
+        "nothing under the border",
+        Duration::from_millis(200),
+        |s| s["pointer"]["focus"].is_null(),
+    );
+}
+
 /// A window only passed over during Mod+Tab keeps its urgency: the user
 /// didn't stop there. The one switched to loses it.
 #[test]

@@ -834,7 +834,7 @@ impl Pila {
     /// it gets the pointer.
     pub fn shortcuts_view_covers(&self, location: Point<f64, Logical>) -> bool {
         self.shortcuts_layout()
-            .is_some_and(|(rect, ..)| rect.to_f64().contains(location))
+            .is_some_and(|(rect, ..)| crate::panel::with_border(rect).to_f64().contains(location))
     }
 
     /// For the state dump: whether it's shown, as what, where and its rows.
