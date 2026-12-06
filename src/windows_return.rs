@@ -89,12 +89,7 @@ impl Pila {
         };
         // Those off the screen too (minimized, on another workspace), at the
         // place they come back to.
-        let windows: Vec<Window> = self
-            .space
-            .elements()
-            .chain(self.off_space_windows())
-            .cloned()
-            .collect();
+        let windows: Vec<Window> = self.all_windows().cloned().collect();
         for window in &windows {
             let Some((loc, geo)) = self.place_and_rect(window) else {
                 continue;
@@ -169,12 +164,7 @@ impl Pila {
     /// Outputs came (or changed): windows noted as having left one of
     /// them go back, if still where they were put.
     pub(crate) fn bring_windows_back(&mut self) {
-        let windows: Vec<(Window, bool)> = self
-            .space
-            .elements()
-            .map(|w| (w.clone(), true))
-            .chain(self.off_space_windows().map(|w| (w.clone(), false)))
-            .collect();
+        let windows: Vec<(Window, bool)> = self.all_windows_placed();
         let mut moved = false;
         for (window, on_space) in windows {
             let Some(note) = left(&window).0.borrow().clone() else {
@@ -292,12 +282,7 @@ impl Pila {
             handle.set_location(pointer + delta.to_f64());
             self.pointer_focus_stale = true;
         }
-        let windows: Vec<(Window, bool)> = self
-            .space
-            .elements()
-            .map(|w| (w.clone(), true))
-            .chain(self.off_space_windows().map(|w| (w.clone(), false)))
-            .collect();
+        let windows: Vec<(Window, bool)> = self.all_windows_placed();
         let mut followed = Vec::new();
         for (window, on_space) in windows {
             let loc = if on_space {

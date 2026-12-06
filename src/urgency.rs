@@ -74,9 +74,6 @@ impl Pila {
 
     /// The windows on any workspace that are urgent.
     pub fn urgent_windows(&self) -> impl Iterator<Item = &Window> {
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
-            .filter(|window| is_urgent(window))
+        self.all_windows().filter(|window| is_urgent(window))
     }
 }

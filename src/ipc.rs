@@ -830,9 +830,7 @@ impl Pila {
 
     /// Managed windows, mapped ones back to front, then those off the `Space`.
     fn ipc_windows(&self) -> Vec<Value> {
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
+        self.all_windows()
             .filter(|w| !is_override_redirect(w))
             .filter_map(|w| self.ipc_window(w))
             .collect()
@@ -939,9 +937,7 @@ impl Pila {
 
     fn ipc_workspaces(&self) -> Vec<Value> {
         let managed: Vec<usize> = self
-            .space
-            .elements()
-            .chain(self.off_space_windows())
+            .all_windows()
             .filter(|w| !is_override_redirect(w))
             .map(|w| self.workspace_of(w))
             .collect();

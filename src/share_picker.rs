@@ -767,9 +767,7 @@ impl Pila {
                 self.window_for_surface(surface)
             }
             crate::portal::ParentWindow::X11(id) => self
-                .space
-                .elements()
-                .chain(self.off_space_windows())
+                .all_windows()
                 .find(|w| w.x11_surface().is_some_and(|x| x.window_id() == *id))
                 .cloned(),
         }

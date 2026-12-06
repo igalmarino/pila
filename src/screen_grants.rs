@@ -182,15 +182,11 @@ impl Pila {
                 Rectangle::new((*x, *y).into(), (*width, *height).into()),
             ),
             Shared::Window { app_id, title } => {
-                let window = self
-                    .space
-                    .elements()
-                    .chain(self.off_space_windows())
-                    .find(|w| {
-                        shareable(w)
-                            && foreign_toplevel::app_id(w) == *app_id
-                            && foreign_toplevel::title(w) == *title
-                    })?;
+                let window = self.all_windows().find(|w| {
+                    shareable(w)
+                        && foreign_toplevel::app_id(w) == *app_id
+                        && foreign_toplevel::title(w) == *title
+                })?;
                 Target::Toplevel(foreign_toplevel::identifier(window)?)
             }
         };

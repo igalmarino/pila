@@ -625,9 +625,7 @@ impl Pila {
             Some(KeyboardFocus::X11(_))
         );
         let windows: Vec<Window> = self
-            .space
-            .elements()
-            .chain(self.off_space_windows())
+            .all_windows()
             .filter(|w| w.x11_surface().is_some())
             .cloned()
             .collect();
@@ -649,10 +647,7 @@ impl Pila {
     /// Whether any X11 window is managed or shown, minimized ones and
     /// menus included.
     fn has_x11_windows(&self) -> bool {
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
-            .any(|w| w.x11_surface().is_some())
+        self.all_windows().any(|w| w.x11_surface().is_some())
     }
 
     /// With `[xwayland] idle-timeout`, while Xwayland runs with no X11
@@ -817,9 +812,7 @@ impl Pila {
     /// The managed window (mapped, minimized or on another workspace) for
     /// an X11 surface.
     pub fn window_for_x11(&self, surface: &X11Surface) -> Option<Window> {
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
+        self.all_windows()
             .find(|w| w.x11_surface() == Some(surface))
             .cloned()
     }

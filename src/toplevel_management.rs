@@ -245,9 +245,7 @@ impl Pila {
         // The focused window last: a listener sees the old one deactivate
         // before the new one activates.
         let mut windows: Vec<Window> = self
-            .space
-            .elements()
-            .chain(self.off_space_windows())
+            .all_windows()
             .filter(|w| Some(*w) != focused.as_ref())
             .cloned()
             .collect();

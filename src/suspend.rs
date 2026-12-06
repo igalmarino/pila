@@ -67,12 +67,7 @@ impl Pila {
     pub(crate) fn update_suspensions(&mut self) {
         let now = Instant::now();
         let previewed = self.overview_open() || self.switcher_view.shown();
-        let windows: Vec<(Window, bool)> = self
-            .space
-            .elements()
-            .map(|w| (w.clone(), true))
-            .chain(self.off_space_windows().map(|w| (w.clone(), false)))
-            .collect();
+        let windows: Vec<(Window, bool)> = self.all_windows_placed();
         let mut next: Option<Instant> = None;
         for (window, on_space) in windows {
             let Some(toplevel) = window.toplevel() else {

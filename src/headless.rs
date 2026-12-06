@@ -979,9 +979,7 @@ fn broken_input(state: &Pila) -> Option<String> {
     };
     // Popups open on windows (mapped, minimized or parked) and layer surfaces.
     let mut roots: Vec<_> = state
-        .space
-        .elements()
-        .chain(state.off_space_windows())
+        .all_windows()
         .filter_map(|w| w.wl_surface().map(|s| s.into_owned()))
         .collect();
     for output in state.space.outputs() {

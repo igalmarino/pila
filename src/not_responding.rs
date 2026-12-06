@@ -123,9 +123,7 @@ impl Pila {
     /// A Wayland app answered: every window of it is responding.
     pub fn shell_client_answered(&mut self, client: &ShellClient) {
         let windows: Vec<Window> = self
-            .space
-            .elements()
-            .chain(self.off_space_windows())
+            .all_windows()
             .filter(|w| w.toplevel().is_some_and(|t| t.client() == *client))
             .cloned()
             .collect();

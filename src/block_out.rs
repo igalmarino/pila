@@ -323,9 +323,7 @@ impl Pila {
             return None;
         }
         let (pid, transient_for) = (surface.pid(), surface.is_transient_for());
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
+        self.all_windows()
             .filter(|other| {
                 other.x11_surface().is_some_and(|app| {
                     !app.is_override_redirect()
@@ -341,14 +339,10 @@ impl Pila {
     /// on it or off it, or with pictures that hold one (a ghost's, which
     /// outlasts it): the slide's pictures may show it.
     fn blocked_off_scene(&self, scene: &Scene) -> bool {
-        scene.slide.as_ref().is_some_and(|slide| {
-            slide.holds_blocked
-                || self
-                    .space
-                    .elements()
-                    .chain(self.off_space_windows())
-                    .any(window_blocked)
-        })
+        scene
+            .slide
+            .as_ref()
+            .is_some_and(|slide| slide.holds_blocked || self.all_windows().any(window_blocked))
     }
 
     /// Whether `scene` shows a drag's icon from an app (a client) with a
@@ -357,9 +351,7 @@ impl Pila {
         let Some(client) = scene.dnd_icon.as_ref().and_then(|(icon, _)| icon.client()) else {
             return false;
         };
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
+        self.all_windows()
             .filter(|window| window_blocked(window))
             .any(|window| {
                 window

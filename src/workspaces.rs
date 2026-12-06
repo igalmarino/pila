@@ -129,6 +129,20 @@ impl Pila {
             .chain(self.windows.minimized.iter())
     }
 
+    /// Every mapped window Pila manages, on the `Space` (back to front) or
+    /// off it (`off_space_windows`); not the unmapped ones.
+    pub fn all_windows(&self) -> impl Iterator<Item = &Window> {
+        self.space.elements().chain(self.off_space_windows())
+    }
+
+    /// `all_windows`, each with whether it's on the `Space`, for a loop
+    /// that changes them.
+    pub fn all_windows_placed(&self) -> Vec<(Window, bool)> {
+        let on_space = self.space.elements().map(|w| (w.clone(), true));
+        let off_space = self.off_space_windows().map(|w| (w.clone(), false));
+        on_space.chain(off_space).collect()
+    }
+
     /// Go to the workspace `target` names (a binding or gesture).
     pub fn go_to_workspace(&mut self, target: WorkspaceTarget) {
         if let Some(index) = self.resolve_workspace(target) {

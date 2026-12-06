@@ -413,9 +413,7 @@ fn handle(state: &mut Pila, request: &Value) -> Result<Value, String> {
 /// A window, mapped or not, by its app id.
 fn window_by_app_id(state: &Pila, app_id: &str) -> Result<smithay::desktop::Window, String> {
     state
-        .space
-        .elements()
-        .chain(state.off_space_windows())
+        .all_windows()
         .find(|w| crate::foreign_toplevel::app_id(w) == app_id)
         .cloned()
         .ok_or_else(|| format!("no window {app_id:?}"))

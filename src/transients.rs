@@ -139,10 +139,7 @@ impl Pila {
 
     /// Managed windows, on the `Space` (back to front) or off it.
     fn managed_windows(&self) -> impl Iterator<Item = &Window> {
-        self.space
-            .elements()
-            .chain(self.off_space_windows())
-            .filter(|w| !is_override_redirect(w))
+        self.all_windows().filter(|w| !is_override_redirect(w))
     }
 
     /// The managed windows, boxed, for `is_parent_of`.
