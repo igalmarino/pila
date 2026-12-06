@@ -600,11 +600,6 @@ impl Client {
         self.lock().expecting_error = true;
     }
 
-    /// Whether pila offers a global.
-    pub fn has_global(&self, interface: &str) -> bool {
-        self.lock().globals.iter().any(|(_, i, _)| i == interface)
-    }
-
     /// A new window builder; `app_id` is also its title unless set.
     pub fn window(&self, app_id: &str) -> WindowBuilder<'_> {
         WindowBuilder {

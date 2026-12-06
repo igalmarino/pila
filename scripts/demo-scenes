@@ -36,9 +36,8 @@ import pila_control  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 FPS = 60
-# Pila's title bar and its buttons (decoration.rs), in logical pixels.
+# Pila's title bar (decoration.rs), in logical pixels.
 TITLE_BAR = 28
-BUTTON = 36
 # Where the repository lives, for the last caption.
 URL = "github.com/igalmarino/pila"
 # weston-simple-egl's window, by its title: it draws all the time, so a live
@@ -193,12 +192,6 @@ def title_bar(w, from_right=170):
     """A point on a window's title bar, left of its buttons."""
     g = w["geometry"]
     return g["x"] + g["w"] - from_right, g["y"] - TITLE_BAR / 2
-
-
-def title_button(w, n):
-    """The center of a title bar button: 1 close, 2 maximize, 3 minimize."""
-    g = w["geometry"]
-    return g["x"] + g["w"] - BUTTON * n + BUTTON / 2, g["y"] - TITLE_BAR / 2
 
 
 def reloaded():

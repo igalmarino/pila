@@ -82,6 +82,8 @@ uploading `pila-apps/` on failure). A behavior that only real apps show gets a s
 stdlib Python; its control-socket client, `scripts/pila_control.py` (not installed), is
 `scripts/demo-scenes`' too: a request Pila refuses (`ok: false`) or leaves unanswered stops the
 run.
+`PILA_APPS_RUST_LOG` sets the `RUST_LOG` of the Pila it runs (default
+`info,pila=debug,pila::frames=info`), as `PILA_TEST_LOG` does for the tests.
 
 - **Window drag/click checks (`gtk4`, `foot`, `kitty`, `weston-terminal`, `xterm`):** verifies
   title-bar drags (Pila's or the app's own) and `Mod` + drags move windows by the exact pointer

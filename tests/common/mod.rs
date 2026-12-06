@@ -18,7 +18,7 @@ pub mod tray;
 use std::{
     io::{BufRead, BufReader, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
@@ -802,8 +802,4 @@ pub fn stacking(state: &Value) -> Vec<String> {
         .iter()
         .map(|w| w["app_id"].as_str().unwrap().to_string())
         .collect()
-}
-
-pub fn path_exists(path: &Path) -> bool {
-    path.exists()
 }

@@ -122,15 +122,13 @@ if [ "${1:-}" = "--workload" ]; then
         fi
         quit_pila' EXIT
 
-    terminal="${PILA_CHECK_TERMINAL:-}"
-    if [ -z "$terminal" ]; then
-        for candidate in kitty foot; do
-            if command -v "$candidate" >/dev/null; then
-                terminal=$candidate
-                break
-            fi
-        done
-    fi
+    terminal=
+    for candidate in kitty foot; do
+        if command -v "$candidate" >/dev/null; then
+            terminal=$candidate
+            break
+        fi
+    done
     # A terminal running `$@`.
     run_terminal() {
         case "$terminal" in
@@ -622,14 +620,12 @@ PNG
     size = [1000, 700]
     blur = true
 EOF
-    export PILA_CHECK_CONFIG="$config"
-    # Where pila's log goes (absolute: the workload runs elsewhere).
+    # Where pila's log goes.
     if $nested; then
         log="$out/pila-check.log"
     else
         log="$out/pila-tty.log"
     fi
-    export PILA_CHECK_LOG="$log"
     export RUST_LOG="info,pila::frames=debug,pila::animation=debug,pila::rules=debug,pila::blur=debug${PILA_CHECK_RUST_LOG:+,$PILA_CHECK_RUST_LOG}"
 
     if [ -n "${PILA_CHECK_RUST_LOG:-}" ]; then
