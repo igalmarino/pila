@@ -115,6 +115,27 @@ fn mod_right_drag_resizes_from_the_nearest_corner() {
     assert!(client.buttons().is_empty());
 }
 
+/// A Mod+right drag from the right half that goes on past the window's
+/// left edge leaves it at its smallest, as on the way there: a width below
+/// zero isn't asked of anything on the way (it ended debug builds).
+#[test]
+fn a_mod_right_drag_past_the_opposite_edge_leaves_the_window_at_its_smallest() {
+    let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
+    pila.move_to((x + w - 50) as f64, (y + h - 50) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.move_to(0.0, 0.0);
+    pila.wait("at its smallest", |s| {
+        let (_, _, rw, rh) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        rw < w && rh < h
+    });
+    pila.release("right");
+    pila.key_release("Super");
+    client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
+    assert!(pila.alive());
+}
+
 /// A window its app unmaps while it's being resized gets no configure when
 /// the resize ends: an unmapped toplevel must commit again first, and an
 /// app answering it would map itself again (a window Pila lost track of).

@@ -213,8 +213,12 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             new_window_height = (self.initial_rect.size.h as f64 + delta.y) as i32;
         }
 
-        self.last_window_size =
-            crate::fill::resize_size(&self.window, (new_window_width, new_window_height).into());
+        // Past the opposite edge the pointer would make it negative: no
+        // `Size` is (`resize_size` then brings it to the window's minimum).
+        self.last_window_size = crate::fill::resize_size(
+            &self.window,
+            (new_window_width.max(0), new_window_height.max(0)).into(),
+        );
         self.apply_size(data);
     }
 
