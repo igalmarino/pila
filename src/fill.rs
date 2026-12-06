@@ -150,15 +150,9 @@ impl Pila {
 
         if maximized || fullscreen {
             if let (Some(loc), false) = (mapped_loc, was_maximized || was_fullscreen) {
-                // The size it was last asked for, which it may not have drawn
-                // yet (a quick unmaximize, then fullscreen): what it has
-                // drawn may still be a filled one.
-                let size = window
-                    .toplevel()
-                    .and_then(|t| t.with_pending_state(|s| s.size))
-                    .filter(|size| size.w > 0 && size.h > 0)
-                    .unwrap_or_else(|| window.geometry().size);
-                *restore.borrow_mut() = Some(Rectangle::new(loc, size));
+                // What it has drawn may still be a filled size (a quick
+                // unmaximize, then fullscreen).
+                *restore.borrow_mut() = Some(Rectangle::new(loc, asked_size(window)));
             }
             // A snapped window returns to where it was before snapping; one
             // going fullscreen from its side returns to its side
@@ -489,6 +483,24 @@ pub fn fill_state(window: &Window) -> (bool, bool) {
             )
         })
     })
+}
+
+/// The size `window` was last asked for, which it may not have drawn yet:
+/// an xdg toplevel's pending size, an X11 window's last configure (without
+/// its frame), else what it shows.
+pub fn asked_size(window: &Window) -> Size<i32, Logical> {
+    let pending = window
+        .toplevel()
+        .and_then(|t| t.with_pending_state(|s| s.size));
+    let configured = || {
+        window
+            .x11_surface()
+            .map(|x11| (x11.last_configure() - x11.frame_extents()).size)
+    };
+    pending
+        .or_else(configured)
+        .filter(|size| size.w > 0 && size.h > 0)
+        .unwrap_or_else(|| window.geometry().size)
 }
 
 fn set_state(

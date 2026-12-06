@@ -357,18 +357,8 @@ impl Pila {
     /// last asked to have (or has).
     pub fn window_rect(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         let loc = self.space.element_location(window)?;
-        // An X11 window's: the one it was last configured to, which it may
-        // not have drawn yet (two quick keyboard resizes in a row).
-        let asked = window
-            .x11_surface()
-            .map(|x11| (x11.last_configure() - x11.frame_extents()).size)
-            .filter(|size| !size.is_empty());
-        let size = window
-            .toplevel()
-            .and_then(|t| t.with_pending_state(|s| s.size))
-            .or(asked)
-            .unwrap_or_else(|| window.geometry().size);
-        Some(Rectangle::new(loc, size))
+        // What it may not have drawn yet (two quick keyboard resizes).
+        Some(Rectangle::new(loc, crate::fill::asked_size(window)))
     }
 
     /// Give a window this geometry (location and size), tiled to `side` or

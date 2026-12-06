@@ -404,6 +404,8 @@
   took the focus back.
 - **Fixed:** the hot corner stays off over a fullscreen window with a window kept on top above it
   (a picture in picture), as the panels stay hidden.
+- **Fixed:** an X11 window unmaximized and made fullscreen in quick succession (as Wine games do)
+  comes back from fullscreen at its own size, not the size of the whole screen.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

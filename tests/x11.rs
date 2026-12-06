@@ -1105,6 +1105,60 @@ fn unfilling_an_x11_window_that_isnt_filled_leaves_it_where_it_is() {
     });
 }
 
+/// An X11 window unmaximized and made fullscreen before X has resized it
+/// comes back from fullscreen at the size it was unmaximized to, not the
+/// maximized size X still had: the size Pila last asked for, as for a
+/// Wayland window.
+#[test]
+fn an_x11_window_unmaximized_then_fullscreen_comes_back_at_its_size() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (400, 300), 0xff0000);
+    pila.wait_focus("XApp");
+    x.net_wm_state(
+        id,
+        true,
+        &[
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+        ],
+    );
+    pila.wait("maximized", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["maximized"] == true)
+    });
+    pila.settle();
+    // Both in one go: Pila reads the second before X has the first's size.
+    let max = [
+        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
+    ];
+    let full = x.atom("_NET_WM_STATE_FULLSCREEN");
+    let state = x.atom("_NET_WM_STATE");
+    for data in [[0, max[0], max[1], 1, 0], [1, full, 0, 1, 0]] {
+        x.conn
+            .send_event(
+                false,
+                x.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                ClientMessageEvent::new(32, id, state, data),
+            )
+            .unwrap();
+    }
+    x.conn.flush().unwrap();
+    pila.wait("fullscreen", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["fullscreen"] == true && w["maximized"] == false)
+    });
+    x.net_wm_state(id, false, &["_NET_WM_STATE_FULLSCREEN"]);
+    pila.wait("back at its size", |s| {
+        x11_window(s, "XApp").is_some_and(|w| {
+            let (_, _, width, height) = rect(&w["geometry"]);
+            w["fullscreen"] == false && (width, height) == (400, 300)
+        })
+    });
+}
+
 /// `_NET_ACTIVE_WINDOW`: an X11 app brings a window of its own to the front
 /// while one of its windows has the focus; asked for while another app has
 /// it, the window is only marked urgent.
