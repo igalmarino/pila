@@ -1653,7 +1653,12 @@ impl Pila {
     ) {
         let (maximized, fullscreen) = f(surface.is_maximized(), surface.is_fullscreen());
         match self.window_for_x11(surface) {
-            Some(window) => self.set_fill_state(&window, maximized, fullscreen),
+            // As for a Wayland window: a state it's already in changes
+            // nothing (Smithay passes on an unfullscreen of a window that
+            // isn't).
+            Some(window) => {
+                self.request_fill_state(&window, maximized, fullscreen);
+            }
             None => {
                 let _ = surface.set_maximized(maximized);
                 let _ = surface.set_fullscreen(fullscreen);

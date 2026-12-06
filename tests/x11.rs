@@ -1071,6 +1071,40 @@ fn x11_state_toggles_and_states_set_before_mapping_hold() {
     });
 }
 
+/// `_NET_WM_STATE` removing fullscreen or maximized from an X11 window that
+/// is neither changes nothing, as the same request does for a Wayland
+/// window: it jumped to two thirds of the output, centered.
+#[test]
+fn unfilling_an_x11_window_that_isnt_filled_leaves_it_where_it_is() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (400, 300), 0xff0000);
+    let focused = pila.wait_focus("XApp");
+    let opened = rect(&window_in(&focused, "XApp").unwrap()["geometry"]);
+    pila.combo("Super+Shift+Right");
+    pila.combo("Super+Shift+Down");
+    // In the bottom right quarter: both corners moved.
+    let moved = pila.wait("snapped", |s| {
+        let now = rect(&window_in(s, "XApp").unwrap()["geometry"]);
+        now.0 != opened.0 && now.1 != opened.1
+    });
+    let before = rect(&window_in(&moved, "XApp").unwrap()["geometry"]);
+    x.net_wm_state(id, false, &["_NET_WM_STATE_FULLSCREEN"]);
+    x.net_wm_state(
+        id,
+        false,
+        &[
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+        ],
+    );
+    pila.stays("where it was", Duration::from_millis(300), |s| {
+        rect(&window_in(s, "XApp").unwrap()["geometry"]) == before
+    });
+}
+
 /// `_NET_ACTIVE_WINDOW`: an X11 app brings a window of its own to the front
 /// while one of its windows has the focus; asked for while another app has
 /// it, the window is only marked urgent.

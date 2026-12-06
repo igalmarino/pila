@@ -391,6 +391,8 @@
 - **Fixed:** `pila.log` no longer ends with a note that it reached its size limit when it didn't.
 - **Fixed:** on bare metal, a degamma table or color matrix another session (KWin, gamescope)
   left on a monitor no longer tints Pila's colors.
+- **Fixed:** an X11 app taking fullscreen off a window that isn't fullscreen (a floating or
+  snapped one) no longer moves it to two thirds of the screen, centered.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.
