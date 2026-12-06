@@ -115,7 +115,7 @@ impl Pila {
         self.space
             .elements()
             .rev()
-            .filter(|w| !is_override_redirect(w))
+            .filter(|w| !is_x11_menu(w))
             .filter(|w| !is_always_on_top(w) || fill_state(w).1)
             .find(|w| self.window_output(w).as_ref() == Some(output))
             .filter(|w| fill_state(w).1)

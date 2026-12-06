@@ -548,6 +548,79 @@ fn a_managed_x11_menu_stays_above_a_window_kept_on_top() {
     wait_x_stacking_agrees(&mut pila, &x);
 }
 
+/// A menu over a fullscreen X11 window, override-redirect or mapped through
+/// the window manager (as Java maps its menus and tooltips), leaves the
+/// output to that window: the Top layer's panel stays under it.
+#[test]
+fn an_x11_menu_over_a_fullscreen_window_leaves_the_panel_under_it() {
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
+    };
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let panel = pila.client();
+    let spec = common::protocols::LayerSpec {
+        layer: Layer::Top,
+        anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+        size: (0, 30),
+        exclusive_zone: 30,
+        ..Default::default()
+    };
+    let (bar, _layer) = panel.layer_surface("bar", &spec, [255, 0, 255, 0]);
+    panel.wait_surface_configured(bar);
+    let parent = x.window("XParent", (400, 300), 0x0000ff);
+    pila.wait_focus("XParent");
+    x.net_wm_state(parent, true, &["_NET_WM_STATE_FULLSCREEN"]);
+    pila.wait("fullscreen", |s| {
+        window_in(s, "XParent").unwrap()["fullscreen"] == true
+    });
+    // Where the panel is, away from the menus.
+    let (px, py) = (1270.0, 10.0);
+    pila.wait_pixel(px, py, [0, 0, 255, 255]);
+
+    let menu = x.menu((100, 300), (150, 100));
+    pila.wait("the override-redirect menu", |s| {
+        s["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["override_redirect"] == true && w["mapped"] == true)
+    });
+    pila.settle();
+    assert_eq!(
+        pila.pixel(px, py),
+        [0, 0, 255, 255],
+        "the panel over the window"
+    );
+    x.conn.unmap_window(menu).unwrap();
+    x.conn.flush().unwrap();
+
+    let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
+    x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_POPUP_MENU");
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            popup,
+            AtomEnum::WM_TRANSIENT_FOR,
+            AtomEnum::WINDOW,
+            &[parent],
+        )
+        .unwrap();
+    x.conn.map_window(popup).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the managed menu shown", |s| {
+        window_in(s, "XPopup").is_some_and(|w| w["mapped"] == true)
+    });
+    pila.settle();
+    assert_eq!(
+        pila.pixel(px, py),
+        [0, 0, 255, 255],
+        "the panel over the window"
+    );
+}
+
 /// An X11 window asking to be above (`_NET_WM_STATE_ABOVE`, which any X11
 /// app may) doesn't cover a fullscreen window that has the focus (a game):
 /// it stays below it until that one loses the focus.

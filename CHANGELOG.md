@@ -128,8 +128,9 @@
   wrote to the window (minimized, kept on top, on all workspaces, urgent) when its app withdraws
   it, as the window manager standard asks.
 - **Fixed:** X11 menus, tooltips and combo lists that go through the window manager (Java apps,
-  JetBrains IDEs) got a title bar and the keyboard, and showed in Mod+Tab, the overview and
-  taskbars; they're now treated as popups.
+  JetBrains IDEs) got a title bar and the keyboard, showed in Mod+Tab, the overview and
+  taskbars, and one open over a fullscreen window brought the panels and the hot corner back over
+  it; they're now treated as popups.
 - **Fixed:** a window that opened maximized or fullscreen while no monitor was connected opened
   floating; it now fills the next monitor connected.
 - **Fixed:** a screen locker started with no monitor connected could wait forever to be told the
