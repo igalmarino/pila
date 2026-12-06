@@ -144,9 +144,9 @@ Key flows and invariants:
   the layout names and the one in use, for `pila msg keyboard` and its events;
   `switch_layout` (`switch-layout`, which runs while locked) steps with wrap-around or picks a
   number (one past the last does nothing). While a virtual keyboard's keymap stands in, the
-  physical keyboard's count: its names as the virtual one took over
-  (`InputState::layout_names`) and the layout saved to come back to (`saved_layout`), which a
-  switch changes instead.
+  physical keyboard's count: its names as the virtual one took over and the layout saved to come
+  back to (`saved_layout`, kept with the rest of what the swap resets), which a switch changes
+  instead.
 - **Virtual keyboards** (`virtual_keyboard.rs`, zwp_virtual_keyboard_v1): Smithay hands
   their events in like a device's, and they are keyboards: keys go through
   `process_input_event` (bindings, `suppressed_keys`, idle activity) with the device's own
@@ -2418,7 +2418,7 @@ Key flows and invariants:
   `set_output_power`) diffs and emits full snapshots, holding `grabbed_window` geometry at
   `Subscribers::settled` until drags end. Keyboard layouts check every loop iteration via
   `send_keyboard_events` (`keyboard_layouts_are`, reading `keyboard_layout.rs`; while a virtual
-  keymap is active, physical `InputState::layout_names` / `saved_layout` remain authoritative).
+  keymap is active, the physical keyboard's names and layout, `saved_layout`, remain authoritative).
   `send_colors_event` (`ipc_colors`, `hex`) fires on `apply_config` color changes, and
   `send_switch_events` fires immediately on window-switch changes.
 - **Maximize/fullscreen** (`fill.rs`): the state lives in the toplevel's *pending* xdg state

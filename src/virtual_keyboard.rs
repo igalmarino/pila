@@ -54,10 +54,13 @@ pub struct ActiveKeymap {
     saved: SavedKeyboardState,
 }
 
-/// What a keymap swap resets, from before the first virtual keymap.
-#[derive(Clone, Copy)]
+/// What a keymap swap resets, from before the first virtual keymap; and
+/// the physical keyboard's layout names then, told while the virtual keymap
+/// is in place (`keyboard_layout.rs`).
+#[derive(Clone)]
 struct SavedKeyboardState {
     layout: Layout,
+    layout_names: Vec<String>,
     caps_lock: bool,
     num_lock: bool,
 }
@@ -314,7 +317,7 @@ impl Pila {
             return self.restore_configured_keymap();
         }
         let saved = match &self.input.virtual_keymap {
-            Some(active) => active.saved,
+            Some(active) => active.saved.clone(),
             None => self.keyboard_state(),
         };
         if let Err(err) = keyboard.set_keymap_from_keymap_file(self, keymap.clone()) {
@@ -368,10 +371,9 @@ impl Pila {
                 .collect();
             (xkb.active_layout(), names)
         });
-        // Told while the virtual keymap is in place (`keyboard_layout.rs`).
-        self.input.layout_names = names;
         SavedKeyboardState {
             layout,
+            layout_names: names,
             caps_lock: mods.caps_lock,
             num_lock: mods.num_lock,
         }
@@ -410,9 +412,10 @@ impl Pila {
 
 impl Pila {
     /// The physical keyboard's layout while a virtual keyboard's keymap is in
-    /// place: the one it comes back to.
-    pub fn saved_layout(&self) -> Option<Layout> {
-        self.input.virtual_keymap.as_ref().map(|a| a.saved.layout)
+    /// place, the one it comes back to, and its layouts' names.
+    pub fn saved_layout(&self) -> Option<(Layout, &[String])> {
+        let saved = &self.input.virtual_keymap.as_ref()?.saved;
+        Some((saved.layout, &saved.layout_names))
     }
 
     /// Change the layout the physical keyboard comes back to; `false` when no

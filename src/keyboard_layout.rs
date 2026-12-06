@@ -13,8 +13,8 @@ use crate::{config::LayoutTarget, Pila};
 impl Pila {
     /// The physical keyboard's layout names, and the one in use (from 0).
     pub fn keyboard_layouts(&mut self) -> (Vec<String>, usize) {
-        if let Some(saved) = self.saved_layout() {
-            return (self.input.layout_names.clone(), saved.0 as usize);
+        if let Some((layout, names)) = self.saved_layout() {
+            return (names.to_vec(), layout.0 as usize);
         }
         let Some(keyboard) = self.seat.get_keyboard() else {
             return (Vec::new(), 0);
@@ -32,8 +32,8 @@ impl Pila {
     /// Whether the physical keyboard's layouts are still `names`, with
     /// `active` in use (`keyboard_layouts`, without building them anew).
     pub fn keyboard_layouts_are(&mut self, names: &[String], active: usize) -> bool {
-        if let Some(saved) = self.saved_layout() {
-            return saved.0 as usize == active && self.input.layout_names == names;
+        if let Some((layout, saved_names)) = self.saved_layout() {
+            return layout.0 as usize == active && saved_names == names;
         }
         let Some(keyboard) = self.seat.get_keyboard() else {
             return names.is_empty() && active == 0;
