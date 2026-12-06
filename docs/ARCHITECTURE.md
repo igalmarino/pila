@@ -167,8 +167,9 @@ Key flows and invariants:
   holds the key, whose own release reaches the focus. The modifiers it sends echo those of the
   keys it got, maybe after their release, and go with the keys it hands back then (a quick Ctrl+a it answers late is still Ctrl+a); the
   held ones no physical key holds (`InputState::echoed_modifiers`) are let go by the next
-  physical key (`Pila::release_echoed_modifiers`: an echo of Super late would otherwise leave
-  Super held, and Mod+Tab not ending), and its next key brings them back, as if each keyboard
+  physical key or button press (`Pila::release_echoed_modifiers`: an echo of Super late would
+  otherwise leave Super held, and Mod+Tab not ending; a Ctrl, a Ctrl+click) or as its keyboard
+  goes, and its next key brings them back, as if each keyboard
   had its own modifiers. Pila's modal panels that answer a program (the capture permission prompt, the
   share picker, the global shortcuts panel, the color picker) take a virtual keyboard's keys and
   do nothing with them (`on_keyboard`'s `from_program`): a program mustn't allow its own

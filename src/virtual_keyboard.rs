@@ -22,7 +22,8 @@
 //!   The held ones from the input method's keyboard are different: it echoes those of
 //!   the physical keys it got, maybe after their release, and they go with
 //!   the keys it hands back then (a quick Ctrl+a is still Ctrl+a). Those no
-//!   physical key holds last until the next physical key, which lets them go
+//!   physical key holds last until the next physical key or button press, or
+//!   until its keyboard goes away, which let them go
 //!   (an echo late would otherwise hold down a modifier let go: Mod+Tab not
 //!   ending, a stuck Ctrl); a key the input method hands back after that
 //!   brings them back (`EchoedModifiers`), as if each keyboard had its own.
@@ -63,12 +64,14 @@ struct SavedKeyboardState {
 
 /// The held modifiers the input method's keyboard set last
 /// (`InputState::echoed_modifiers`).
-#[derive(Default, Clone, Copy)]
+#[derive(Default)]
 pub struct EchoedModifiers {
+    /// The keyboard that sent them: they go with it.
+    device: Option<VirtualKeyboardDevice>,
     /// As it sent them.
     depressed: u32,
     /// Those of them no physical key held then: what the next physical key
-    /// lets go.
+    /// or button press lets go.
     beyond_held: u32,
 }
 
@@ -137,6 +140,7 @@ impl VirtualKeyboardHandler for Pila {
                 self.activate_virtual_keymap(&device);
                 if self.is_input_method_keyboard(&device) {
                     self.input.echoed_modifiers.depressed = mods_depressed;
+                    self.input.echoed_modifiers.device = Some(device.clone());
                     let others = (mods_latched, mods_locked, group);
                     self.hold_echoed_modifiers(mods_depressed, Some(others));
                 } else if let Some(keyboard) = self.seat.get_keyboard() {
@@ -174,6 +178,10 @@ impl VirtualKeyboardHandler for Pila {
                     self.restore_configured_keymap();
                 }
                 self.release_virtual_modifiers(&device);
+                if self.input.echoed_modifiers.device.as_ref() == Some(&device) {
+                    self.release_echoed_modifiers();
+                    self.input.echoed_modifiers = EchoedModifiers::default();
+                }
             }
             _ => {}
         }

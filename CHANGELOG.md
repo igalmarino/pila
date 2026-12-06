@@ -190,8 +190,9 @@
   it's being resized no longer comes back by itself when the resize ends.
 - **Fixed:** an input method (fcitx5) echoing a modifier after it was let go can no longer leave
   it held: a Super echoed late made the next key a Super binding (`Mod+Tab` that wouldn't end,
-  a stuck Ctrl). The next key typed lets go what only the input method holds; the keys it hands
-  back keep its modifiers (a quick Ctrl+a it answers late is still Ctrl+a).
+  a stuck Ctrl). The next key typed or click, or the input method quitting, lets go what only
+  the input method holds; the keys it hands back keep its modifiers (a quick Ctrl+a it answers
+  late is still Ctrl+a).
 - **Fixed:** minimizing a modal dialog minimizes the window it belongs to with it, and they come
   back together: the window used to stay on screen, taking the focus while the app ignored it
   (a dialog that isn't modal is still minimized alone). Bringing back a dialog that was minimized

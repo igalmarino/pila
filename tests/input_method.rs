@@ -1220,3 +1220,60 @@ fn an_input_methods_grab_gets_a_changed_repeat_rate() {
         matches!((rate, key), (Some(rate), Some(key)) if rate < key)
     });
 }
+
+/// The held modifiers last in `app`'s events before the first that `stop`
+/// matches (all of them with none).
+fn held_before(app: &Client, stop: impl Fn(&Ev) -> bool) -> Option<u32> {
+    let events = app.events();
+    let end = events.iter().position(stop).unwrap_or(events.len());
+    events[..end].iter().rev().find_map(|e| match e {
+        Ev::Modifiers { depressed, .. } => Some(*depressed),
+        _ => None,
+    })
+}
+
+/// A Ctrl the input method echoes after its key was let go is let go as
+/// well by physical input that isn't a key, a click (a Ctrl+click in a
+/// browser opens a tab), and when its keyboard goes away (the input method
+/// quit or died), with no physical key to come.
+#[test]
+fn a_modifier_echoed_late_doesnt_outlive_its_keyboard_or_reach_a_click() {
+    for gone in [false, true] {
+        let (mut pila, app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
+        let _grab = ime.grab_keyboard(&input_method);
+        pila.wait("the input method's grab", |s| {
+            s["keyboard_grab"] == "input_method"
+        });
+        let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
+        ime.roundtrip();
+        pila.key_press("Control_L");
+        pila.key_release("Control_L");
+        pila.settle();
+        // Control, echoed late.
+        keyboard.modifiers(0x4, 0, 0, 0);
+        ime.roundtrip();
+        pila.settle();
+        app.roundtrip();
+        assert_eq!(held_before(&app, |_| false), Some(0x4), "echoed");
+        app.clear_events();
+        if gone {
+            keyboard.destroy();
+            ime.roundtrip();
+            pila.settle();
+            app.roundtrip();
+            assert_eq!(
+                held_before(&app, |_| false),
+                Some(0),
+                "with its keyboard gone"
+            );
+        } else {
+            let (x, y, w, h) = rect(&window_in(&pila.state(), "a").unwrap()["geometry"]);
+            pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
+            pila.settle();
+            app.roundtrip();
+            let click = |e: &Ev| matches!(e, Ev::Button { pressed: true, .. });
+            assert!(app.events().iter().any(click), "{:?}", app.events());
+            assert_eq!(held_before(&app, click), Some(0), "{:?}", app.events());
+        }
+    }
+}

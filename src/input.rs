@@ -1088,6 +1088,11 @@ impl Pila {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+        // A click has only the modifiers held on the keyboard, as a key has
+        // (`virtual_keyboard::EchoedModifiers`).
+        if event.state() == ButtonState::Pressed {
+            self.release_echoed_modifiers();
+        }
         self.pointer_button(event.button_code(), event.state(), event.time());
     }
 
