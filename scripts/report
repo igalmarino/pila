@@ -60,7 +60,7 @@ redact() {
     done
 }
 
-# The pila this checkout built, if it's run from one, else the installed one.
+# The installed pila, else the one this checkout built, if it's run from one.
 find_pila() {
     local root
     root="$(dirname "$(readlink -f "$0")")/.."

@@ -284,8 +284,6 @@ impl FrameStats {
         self.torn += 1;
     }
 
-    /// The frame about to be recorded was held to be drawn `margin` before
-    /// its vblank.
     /// The frame recorded next took `queue` of its CPU time in its KMS
     /// commit.
     pub fn queue(&mut self, queue: Duration) {
@@ -293,6 +291,8 @@ impl FrameStats {
         self.queue_max = self.queue_max.max(queue);
     }
 
+    /// The frame about to be recorded was held to be drawn `margin` before
+    /// its vblank.
     pub fn held(&mut self, margin: Duration) {
         self.held += 1;
         self.margin_total += margin;

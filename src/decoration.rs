@@ -552,11 +552,6 @@ pub fn title_bar_elements(
     elements
 }
 
-/// Draw one button cell (`BUTTON_WIDTH` x `TITLE_BAR_HEIGHT` logical pixels,
-/// at `scale` physical pixels each): a background (transparent unless
-/// hovered, so the bar shows through) and an anti-aliased 10px glyph in the
-/// middle. A nonzero `corner` (buffer pixels) rounds off the top-right
-/// corner: the close button's, when windows have rounded corners.
 /// How much darker a pressed close button's background is than its hover
 /// one, and another pressed button's than the bar around it.
 const SUNKEN: f32 = 0.8;
@@ -572,6 +567,11 @@ fn sunken(part: TitleBarPart, colors: &Colors, bar: [f32; 4]) -> [f32; 3] {
     base.map(|c| c * SUNKEN)
 }
 
+/// Draw one button cell (`BUTTON_WIDTH` x `TITLE_BAR_HEIGHT` logical pixels,
+/// at `scale` physical pixels each): a background (transparent unless
+/// hovered, so the bar shows through) and an anti-aliased 10px glyph in the
+/// middle. A nonzero `corner` (buffer pixels) rounds off the top-right
+/// corner: the close button's, when windows have rounded corners.
 fn button_buffer(
     icon: Icon,
     background: Option<[f32; 3]>,

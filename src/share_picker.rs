@@ -332,15 +332,6 @@ pub enum Place {
     Row,
 }
 
-/// The panel for the outputs at `outputs` (each with its source's index,
-/// global), the buttons `buttons` after them (All screens, Region: their
-/// sources) and the windows `windows` (their sources; rows of them from
-/// `first_row` shown), in the middle of `area`. With
-/// both kinds, they're on tabs, `tab` shown. Its size is the same whatever
-/// it offers, on either tab: the outputs fitted in its sources' box as
-/// they're laid out, the buttons under them, the windows a list. With
-/// `remember`, the Remember row under them. `grow` wider for its text in a
-/// longer language (`panel::fit`), as far as `area` has room.
 /// Where the sources' box starts in the panel: under the tabs, if any.
 fn sources_at(tabbed: bool) -> i32 {
     if tabbed {
@@ -369,6 +360,15 @@ fn rows_shown(area: Rectangle<i32, Logical>, tabbed: bool, remember: bool) -> us
     (room / ROW_HEIGHT).clamp(1, ROWS as i32) as usize
 }
 
+/// The panel for the outputs at `outputs` (each with its source's index,
+/// global), the buttons `buttons` after them (All screens, Region: their
+/// sources) and the windows `windows` (their sources; rows of them from
+/// `first_row` shown), in the middle of `area`. With
+/// both kinds, they're on tabs, `tab` shown. Its size is the same whatever
+/// it offers, on either tab: the outputs fitted in its sources' box as
+/// they're laid out, the buttons under them, the windows a list. With
+/// `remember`, the Remember row under them. `grow` wider for its text in a
+/// longer language (`panel::fit`), as far as `area` has room.
 #[allow(clippy::too_many_arguments)]
 pub fn layout(
     area: Rectangle<i32, Logical>,

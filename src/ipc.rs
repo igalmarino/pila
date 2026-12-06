@@ -882,7 +882,6 @@ impl Pila {
         })
     }
 
-    /// The physical keyboard's layouts, in order.
     /// `[colors]` as the config writes them (`#rrggbb`, or `#rrggbbaa` when
     /// translucent), named with `_` for `-`.
     fn ipc_colors(&self) -> Value {
@@ -897,6 +896,7 @@ impl Pila {
         )
     }
 
+    /// The physical keyboard's layouts, in order.
     fn ipc_layouts(&mut self) -> Vec<Value> {
         let (names, active) = self.keyboard_layouts();
         names
