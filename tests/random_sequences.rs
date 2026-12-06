@@ -125,8 +125,9 @@ enum Step {
 const BUTTONS: [&str; 3] = ["left", "right", "middle"];
 
 /// Every action a sequence may run: all that bindings can, but those that
-/// end the session, switch VTs, start programs or end an app
-/// (`force-close`: which app the focus is on, the model doesn't follow).
+/// end the session, switch VTs, start programs or end an app (`NOT_RUN`;
+/// `force-close`: which app the focus is on, the model doesn't follow).
+/// `sequences_run_every_action_of_the_manual` checks none is forgotten.
 const ACTIONS: &[&str] = &[
     "close",
     "window-menu",
@@ -144,6 +145,7 @@ const ACTIONS: &[&str] = &[
     "snap-bottom-left",
     "snap-bottom-right",
     "snap left",
+    "snap right",
     "snap up",
     "snap down",
     "restore",
@@ -179,13 +181,18 @@ const ACTIONS: &[&str] = &[
     "move-to-workspace next",
     "move-to-workspace prev",
     "move-to-workspace back",
+    "move-to-workspace 1 follow",
     "move-to-workspace 2 follow",
     "move-to-workspace next follow",
+    "move-to-workspace prev follow",
+    "move-to-workspace back follow",
     "focus-output next",
     "focus-output prev",
     "move-to-output next",
     "move-to-output prev",
+    "switch-layout 1",
     "switch-layout next",
+    "switch-layout prev",
 ];
 
 fn app_request() -> impl Strategy<Value = AppRequest> {
@@ -615,4 +622,69 @@ proptest! {
     ) {
         run_sequence(&steps);
     }
+}
+
+/// The actions sequences leave out, as `ACTIONS` says why: they end the
+/// session, start programs or end an app.
+const NOT_RUN: &[&str] = &[
+    "spawn <command>",
+    "terminal",
+    "launcher",
+    "force-close",
+    "quit",
+    "confirm-quit",
+];
+
+/// Each form the manual gives an action (`snap <left|right|up|down>`: four)
+/// is in `ACTIONS` or `NOT_RUN`, so a new action, or a new argument of one,
+/// gets run too.
+#[test]
+fn sequences_run_every_action_of_the_manual() {
+    let manual = include_str!("../docs/MANUAL.md");
+    let section = manual.split("\n### Actions\n").nth(1).unwrap();
+    let section = section.split("\n## ").next().unwrap();
+    let mut missing = Vec::new();
+    for line in section.lines().filter_map(|l| l.strip_prefix("- ")) {
+        // The names before the description: "`minimize`, `maximize` (toggles), ...:".
+        let names = line.split(": ").next().unwrap();
+        for name in names.split('`').skip(1).step_by(2) {
+            if NOT_RUN.contains(&name) {
+                continue;
+            }
+            let forms = forms(name).into_iter();
+            missing.extend(forms.filter(|form| !ACTIONS.contains(&form.as_str())));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "in docs/MANUAL.md's actions, not in ACTIONS nor NOT_RUN: {missing:?}"
+    );
+}
+
+/// Every way to write `name`: each choice of a `<a|b>`, `n` as 1, with and
+/// without an optional `[word]`.
+fn forms(name: &str) -> Vec<String> {
+    let mut forms = vec![String::new()];
+    for word in name.split(' ') {
+        let choices: Vec<String> = if let Some(inner) = word.strip_prefix('<') {
+            let inner = inner.strip_suffix('>').unwrap();
+            let one = |c: &str| if c == "n" { "1" } else { c }.to_string();
+            inner.split('|').map(|c| format!(" {}", one(c))).collect()
+        } else if let Some(inner) = word.strip_prefix('[') {
+            vec![
+                String::new(),
+                format!(" {}", inner.strip_suffix(']').unwrap()),
+            ]
+        } else {
+            vec![format!(" {word}")]
+        };
+        forms = forms
+            .iter()
+            .flat_map(|form| choices.iter().map(move |c| format!("{form}{c}")))
+            .collect();
+    }
+    forms
+        .into_iter()
+        .map(|f| f.trim_start().to_string())
+        .collect()
 }

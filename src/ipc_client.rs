@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-const USAGE: &str = "\
+pub(crate) const USAGE: &str = "\
 Usage: pila msg [--json] <request>
        pila msg --waybar captures
 
@@ -724,5 +724,41 @@ mod tests {
             request(&args).unwrap(),
             json!({ "request": "action", "action": "workspace 2" })
         );
+    }
+
+    /// Every request the usage lists, as `pila msg` writes it, is one Pila
+    /// reads (`ipc::parse_request`), and so is a subscription to each event
+    /// the usage names. A request with arguments needs them here.
+    #[test]
+    fn pila_reads_every_request_of_the_usage() {
+        let requests = USAGE.split("Requests:").nth(1).unwrap();
+        let requests = requests.split("Options:").next().unwrap();
+        let events = USAGE.split("Events as they happen:").nth(1).unwrap();
+        let events = events.split("(all of").next().unwrap();
+        let events = events.split([',', ' ', '\n']).filter(|w| !w.is_empty());
+        for line in requests.lines() {
+            let Some(name) = line.strip_prefix("  ").and_then(|l| l.split(' ').next()) else {
+                continue;
+            };
+            let calls: Vec<Vec<&str>> = match name {
+                "" => continue,
+                "action" => vec![vec!["workspace", "2"]],
+                "focus" | "close" | "minimize" => vec![vec!["1"]],
+                "forget-screen-share" => vec![vec!["all"], vec!["1"]],
+                "subscribe" => std::iter::once(vec![])
+                    .chain(events.clone().map(|event| vec![event]))
+                    .collect(),
+                _ => vec![vec![]],
+            };
+            for rest in calls {
+                let args: Vec<String> = std::iter::once(name)
+                    .chain(rest)
+                    .map(String::from)
+                    .collect();
+                let sent = request(&args).unwrap_or_else(|err| panic!("{args:?}: {err}"));
+                let read = crate::ipc::parse_request(sent.to_string().as_bytes());
+                assert!(read.is_ok(), "{args:?} sends {sent}: {read:?}");
+            }
+        }
     }
 }

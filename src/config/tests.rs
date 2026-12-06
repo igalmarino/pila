@@ -73,6 +73,21 @@ fn every_action_is_in_the_example_config() {
     }
 }
 
+/// `config.example.toml` says which terminals Pila tries, in `TERMINALS`'
+/// order.
+#[test]
+fn the_example_lists_the_terminals_in_order() {
+    let comment = EXAMPLE.split("# Terminal launched by").nth(1).unwrap();
+    let comment = comment.split("\n\n").next().unwrap();
+    let mut rest = comment;
+    for terminal in TERMINALS {
+        let Some(at) = rest.find(&format!(" {terminal}")) else {
+            panic!("config.example.toml doesn't list {terminal} in order: {comment}");
+        };
+        rest = &rest[at + terminal.len() + 1..];
+    }
+}
+
 /// The manual's Actions section has every action, as a config writes it.
 #[test]
 fn the_manual_lists_every_action() {
@@ -114,6 +129,53 @@ fn the_examples_are_one_of_each_kind_of_action() {
         .map(std::mem::discriminant)
         .collect();
     assert_eq!(kinds.len(), Action::examples().len());
+}
+
+/// `ACTIONS_WITH_ARGUMENT` says how `Action::parse` reads the actions that
+/// take an argument: each choice it writes parses, and with the named ones
+/// they reach every kind of action but a VT switch (keys alone run it).
+#[test]
+fn the_actions_with_an_argument_are_those_parse_reads() {
+    let mut kinds = std::collections::HashSet::new();
+    for (_, action) in NAMED_ACTIONS {
+        kinds.insert(std::mem::discriminant(action));
+    }
+    for written in ACTIONS_WITH_ARGUMENT {
+        let mut forms = vec![String::new()];
+        for word in written.split(' ') {
+            let choices: Vec<&str> = match word.strip_prefix('<') {
+                Some(inner) => inner.trim_end_matches('>').split('|').collect(),
+                None => match word.strip_prefix('[') {
+                    Some(inner) => vec!["", inner.trim_end_matches(']')],
+                    None => vec![word],
+                },
+            };
+            let choices = choices.into_iter().map(|c| match c {
+                "n" => "2",
+                "command" => "true",
+                c => c,
+            });
+            let choices: Vec<&str> = choices.collect();
+            forms = forms
+                .iter()
+                .flat_map(|form| choices.iter().map(move |c| format!("{form} {c}")))
+                .collect();
+        }
+        for form in forms {
+            let parsed = Action::parse(&form);
+            let Ok(Some(action)) = parsed else {
+                panic!("{form:?} (from {written:?}) doesn't parse: {parsed:?}");
+            };
+            kinds.insert(std::mem::discriminant(&action));
+        }
+    }
+    kinds.insert(std::mem::discriminant(&Action::ChangeVt(1)));
+    for action in Action::examples() {
+        assert!(
+            kinds.contains(&std::mem::discriminant(&action)),
+            "{action:?} isn't in NAMED_ACTIONS nor ACTIONS_WITH_ARGUMENT"
+        );
+    }
 }
 
 fn no_env(_: &str) -> Option<String> {

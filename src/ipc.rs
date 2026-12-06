@@ -1003,4 +1003,21 @@ mod tests {
         let clear = crate::config::parse_color("c", "#ff000000", true).unwrap();
         assert_eq!(super::hex(clear), "#00000000");
     }
+
+    /// `pila msg`'s usage names every kind of event a subscription can ask
+    /// for.
+    #[test]
+    fn the_usage_names_every_event() {
+        let usage = crate::ipc_client::USAGE;
+        let events = usage.split("Events as they happen:").nth(1).unwrap();
+        let events = events.split("(all of").next().unwrap();
+        let named: Vec<&str> = events.split([',', ' ', '\n']).collect();
+        for kind in super::Kind::ALL {
+            assert!(
+                named.contains(&kind.name()),
+                "{} isn't in the usage",
+                kind.name()
+            );
+        }
+    }
 }

@@ -498,6 +498,19 @@ mod tests {
         }
     }
 
+    /// The usage gives the defaults the code has: the terminals tried, in
+    /// order, and the headless backend's outputs (the man page too).
+    #[test]
+    fn the_usage_gives_the_codes_defaults() {
+        let usage = USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+        let terminals = pila::config::TERMINALS.join(", ");
+        assert!(usage.contains(&terminals), "USAGE doesn't list {terminals}");
+        let outputs = format!("(default: {})", pila::headless::DEFAULT_OUTPUTS);
+        assert!(usage.contains(&outputs), "USAGE doesn't say {outputs}");
+        let man = include_str!("../docs/pila.1").replace("\\-", "-");
+        assert!(man.contains(&outputs), "docs/pila.1 doesn't say {outputs}");
+    }
+
     /// The usage names every variable Pila exports to the session bus.
     #[test]
     fn the_usage_names_what_is_exported() {
