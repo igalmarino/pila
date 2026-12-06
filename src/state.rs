@@ -54,7 +54,7 @@ use crate::{
     clients::{is_privileged, retire_global, ClientState},
     config::{Action, Config},
     decoration,
-    fill::{fill_state, is_filled, restore_geometry, RestoreGeometry},
+    fill::{fill_state, is_filled, map_restore_geometry, restore_geometry},
     focus::KeyboardFocus,
     grabs::{resize_grab::ResizeEdge, MoveSurfaceGrab, ResizeSurfaceGrab},
     handlers::protocols::{self, Globals},
@@ -970,12 +970,11 @@ impl Pila {
                     self.x11_window_moved(&window);
                 }
             }
-            if let Some(restore) = window.user_data().get::<RestoreGeometry>() {
-                let mut saved = restore.0.borrow_mut();
-                if let Some(rect) = saved.as_mut().filter(|r| !on_an_output(&self.space, **r)) {
+            map_restore_geometry(&window, |rect| {
+                if !on_an_output(&self.space, *rect) {
                     rect.loc = centered_location(area, rect.size, bar);
                 }
-            }
+            });
         }
         self.refit_to_usable_area();
         // Where those that left an output went (`windows_return.rs`): once

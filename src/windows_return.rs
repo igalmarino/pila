@@ -21,7 +21,7 @@ use tracing::debug;
 
 use crate::{
     decoration,
-    fill::{is_filled, RestoreGeometry},
+    fill::{is_filled, map_restore_geometry, restore_geometry},
     state::Pila,
 };
 
@@ -105,11 +105,7 @@ impl Pila {
             if on_gone == 0 || elsewhere >= on_gone {
                 continue;
             }
-            let restore_at = window
-                .user_data()
-                .get::<RestoreGeometry>()
-                .and_then(|r| *r.0.borrow())
-                .map(|r| r.loc - gone.loc);
+            let restore_at = restore_geometry(window).map(|r| r.loc - gone.loc);
             *left(window).0.borrow_mut() = Some(Left {
                 output: output.name(),
                 at: loc - gone.loc,
@@ -194,12 +190,8 @@ impl Pila {
             } else {
                 self.place_window(&window, home.loc + note.at, false);
             }
-            if let (Some(restore), Some(at)) =
-                (window.user_data().get::<RestoreGeometry>(), note.restore_at)
-            {
-                if let Some(rect) = restore.0.borrow_mut().as_mut() {
-                    rect.loc = home.loc + at;
-                }
+            if let Some(at) = note.restore_at {
+                map_restore_geometry(&window, |rect| rect.loc = home.loc + at);
             }
             self.keep_transients_above(&window);
             self.x11_window_moved(&window);
@@ -293,13 +285,11 @@ impl Pila {
             let Some(loc) = loc else {
                 continue;
             };
-            if let Some(restore) = window.user_data().get::<RestoreGeometry>() {
-                if let Some(rect) = restore.0.borrow_mut().as_mut() {
-                    if let Some(delta) = delta_for(*rect) {
-                        rect.loc += delta;
-                    }
+            map_restore_geometry(&window, |rect| {
+                if let Some(delta) = delta_for(*rect) {
+                    rect.loc += delta;
                 }
-            }
+            });
             let Some(delta) = delta_for(Rectangle::new(loc, window.geometry().size)) else {
                 continue;
             };

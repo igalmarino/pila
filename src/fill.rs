@@ -312,6 +312,17 @@ pub fn restore_geometry(window: &Window) -> Option<Rectangle<i32, Logical>> {
         .and_then(|r| *r.0.borrow())
 }
 
+/// Change where a filled window goes back to when it's restored, if it has
+/// such a place (`restore_geometry`): it follows its output, or comes back
+/// onto one.
+pub fn map_restore_geometry(window: &Window, change: impl FnOnce(&mut Rectangle<i32, Logical>)) {
+    if let Some(restore) = window.user_data().get::<RestoreGeometry>() {
+        if let Some(rect) = restore.0.borrow_mut().as_mut() {
+            change(rect);
+        }
+    }
+}
+
 /// Maximized or fullscreen (`fill_state`): it fills its area, so it isn't
 /// moved, snapped or centered by hand.
 pub fn is_filled(window: &Window) -> bool {
