@@ -1813,3 +1813,20 @@ fn a_centered_fullscreen_window_shows_without_its_black() {
         );
     }
 }
+
+/// Escape held with text typed takes the text away and no more: its repeat
+/// doesn't go on to close the overview.
+#[test]
+fn a_held_escape_clears_the_text_and_leaves_the_overview_open() {
+    let mut pila = TestPila::with_config("[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n");
+    let _client = titled_windows(&mut pila);
+    open(&mut pila);
+    type_text(&mut pila, "zz");
+    pila.wait("typed", |s| s["overview"]["filter"] == "zz");
+    pila.key_press("Escape");
+    pila.wait("the text gone", |s| s["overview"]["filter"] == "");
+    pila.stays("still open, held", Duration::from_millis(500), |s| {
+        s["overview"]["open"] == true
+    });
+    pila.key_release("Escape");
+}

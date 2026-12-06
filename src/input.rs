@@ -537,9 +537,10 @@ impl Pila {
         }
         if let Some((keycode, sym, typed)) = overview_key {
             self.overview_key(sym, typed);
-            // Held, it goes on (the arrows, Backspace, what's typed; Escape
-            // and Enter closed it).
-            if self.overview_open() {
+            // Held, it goes on (the arrows, Backspace, what's typed; Enter
+            // closed it, and Escape either closed it or took the text away,
+            // which a repeat mustn't take as closing it).
+            if self.overview_open() && sym != Keysym::Escape {
                 self.start_binding_repeat(keycode, Repeated::OverviewKey(sym, typed));
             }
         }
