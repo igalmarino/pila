@@ -42,7 +42,7 @@ use smithay::{
         renderer::{
             gles::GlesRenderer,
             multigpu::{GpuManager, MultiRenderer},
-            ImportDma, ImportMemWl,
+            ImportDma,
         },
         session::{libseat::LibSeatSession, Event as SessionEvent, Session},
         udev::{UdevBackend, UdevEvent},
@@ -1475,14 +1475,13 @@ pub fn init_udev(
         }
     })?;
     let renderer = lent.as_mut();
-    crate::render::warm_up(renderer);
-    state.capture.dmabuf = crate::capture::DmabufTarget::new(render_node.dev_id(), renderer);
+    // Client buffers: shm in the formats the renderer reads (and its warm-up
+    // and capture target, as every backend), dmabuf on this GPU.
+    crate::render::renderer_ready(state, renderer, Some(render_node.dev_id()));
 
     let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
     let drm = output_manager(drm, gbm, render_node, render_formats);
 
-    // Client buffers: shm in the formats the renderer reads, dmabuf on this GPU.
-    state.protocols.shm.update_formats(renderer.shm_formats());
     let dmabuf_formats = renderer.dmabuf_formats();
     let feedback =
         DmabufFeedbackBuilder::new(render_node.dev_id(), dmabuf_formats.clone()).build()?;
