@@ -449,6 +449,9 @@ impl Pila {
             maximized || props.open_maximized == Some(true),
             fullscreen || props.open_fullscreen == Some(true),
         );
+        if wanted == (false, false) {
+            return false;
+        }
         if wanted != (maximized, fullscreen) {
             let app_id = crate::foreign_toplevel::app_id(window);
             debug!(
@@ -458,14 +461,12 @@ impl Pila {
                 fullscreen = wanted.1,
                 "opens filled"
             );
-            self.set_fill_state(window, wanted.0, wanted.1);
-        } else if maximized || fullscreen {
-            // Asked for by the client before its initial commit: the size
-            // was worked out then, maybe before it asked for server-side
-            // decorations (a title bar). Again, now that it's all known.
-            self.set_fill_state(window, maximized, fullscreen);
         }
-        wanted != (false, false)
+        // Asked for by the client before its initial commit, the size was
+        // worked out then, maybe before it asked for server-side decorations
+        // (a title bar): again, now that it's all known.
+        self.set_fill_state(window, wanted.0, wanted.1);
+        true
     }
 
     /// The output called `name` the way an `[[output]]` section names one
