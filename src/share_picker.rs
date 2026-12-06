@@ -301,13 +301,10 @@ struct Buffers {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     pub panel: Rectangle<i32, Logical>,
-    /// What's shown to pick (a click there picks it), the source each one
-    /// is, and what kind of place it is: the outputs where they're laid
-    /// out, the buttons under them (All screens, Region), or the windows'
-    /// rows shown.
-    pub tiles: Vec<Rectangle<i32, Logical>>,
-    pub shown: Vec<usize>,
-    pub kinds: Vec<Place>,
+    /// What's shown to pick (a click there picks it): the outputs where
+    /// they're laid out, the buttons under them (All screens, Region), or
+    /// the windows' rows shown.
+    pub tiles: Vec<Tile>,
     /// The outputs together, as they're laid out (on Screens).
     pub outputs_box: Option<Rectangle<i32, Logical>>,
     /// The sources' box, under the tabs.
@@ -320,6 +317,14 @@ pub struct Layout {
     pub cancel: Rectangle<i32, Logical>,
     /// The Remember row, with the toggle.
     pub remember: Option<Rectangle<i32, Logical>>,
+}
+
+/// A place to pick: where it is, the source it is, and what kind of place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tile {
+    pub rect: Rectangle<i32, Logical>,
+    pub source: usize,
+    pub place: Place,
 }
 
 /// What a place to pick is.
@@ -399,8 +404,6 @@ pub fn layout(
         Size::from((width - 2 * PADDING, content_height)),
     );
     let mut tiles = Vec::new();
-    let mut shown = Vec::new();
-    let mut kinds = Vec::new();
     let mut outputs_box = None;
     match shows {
         Tab::Screens => {
@@ -414,12 +417,14 @@ pub fn layout(
             let placed = laid_out(above, &geos);
             outputs_box = placed.iter().copied().reduce(|a, b| a.merge(b));
             for (rect, (index, _)) in placed.into_iter().zip(outputs) {
-                tiles.push(Rectangle::new(
-                    rect.loc + Point::from((OUTPUT_INSET, OUTPUT_INSET)),
-                    rect.size - Size::from((2 * OUTPUT_INSET, 2 * OUTPUT_INSET)),
-                ));
-                kinds.push(Place::Output);
-                shown.push(*index);
+                tiles.push(Tile {
+                    rect: Rectangle::new(
+                        rect.loc + Point::from((OUTPUT_INSET, OUTPUT_INSET)),
+                        rect.size - Size::from((2 * OUTPUT_INSET, 2 * OUTPUT_INSET)),
+                    ),
+                    source: *index,
+                    place: Place::Output,
+                });
             }
             let count = buttons.len() as i32;
             let row = count * (SOURCE_BUTTON_WIDTH + BUTTON_GAP) - BUTTON_GAP;
@@ -428,23 +433,27 @@ pub fn layout(
                     + (content.size.w - row) / 2
                     + i * (SOURCE_BUTTON_WIDTH + BUTTON_GAP);
                 let y = content.loc.y + content.size.h - BUTTON_HEIGHT;
-                tiles.push(Rectangle::new(
-                    (x, y).into(),
-                    (SOURCE_BUTTON_WIDTH, BUTTON_HEIGHT).into(),
-                ));
-                kinds.push(Place::Button);
-                shown.push(*index);
+                tiles.push(Tile {
+                    rect: Rectangle::new(
+                        (x, y).into(),
+                        (SOURCE_BUTTON_WIDTH, BUTTON_HEIGHT).into(),
+                    ),
+                    source: *index,
+                    place: Place::Button,
+                });
             }
         }
         Tab::Windows => {
             let first_row = first_row.min(windows.len().saturating_sub(rows));
             for (i, index) in windows.skip(first_row).take(rows).enumerate() {
-                tiles.push(Rectangle::new(
-                    content.loc + Point::from((0, i as i32 * ROW_HEIGHT)),
-                    Size::from((content.size.w, ROW_HEIGHT)),
-                ));
-                kinds.push(Place::Row);
-                shown.push(index);
+                tiles.push(Tile {
+                    rect: Rectangle::new(
+                        content.loc + Point::from((0, i as i32 * ROW_HEIGHT)),
+                        Size::from((content.size.w, ROW_HEIGHT)),
+                    ),
+                    source: index,
+                    place: Place::Row,
+                });
             }
         }
     }
@@ -475,8 +484,6 @@ pub fn layout(
     Layout {
         panel,
         tiles,
-        shown,
-        kinds,
         outputs_box,
         content,
         tabs,
@@ -1079,14 +1086,10 @@ impl Pila {
             .find(|(_, rect)| rect.to_f64().contains(location))
         {
             self.show_share_tab(*tab);
-        } else if let Some(index) = layout
-            .tiles
-            .iter()
-            .zip(&layout.shown)
-            .find(|(tile, _)| tile.to_f64().contains(location))
-            .map(|(_, index)| *index)
+        } else if let Some(tile) =
+            (layout.tiles.iter()).find(|tile| tile.rect.to_f64().contains(location))
         {
-            self.select_share(index);
+            self.select_share(tile.source);
         }
     }
 
@@ -1161,15 +1164,15 @@ impl Pila {
         );
         let mut previews = Vec::new();
         let mut shown_windows = Vec::new();
-        for ((tile, kind), index) in layout.tiles.iter().zip(&layout.kinds).zip(&layout.shown) {
-            match (kind, shown.sources.get(*index)) {
+        for tile in &layout.tiles {
+            match (tile.place, shown.sources.get(tile.source)) {
                 (Place::Output, Some(Source::Output(name))) => {
-                    if let Some((_, geo)) = outputs.iter().find(|(i, _)| i == index) {
-                        previews.push((name.clone(), preview_rect(*tile, geo.size)));
+                    if let Some((_, geo)) = outputs.iter().find(|(i, _)| *i == tile.source) {
+                        previews.push((name.clone(), preview_rect(tile.rect, geo.size)));
                     }
                 }
                 (Place::Row, Some(Source::Window(window))) if window.alive() => {
-                    shown_windows.push((window.clone(), row_preview(*tile)));
+                    shown_windows.push((window.clone(), row_preview(tile.rect)));
                 }
                 _ => {}
             }
@@ -1304,9 +1307,9 @@ impl Pila {
         // window's title (its app id without one).
         let labels: Vec<String> = view
             .layout
-            .shown
+            .tiles
             .iter()
-            .map(|index| match shown.sources.get(*index) {
+            .map(|tile| match shown.sources.get(tile.source) {
                 Some(Source::Output(name)) => {
                     let size = self
                         .space
@@ -1397,8 +1400,8 @@ impl Pila {
             "region": self.region_json(),
             "selected": view.selected,
             "panel": rect(view.layout.panel),
-            "tiles": view.layout.tiles.iter().map(|t| rect(*t)).collect::<Vec<_>>(),
-            "tile_sources": view.layout.shown,
+            "tiles": view.layout.tiles.iter().map(|t| rect(t.rect)).collect::<Vec<_>>(),
+            "tile_sources": view.layout.tiles.iter().map(|t| t.source).collect::<Vec<_>>(),
             "tabs": view.layout.tabs.iter().map(|(tab, _)| tab.name()).collect::<Vec<_>>(),
             "tab_rects": view.layout.tabs.iter().map(|(_, r)| rect(*r)).collect::<Vec<_>>(),
             "tab": view.layout.tab.map(Tab::name),
@@ -1454,17 +1457,19 @@ fn items(
     // Share's label on the accent, as the switcher's selected title, and
     // the tab shown's, and the button selected's.
     let on_accent = colors.hover_icon;
-    for (((tile, kind), index), label) in layout
-        .tiles
-        .iter()
-        .zip(&layout.kinds)
-        .zip(&layout.shown)
-        .zip(labels)
+    for (
+        &Tile {
+            rect: tile,
+            source,
+            place,
+        },
+        label,
+    ) in layout.tiles.iter().zip(labels)
     {
-        let item = match kind {
+        let item = match place {
             // An output's on its plate.
             Place::Output => {
-                let plate = label_plate(*tile);
+                let plate = label_plate(tile);
                 let (x, y) = local(plate);
                 Item::Text {
                     text: label.clone(),
@@ -1477,16 +1482,16 @@ fn items(
                 }
             }
             Place::Button => {
-                let color = if selected == Some(*index) {
+                let color = if selected == Some(source) {
                     on_accent
                 } else {
                     text
                 };
-                crate::panel::button_label(panel, *tile, label, color)
+                crate::panel::button_label(panel, tile, label, color)
             }
             // A window's title beside its preview.
             Place::Row => {
-                let (x, y) = local(*tile);
+                let (x, y) = local(tile);
                 let at = 2 * ROW_INSET + ROW_PREVIEW.0;
                 Item::Text {
                     text: label.clone(),
@@ -1600,12 +1605,12 @@ pub fn elements(
     }
     // The outputs' labels on their plates, over their previews.
     let plate = crate::panel::opaque(colors.bar_inactive);
-    for (i, (tile, kind)) in layout.tiles.iter().zip(&layout.kinds).enumerate() {
-        if *kind == Place::Output {
+    for (i, tile) in layout.tiles.iter().enumerate() {
+        if tile.place == Place::Output {
             elements.push(crate::panel::keyed_solid(
                 &mut buffers.plates,
                 i,
-                label_plate(*tile),
+                label_plate(tile.rect),
                 plate,
                 PLATE_ALPHA,
                 origin,
@@ -1651,13 +1656,11 @@ pub fn elements(
     // What's selected: an output edged in the accent, All screens all of
     // them, a button in the accent, a window's row on a veil of it.
     let accent = crate::panel::accent(colors);
-    let selected = layout
-        .shown
-        .iter()
-        .position(|index| *index == view.selected)
-        .and_then(|slot| Some((layout.tiles.get(slot)?, layout.kinds.get(slot)?)));
+    let selected = (layout.tiles.iter())
+        .find(|tile| tile.source == view.selected)
+        .map(|tile| (tile.rect, tile.place));
     let edged = match selected {
-        Some((tile, Place::Output)) => Some(*tile),
+        Some((tile, Place::Output)) => Some(tile),
         _ => layout
             .outputs_box
             .filter(|_| view.all_selected)
@@ -1678,7 +1681,7 @@ pub fn elements(
         Some((row, Place::Row)) => {
             let [r, g, b, _] = accent;
             let a = ROW_VEIL_ALPHA;
-            Some(("row-veil", *row, [r * a, g * a, b * a, a], None))
+            Some(("row-veil", row, [r * a, g * a, b * a, a], None))
         }
         _ => None,
     };
@@ -1692,22 +1695,18 @@ pub fn elements(
         f64::from(crate::panel::CAP_RADIUS),
         crate::rounded::Corners::All,
     ));
-    let source_buttons = layout
-        .tiles
-        .iter()
-        .zip(&layout.kinds)
-        .zip(&layout.shown)
-        .filter(|((_, kind), _)| **kind == Place::Button)
+    let source_buttons = (layout.tiles.iter())
+        .filter(|tile| tile.place == Place::Button)
         .zip(SOURCE_BUTTONS)
-        .flat_map(|(((tile, _), index), [on, fill, edge])| {
-            if *index == view.selected {
-                vec![(on, *tile, accent, key)]
+        .flat_map(|(tile, [on, fill, edge])| {
+            if tile.source == view.selected {
+                vec![(on, tile.rect, accent, key)]
             } else {
-                crate::panel::secondary_button([fill, edge], *tile, colors).to_vec()
+                crate::panel::secondary_button([fill, edge], tile.rect, colors).to_vec()
             }
         });
     // The windows' list on a block of the buttons' fill.
-    let list = layout.kinds.contains(&Place::Row).then(|| {
+    let list = layout.tiles.iter().any(|t| t.place == Place::Row).then(|| {
         (
             "list",
             layout.content,
@@ -1787,6 +1786,20 @@ pub fn elements(
 mod tests {
     use super::*;
 
+    impl Layout {
+        fn rects(&self) -> Vec<Rectangle<i32, Logical>> {
+            self.tiles.iter().map(|t| t.rect).collect()
+        }
+
+        fn sources(&self) -> Vec<usize> {
+            self.tiles.iter().map(|t| t.source).collect()
+        }
+
+        fn places(&self) -> Vec<Place> {
+            self.tiles.iter().map(|t| t.place).collect()
+        }
+    }
+
     /// The picker's title and type are the other titled panels'
     /// (`panel.rs`): its title where theirs is, in the same font.
     #[test]
@@ -1865,17 +1878,15 @@ mod tests {
             }
         }
         assert!(panel.contains_rect(layout.content), "{what}: content");
-        for (i, tile) in layout.tiles.iter().enumerate() {
+        for (i, tile) in layout.rects().iter().enumerate() {
             assert!(layout.content.contains_rect(*tile), "{what}: {tile:?}");
             for rect in &controls {
                 assert!(!tile.overlaps(*rect), "{what}: {tile:?} on {rect:?}");
             }
-            for other in &layout.tiles[i + 1..] {
+            for other in &layout.rects()[i + 1..] {
                 assert!(!tile.overlaps(*other), "{what}: {tile:?} on {other:?}");
             }
         }
-        assert_eq!(layout.tiles.len(), layout.shown.len());
-        assert_eq!(layout.tiles.len(), layout.kinds.len());
     }
 
     /// The panel is the same size whatever it offers: one output or three,
@@ -1912,7 +1923,7 @@ mod tests {
                 assert!(small.contains_rect(l.panel), "{what}: {:?}", l.panel);
                 assert_inside(&l, &what);
                 if tab == Tab::Windows {
-                    let rows = l.kinds.iter().filter(|k| **k == Place::Row).count();
+                    let rows = l.places().iter().filter(|k| **k == Place::Row).count();
                     assert!((1..=ROWS).contains(&rows), "{what}: {rows} rows");
                     assert_eq!(l.content.size.h, rows as i32 * ROW_HEIGHT, "{what}");
                 }
@@ -1933,7 +1944,7 @@ mod tests {
             true,
             0,
         );
-        assert_eq!(l.shown.last(), Some(&11));
+        assert_eq!(l.sources().last(), Some(&11));
     }
 
     /// The outputs as they're laid out: in their order and proportions,
@@ -1942,11 +1953,11 @@ mod tests {
     fn the_outputs_show_as_they_are_laid_out() {
         let l = screens(&[LAPTOP, MONITOR], 2);
         assert_eq!(
-            l.kinds,
+            l.places(),
             [Place::Output, Place::Output, Place::Button, Place::Button]
         );
-        assert_eq!(l.shown, [0, 1, 2, 3]);
-        let (laptop, monitor) = (l.tiles[0], l.tiles[1]);
+        assert_eq!(l.sources(), [0, 1, 2, 3]);
+        let (laptop, monitor) = (l.rects()[0], l.rects()[1]);
         assert!(laptop.loc.x + laptop.size.w < monitor.loc.x, "side by side");
         assert_eq!(laptop.loc.y, monitor.loc.y, "tops level");
         let ratio =
@@ -1956,7 +1967,7 @@ mod tests {
         let whole = l.outputs_box.expect("the outputs' box");
         assert!(whole.contains_rect(laptop) && whole.contains_rect(monitor));
         // The buttons under them, side by side in the middle.
-        let (all, region) = (l.tiles[2], l.tiles[3]);
+        let (all, region) = (l.rects()[2], l.rects()[3]);
         assert_eq!(all.loc.y, region.loc.y);
         assert!(all.loc.y > whole.loc.y + whole.size.h);
         let left = all.loc.x - l.content.loc.x;
@@ -1964,7 +1975,7 @@ mod tests {
         assert!((left - right).abs() <= 1, "centered: {left} and {right}");
         // One output alone, in the middle.
         let one = screens(&[LAPTOP], 1);
-        let tile = one.tiles[0];
+        let tile = one.rects()[0];
         let left = tile.loc.x - one.content.loc.x;
         let right = one.content.loc.x + one.content.size.w - (tile.loc.x + tile.size.w);
         assert!((left - right).abs() <= 1, "centered: {left} and {right}");
@@ -1991,7 +2002,7 @@ mod tests {
                 with.panel.size.h,
                 without.panel.size.h + REMEMBER_GAP + REMEMBER_HEIGHT
             );
-            assert!(with.tiles.iter().all(|t| t.loc.y + t.size.h < row.loc.y));
+            assert!(with.rects().iter().all(|t| t.loc.y + t.size.h < row.loc.y));
             assert!(row.loc.y + row.size.h < with.share.loc.y);
             assert!(row.contains_rect(remember_box(row)));
         }
@@ -2020,11 +2031,11 @@ mod tests {
             assert!(layout.content.loc.y > tabs_bottom);
         }
         assert_eq!(screens.panel, windows.panel, "the panel doesn't move");
-        assert_eq!(screens.shown, [0, 1, 2, 3]);
+        assert_eq!(screens.sources(), [0, 1, 2, 3]);
         // A list: rows across the sources' box, one under the other.
-        assert_eq!(windows.shown, (4..4 + ROWS).collect::<Vec<_>>());
-        assert!(windows.kinds.iter().all(|k| *k == Place::Row));
-        for (i, row) in windows.tiles.iter().enumerate() {
+        assert_eq!(windows.sources(), (4..4 + ROWS).collect::<Vec<_>>());
+        assert!(windows.places().iter().all(|k| *k == Place::Row));
+        for (i, row) in windows.rects().iter().enumerate() {
             assert_eq!(row.size, Size::from((windows.content.size.w, ROW_HEIGHT)));
             assert_eq!(row.loc.y, windows.content.loc.y + i as i32 * ROW_HEIGHT);
             let preview = row_preview(*row);
@@ -2035,9 +2046,12 @@ mod tests {
             assert_eq!((top, bottom), (left, left), "as much room on every side");
         }
         // Scrolled: from the fourth window; past the end, the last ones.
-        assert_eq!(on(Tab::Windows, 3).shown, (7..7 + ROWS).collect::<Vec<_>>());
         assert_eq!(
-            on(Tab::Windows, 40).shown,
+            on(Tab::Windows, 3).sources(),
+            (7..7 + ROWS).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            on(Tab::Windows, 40).sources(),
             (16 - ROWS..16).collect::<Vec<_>>()
         );
     }
@@ -2048,7 +2062,7 @@ mod tests {
         let layout = layout(area(), &[], &[], 0..3, Tab::Windows, 0, false, 0);
         assert!(layout.tabs.is_empty());
         assert_eq!(layout.tab, None);
-        assert_eq!(layout.shown, [0, 1, 2]);
+        assert_eq!(layout.sources(), [0, 1, 2]);
         assert_eq!(layout.outputs_box, None);
         assert_inside(&layout, "3 windows");
     }
@@ -2068,8 +2082,8 @@ mod tests {
     #[test]
     fn an_outputs_label_plate_is_inside_it() {
         for tile in [
-            screens(&[LAPTOP, MONITOR], 2).tiles[0],
-            screens(&[LAPTOP], 1).tiles[0],
+            screens(&[LAPTOP, MONITOR], 2).rects()[0],
+            screens(&[LAPTOP], 1).rects()[0],
         ] {
             let plate = label_plate(tile);
             assert!(tile.contains_rect(plate), "{plate:?} in {tile:?}");
