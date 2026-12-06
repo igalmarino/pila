@@ -115,13 +115,25 @@ use crate::{
     Pila,
 };
 
-/// The shm formats offered. Rendering reads back RGBA, swizzled per format.
+/// The shm formats offered. Rendering reads back RGBA, swizzled per format
+/// (`shm_read_order`: each one has its order, a test checks).
 pub(crate) const SHM_FORMATS: [wl_shm::Format; 4] = [
     wl_shm::Format::Argb8888,
     wl_shm::Format::Xrgb8888,
     wl_shm::Format::Abgr8888,
     wl_shm::Format::Xbgr8888,
 ];
+
+/// The order a copy into a client's shm buffer of `format` reads the
+/// pixels back in: the client's byte order (ARGB is B, G, R, A in memory).
+/// `None` for one Pila doesn't copy into.
+fn shm_read_order(format: wl_shm::Format) -> Option<Fourcc> {
+    match format {
+        wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888 => Some(Fourcc::Argb8888),
+        wl_shm::Format::Abgr8888 | wl_shm::Format::Xbgr8888 => Some(Fourcc::Abgr8888),
+        _ => None,
+    }
+}
 
 /// The dma-buf formats offered: what clients (PipeWire consumers) expect.
 pub(crate) const DMABUF_FORMATS: [Fourcc; 2] = [Fourcc::Argb8888, Fourcc::Xrgb8888];
@@ -1278,12 +1290,7 @@ fn copy_to_shm(
     .ok()
     .flatten()
     .ok_or(CopyError::Constraints)?;
-    // The client's byte order (ARGB is B, G, R, A in memory).
-    let wanted = match format {
-        wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888 => Fourcc::Argb8888,
-        wl_shm::Format::Abgr8888 | wl_shm::Format::Xbgr8888 => Fourcc::Abgr8888,
-        _ => return Err(CopyError::Constraints),
-    };
+    let wanted = shm_read_order(format).ok_or(CopyError::Constraints)?;
     let buffer = buffer.clone();
     read_back(
         renderer,
@@ -1899,6 +1906,15 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for Pila {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A format offered and copied into with no order to read it in would
+    /// fail every copy.
+    #[test]
+    fn every_shm_format_offered_has_a_read_order() {
+        for format in SHM_FORMATS {
+            assert!(shm_read_order(format).is_some(), "{format:?}");
+        }
+    }
 
     #[test]
     fn a_dmabuf_must_be_of_a_format_and_modifier_offered() {
