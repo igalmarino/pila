@@ -10,16 +10,12 @@ use smithay_drm_extras::drm_scanner::{CrtcMapper, SimpleCrtcMapper};
 /// The mode `config` asks for among a connector's `modes`, else its
 /// preferred mode, else its first, progressive ones over interlaced ones
 /// (`pick_index`).
-pub(super) fn pick_mode(
-    name: &str,
-    modes: &[DrmMode],
-    config: Option<&OutputConfig>,
-) -> Option<DrmMode> {
+pub(super) fn pick_mode(name: &str, modes: &[DrmMode], config: &OutputConfig) -> Option<DrmMode> {
     let keys: Vec<ModeKey> = modes.iter().map(ModeKey::from).collect();
     let preferred = modes
         .iter()
         .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED));
-    let picked = pick_index(name, &keys, preferred, config.and_then(|c| c.mode))?;
+    let picked = pick_index(name, &keys, preferred, config.mode)?;
     modes.get(picked).copied()
 }
 
@@ -387,7 +383,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         .iter()
         .filter_map(|(id, config)| {
             let surface = outputs.get(id)?;
-            let mode = pick_mode(&surface.output.name(), &surface.modes, Some(config))?;
+            let mode = pick_mode(&surface.output.name(), &surface.modes, config)?;
             (surface.output.current_mode() != Some(WlMode::from(mode))).then_some((*id, mode))
         })
         .collect();
@@ -462,26 +458,20 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         )]
         let surface = outputs.get_mut(&id).expect("listed above");
         let scale = config.scale();
-        let config = Some(config);
-        let transform = config
-            .and_then(|c| c.transform)
-            .unwrap_or(surface.panel_transform);
+        let transform = config.transform.unwrap_or(surface.panel_transform);
         surface.output.change_current_state(
             None,
             Some(transform),
             Some(OutputScale::Fractional(scale)),
             None,
         );
-        let loc: Point<i32, Logical> = config
-            .and_then(|c| c.position)
-            .unwrap_or((right_edge, 0))
-            .into();
+        let loc: Point<i32, Logical> = config.position.unwrap_or((right_edge, 0)).into();
         surface
             .output
             .change_current_state(None, None, None, Some(loc));
         // Rotated a quarter turn, width and height swap.
         let width = crate::scale::logical_width(&surface.output, transform, scale);
-        if let Some(on) = config.and_then(|c| c.adaptive_sync) {
+        if let Some(on) = config.adaptive_sync {
             vrr.push((id, on));
         }
         if !surface.enabled() {
@@ -976,7 +966,7 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
     };
     let output_config = state.effective_output_config(&name);
     let modes = connector.modes().to_vec();
-    let Some(drm_mode) = pick_mode(&name, &modes, Some(&output_config)) else {
+    let Some(drm_mode) = pick_mode(&name, &modes, &output_config) else {
         warn!(name, "connector has no modes");
         return;
     };
