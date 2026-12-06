@@ -49,7 +49,7 @@ use smithay::{
             DisplayHandle, GlobalDispatch, New, Resource, WEnum,
         },
     },
-    utils::{Logical, Point, Rectangle, Size},
+    utils::{Logical, Rectangle},
     wayland::shell::xdg::ToplevelSurface,
 };
 use tracing::{debug, info, warn};
@@ -187,22 +187,6 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-}
-
-/// `loc` moved as little as possible for a window of `size`, with a title bar
-/// `bar` high above it, to be inside `area`; its top left stays inside if it's
-/// too big to fit.
-pub fn fit_in_area(
-    loc: Point<i32, Logical>,
-    size: Size<i32, Logical>,
-    bar: i32,
-    area: Rectangle<i32, Logical>,
-) -> Point<i32, Logical> {
-    let end = area.loc + area.size.to_point();
-    Point::from((
-        loc.x.min(end.x - size.w).max(area.loc.x),
-        loc.y.min(end.y - size.h).max(area.loc.y + bar),
-    ))
 }
 
 impl SessionManagement {
@@ -862,7 +846,7 @@ mod tests {
 
     fn fit(loc: (i32, i32), size: (i32, i32), bar: i32) -> (i32, i32) {
         let area = Rectangle::new(AREA.0.into(), AREA.1.into());
-        let fitted = fit_in_area(loc.into(), size.into(), bar, area);
+        let fitted = crate::placement::fit_in_area(loc.into(), size.into(), bar, area);
         (fitted.x, fitted.y)
     }
 

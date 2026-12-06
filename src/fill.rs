@@ -281,10 +281,7 @@ impl Pila {
             return rect;
         };
         let bar = decoration::layout_offset(window, false);
-        let fit =
-            |loc: i32, len: i32, start: i32, room: i32| loc.min(start + room - len).max(start);
-        rect.loc.x = fit(rect.loc.x, size.w, area.loc.x, area.size.w);
-        rect.loc.y = fit(rect.loc.y, size.h, area.loc.y + bar, area.size.h - bar);
+        rect.loc = crate::placement::fit_in_area(rect.loc, size, bar, area);
         rect
     }
 

@@ -3,7 +3,7 @@
 
 use smithay::{
     desktop::Window,
-    utils::{Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle, Size},
 };
 
 use tracing::debug;
@@ -173,9 +173,7 @@ impl Pila {
                 loc.x + size.w <= end.x && loc.y + size.h <= end.y
             };
             let mut loc = match restored_rect {
-                Some(rect) => {
-                    crate::session_management::fit_in_area(rect.loc, size, bar, output_geo)
-                }
+                Some(rect) => fit_in_area(rect.loc, size, bar, output_geo),
                 None => match parent_frame {
                     Some(frame) => centered_over(frame, size, bar, output_geo),
                     None => centered_location(output_geo, size, bar),
@@ -279,6 +277,22 @@ pub fn centered_location(
         ))
 }
 
+/// `loc` moved as little as possible for a window of `size`, with a title bar
+/// `bar` high above it, to be inside `area`; its top left stays inside if it's
+/// too big to fit.
+pub fn fit_in_area(
+    loc: Point<i32, Logical>,
+    size: Size<i32, Logical>,
+    bar: i32,
+    area: Rectangle<i32, Logical>,
+) -> Point<i32, Logical> {
+    let end = area.loc + area.size.to_point();
+    Point::from((
+        loc.x.min(end.x - size.w).max(area.loc.x),
+        loc.y.min(end.y - size.h).max(area.loc.y + bar),
+    ))
+}
+
 /// Where a window of `size` goes to be centered, with its title bar (`bar`
 /// pixels above it), over `parent` (its frame, title bar included), kept
 /// inside `area` as far as it fits.
@@ -288,12 +302,9 @@ pub fn centered_over(
     bar: i32,
     area: Rectangle<i32, Logical>,
 ) -> Point<i32, Logical> {
-    let end = area.loc + area.size.to_point();
     let x = parent.loc.x + (parent.size.w - size.w) / 2;
     let top = parent.loc.y + (parent.size.h - size.h - bar) / 2;
-    let x = x.min(end.x - size.w).max(area.loc.x);
-    let top = top.min(end.y - size.h - bar).max(area.loc.y);
-    Point::from((x, top + bar))
+    fit_in_area((x, top + bar).into(), size, bar, area)
 }
 
 #[cfg(test)]
