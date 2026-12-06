@@ -418,6 +418,8 @@
   keys that work in every window.
 - **Fixed:** `focus-output` focuses the regular window on top of the other monitor, not a window
   kept on top above it (a picture in picture), as lowering a window already did.
+- **Fixed:** a window going back to a monitor plugged in again keeps its place among the others,
+  instead of coming up above the windows you used while that monitor was away.
 - **Changed:** `[environment]` warns about every variable it can't change, as it did for
   `WAYLAND_DISPLAY` and the others Pila sets: the activation token (`XDG_ACTIVATION_TOKEN`,
   `DESKTOP_STARTUP_ID`), `XCURSOR_THEME` and `XCURSOR_SIZE` when `[cursor]` sets them, and those Pila

@@ -338,6 +338,26 @@ fn windows_go_back_to_a_monitor_plugged_in_again() {
     assert_eq!(window_in(&state, "m").unwrap()["output"], "B");
 }
 
+/// A window going back to a monitor plugged in again keeps its place in the
+/// stack: one raised while it was away stays above it.
+#[test]
+fn a_window_going_back_to_its_monitor_isnt_raised() {
+    let mut pila = two_outputs();
+    pila.move_to(1500.0, 300.0);
+    let client = pila.client();
+    client.window("b").size(400, 300).create();
+    pila.wait_window("b");
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("b on A", |s| window_in(s, "b").unwrap()["output"] == "A");
+    pila.move_to(300.0, 300.0);
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    assert_eq!(stacking(&pila.settle()), ["b", "a"]);
+    pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
+    let state = pila.wait("b back on B", |s| window_in(s, "b").unwrap()["output"] == "B");
+    assert_eq!(stacking(&state), ["b", "a"]);
+}
+
 /// Windows off the screen (minimized, on another workspace) on a monitor
 /// unplugged go back to it when it comes again, as those on the screen do:
 /// they were left where they were, noted by nothing, and stayed on the

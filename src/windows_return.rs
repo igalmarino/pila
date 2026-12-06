@@ -185,11 +185,8 @@ impl Pila {
                 continue;
             }
             debug!(output = note.output, "a window back on its output");
-            if on_space {
-                self.map_window(window.clone(), home.loc + note.at, false);
-            } else {
-                self.place_window(&window, home.loc + note.at, false);
-            }
+            // Where it is in the stack: windows raised meanwhile stay above.
+            self.place_window(&window, home.loc + note.at, false);
             if let Some(at) = note.restore_at {
                 map_restore_geometry(&window, |rect| rect.loc = home.loc + at);
             }
