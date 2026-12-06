@@ -521,7 +521,7 @@ Key flows and invariants:
     `Space` too, and their restored places, and the pointer with its output;
     then a title bar left outside the usable area of an output that moved or shrank comes back in,
     `Pila::follow_outputs`, `windows_return.rs`, as a connected output does too; the gone
-    output's windows noted to go back when an output of that name comes again, if not moved meanwhile; a window mostly on it is moved whole even with a
+    output's windows (off the `Space` too, at the place they come back to) noted to go back when an output of that name comes again, if not moved meanwhile; a window mostly on it is moved whole even with a
     sliver on another output, `windows_return::just_left`: `windows_return.rs`, from
     `refresh_output_heads`; a window's move or resize ends first if the pointer must jump to a
     remaining output, which the grab would take for a drag; then the pointer's focus refreshed:

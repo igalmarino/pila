@@ -338,6 +338,49 @@ fn windows_go_back_to_a_monitor_plugged_in_again() {
     assert_eq!(window_in(&state, "m").unwrap()["output"], "B");
 }
 
+/// Windows off the screen (minimized, on another workspace) on a monitor
+/// unplugged go back to it when it comes again, as those on the screen do:
+/// they were left where they were, noted by nothing, and stayed on the
+/// monitor that took their place.
+#[test]
+fn windows_off_the_screen_go_back_to_a_monitor_plugged_in_again() {
+    let mut pila = two_outputs();
+    pila.move_to(300.0, 300.0);
+    let client = pila.client();
+    client.window("s").size(400, 300).create();
+    pila.wait_focus("s");
+    let shown = rect(&pila.window("s")["geometry"]);
+    let m = client.window("m").size(300, 200).create();
+    pila.wait_focus("m");
+    let hidden = rect(&pila.window("m")["geometry"]);
+    assert_eq!(pila.window("m")["output"], "A");
+    client.request(m, |t| t.set_minimized());
+    pila.wait("minimized", |s| {
+        window_in(s, "m").unwrap()["minimized"] == true
+    });
+    pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("B alone", |s| s["outputs"].as_array().unwrap().len() == 1);
+    pila.request(json!({ "cmd": "output_add", "spec": "A:1280x800" }));
+    let state = pila.wait("two outputs", |s| {
+        s["outputs"].as_array().unwrap().len() == 2
+    });
+    let a = state["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["name"] == "A")
+        .map(|o| rect(&o["geometry"]))
+        .unwrap();
+    let on_a = |(x, y, w, h): (i64, i64, i64, i64)| (a.0 + x, a.1 + y, w, h);
+    pila.wait("the shown window back on A", |s| {
+        rect(&window_in(s, "s").unwrap()["geometry"]) == on_a(shown)
+    });
+    // Where the minimized one comes back when shown: where it was, on A.
+    pila.wait("the minimized one back on A", |s| {
+        rect(&window_in(s, "m").unwrap()["geometry"]) == on_a(hidden)
+    });
+}
+
 /// A window mostly on a monitor that goes, a sliver of it on another, is
 /// moved whole onto that one (not left there as a sliver, its title bar's
 /// buttons off screen), and goes back when the monitor comes again.

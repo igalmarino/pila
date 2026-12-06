@@ -87,8 +87,16 @@ impl Pila {
         let Some(gone) = output_rect(output) else {
             return;
         };
-        for window in self.space.elements() {
-            let Some(geo) = self.space.element_geometry(window) else {
+        // Those off the screen too (minimized, on another workspace), at the
+        // place they come back to.
+        let windows: Vec<Window> = self
+            .space
+            .elements()
+            .chain(self.off_space_windows())
+            .cloned()
+            .collect();
+        for window in &windows {
+            let Some((loc, geo)) = self.place_and_rect(window) else {
                 continue;
             };
             let on_gone = area(geo.intersection(gone));
@@ -109,7 +117,7 @@ impl Pila {
                 .map(|r| r.loc - gone.loc);
             *left(window).0.borrow_mut() = Some(Left {
                 output: output.name(),
-                at: self.space.element_location(window).unwrap_or(geo.loc) - gone.loc,
+                at: loc - gone.loc,
                 restore_at,
                 placed: None,
             });
@@ -127,10 +135,24 @@ impl Pila {
         }
     }
 
+    /// A window's place and rect: in the `Space`, or (off it) where it comes
+    /// back to.
+    fn place_and_rect(
+        &self,
+        window: &Window,
+    ) -> Option<(Point<i32, Logical>, Rectangle<i32, Logical>)> {
+        match self.space.element_location(window) {
+            Some(loc) => Some((loc, self.space.element_geometry(window)?)),
+            None => {
+                let loc = crate::workspaces::space_location(window);
+                Some((loc, Rectangle::new(loc, window.geometry().size)))
+            }
+        }
+    }
+
     /// The output a window is mostly on and its place relative to it.
     fn place_on_output(&self, window: &Window) -> Option<(String, Point<i32, Logical>)> {
-        let loc = self.space.element_location(window)?;
-        let geo = self.space.element_geometry(window)?;
+        let (loc, geo) = self.place_and_rect(window)?;
         let output = self
             .space
             .outputs()
@@ -147,9 +169,14 @@ impl Pila {
     /// Outputs came (or changed): windows noted as having left one of
     /// them go back, if still where they were put.
     pub(crate) fn bring_windows_back(&mut self) {
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let windows: Vec<(Window, bool)> = self
+            .space
+            .elements()
+            .map(|w| (w.clone(), true))
+            .chain(self.off_space_windows().map(|w| (w.clone(), false)))
+            .collect();
         let mut moved = false;
-        for window in windows {
+        for (window, on_space) in windows {
             let Some(note) = left(&window).0.borrow().clone() else {
                 continue;
             };
@@ -162,11 +189,21 @@ impl Pila {
                 continue;
             };
             left(&window).0.borrow_mut().take();
-            if note.placed.is_none() || self.place_on_output(&window) != note.placed {
+            // One off the screen since it left wasn't put anywhere (nothing
+            // moves it): it goes back as long as nothing did since.
+            let stayed = match note.placed {
+                Some(_) => self.place_on_output(&window) == note.placed,
+                None => !on_space,
+            };
+            if !stayed {
                 continue;
             }
             debug!(output = note.output, "a window back on its output");
-            self.map_window(window.clone(), home.loc + note.at, false);
+            if on_space {
+                self.map_window(window.clone(), home.loc + note.at, false);
+            } else {
+                self.place_window(&window, home.loc + note.at, false);
+            }
             if let (Some(restore), Some(at)) =
                 (window.user_data().get::<RestoreGeometry>(), note.restore_at)
             {
