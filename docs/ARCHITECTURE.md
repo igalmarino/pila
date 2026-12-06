@@ -2018,7 +2018,7 @@ Key flows and invariants:
   while locked (`focus_window`/`focus_layer` keep the keyboard on a lock surface, popup and
   move/resize grabs are refused, gestures don't run their actions, bindings and `pila msg`
   only those of `runs_while_locked` (bindings also spawns with `allow-when-locked`,
-  `Config::runs_when_locked`, and, once the client holding the lock is gone, the spawn of its
+  `Binding::when_locked`, and, once the client holding the lock is gone, the spawn of its
   program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client;
   `input.rs`'s `run_binding` spawns them itself), nor does
   `run_action` itself, save `runs_while_locked`, a VT switch and Quit in debug builds). `lock` ends grabs before the state changes (ending one sends its focus a motion);

@@ -418,9 +418,10 @@ impl Pila {
                     // Any key can be bound (media keys need no Mod), so
                     // every press is looked up.
                     KeyState::Pressed => {
-                        let action = sym.and_then(|sym| state.config.action_for(sym, mods));
-                        when_locked = sym
-                            .is_some_and(|sym| state.config.runs_when_locked(sym, mods))
+                        let binding = sym.and_then(|sym| state.config.binding_for(sym, mods));
+                        let action = binding.map(|b| b.action.clone());
+                        let repeats = binding.is_some_and(|b| b.repeat);
+                        when_locked = binding.is_some_and(|b| b.when_locked)
                             || action
                                 .as_ref()
                                 .is_some_and(|action| state.restarts_dead_locker(action));
@@ -451,7 +452,7 @@ impl Pila {
                         }
                         if let Some(action) = action {
                             state.input.suppressed_keys.insert(keycode);
-                            if sym.is_some_and(|sym| state.config.repeats(sym, mods)) {
+                            if repeats {
                                 repeat_next = Some((
                                     keycode,
                                     Repeated::Binding {
@@ -625,7 +626,7 @@ impl Pila {
     }
 
     /// A key binding's action. One allowed on the lock screen
-    /// (`allow-when-locked`, a spawn: `Config::runs_when_locked`) runs while
+    /// (`allow-when-locked`, a spawn: `Binding::when_locked`) runs while
     /// locked too, which `run_action` refuses to anything else.
     fn run_binding(&mut self, action: Action, serial: Serial, when_locked: bool) {
         match action {

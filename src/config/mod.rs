@@ -1387,36 +1387,21 @@ impl Config {
     ///
     /// `sym` is the unshifted (latin) keysym, so Shift comes from `mods`.
     pub fn action_for(&self, sym: Keysym, mods: &ModifiersState) -> Option<Action> {
+        self.binding_for(sym, mods).map(|b| b.action.clone())
+    }
+
+    /// The binding of `sym` with exactly the pressed modifiers: its action,
+    /// whether it runs again while the key is held (`repeat = true`) and on
+    /// the lock screen too (`allow-when-locked = true`).
+    pub fn binding_for(&self, sym: Keysym, mods: &ModifiersState) -> Option<&Binding> {
         // A modifier's press is never a binding: a tap runs on its release.
         if tap_sym(sym).is_some() {
             return None;
         }
-        self.bound(KeyCombo {
+        self.binding(KeyCombo {
             mods: mods.into(),
             trigger: Trigger::Key(sym),
         })
-    }
-
-    /// Whether the binding of `sym` with exactly the pressed modifiers runs
-    /// again while the key is held (`repeat = true`).
-    pub fn repeats(&self, sym: Keysym, mods: &ModifiersState) -> bool {
-        let combo = KeyCombo {
-            mods: mods.into(),
-            trigger: Trigger::Key(sym),
-        };
-        self.bindings.iter().any(|b| b.combo == combo && b.repeat)
-    }
-
-    /// Whether the binding of `sym` with exactly the pressed modifiers runs
-    /// on the lock screen too (`allow-when-locked = true`).
-    pub fn runs_when_locked(&self, sym: Keysym, mods: &ModifiersState) -> bool {
-        let combo = KeyCombo {
-            mods: mods.into(),
-            trigger: Trigger::Key(sym),
-        };
-        self.bindings
-            .iter()
-            .any(|b| b.combo == combo && b.when_locked)
     }
 
     /// The action bound to a wheel step that way with exactly the pressed
@@ -1438,15 +1423,15 @@ impl Config {
     }
 
     fn bound(&self, combo: KeyCombo) -> Option<Action> {
-        let action = self
-            .bindings
-            .iter()
-            .find(|b| b.combo == combo)
-            .map(|b| b.action.clone())?;
+        self.binding(combo).map(|b| b.action.clone())
+    }
+
+    fn binding(&self, combo: KeyCombo) -> Option<&Binding> {
+        let binding = self.bindings.iter().find(|b| b.combo == combo)?;
         // Mod+D does nothing without a launcher (and isn't swallowed).
-        match action {
+        match binding.action {
             Action::Launcher if self.launcher.is_none() => None,
-            action => Some(action),
+            _ => Some(binding),
         }
     }
 }

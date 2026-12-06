@@ -479,9 +479,13 @@ fn a_binding_can_repeat() {
         config.action_for(up, &none),
         Some(Action::Spawn("up".into()))
     );
-    assert!(config.repeats(up, &none));
-    assert!(!config.repeats(Keysym::XF86_AudioLowerVolume, &none));
-    assert!(!config.repeats(Keysym::XF86_AudioMute, &none));
+    assert!(config.binding_for(up, &none).is_some_and(|b| b.repeat));
+    assert!(!config
+        .binding_for(Keysym::XF86_AudioLowerVolume, &none)
+        .is_some_and(|b| b.repeat));
+    assert!(!config
+        .binding_for(Keysym::XF86_AudioMute, &none)
+        .is_some_and(|b| b.repeat));
 
     // "none" removes a default binding, and with it any repeat.
     let alt = mods(false, true, false, false);
@@ -496,7 +500,9 @@ fn a_binding_can_repeat() {
     )
     .unwrap();
     assert_eq!(removed.action_for(Keysym::Tab, &alt), None);
-    assert!(!removed.repeats(Keysym::Tab, &alt));
+    assert!(!removed
+        .binding_for(Keysym::Tab, &alt)
+        .is_some_and(|b| b.repeat));
 
     // A wheel's notch or a tap has no held key to repeat.
     for combo in ["Mod+WheelScrollUp", "Mod"] {
@@ -1489,8 +1495,12 @@ fn a_spawn_binding_may_run_while_locked() {
         &no_env,
     )
     .unwrap();
-    assert!(config.runs_when_locked(Keysym::F6, &none));
-    assert!(!config.runs_when_locked(Keysym::F7, &none));
+    assert!(config
+        .binding_for(Keysym::F6, &none)
+        .is_some_and(|b| b.when_locked));
+    assert!(!config
+        .binding_for(Keysym::F7, &none)
+        .is_some_and(|b| b.when_locked));
 
     let defaults = Config::from_toml("", &no_env).unwrap();
     for key in [
@@ -1506,7 +1516,12 @@ fn a_spawn_binding_may_run_while_locked() {
         Keysym::XF86_AudioPrev,
         Keysym::XF86_AudioStop,
     ] {
-        assert!(defaults.runs_when_locked(key, &none), "{key:?}");
+        assert!(
+            defaults
+                .binding_for(key, &none)
+                .is_some_and(|b| b.when_locked),
+            "{key:?}"
+        );
     }
 
     // Other actions would act on what the lock hides.
