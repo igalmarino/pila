@@ -354,7 +354,9 @@ fn a_window_going_back_to_its_monitor_isnt_raised() {
     pila.wait_focus("a");
     assert_eq!(stacking(&pila.settle()), ["b", "a"]);
     pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
-    let state = pila.wait("b back on B", |s| window_in(s, "b").unwrap()["output"] == "B");
+    let state = pila.wait("b back on B", |s| {
+        window_in(s, "b").unwrap()["output"] == "B"
+    });
     assert_eq!(stacking(&state), ["b", "a"]);
 }
 
