@@ -15,8 +15,9 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{
-            get_parent, with_surface_tree_downward, BufferAssignment, SubsurfaceCachedState,
-            SurfaceAttributes, SurfaceData, TraversalAction, SUBSURFACE_ROLE,
+            get_children, get_parent, with_surface_tree_downward, BufferAssignment,
+            SubsurfaceCachedState, SurfaceAttributes, SurfaceData, TraversalAction,
+            SUBSURFACE_ROLE,
         },
         shell::{
             wlr_layer::{ExclusiveZone, LayerSurfaceCachedState, LAYER_SURFACE_ROLE},
@@ -42,7 +43,15 @@ pub const MAX_SUBSURFACES: usize = 256;
 /// A new subsurface of `parent`: past `MAX_SUBSURFACE_DEPTH` or
 /// `MAX_SUBSURFACES` in its tree, the client gets a protocol error.
 pub fn check_new_subsurface(surface: &wl_surface::WlSurface, parent: &wl_surface::WlSurface) {
-    let mut depth = 1;
+    // The levels the new subsurface brings with it (a chain can be built
+    // from the bottom up and put on a window at the end), then those above.
+    let mut depth = subtree_levels(surface);
+    if depth > MAX_SUBSURFACE_DEPTH {
+        return refuse(
+            surface,
+            format!("a surface tree deeper than {MAX_SUBSURFACE_DEPTH} levels"),
+        );
+    }
     let mut root = parent.clone();
     while let Some(up) = get_parent(&root) {
         depth += 1;
@@ -69,6 +78,20 @@ pub fn check_new_subsurface(surface: &wl_surface::WlSurface, parent: &wl_surface
             format!("a surface tree of more than {MAX_SUBSURFACES} subsurfaces"),
         );
     }
+}
+
+/// The levels of `surface`'s tree, itself one: stops counting past
+/// `MAX_SUBSURFACE_DEPTH`, as no deeper tree got in.
+fn subtree_levels(surface: &wl_surface::WlSurface) -> usize {
+    let mut deepest = 0;
+    let mut stack = vec![(surface.clone(), 1)];
+    while let Some((surface, level)) = stack.pop() {
+        deepest = deepest.max(level);
+        if level <= MAX_SUBSURFACE_DEPTH {
+            stack.extend(get_children(&surface).into_iter().map(|c| (c, level + 1)));
+        }
+    }
+    deepest
 }
 
 pub fn position_ok(x: i64, y: i64) -> bool {

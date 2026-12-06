@@ -433,6 +433,65 @@ fn a_tree_of_too_many_subsurfaces_is_an_error() {
     many_subsurfaces(false, 257, "more than 256 subsurfaces");
 }
 
+/// A chain built from the bottom up (each new surface made the parent of
+/// the last chain's top, the whole put on the window at the end) is as deep
+/// as one built from the top down: past 32 levels it's an error too.
+#[test]
+fn a_chain_of_subsurfaces_built_from_the_bottom_is_too_deep_too() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").color(RED).create();
+    pila.wait_focus("a");
+    let (compositor, sub) = subcompositor(&client);
+    client.expect_error();
+    let mut top = compositor.create_surface(&client.qh, ());
+    for _ in 0..40 {
+        let parent = compositor.create_surface(&client.qh, ());
+        sub.get_subsurface(&top, &parent, &client.qh, "wl_subsurface".into());
+        top = parent;
+    }
+    sub.get_subsurface(
+        &top,
+        &client.surface(window),
+        &client.qh,
+        "wl_subsurface".into(),
+    );
+    client.flush();
+    let err = client.wait_error();
+    assert!(err.contains("on object wl_surface"), "{err}");
+    pila.wait_log("a surface tree deeper than");
+    assert!(pila.alive());
+}
+
+/// A subsurface placed above or below itself is no sibling of its own: a
+/// protocol error, not a crash.
+#[test]
+#[ignore = "bug: Smithay's PrivateSurfaceData::reorder (wayland/compositor/tree.rs) takes a surface placed relative to itself as a sibling and inserts it past the end of its parent's children: a panic that ends the session (found by the protocol fuzz target): the fix goes in the fork"]
+fn a_subsurface_placed_above_itself_is_an_error() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").color(RED).create();
+    pila.wait_focus("a");
+    let (compositor, sub) = subcompositor(&client);
+    let surface = compositor.create_surface(&client.qh, ());
+    let subsurface = sub.get_subsurface(
+        &surface,
+        &client.surface(window),
+        &client.qh,
+        "wl_subsurface".into(),
+    );
+    client.roundtrip();
+    client.expect_error();
+    subsurface.place_above(&surface);
+    client.flush();
+    let err = client.wait_error();
+    assert!(err.contains("on object wl_subsurface"), "{err}");
+    assert!(pila.alive());
+    let other = pila.client();
+    other.window("b").create();
+    pila.wait_window("b");
+}
+
 /// Up to the limits all is fine: 32 levels deep, 256 in a tree.
 #[test]
 fn subsurfaces_up_to_the_limits_are_fine() {
