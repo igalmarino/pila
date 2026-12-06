@@ -317,9 +317,9 @@ impl XdgShellHandler for Pila {
             Some(keyboard) => {
                 keyboard.set_focus(self, grab.current_grab(), serial);
                 keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
-                self.input.pointer_only_menu = None;
+                self.input.menu_pointer_only = false;
             }
-            None => self.input.pointer_only_menu = Some(grab.clone()),
+            None => self.input.menu_pointer_only = true,
         }
         if let Some(pointer) = pointer {
             let grab = crate::grabs::MenuPointerGrab::new(PopupPointerGrab::new(&grab));

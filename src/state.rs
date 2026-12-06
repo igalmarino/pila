@@ -379,13 +379,13 @@ pub struct InputState {
     pub repeat_firing: bool,
     /// The repeat was stopped while it ran its action.
     pub repeat_stopped: bool,
-    /// A menu that has the pointer only, opened while an input method held
-    /// the keyboard (`handlers/xdg_shell.rs`): `dismiss_popup_grab` closes
-    /// it, wherever it is.
-    pub pointer_only_menu: Option<smithay::desktop::PopupGrab<Pila>>,
     /// The last menu that took a grab: `dismiss_popup_grab` ends it whole,
     /// as its popups go, not when the app gets to destroy them.
     pub menu_grab: Option<smithay::desktop::PopupGrab<Pila>>,
+    /// That menu has the pointer only, opened while an input method held
+    /// the keyboard (`handlers/xdg_shell.rs`): `dismiss_popup_grab` closes
+    /// it, wherever it is.
+    pub menu_pointer_only: bool,
 }
 
 /// A binding with `repeat = true` whose key is held: its keycode and the
@@ -1092,8 +1092,8 @@ impl Pila {
         // A pointer-only menu may be another surface's than the keyboard's (a
         // panel's, while the keyboard is on a window): its grab knows its
         // popups, and the focused surface's aren't its.
-        if let Some(mut menu) = self.input.pointer_only_menu.take() {
-            if pointer_grab && !menu.has_ended() {
+        if std::mem::take(&mut self.input.menu_pointer_only) && pointer_grab {
+            if let Some(menu) = self.input.menu_grab.as_mut().filter(|m| !m.has_ended()) {
                 menu.ungrab(PopupUngrabStrategy::All);
                 return;
             }
@@ -1158,7 +1158,7 @@ impl Pila {
         }
         // The pointer's menu grab is over (here, or by a click outside it):
         // the keyboard's too, which Smithay would only end at the next key.
-        self.input.pointer_only_menu = None;
+        self.input.menu_pointer_only = false;
         if self.keyboard_popup_grab() {
             if let Some(keyboard) = self.seat.get_keyboard() {
                 keyboard.unset_grab(self);

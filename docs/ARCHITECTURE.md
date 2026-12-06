@@ -869,9 +869,9 @@ Key flows and invariants:
   give the input method's back): the keyboard stays on the window, and the input method
   passes on the keys it doesn't use. Another app asking for a menu grab while a menu's holds
   the input has its menu dismissed (it can't answer a fresh press: the open menu has every
-  input; Smithay's topmost-popup error is for an app's own menus). Such a pointer-only menu's grab is kept
-  (`InputState::pointer_only_menu`), as it may be another surface's than the keyboard's (a
-  panel's). A popup grab ignores focus changes, so `focus_window` dismisses it first
+  input; Smithay's topmost-popup error is for an app's own menus). Such a menu is marked pointer-only
+  (`InputState::menu_pointer_only`, its grab in `menu_grab`), as it may be another surface's than
+  the keyboard's (a panel's). A popup grab ignores focus changes, so `focus_window` dismisses it first
   (`dismiss_popup_grab`, which closes a pointer-only menu through its grab and leaves the
   focused surface's popups alone, and never closes the input method's candidate window), and
   `focused_window` resolves a focused popup to its window. A menu asking for a grab on a
