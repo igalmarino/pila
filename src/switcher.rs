@@ -71,10 +71,7 @@ impl Pila {
     /// (`xwayland::takes_no_input`): the most recent window is one to give
     /// it back to.
     pub fn touch_focus_history(&mut self, window: &Window) {
-        if self.windows.switch.is_some()
-            || crate::workspaces::is_override_redirect(window)
-            || crate::xwayland::takes_no_input(window)
-        {
+        if self.windows.switch.is_some() || !crate::xwayland::can_take_focus(window) {
             return;
         }
         self.windows.focus_history.retain(|w| w != window);
@@ -112,8 +109,7 @@ impl Pila {
         let never_focused: Vec<Window> = mapped
             .into_iter()
             .filter(|w| {
-                !crate::workspaces::is_override_redirect(w)
-                    && !crate::xwayland::takes_no_input(w)
+                crate::xwayland::can_take_focus(w)
                     && !self.goes_with_parent(w)
                     && !order.contains(w)
             })

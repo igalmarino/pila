@@ -984,6 +984,13 @@ pub fn is_managed_popup(window: &Window) -> bool {
     })
 }
 
+/// Whether `window` can have the keyboard: neither an X11 menu or tooltip
+/// (`is_override_redirect`) nor a window that takes no input
+/// (`takes_no_input`).
+pub fn can_take_focus(window: &Window) -> bool {
+    !crate::workspaces::is_override_redirect(window) && !takes_no_input(window)
+}
+
 /// Whether `window` is an X11 one that takes no input (`WM_HINTS` input
 /// False and no `WM_TAKE_FOCUS`: xclock, conky), a splash screen
 /// (`is_splash`), a managed popup (`is_managed_popup`), or a dock, a

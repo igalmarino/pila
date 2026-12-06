@@ -376,7 +376,7 @@ impl Pila {
                 self.space
                     .elements()
                     .rev()
-                    .find(|w| !is_override_redirect(w) && !crate::xwayland::takes_no_input(w))
+                    .find(|w| crate::xwayland::can_take_focus(w))
                     .cloned()
             });
         self.focus_window(next, SERIAL_COUNTER.next_serial());

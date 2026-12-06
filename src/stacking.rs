@@ -229,11 +229,10 @@ impl Pila {
             return;
         }
         let candidates = || {
-            self.space.elements().rev().filter(|w| {
-                !is_override_redirect(w)
-                    && !crate::xwayland::takes_no_input(w)
-                    && !family.contains(w)
-            })
+            self.space
+                .elements()
+                .rev()
+                .filter(|w| crate::xwayland::can_take_focus(w) && !family.contains(w))
         };
         let top = candidates()
             .find(|w| !is_always_on_top(w))
@@ -366,9 +365,7 @@ impl Pila {
         // (as `lower_family`), unless only those are there.
         let candidates = || {
             self.space.elements().rev().filter(|w| {
-                !is_override_redirect(w)
-                    && !crate::xwayland::takes_no_input(w)
-                    && self.window_output(w).as_ref() == Some(&to)
+                crate::xwayland::can_take_focus(w) && self.window_output(w).as_ref() == Some(&to)
             })
         };
         let top = candidates()
