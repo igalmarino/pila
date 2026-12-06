@@ -4,19 +4,19 @@ This is Pila's roadmap: what's planned next, what is waiting on hardware testers
 projects, and what is explicitly out of scope. It is updated with each release; see
 [CHANGELOG.md](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md) for completed work.
 
-Last updated for **0.11.2** (2026-12-03). Pila is currently alpha and usable day to day on its
+Last updated for **0.12.0** (2026-12-06). Pila is currently alpha and usable day to day on its
 development machine (covering window management, Xwayland, workspaces, snapping, rules, input
 methods, screen capture, browser tabs dragged out into windows, desktop shells and tools like
 waybar, its own text in Spanish and Simplified Chinese, and bare-metal rendering with direct
-scanout), backed by over 1,700 tests and real-app checks. What remains is mostly hardware
+scanout), backed by over 1,800 tests and real-app checks. What remains is mostly hardware
 testing and protocols Pila doesn't implement yet.
 
 ## Now: the next release
 
-**0.12.0 is a stabilization release.** Since 0.11.2, Pila has taken in a large batch of fixes and
-behaviors learned from long-lived compositors (bare-metal recovery and hotplug, X11 apps, window
-placement, the overview). Until 0.12.0 is out, only bug fixes, tests and documentation go in: no
-new features. What the test suite still doesn't cover (`scripts/coverage`, 86% of lines) is
+0.12.0 was a stabilization release: a large batch of fixes and behaviors learned from long-lived
+compositors (bare-metal recovery and hotplug, X11 apps, window placement, the overview), then a
+pass for simplicity over the code. There are no small CI-testable items queued right now. What
+the test suite still doesn't cover (`scripts/coverage`, 86% of lines) is
 mostly the bare-metal backend—which requires a TTY session—and GPU error paths that need a
 failing driver.
 
@@ -61,7 +61,7 @@ far, and by whom, is in [TESTERS.md](TESTERS.md).
 ## Bare metal, with a symptom or a TTY session
 
 The bare-metal backend (`src/udev/`) can only be tested on real hardware from a TTY, so changes
-there wait for a reported problem or a session set aside for testing them. Three are being watched:
+there wait for a reported problem or a session set aside for testing them. Four are being watched:
 
 - **Two refreshes missed once in a `scripts/check` run, not repeated in the next:** before 0.11.2,
   a frame held to render late was drawn 0.6 ms before its vblank while the session's first
@@ -73,12 +73,18 @@ there wait for a reported problem or a session set aside for testing them. Three
   and drawn at once, but showed one refresh late: with up to 1.5 ms of CPU and 2.1 ms of GPU per
   frame then, it could be ready only a few tenths of a millisecond before the vblank began. If it
   comes back, the `noctalia` scenario gets a look with `RUST_LOG=pila::frames=trace`.
-- **Display devices without a real vblank (after 0.12.0):** a device that reports each page flip
+- **One refresh missed as the overview opens or closes on two monitors (before 0.12.0, in two of
+  four `scripts/check` runs):** the first frame of the overview's animation, drawn on both monitors
+  at once, waited 14 to 16 ms in its KMS commit for the other monitor's flip, as a change of
+  planes makes the driver (amdgpu) wait for every monitor's. Whether it does depends on how the
+  two monitors' refreshes line up at that moment. A fix needs to know which plane the overview
+  changes (`drm.debug` on a TTY).
+- **Display devices without a real vblank:** a device that reports each page flip
   done the moment it's queued (seen on a CI runner's boot GPU next to vkms) lets Pila redraw as
   fast as it can while something changes, about 2,000 frames a second, and clients' frame
   callbacks follow. Real monitors aren't affected. The fix would detect flips completing well
   inside a refresh period and pace that device by a timer at its mode's rate: an exception to
-  frames paced by vblank, so it waits until after 0.12.0 and a device to test it on.
+  frames paced by vblank, so it waits for a device to test it on.
 
 ## Under consideration
 
