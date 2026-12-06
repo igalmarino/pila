@@ -1770,3 +1770,46 @@ fn a_title_changed_while_open_changes_under_its_window() {
         pila.settle();
     }
 }
+
+/// A fullscreen window smaller than its output (a game of a fixed size) is
+/// drawn in the overview as itself: the black around it on its output isn't
+/// scaled with it around its place.
+#[test]
+fn a_centered_fullscreen_window_shows_without_its_black() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client
+        .window("a")
+        .size(400, 300)
+        .min_size(400, 300)
+        .max_size(400, 300)
+        .create();
+    pila.wait_focus("a");
+    client.set_auto_draw(a, false);
+    client.request(a, |t| t.set_fullscreen(None));
+    client.wait_configure(a, "fullscreen", |c| {
+        c.has(common::client::states::FULLSCREEN)
+    });
+    client.draw(a, Some((400, 300)));
+    pila.wait("a centered", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (440, 250, 400, 300)
+    });
+    pila.wait_pixel(10.0, 10.0, [0, 0, 0, 255]);
+    let state = open(&mut pila);
+    let (x, y, w, h) = slot(&state, "a");
+    pila.settle();
+    for (px, py) in [
+        (x - 20, y + h / 2),
+        (x + w + 20, y + h / 2),
+        (x + w / 2, y - 20),
+        (x + w / 2, y + h + 20),
+    ] {
+        let pixel = pila.pixel(px as f64, py as f64);
+        assert_ne!(
+            pixel,
+            [0, 0, 0, 255],
+            "black at {px},{py} beside {:?}",
+            (x, y, w, h)
+        );
+    }
+}

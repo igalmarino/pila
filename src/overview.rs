@@ -1340,6 +1340,9 @@ impl Pila {
                     .element_location(&entry.window)
                     .map_or(slot.frame, |loc| frame_at(&entry.window, loc));
                 entry.effect = Some(effect(slot, frame, 1.0));
+                // The window as itself: the black around a fullscreen one
+                // smaller than its output would be scaled around its place.
+                entry.black = None;
                 Some(entry)
             })
             .collect();
