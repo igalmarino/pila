@@ -64,8 +64,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 
 - CI (`.github/workflows/ci.yml`, every push to `main` and every PR) runs `cargo fmt --check`,
   then clippy, a release build and the tests (`cargo nextest`, in two halves on two runners;
-  `cargo test` locally runs the same) with `--locked` (a `Cargo.lock` out of date with
-  `Cargo.toml` fails there, not locally), does a staged install, builds the AUR package, runs
+  `cargo test` locally runs the same) with `--locked` (a `Cargo.lock` or `fuzz/Cargo.lock`
+  out of date fails there, not locally), does a staged install, builds the AUR package, runs
   `scripts/apps` and `shellcheck --severity=warning --external-sources` on the scripts (and
   parses the Python ones): run that after editing one. The other workflows are in
   `.github/workflows/` (fuzzing and vkms weekly; the package ones in the `release` skill);

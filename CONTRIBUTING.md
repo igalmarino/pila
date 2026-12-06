@@ -19,7 +19,8 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   `cargo test`. Clippy rejects `unwrap` and `expect` outside tests (since a panic ends the
   session); any `expect` relying on a local invariant must carry
   `#[expect(clippy::expect_used, reason = "...")]`. On every push to `main` and every pull
-  request, CI runs these checks (splitting the test suite in two with `cargo nextest`),
+  request, CI runs these checks (splitting the test suite in two with `cargo nextest`; with
+  `--locked`, so `Cargo.lock` and `fuzz/Cargo.lock` must be up to date), checks the fuzz targets build,
   `scripts/apps` (real apps driven with real input), an AUR package build, the `.deb` and `.rpm`
   packages, and `shellcheck` on all scripts. Weekly, CI also runs the fuzz targets, mutation testing,
   the screen sharing and capture tests under AddressSanitizer, and the DRM/KMS backend on `vkms`
