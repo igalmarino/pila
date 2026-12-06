@@ -1071,8 +1071,9 @@ Key flows and invariants:
   `window_for_surface`/`window_for_x11` search it too, and destroyed windows are removed
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
   (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays
-  when the switch ends. Taskbars, xdg-activation, `pila msg focus` and show desktop bring them
-  back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
+  when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
+  request (all `activate_window`: on the window's workspace, nothing while locked) and show
+  desktop bring them back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
   and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`).
   A window's children go with it (`hide_window`, marked `went_with_parent`) and come back with
   it; showing such a child shows the parent it went with (`minimized_root`; the switch shows and
@@ -1771,10 +1772,11 @@ Key flows and invariants:
   minimized or on another workspace, reports the outputs it comes back to, from
   `workspaces::space_location`: per-monitor taskbars keep it); new windows get a handle
   per manager, destroyed ones `closed` (`remove_foreign_toplevel`). Requests map onto
-  `focus_window`/`restore_window`, `minimize_window`, `set_fill_state(_on)` and
+  `activate_window`, `minimize_window`, `set_fill_state(_on)` and
   `close_window`, and are ignored while locked; activating a window and unminimizing a
-  minimized one are the same (`activate_window`): its workspace shown first
-  (`reveal_workspace_of`), then the window restored with the focus.
+  minimized one are the same (`activate_window`), as an X11 app's NormalState request
+  (`WM_CHANGE_STATE`): its workspace shown first (`reveal_workspace_of`), then the
+  window restored with the focus.
 - **Gamma** (`gamma_control.rs`, wlr-gamma-control): one control per output, ramps set
   through `Backend::set_gamma` (nested: fails). Destroying the control restores linear.
   `read_ramp` reads a file from its start whatever its offset, a pipe as it comes, never

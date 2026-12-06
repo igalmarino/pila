@@ -1513,7 +1513,9 @@ impl XwmHandler for Pila {
             .window_for_x11(&surface)
             .filter(|w| self.is_minimized(w))
         {
-            self.restore_window(&window);
+            // As a taskbar's unminimize: on its own workspace, nothing
+            // while locked.
+            self.activate_window(&window);
         }
     }
 

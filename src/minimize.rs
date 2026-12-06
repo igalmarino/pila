@@ -188,10 +188,4 @@ impl Pila {
         }
         current
     }
-
-    /// Restore and focus a minimized window (an X11 unminimize request).
-    pub fn restore_window(&mut self, window: &Window) {
-        self.show_window(window);
-        self.focus_window(Some(window.clone()), SERIAL_COUNTER.next_serial());
-    }
 }

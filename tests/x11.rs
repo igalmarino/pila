@@ -2747,6 +2747,59 @@ fn a_normal_state_request_restores_a_minimized_x11_window() {
     });
 }
 
+/// Restored from another workspace, it brings the user to its own, as a
+/// taskbar's unminimize does: not onto the workspace shown.
+#[test]
+fn a_normal_state_request_from_another_workspace_switches_to_its_workspace() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.root_message(id, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]);
+    pila.wait("minimized", |s| {
+        x11_window(s, "XApp").unwrap()["minimized"] == true
+    });
+    pila.combo("Super+2");
+    pila.wait("workspace 2", |s| s["workspace"] == 2);
+    x.root_message(id, "WM_CHANGE_STATE", [1, 0, 0, 0, 0]);
+    let state = pila.wait("back", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["minimized"] == false)
+    });
+    assert_eq!(state["workspace"], 1);
+    assert_eq!(x11_window(&state, "XApp").unwrap()["workspace"], 1);
+    pila.wait_focus("XApp");
+}
+
+/// While locked a NormalState request brings nothing back: the window stays
+/// minimized, as a taskbar's unminimize does then.
+#[test]
+fn a_normal_state_request_while_locked_leaves_it_minimized() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.root_message(id, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]);
+    pila.wait("minimized", |s| {
+        x11_window(s, "XApp").unwrap()["minimized"] == true
+    });
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    let surf = locker.lock_surface(&lock, "HEADLESS-1", [0, 0, 255, 255]);
+    locker.wait_surface_configured(surf);
+    locker.wait_logged("lock", "Locked");
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["lock_pending"] == false
+    });
+    x.root_message(id, "WM_CHANGE_STATE", [1, 0, 0, 0, 0]);
+    pila.stays("still minimized", Duration::from_millis(300), |s| {
+        x11_window(s, "XApp").unwrap()["minimized"] == true
+    });
+}
+
 #[test]
 fn a_transient_x11_window_stays_above_its_parent() {
     let mut pila = TestPila::start();
