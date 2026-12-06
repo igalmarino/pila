@@ -221,9 +221,6 @@ impl Pila {
     /// follows the pointer from one to another).
     pub(crate) fn redraw_color_pick(&mut self) {
         let now = self.scene_color_pick().map(|view| view.output);
-        if self.color_pick.drawn == now && now.is_none() {
-            return;
-        }
         for name in [self.color_pick.drawn.take(), now.clone()]
             .into_iter()
             .flatten()

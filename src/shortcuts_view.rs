@@ -660,7 +660,6 @@ impl Pila {
             tracing::info!("no fonts: the shortcuts aren't shown");
             return;
         }
-        self.redraw_shortcuts_view();
         let output = self
             .space
             .output_under(self.pointer_location())
