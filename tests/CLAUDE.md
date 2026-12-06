@@ -56,7 +56,8 @@ instance (`--backend headless`; see *Backends* in `docs/ARCHITECTURE.md`) in par
   on every run: commit it. Each bug found that way also gets a test of its own, written from the
   shrunk sequence, in its subsystem's file and in `FEATURES.md`. A normal run tries a few cases;
   `PROPTEST_CASES=500 cargo test --test random_sequences` hunts longer, and the weekly `Fuzz`
-  workflow runs 2,000 (its artifact on a failure is the regressions file with the new seed). A
+  workflow runs 2,000 (its artifact on a failure is the regressions file with the new seed); the
+  fuzz targets (`fuzz/`) call the library, and CI checks on every push that they still build. A
   new kind of step (a new action, a new way to change a window) goes into `Step` or `ACTIONS`; a
   step that turns out to be invalid (a test bug, not Pila's) is fixed in the test.
 

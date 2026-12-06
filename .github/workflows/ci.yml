@@ -40,6 +40,12 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       # The Tracy profiling build (`profile-with-tracy`), off by default.
       - run: cargo clippy --all-targets --locked --features profile-with-tracy -- -D warnings
+      # The fuzz targets call the library: a rename there breaks them, and
+      # the weekly Fuzz workflow alone builds them. Checked on stable, with
+      # the build's target directory, its crates already checked.
+      - run: cargo check --locked --manifest-path fuzz/Cargo.toml --bins
+        env:
+          CARGO_TARGET_DIR: target
       - run: cargo build --release --locked
       - run: target/release/pila --version
       - name: Staged install

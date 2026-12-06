@@ -5,7 +5,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use pila::session_management::{fit_in_area, parse_sessions};
+use pila::{placement::fit_in_area, session_management::parse_sessions};
 
 fuzz_target!(|text: &str| {
     let Ok(sessions) = parse_sessions(text) else {
