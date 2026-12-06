@@ -168,7 +168,7 @@ pub(super) fn commit_pending_gamma(data: &mut UdevData, id: OutputId) -> bool {
         return false;
     };
     let crtc = id.crtc;
-    if surface.gamma_pending.is_none() || !surface.can_commit(active) {
+    if !surface.can_commit(active) {
         return false;
     }
     let Some(ramp) = surface.gamma_pending.take() else {
