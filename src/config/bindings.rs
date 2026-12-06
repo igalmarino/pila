@@ -437,10 +437,7 @@ impl Action {
             ("move-to-output", Action::MoveToOutput as fn(_) -> _),
             ("focus-output", Action::FocusOutput),
         ] {
-            if let Some(target) = text
-                .strip_prefix(prefix)
-                .and_then(|rest| rest.strip_prefix(' ').or_else(|| rest.strip_prefix('-')))
-            {
+            if let Some(target) = after(prefix) {
                 return match target.trim() {
                     "next" => Ok(Some(make(OutputTarget::Next))),
                     "prev" => Ok(Some(make(OutputTarget::Prev))),

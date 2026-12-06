@@ -152,8 +152,9 @@ impl Pila {
     /// and starts `graphical-session.target` with it.
     fn run_pending_startup(&mut self) {
         crate::sd_notify::ready();
-        let commands = std::mem::take(&mut self.pending_startup);
-        self.spawn_all(&commands);
+        for command in std::mem::take(&mut self.pending_startup) {
+            self.spawn(&command);
+        }
     }
 
     /// Give the D-Bus session bus pila's `WAYLAND_DISPLAY`, `DISPLAY` (and
@@ -334,12 +335,6 @@ impl Pila {
                 Some(value) => cmd.env(name, value),
                 None => cmd.env_remove(name),
             };
-        }
-    }
-
-    pub fn spawn_all(&mut self, commands: &[String]) {
-        for command in commands {
-            self.spawn(command);
         }
     }
 

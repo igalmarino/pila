@@ -117,11 +117,6 @@ const TOOLS: &[Tool] = &[
     },
 ];
 
-/// The directory Pila's files go to: `pila-tools` in `runtime`.
-pub fn dir_in(runtime: &Path) -> PathBuf {
-    runtime.join("pila-tools")
-}
-
 /// A premultiplied color's `rrggbb`, its alpha left out (the tools draw
 /// these opaque: `snap-preview` is the accent).
 fn rgb_hex(color: [f32; 4]) -> String {
@@ -188,7 +183,7 @@ pub fn prepare(dir: &Path, icon_font: bool, colors: &Colors) -> std::io::Result<
 /// the event loop runs, or on a thread: it reads the font directories.
 pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty())?;
-    let dir = dir_in(Path::new(&runtime));
+    let dir = Path::new(&runtime).join("pila-tools");
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let icon_font = icon_font_installed(&font_dirs(home.as_deref()));
     match prepare(&dir, icon_font, colors) {
