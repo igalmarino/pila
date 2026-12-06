@@ -323,10 +323,7 @@ impl Pila {
         let back: Vec<Window> = back;
         for window in back {
             self.map_window(window.clone(), space_location(&window), false);
-            if let Some(x11) = window.x11_surface() {
-                let _ = x11.set_hidden(false);
-            }
-            self.x11_window_moved(&window);
+            self.x11_window_shown(&window);
         }
         self.fixup_windows();
     }

@@ -843,6 +843,16 @@ impl Pila {
         }
     }
 
+    /// `window` back on screen (restored, its workspace shown again): no
+    /// longer hidden for X, and where Pila put it (`x11_window_moved`). The
+    /// other way of `x11_window_hidden`.
+    pub fn x11_window_shown(&mut self, window: &Window) {
+        if let Some(x11) = window.x11_surface() {
+            let _ = x11.set_hidden(false);
+        }
+        self.x11_window_moved(window);
+    }
+
     /// `window` taken off screen (minimized, on another workspace): hidden
     /// for X too (`_NET_WM_STATE_HIDDEN`, IconicState), and below every X11
     /// window Pila shows in X's stacking order. It stays mapped in X, which

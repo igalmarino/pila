@@ -161,13 +161,10 @@ impl Pila {
         self.windows.desktop_shown = None;
         went_with_parent(window).set(false);
         self.map_window(window.clone(), space_location(window), false);
-        if let Some(x11) = window.x11_surface() {
-            let _ = x11.set_hidden(false);
-        }
         // Back on screen even if its output went away meanwhile.
         self.fixup_windows();
         self.animate_restore(window);
-        self.x11_window_moved(window);
+        self.x11_window_shown(window);
         self.keep_transients_above(window);
         for child in self.transient_children(window) {
             if went_with_parent(&child).get() {
