@@ -1510,7 +1510,8 @@ Key flows and invariants:
     transform, cursor mode, and constraints match (skipped by `process_captures` via
     `Session::composited`, time billed to captures). Presentation timestamps (`Pila::presented_at`
     via `Backend::next_frame_time` / `HeadlessData::last_render_time`) reflect actual scanout for
-    A/V sync; captures emit at most once per refresh (`Session::last_presented`,
+    A/V sync (on no output, or one that's off, with no refresh to come: the time of the copy);
+    captures emit at most once per refresh (`Session::last_presented`,
     `Captures::screencopy_presented`) so duplicate timestamps don't break recorders like
     `wf-recorder`.
 - **Screencopy** (`screencopy.rs`, `wlr-screencopy` v3): Legacy capture protocol for older clients.
