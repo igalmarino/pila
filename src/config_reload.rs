@@ -363,10 +363,6 @@ impl Pila {
         self.send_notification(summary, body, ERROR_MS);
     }
 
-    /// A desktop notification, over D-Bus if there's a notification daemon
-    /// such as mako (`notifications.rs`: the log says once if there isn't);
-    /// also in the log. On the session bus Pila's programs get: an
-    /// `[environment]` one first.
     /// The output config would leave no output on (each turned off, or the
     /// ones it turns on failing): `kept` stays on, as each backend's
     /// `apply_output_config` does, and the user is told why.
@@ -375,13 +371,17 @@ impl Pila {
             output = kept,
             "the output config leaves no output on: this one stays on"
         );
-        let body = crate::i18n::tr_with(
+        let body = tr_with(
             "{output} stays on: the config would turn every screen off.",
             &[("output", kept)],
         );
-        self.send_notification(crate::i18n::tr("No screen would be on"), &body, 10_000);
+        self.notify_error(tr("No screen would be on"), &body);
     }
 
+    /// A desktop notification, over D-Bus if there's a notification daemon
+    /// such as mako (`notifications.rs`: the log says once if there isn't);
+    /// also in the log. On the session bus Pila's programs get: an
+    /// `[environment]` one first.
     fn send_notification(&mut self, summary: &str, body: &str, milliseconds: u32) {
         info!(summary, body, "notification");
         let bus = self.session_bus_address();
