@@ -17,7 +17,6 @@ use wayland_protocols::ext::{
     image_capture_source::v1::client::{
         ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1,
         ext_image_capture_source_v1::ExtImageCaptureSourceV1,
-        ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
     },
     image_copy_capture::v1::client::{
         ext_image_copy_capture_cursor_session_v1::{
@@ -40,12 +39,6 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 
 const RED: [u8; 4] = [255, 255, 0, 0];
 const BACKGROUND: [u8; 3] = [31, 33, 38];
-
-fn output_source(client: &Client, output: &str) -> ExtImageCaptureSourceV1 {
-    let manager: ExtOutputImageCaptureSourceManagerV1 =
-        client.bind("ext_output_image_capture_source_manager_v1", 1);
-    manager.create_source(&client.output(output), &client.qh, "source".into())
-}
 
 fn window_source(client: &Client, app_id: &str) -> ExtImageCaptureSourceV1 {
     let _list: ExtForeignToplevelListV1 = client.bind("ext_foreign_toplevel_list_v1", 1);
@@ -114,7 +107,7 @@ fn an_output_capture_has_the_screens_pixels() {
     pila.wait_focus("a");
     let (x, y, ..) = rect(&pila.window("a")["geometry"]);
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     assert_eq!(size, (1280, 800));
     assert!(client.has_logged("session", "ShmFormat"));
@@ -148,7 +141,7 @@ fn a_capture_into_shm_is_written_off_the_event_loop() {
     pila.wait_focus("a");
     let (x, y, ..) = rect(&pila.window("a")["geometry"]);
     let before = copies_off_loop(&pila.settle());
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -173,7 +166,7 @@ fn a_window_its_client_fades_is_faded_in_a_capture() {
     client.flush();
     client.roundtrip();
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -325,7 +318,7 @@ fn an_output_turned_off_is_captured() {
     pila.msg(&["action", "power-off-monitors"]);
     pila.wait("off", |s| s["outputs"][0]["power"] == false);
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (first, file) = capture(&client, &session, size, "first");
     client.wait_logged("first", "Ready");
@@ -445,7 +438,7 @@ fn an_output_is_captured_into_a_dmabuf() {
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     // A dma-buf, which GPUs render to; none without one (CI).
     if !client.has_logged("session", "DmabufFormat") {
@@ -471,7 +464,7 @@ fn capture_textures_are_kept_while_captures_go_on() {
     pila.settle();
     let textures = |s: &Value| s["capture"]["textures"].as_u64().unwrap();
     // An output and a window: a texture for each size.
-    let output = output_source(&client, "HEADLESS-1");
+    let output = client.output_source("HEADLESS-1");
     let (screen, screen_size) = session(&client, &output, "screen");
     let (frame, _) = capture(&client, &screen, screen_size, "screen_frame");
     client.wait_logged("screen_frame", "Ready");
@@ -513,7 +506,7 @@ fn a_frame_is_presented_at_the_next_refresh() {
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
-    let source = output_source(&client, "SLOW");
+    let source = client.output_source("SLOW");
     let (session, size) = session(&client, &source, "session");
     let (_frame, _) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -532,7 +525,7 @@ fn a_frame_is_presented_at_the_next_refresh() {
 fn a_buffer_of_the_wrong_size_fails() {
     let pila = TestPila::start();
     let client = pila.client();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, _) = session(&client, &source, "session");
     let (_frame, _) = capture(&client, &session, (100, 100), "frame");
     client.wait_logged("frame", "BufferConstraints");
@@ -579,7 +572,7 @@ fn a_frame_misused_is_a_protocol_error() {
     ];
     for (what, code, misuse) in cases {
         let client = pila.client();
-        let source = output_source(&client, "HEADLESS-1");
+        let source = client.output_source("HEADLESS-1");
         let (session, size) = session(&client, &source, "session");
         let frame = session.create_frame(&client.qh, "frame".into());
         // A buffer for all but the last case, which captures without one.
@@ -612,7 +605,7 @@ fn a_frame_misused_is_a_protocol_error() {
 fn a_cursor_session_is_stopped_from_the_start() {
     let pila = TestPila::start();
     let client = pila.client();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
     let pointer = client.lock().pointer.clone().expect("a pointer");
     let cursor: ExtImageCopyCaptureCursorSessionV1 =
@@ -678,7 +671,7 @@ fn unplugging_the_output_stops_its_session() {
         ..Default::default()
     });
     let client = pila.client();
-    let source = output_source(&client, "B");
+    let source = client.output_source("B");
     let (_session, size) = session(&client, &source, "session");
     assert_eq!(size, (1024, 768));
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
@@ -689,7 +682,7 @@ fn unplugging_the_output_stops_its_session() {
 fn a_scaled_output_is_captured_at_its_pixel_size() {
     let pila = TestPila::with_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
     let client = pila.client();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, size) = session(&client, &source, "session");
     assert_eq!(size, (1280, 800));
 }
@@ -806,7 +799,7 @@ fn an_output_capture_while_locked_shows_the_lock() {
     let lock = locker.lock_session();
     locker.lock_surface(&lock, "HEADLESS-1", [255, 0, 0, 255]);
     locker.wait_logged("lock", "Locked");
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -827,15 +820,8 @@ fn screencopy_copies_an_output() {
     pila.wait_focus("a");
     let (x, y, ..) = rect(&pila.window("a")["geometry"]);
     pila.settle();
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert!(client.has_logged("copy", "width: 1280, height: 800, stride: 5120"));
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
     assert_eq!(
         read_pixel(&file, 1280, (x + 50) as i32, (y + 50) as i32),
         [255, 0, 0]
@@ -848,14 +834,7 @@ fn a_screencopy_is_written_off_the_event_loop() {
     let mut pila = TestPila::start();
     let before = copies_off_loop(&pila.settle());
     let client = pila.client();
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert_eq!(copies_off_loop(&pila.state()), before + 1);
     assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
 }
@@ -1333,7 +1312,7 @@ fn the_stream_client_works_without_memfd_create() {
 fn turning_a_captured_output_changes_its_buffer_size() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     assert_eq!(size, (1280, 800));
     // One frame at a time: each is destroyed before the next.
@@ -1456,7 +1435,7 @@ fn screencopy_frames_are_one_per_refresh() {
     let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
     second.copy_with_damage(&buffer);
     client.flush();
-    let source = output_source(&client, "SLOW");
+    let source = client.output_source("SLOW");
     let (session, size) = session(&client, &source, "ext");
     let (_frame, _) = capture(&client, &session, size, "ext_frame");
     client.wait_logged("ext_frame", "Ready");
@@ -1489,7 +1468,7 @@ fn capture_frames_are_one_per_refresh() {
     let a = client.window("a").size(200, 150).color(RED).create();
     pila.wait_focus("a");
     pila.settle();
-    let source = output_source(&client, "SLOW");
+    let source = client.output_source("SLOW");
     let (session, size) = session(&client, &source, "session");
     let (first, _) = capture(&client, &session, size, "first");
     client.wait_logged("first", "Ready");
@@ -1528,7 +1507,7 @@ fn a_window_blocked_out_from_captures_is_black_in_them() {
     pila.settle();
     assert_eq!(pila.pixel(cx as f64, cy as f64), [255, 0, 0, 255]);
 
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -1537,14 +1516,7 @@ fn a_window_blocked_out_from_captures_is_black_in_them() {
     assert_eq!(read_pixel(&file, 1280, cx, y as i32 - 10), [0, 0, 0]);
     assert_eq!(read_pixel(&file, 1280, 5, 795), BACKGROUND);
 
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert_eq!(read_pixel(&file, 1280, cx, cy), [0, 0, 0]);
 }
 
@@ -1563,14 +1535,7 @@ fn a_blocked_window_sliding_away_is_not_in_a_capture() {
     pila.combo("Super+2");
     pila.wait("sliding", |s| s["animations"]["slide"] == true);
 
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert_eq!(
         pila.state()["animations"]["slide"],
         true,
@@ -1611,14 +1576,7 @@ fn a_blocked_window_in_the_overview_is_black_where_it_shows() {
     let (ox, oy) = ((x + 20) as i32, (y + 20) as i32);
     let screen_there = pila.pixel(ox as f64, oy as f64);
 
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     assert_eq!(
         read_pixel(&file, 1280, sx, sy),
         [0, 0, 0],
@@ -1871,7 +1829,7 @@ fn a_layer_surface_blocked_out_from_captures_is_black_in_them() {
     pila.settle();
     // Centered: 540,300 to 740,500.
     assert_eq!(pila.pixel(640.0, 400.0), [255, 0, 0, 255]);
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "session");
     let (_frame, file) = capture(&client, &session, size, "frame");
     client.wait_logged("frame", "Ready");
@@ -2398,7 +2356,7 @@ fn an_output_being_captured_is_listed_and_lit_on_the_screen_alone() {
     let unlit = pila.pixel(corner.0, corner.1);
     assert_ne!(unlit, ACCENT);
     let top_right = pila.pixel(1279.0, 0.0);
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (session, size) = session(&client, &source, "lit");
     let name = own_name();
     let state = pila.wait("listed by name", |s| {
@@ -2449,14 +2407,7 @@ fn a_screenshot_is_listed_for_a_moment() {
     let mut pila = TestPila::start();
     let client = pila.client();
     pila.settle();
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "shot".into());
-    client.flush();
-    client.wait_logged("shot", "BufferDone");
-    let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("shot", "Ready");
+    let (frame, _file) = client.screencopy("HEADLESS-1", "shot");
     frame.destroy();
     client.flush();
     let state = pila.state();
@@ -2485,14 +2436,7 @@ fn the_last_capture_is_named_after_it_ends() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "shot".into());
-    client.flush();
-    client.wait_logged("shot", "BufferDone");
-    let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("shot", "Ready");
+    let (frame, _file) = client.screencopy("HEADLESS-1", "shot");
     frame.destroy();
     client.flush();
     pila.wait("unlisted", |s| captures(s).is_empty());
@@ -2553,7 +2497,7 @@ fn a_capture_is_in_the_tray_and_its_menu_stops_it() {
     });
     let client = pila.client();
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, _size) = session(&client, &source, "tray");
     let item = watcher.wait_for(1);
     assert!(item.starts_with("org.kde.StatusNotifierItem-"), "{item}");
@@ -2579,7 +2523,7 @@ fn a_capture_is_in_the_tray_and_its_menu_stops_it() {
     client.wait_logged("tray", "Stopped");
     // Not again on that connection.
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
-    let again = output_source(&client, "HEADLESS-1");
+    let again = client.output_source("HEADLESS-1");
     let _again =
         manager.create_session(&again, CaptureOptions::empty(), &client.qh, "again".into());
     client.flush();
@@ -2589,7 +2533,7 @@ fn a_capture_is_in_the_tray_and_its_menu_stops_it() {
 
     // Connected again, it may.
     let restarted = pila.client();
-    let source = output_source(&restarted, "HEADLESS-1");
+    let source = restarted.output_source("HEADLESS-1");
     let (_session, _size) = session(&restarted, &source, "restarted");
     assert!(!restarted.has_logged("restarted", "Stopped"));
     assert_eq!(watcher.wait_for(2), item, "back in the tray");
@@ -2607,7 +2551,7 @@ fn the_tray_icon_can_be_turned_off() {
     });
     let client = pila.client();
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, _size) = session(&client, &source, "off");
     pila.wait("listed", |s| !captures(s).is_empty());
     pila.stays("not in the tray", Duration::from_millis(300), |_| {
@@ -2625,7 +2569,7 @@ fn a_tray_started_later_gets_the_icon() {
     });
     let client = pila.client();
     pila.settle();
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, _size) = session(&client, &source, "later");
     pila.wait("listed", |s| !captures(s).is_empty());
     let host = bus.host();
@@ -2709,7 +2653,7 @@ fn the_light_can_be_turned_off() {
     let corner = (640.0, 0.0);
     pila.settle();
     let unlit = pila.pixel(corner.0, corner.1);
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, _size) = session(&client, &source, "dark");
     let state = pila.wait("listed", |s| !captures(s).is_empty());
     assert_eq!(state["capture_indicator"]["lights"], serde_json::json!([]));
@@ -2759,7 +2703,7 @@ fn pila_msg_lists_the_captures_and_follows_them_for_waybar() {
         serde_json::json!({ "text": "", "tooltip": "", "class": "idle" })
     );
 
-    let source = output_source(&client, "HEADLESS-1");
+    let source = client.output_source("HEADLESS-1");
     let (_session, _size) = session(&client, &source, "msg");
     let name = own_name();
     // Named once its executable is read: maybe a line with its pid first.

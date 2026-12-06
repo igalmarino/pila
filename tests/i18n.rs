@@ -5,14 +5,9 @@
 mod common;
 
 use common::*;
-use wayland_protocols::ext::{
-    image_capture_source::v1::client::ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
-    image_copy_capture::v1::client::{
-        ext_image_copy_capture_manager_v1::{
-            ExtImageCopyCaptureManagerV1, Options as CaptureOptions,
-        },
-        ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-    },
+use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options as CaptureOptions},
+    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
 };
 
 fn spanish() -> Vec<(String, String)> {
@@ -97,9 +92,7 @@ fn the_environment_sections_locale_is_pilas_too_and_a_reload_applies_it() {
 
 /// A capture of the output by `client`: with `enforce`, Pila asks first.
 fn capture(client: &Client) -> ExtImageCopyCaptureSessionV1 {
-    let sources: ExtOutputImageCaptureSourceManagerV1 =
-        client.bind("ext_output_image_capture_source_manager_v1", 1);
-    let source = sources.create_source(&client.output("HEADLESS-1"), &client.qh, "source".into());
+    let source = client.output_source("HEADLESS-1");
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
     let session = manager.create_session(&source, CaptureOptions::empty(), &client.qh, "c".into());
     client.flush();

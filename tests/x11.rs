@@ -5220,8 +5220,6 @@ fn an_x11_game_hiding_its_cursor_locks_the_pointer_where_it_warps_it() {
 /// them too.
 #[test]
 fn an_x11_menu_of_a_blocked_app_is_black_in_captures() {
-    use wayland_client::protocol::wl_shm::Format;
-    use wayland_protocols_wlr::screencopy::v1::client::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
     let mut pila = TestPila::with_config(
         "[[window-rule]]\napp-id = \"Secret\"\nblock-out-from = \"capture\"\n",
     );
@@ -5272,14 +5270,7 @@ fn an_x11_menu_of_a_blocked_app_is_black_in_captures() {
     pila.settle();
 
     let client = pila.client();
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    client.wait_logged("copy", "Ready");
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
     let pixel = |x, y| common::protocols::read_pixel(&file, 1280, x, y);
     assert_eq!(
         pixel(950, 540),

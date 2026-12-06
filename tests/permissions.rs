@@ -7,22 +7,11 @@ use common::protocols::read_pixel;
 use common::*;
 use std::time::Duration;
 use wayland_client::protocol::wl_shm::Format;
-use wayland_protocols::ext::{
-    image_capture_source::v1::client::{
-        ext_image_capture_source_v1::ExtImageCaptureSourceV1,
-        ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
-    },
-    image_copy_capture::v1::client::{
-        ext_image_copy_capture_manager_v1::{
-            ExtImageCopyCaptureManagerV1, Options as CaptureOptions,
-        },
-        ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-    },
+use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options as CaptureOptions},
+    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
 };
-use wayland_protocols_wlr::screencopy::v1::client::{
-    zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1,
-    zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1,
-};
+use wayland_protocols_wlr::screencopy::v1::client::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
 
 const RED: [u8; 4] = [255, 255, 0, 0];
 
@@ -33,33 +22,12 @@ fn current_exe() -> String {
         .into_owned()
 }
 
-fn output_source(client: &Client, output: &str) -> ExtImageCaptureSourceV1 {
-    let manager: ExtOutputImageCaptureSourceManagerV1 =
-        client.bind("ext_output_image_capture_source_manager_v1", 1);
-    manager.create_source(&client.output(output), &client.qh, "source".into())
-}
-
 fn start_ext_session(client: &Client, output: &str, tag: &str) -> ExtImageCopyCaptureSessionV1 {
-    let source = output_source(client, output);
+    let source = client.output_source(output);
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
     let session = manager.create_session(&source, CaptureOptions::empty(), &client.qh, tag.into());
     client.flush();
     session
-}
-
-fn start_screencopy(
-    client: &Client,
-    output: &str,
-    tag: &str,
-) -> (ZwlrScreencopyFrameV1, std::fs::File) {
-    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output(output), &client.qh, tag.into());
-    client.flush();
-    client.wait_logged(tag, "BufferDone");
-    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    frame.copy(&buffer);
-    client.flush();
-    (frame, file)
 }
 
 /// Wait for the prompt to be shown and take answers: Allow does nothing
@@ -90,7 +58,7 @@ fn capture_permissions_off_by_default_allows_both_protocols() {
     let _session = start_ext_session(&client, "HEADLESS-1", "ext");
     client.wait_logged("ext", "Done");
 
-    let (_frame, _file) = start_screencopy(&client, "HEADLESS-1", "sc");
+    let (_frame, _file) = client.start_screencopy("HEADLESS-1", "sc");
     client.wait_logged("sc", "Ready");
 
     let state = pila.state();
@@ -113,7 +81,7 @@ fn allow_and_deny_rules_control_screencopy_and_ext_capture() {
 
     let _session = start_ext_session(&client, "HEADLESS-1", "ext");
     client.wait_logged("ext", "Done");
-    let (_frame, _file) = start_screencopy(&client, "HEADLESS-1", "sc");
+    let (_frame, _file) = client.start_screencopy("HEADLESS-1", "sc");
     client.wait_logged("sc", "Ready");
     assert!(pila.state()["capture_permission"]["shown"].is_null());
 
@@ -129,7 +97,7 @@ fn allow_and_deny_rules_control_screencopy_and_ext_capture() {
 
     let _session = start_ext_session(&client, "HEADLESS-1", "ext");
     client.wait_logged("ext", "Stopped");
-    let (_frame, _file) = start_screencopy(&client, "HEADLESS-1", "sc");
+    let (_frame, _file) = client.start_screencopy("HEADLESS-1", "sc");
     client.wait_logged("sc", "Failed");
     assert!(pila.state()["capture_permission"]["shown"].is_null());
 }
@@ -179,13 +147,13 @@ fn prompt_allows_and_denies_capture_and_blocks_app_input() {
 
     // Denied for this connection: its next request fails without asking
     // again (a program retrying would bring the modal prompt back forever).
-    let (_frame, _file) = start_screencopy(&client, "HEADLESS-1", "denied_again");
+    let (_frame, _file) = client.start_screencopy("HEADLESS-1", "denied_again");
     client.wait_logged("denied_again", "Failed");
     assert!(pila.state()["capture_permission"]["shown"].is_null());
 
     // The same program connecting again is asked again.
     let client = pila.client();
-    let (_frame, file) = start_screencopy(&client, "HEADLESS-1", "allowed_sc");
+    let (_frame, file) = client.start_screencopy("HEADLESS-1", "allowed_sc");
     wait_armed(&mut pila);
 
     // Enter allows it; the captured frame must show the red window cleanly (no prompt dim).
@@ -498,7 +466,7 @@ fn a_request_given_up_leaves_its_prompt_while_its_program_is_connected() {
     });
     // Same program, but its own connection's request: it joins the shown
     // prompt (the key is the executable).
-    let (frame, _file) = start_screencopy(&second, "HEADLESS-1", "second");
+    let (frame, _file) = second.start_screencopy("HEADLESS-1", "second");
     pila.wait("both requests on the prompt", |s| {
         s["capture_permission"]["shown"]["requests"] == 2
     });
@@ -527,7 +495,7 @@ fn a_request_given_up_leaves_its_prompt_while_its_program_is_connected() {
 
     // Allowed once given up: the next request is allowed at once.
     let third = pila.client();
-    let (frame, _file) = start_screencopy(&third, "HEADLESS-1", "given-up");
+    let (frame, _file) = third.start_screencopy("HEADLESS-1", "given-up");
     pila.wait("third prompt", |s| {
         !s["capture_permission"]["shown"].is_null()
     });
@@ -539,7 +507,7 @@ fn a_request_given_up_leaves_its_prompt_while_its_program_is_connected() {
     wait_armed(&mut pila);
     pila.key("Return");
     pila.wait("allowed", |s| s["capture_permission"]["shown"].is_null());
-    let (_frame, _file) = start_screencopy(&third, "HEADLESS-1", "again");
+    let (_frame, _file) = third.start_screencopy("HEADLESS-1", "again");
     third.wait_logged("again", "Ready");
     assert!(pila.state()["capture_permission"]["shown"].is_null());
 }
@@ -606,7 +574,7 @@ fn an_allowed_program_captures_while_locked() {
     let client = pila.client();
     let _session = start_ext_session(&client, "HEADLESS-1", "locked");
     client.wait_logged("locked", "Done");
-    let (_frame, _file) = start_screencopy(&client, "HEADLESS-1", "sc");
+    let (_frame, _file) = client.start_screencopy("HEADLESS-1", "sc");
     client.wait_logged("sc", "Ready");
     assert!(pila.state()["capture_permission"]["shown"].is_null());
 }

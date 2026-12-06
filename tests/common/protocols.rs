@@ -825,6 +825,41 @@ impl Client {
         (buffer, file)
     }
 
+    /// An image capture source for the output named `output`.
+    pub fn output_source(&self, output: &str) -> ExtImageCaptureSourceV1 {
+        let manager: ExtOutputImageCaptureSourceManagerV1 =
+            self.bind("ext_output_image_capture_source_manager_v1", 1);
+        manager.create_source(&self.output(output), &self.qh, "source".into())
+    }
+
+    /// A wlr-screencopy of `output` (1280x800, the headless default) asked
+    /// for with `tag`, its buffer attached: the frame and the file its
+    /// pixels go to (`read_pixel`), once `tag` logs `Ready`.
+    pub fn start_screencopy(
+        &self,
+        output: &str,
+        tag: &str,
+    ) -> (ZwlrScreencopyFrameV1, std::fs::File) {
+        let manager: ZwlrScreencopyManagerV1 = self.bind("zwlr_screencopy_manager_v1", 3);
+        let frame = manager.capture_output(0, &self.output(output), &self.qh, tag.into());
+        self.flush();
+        self.wait_logged(tag, "BufferDone");
+        let (buffer, file) = self.capture_buffer(
+            (1280, 800),
+            wayland_client::protocol::wl_shm::Format::Xrgb8888,
+        );
+        frame.copy(&buffer);
+        self.flush();
+        (frame, file)
+    }
+
+    /// `start_screencopy`, waited for until it's copied.
+    pub fn screencopy(&self, output: &str, tag: &str) -> (ZwlrScreencopyFrameV1, std::fs::File) {
+        let copy = self.start_screencopy(output, tag);
+        self.wait_logged(tag, "Ready");
+        copy
+    }
+
     /// The `wl_output` named `name`.
     pub fn output(&self, name: &str) -> WlOutput {
         self.lock()

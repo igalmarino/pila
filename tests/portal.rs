@@ -2949,7 +2949,6 @@ fn the_region_guide_shown_before_the_fonts_gets_its_text_when_they_come() {
 #[test]
 fn the_share_picker_and_a_capture_prompt_wait_for_each_other() {
     use wayland_protocols::ext::{
-        image_capture_source::v1::client::ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1,
         image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::{
             ExtImageCopyCaptureManagerV1, Options as CaptureOptions,
         },
@@ -2962,9 +2961,7 @@ fn the_share_picker_and_a_capture_prompt_wait_for_each_other() {
     wait_picker(&mut pila);
 
     let client = pila.client();
-    let sources: ExtOutputImageCaptureSourceManagerV1 =
-        client.bind("ext_output_image_capture_source_manager_v1", 1);
-    let source = sources.create_source(&client.output("HEADLESS-1"), &client.qh, "source".into());
+    let source = client.output_source("HEADLESS-1");
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
     let _session =
         manager.create_session(&source, CaptureOptions::empty(), &client.qh, "ext".into());
