@@ -1982,7 +1982,6 @@ fn included_tables_merge_and_the_config_file_wins() {
     assert_eq!(config.colors.icon, [0.0, 0.0, 1.0], "the included file's");
     // The rest of [colors] is the example's.
     assert_eq!(config.colors.hover, Config::default().colors.hover);
-    assert!(config.includes[0].ends_with("colors.toml"));
 }
 
 #[test]
@@ -2016,15 +2015,14 @@ fn bindings_come_from_every_file() {
 
 #[test]
 fn a_missing_include_is_skipped_but_kept_to_watch() {
-    let config = read_with_includes(
-        "include-missing",
-        "include = [\"noctalia-colors.toml\"]\n",
-        &[],
-    )
-    .unwrap();
+    let dir = TempDir::new("include-missing");
+    let path = dir.0.join("config.toml");
+    std::fs::write(&path, "include = [\"noctalia-colors.toml\"]\n").unwrap();
+    let config = Config::read(Some(&path), ModKey::Alt).unwrap();
     assert_eq!(config.colors.bar, Config::default().colors.bar);
-    assert_eq!(config.includes.len(), 1);
-    assert!(config.includes[0].ends_with("noctalia-colors.toml"));
+    let watched = Config::include_paths(&path);
+    assert_eq!(watched.len(), 1);
+    assert!(watched[0].ends_with("noctalia-colors.toml"));
 }
 
 #[test]

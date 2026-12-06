@@ -727,9 +727,6 @@ pub struct Config {
     /// `[environment]`: variables for everything Pila starts, set (`Some`)
     /// or removed (`None`), before Pila's own (`pila_owns`).
     pub environment: Vec<(String, Option<String>)>,
-    /// The files `include` names, resolved (missing ones too): set by
-    /// `read`, empty for a config parsed from text alone.
-    pub includes: Vec<PathBuf>,
 }
 
 /// Terminals tried in order when `terminal` isn't set.
@@ -775,29 +772,10 @@ impl Default for Config {
 /// the default path when nothing is there (`create_default_file`).
 pub const EXAMPLE: &str = include_str!("../../config.example.toml");
 
-/// Write `EXAMPLE` to `path`, creating its directories, unless something is
-/// there already (a file, or a symlink, even a broken one). `Ok(true)` when it
-/// wrote it.
-pub fn create_default_file(path: &Path) -> std::io::Result<bool> {
-    create_new_file(path, EXAMPLE)
-}
-
-/// `EXAMPLE`'s own `launcher`, `autostart` and `[bindings]` commands, parsed
-/// once.
-#[derive(Default, Deserialize)]
-struct ExampleCommands {
-    #[serde(default)]
-    launcher: Option<String>,
-    #[serde(default)]
-    autostart: Vec<String>,
-    /// Each binding's action, as written (a string, or a table's `action`).
-    #[serde(default)]
-    bindings: std::collections::BTreeMap<String, toml::Value>,
-}
-
-fn example_commands_parsed() -> &'static ExampleCommands {
-    static PARSED: std::sync::OnceLock<ExampleCommands> = std::sync::OnceLock::new();
-    // Tested to parse (`example_config_is_valid`); the rest is ignored here.
+/// `EXAMPLE` as a file, parsed once.
+fn example_parsed() -> &'static ConfigFile {
+    static PARSED: std::sync::OnceLock<ConfigFile> = std::sync::OnceLock::new();
+    // Tested to parse (`example_config_is_valid`).
     PARSED.get_or_init(|| toml::from_str(EXAMPLE).unwrap_or_default())
 }
 
@@ -805,30 +783,25 @@ fn example_commands_parsed() -> &'static ExampleCommands {
 /// it (`create_default_file`) holds too, as opposed to commands the user
 /// chose (`Pila::autostart_installed`).
 pub fn example_autostart() -> &'static [String] {
-    &example_commands_parsed().autostart
+    example_parsed().autostart.as_deref().unwrap_or_default()
 }
 
 /// Whether `command` is, as written, one of `EXAMPLE`'s own commands: its
 /// `launcher`, one of its `autostart` or one of its `[bindings]` spawns (the
 /// lock key's swaylock: `tool_configs::with_configs`).
 pub fn is_example_command(command: &str) -> bool {
-    let example = example_commands_parsed();
-    let spawns = example.bindings.values().filter_map(|value| {
-        let action = match value {
-            toml::Value::Table(table) => table.get("action")?,
-            action => action,
-        };
-        action.as_str()?.trim().strip_prefix("spawn ")
-    });
+    let example = example_parsed();
+    let spawns = (example.bindings.values())
+        .filter_map(|binding| binding.action.trim().strip_prefix("spawn "));
     example.launcher.as_deref() == Some(command)
-        || example.autostart.iter().any(|c| c == command)
+        || example_autostart().iter().any(|c| c == command)
         || spawns.map(str::trim).any(|c| c == command)
 }
 
-/// Write `contents` to `path`, creating its directories, unless something is
+/// Write `EXAMPLE` to `path`, creating its directories, unless something is
 /// there already (a file, or a symlink, even a broken one). `Ok(true)` when it
 /// wrote it.
-pub fn create_new_file(path: &Path, contents: &str) -> std::io::Result<bool> {
+pub fn create_default_file(path: &Path) -> std::io::Result<bool> {
     use std::io::Write;
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
@@ -844,7 +817,7 @@ pub fn create_new_file(path: &Path, contents: &str) -> std::io::Result<bool> {
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
         Err(err) => return Err(err),
     };
-    file.write_all(contents.as_bytes())?;
+    file.write_all(EXAMPLE.as_bytes())?;
     Ok(true)
 }
 
@@ -879,8 +852,6 @@ fn resolve_include(dir: &Path, name: &str) -> PathBuf {
 /// A config file merged with what it includes (`with_includes`).
 struct WithIncludes {
     file: ConfigFile,
-    /// The included files' paths, missing ones too: they may come later.
-    paths: Vec<PathBuf>,
     /// What an included file sets that the config file sets all of too
     /// (`overridden`).
     warnings: Vec<String>,
@@ -896,19 +867,16 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
     if names.is_empty() {
         return Ok(WithIncludes {
             file,
-            paths: Vec::new(),
             warnings: Vec::new(),
         });
     }
     let dir = config_dir(path);
     let main: toml::Table = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
     let mut merged = toml::Table::new();
-    let mut paths = Vec::new();
     let mut warnings = Vec::new();
     for name in &names {
         let included = resolve_include(&dir, name);
         let shown = included.display().to_string();
-        paths.push(included.clone());
         let text = match std::fs::read_to_string(&included) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -939,11 +907,7 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
     let file = toml::Value::Table(merged)
         .try_into::<ConfigFile>()
         .map_err(|err| format!("with what it includes: {}", err.message().trim()))?;
-    Ok(WithIncludes {
-        file,
-        paths,
-        warnings,
-    })
+    Ok(WithIncludes { file, warnings })
 }
 
 /// The top-level entries of an included file (`[colors]`, `terminal`) that
@@ -1015,7 +979,6 @@ impl Config {
         }
         let merged = with_includes(&text, path)?;
         let mut config = Self::from_file(merged.file, EXAMPLE, &env_override, default_mod)?;
-        config.includes = merged.paths;
         config.warnings.extend(merged.warnings);
         Ok(config)
     }
@@ -1365,7 +1328,6 @@ impl Config {
             layer_rules: file.layer_rules,
             warnings,
             environment,
-            includes: Vec::new(),
         })
     }
 

@@ -70,8 +70,8 @@ Key flows and invariants:
     file and line, then the `toml::Table`s merge (`config::merge_tables`: tables key by key, the
     config file over the includes, a later include over an earlier one; arrays whole) and the
     result goes through `Config::from_file` like a single file. Paths are relative to the config's
-    directory or `~/` (`config::resolve_include`); a missing one is skipped but kept in
-    `Config::includes`; an included file with `include` is an error. A top-level entry of an
+    directory or `~/` (`config::resolve_include`); a missing one is skipped, but its
+    directory watched (`Config::include_paths`); an included file with `include` is an error. A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
     every default) is a `Config::warnings` entry, since it can change nothing. Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
