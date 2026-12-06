@@ -264,8 +264,9 @@ impl Pila {
         // A program typing on a virtual keyboard mustn't answer Pila's modal
         // panels (allow its own capture, share the screen with itself): they
         // take its keys and do nothing with them.
-        let from_program = crate::virtual_keyboard::virtual_device(&device).is_some();
-        let source = match crate::virtual_keyboard::virtual_device(&device) {
+        let virtual_device = crate::virtual_keyboard::virtual_device(&device);
+        let from_program = virtual_device.is_some();
+        let source = match virtual_device {
             Some(device) => device.source(),
             None => {
                 self.restore_configured_keymap();
