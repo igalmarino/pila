@@ -283,30 +283,18 @@ impl HeadlessData {
             .iter()
             .map(|o| {
                 let current = o.output.current_mode();
-                let loc = o.output.current_location();
-                HeadInfo {
-                    name: o.output.name(),
-                    make: "pila".into(),
-                    model: "headless".into(),
-                    serial: None,
-                    physical: (0, 0),
-                    modes: o
-                        .modes
-                        .iter()
-                        .enumerate()
-                        .map(|(i, m)| ModeInfo {
-                            size: (m.size.w, m.size.h),
-                            refresh_mhz: m.refresh,
-                            preferred: i == 0,
-                        })
-                        .collect(),
-                    current_mode: current.and_then(|c| o.modes.iter().position(|m| *m == c)),
-                    enabled: o.enabled(),
-                    position: (loc.x, loc.y),
-                    transform: o.output.current_transform(),
-                    scale: o.output.current_scale().fractional_scale(),
-                    adaptive_sync: o.vrr.then_some(o.adaptive_sync),
-                }
+                let modes = o.modes.iter().enumerate().map(|(i, m)| ModeInfo {
+                    size: (m.size.w, m.size.h),
+                    refresh_mhz: m.refresh,
+                    preferred: i == 0,
+                });
+                HeadInfo::of(
+                    &o.output,
+                    modes.collect(),
+                    current.and_then(|c| o.modes.iter().position(|m| *m == c)),
+                    o.enabled(),
+                    o.vrr.then_some(o.adaptive_sync),
+                )
             })
             .collect()
     }

@@ -1109,14 +1109,11 @@ impl UdevData {
     }
 
     /// The monitors as wlr-output-management describes them, disabled ones
-    /// included, left to right.
+    /// included (`Pila::output_heads` puts them left to right).
     pub fn output_heads(&self) -> Vec<HeadInfo> {
-        let mut heads: Vec<HeadInfo> = self
-            .outputs
+        self.outputs
             .values()
             .map(|surface| {
-                let props = surface.output.physical_properties();
-                let loc = surface.output.current_location();
                 let modes: Vec<ModeInfo> = surface
                     .modes
                     .iter()
@@ -1135,24 +1132,15 @@ impl UdevData {
                         Ok(_) => Some(c.vrr_enabled()),
                     })
                 });
-                HeadInfo {
-                    name: surface.output.name(),
-                    make: props.make,
-                    model: props.model,
-                    serial: None,
-                    physical: (props.size.w, props.size.h),
-                    current_mode: surface.modes.iter().position(|m| *m == surface.mode),
+                HeadInfo::of(
+                    &surface.output,
                     modes,
-                    enabled: surface.enabled(),
-                    position: (loc.x, loc.y),
-                    transform: surface.output.current_transform(),
-                    scale: surface.output.current_scale().fractional_scale(),
+                    surface.modes.iter().position(|m| *m == surface.mode),
+                    surface.enabled(),
                     adaptive_sync,
-                }
+                )
             })
-            .collect();
-        heads.sort_by(|a, b| a.position.cmp(&b.position).then(a.name.cmp(&b.name)));
-        heads
+            .collect()
     }
 
     /// Put the output's gamma back after the CRTC was set up again or

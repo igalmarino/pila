@@ -72,6 +72,38 @@ pub struct HeadInfo {
     pub adaptive_sync: Option<bool>,
 }
 
+impl HeadInfo {
+    /// `output` as a head, with what only its backend knows: its modes, the
+    /// current one's index, whether it's on and whether it can do adaptive
+    /// sync (`None`: it can't). The rest is the output's own: its name, the
+    /// make, model and size it was made with, its place, transform and
+    /// scale (a monitor's EDID names it later: `Pila::output_heads`).
+    pub fn of(
+        output: &smithay::output::Output,
+        modes: Vec<ModeInfo>,
+        current_mode: Option<usize>,
+        enabled: bool,
+        adaptive_sync: Option<bool>,
+    ) -> Self {
+        let props = output.physical_properties();
+        let loc = output.current_location();
+        HeadInfo {
+            name: output.name(),
+            make: props.make,
+            model: props.model,
+            serial: None,
+            physical: (props.size.w, props.size.h),
+            modes,
+            current_mode,
+            enabled,
+            position: (loc.x, loc.y),
+            transform: output.current_transform(),
+            scale: output.current_scale().fractional_scale(),
+            adaptive_sync,
+        }
+    }
+}
+
 /// What a client asked for one head.
 #[derive(Debug, Clone, Default)]
 pub struct HeadConfig {
@@ -376,8 +408,9 @@ impl ClientHeads {
 }
 
 impl Pila {
-    /// The monitors as the protocol sees them: from the backend on bare
-    /// metal; nested, the window is the one head and keeps its mode.
+    /// The monitors as the protocol sees them, disabled ones included, left
+    /// to right: from the backend on bare metal and headless; nested, the
+    /// window is the one head and keeps its mode.
     pub fn output_heads(&self) -> Vec<HeadInfo> {
         let mut heads = match self.backend.as_ref().and_then(Backend::output_heads) {
             Some(heads) => heads,
@@ -386,36 +419,27 @@ impl Pila {
                 .outputs()
                 .map(|output| {
                     let mode = output.current_mode();
-                    let props = output.physical_properties();
+                    let modes = mode.map(|m| ModeInfo {
+                        size: (m.size.w, m.size.h),
+                        refresh_mhz: m.refresh,
+                        preferred: true,
+                    });
                     HeadInfo {
-                        name: output.name(),
-                        make: props.make,
-                        model: props.model,
-                        serial: None,
-                        physical: (props.size.w, props.size.h),
-                        modes: mode
-                            .map(|m| ModeInfo {
-                                size: (m.size.w, m.size.h),
-                                refresh_mhz: m.refresh,
-                                preferred: true,
-                            })
-                            .into_iter()
-                            .collect(),
-                        current_mode: mode.map(|_| 0),
-                        enabled: true,
-                        position: {
-                            let loc = output.current_location();
-                            (loc.x, loc.y)
-                        },
                         // As wl_output tells clients (`scale.rs`): the
                         // window's own orientation is the backend's business.
                         transform: Transform::Normal,
-                        scale: output.current_scale().fractional_scale(),
-                        adaptive_sync: None,
+                        ..HeadInfo::of(
+                            output,
+                            modes.into_iter().collect(),
+                            mode.map(|_| 0),
+                            true,
+                            None,
+                        )
                     }
                 })
                 .collect(),
         };
+        heads.sort_by(|a, b| a.position.cmp(&b.position).then(a.name.cmp(&b.name)));
         for head in &mut heads {
             if let Some(monitor) = self.outputs.monitors.get(&head.name) {
                 head.make.clone_from(&monitor.make);
