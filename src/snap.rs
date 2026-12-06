@@ -211,6 +211,12 @@ fn set_snap_state(window: &Window, state: Option<(Side, Rectangle<i32, Logical>)
         .set(state);
 }
 
+/// Whether a window is placed by Pila rather than where it was put:
+/// maximized, fullscreen or snapped.
+pub fn is_placed(window: &Window) -> bool {
+    crate::fill::is_filled(window) || snapped_side(window).is_some()
+}
+
 /// The side a window is snapped to, if any.
 pub fn snapped_side(window: &Window) -> Option<Side> {
     snap_state(window).map(|(side, _)| side)

@@ -35,7 +35,7 @@ impl Pila {
         let windows: Vec<Window> = self
             .space
             .elements()
-            .filter(|w| fill_state(w) != (false, false))
+            .filter(|w| is_filled(w))
             .cloned()
             .collect();
         for window in windows {

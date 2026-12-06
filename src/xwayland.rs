@@ -1324,9 +1324,7 @@ impl XwmHandler for Pila {
         // still marked fullscreen): X is told them again.
         let mut geo = surface.last_configure();
         let window = self.window_for_x11(&surface);
-        if window.as_ref().is_some_and(|window| {
-            crate::fill::is_filled(window) || crate::snap::snapped_side(window).is_some()
-        }) {
+        if window.as_ref().is_some_and(crate::snap::is_placed) {
             let _ = surface.configure(geo);
             return;
         }

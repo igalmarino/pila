@@ -1255,7 +1255,7 @@ impl Pila {
         // A maximized, fullscreen or snapped window stays as it is until the
         // pointer has really moved (a click on its title bar isn't a drag):
         // then the grab restores it under the cursor (`restore_for_drag`).
-        let restore_on_drag = is_filled(&window) || crate::snap::snapped_side(&window).is_some();
+        let restore_on_drag = crate::snap::is_placed(&window);
 
         let Some(initial_window_location) = self.space.element_location(&window) else {
             return;

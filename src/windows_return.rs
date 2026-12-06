@@ -21,7 +21,7 @@ use tracing::debug;
 
 use crate::{
     decoration,
-    fill::{fill_state, RestoreGeometry},
+    fill::{is_filled, RestoreGeometry},
     state::Pila,
 };
 
@@ -316,7 +316,7 @@ impl Pila {
         }
         // Maximized, fullscreen and snapped ones are refit next.
         for window in followed {
-            if fill_state(&window) != (false, false)
+            if is_filled(&window)
                 || crate::snap::snapped_side(&window).is_some()
                 || crate::workspaces::is_override_redirect(&window)
             {
