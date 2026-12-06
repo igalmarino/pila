@@ -1168,26 +1168,21 @@ impl Pila {
         // (an input method took the keyboard from the menu, then let it go),
         // the keyboard is still on the menu: back to its window, or to a
         // window if the menu is gone from it.
-        let refocus = match self.keyboard_focus().filter(|focus| focus.is_alive()) {
-            Some(focus) => {
-                let root = self.popup_root(&focus).unwrap_or_else(|| focus.clone());
-                if let Some((_, layer)) = self.layer_for_surface(&root) {
-                    layer.cached_state().keyboard_interactivity
-                        == smithay::wayland::shell::wlr_layer::KeyboardInteractivity::None
-                } else if self.window_for_surface(&root).is_some() {
-                    if root != focus {
-                        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                        self.set_keyboard_focus(Some(root.into()), serial);
-                    }
-                    false
-                } else {
-                    true
-                }
-            }
-            None => true,
+        let Some(focus) = self.keyboard_focus().filter(|focus| focus.is_alive()) else {
+            return self.focus_recent_window();
         };
-        if refocus {
+        let root = self.popup_root(&focus).unwrap_or_else(|| focus.clone());
+        if let Some((_, layer)) = self.layer_for_surface(&root) {
+            let takes_none = layer.cached_state().keyboard_interactivity
+                == smithay::wayland::shell::wlr_layer::KeyboardInteractivity::None;
+            if takes_none {
+                self.focus_recent_window();
+            }
+        } else if self.window_for_surface(&root).is_none() {
             self.focus_recent_window();
+        } else if root != focus {
+            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+            self.set_keyboard_focus(Some(root.into()), serial);
         }
     }
 
