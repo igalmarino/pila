@@ -293,6 +293,11 @@ impl Pila {
         let origin = geo.loc + region.loc;
         let scale = output_scale(&output);
         let clear = render::clear_color(&input.scene);
+        let with_pointer = overlay_cursor
+            && self.pointer_shown(
+                crate::capture::Shown::Area(Rectangle::new(origin, region.size)),
+                input.pointer,
+            );
 
         let Pila {
             backend,
@@ -311,7 +316,7 @@ impl Pila {
         };
         let renderer = &mut *renderer;
         let mut elements: Vec<PilaRenderElement> = Vec::new();
-        if overlay_cursor {
+        if with_pointer {
             elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
         }
         elements.extend(render::output_elements(

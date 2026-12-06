@@ -1496,7 +1496,10 @@ Key flows and invariants:
     re-send constraints and fail the frame; gone sources call `stop_captures_of`; session lock
     pauses window captures. Window captures send frame callbacks to hidden surfaces
     (`send_capture_frames`) at the capturer's rate so covered/minimized shares keep updating. Cursor
-    sessions are created stopped; `paint_cursors` is honored.
+    sessions are created stopped; `paint_cursors` is honored where the pointer shows in the
+    capture (`Pila::pointer_shown`, shared with screencopy's `overlay_cursor` and the portal's
+    cursor modes: in the area, or over the window while it's on the screen; a minimized window's
+    capture has none).
   - *Async fences and copy thread:* On bare metal and nested, `copy_frame` exports a native GPU
     fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (skipping
     buffers whose frame was already destroyed). Shm writes (`capture::Write::OffLoop`) go to a

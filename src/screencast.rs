@@ -863,14 +863,11 @@ impl Pila {
         // The pointer shows over an output's stream, over a region's where
         // it's in it, and over a window's where it's over the window (and
         // the window on the screen).
-        let pointer_over = match &view {
-            View::Screen { area, .. } => area.to_f64().contains(input.pointer),
-            View::Window(window) => self.space.element_location(window).is_some_and(|loc| {
-                Rectangle::new(loc, window.geometry().size)
-                    .to_f64()
-                    .contains(input.pointer)
-            }),
+        let shown = match &view {
+            View::Screen { area, .. } => crate::capture::Shown::Area(*area),
+            View::Window(window) => crate::capture::Shown::Window(window),
         };
+        let pointer_over = self.pointer_shown(shown, input.pointer);
         let window = match &view {
             View::Window(window) => Some(window.clone()),
             View::Screen { .. } => None,

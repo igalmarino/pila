@@ -395,6 +395,8 @@
   snapped one) no longer moves it to two thirds of the screen, centered.
 - **Fixed:** an X11 window opening maximized, whose window rule says `open-fullscreen`, opens
   fullscreen, as a Wayland window does; it stayed maximized only.
+- **Fixed:** a window recorded with the cursor (ext-image-copy-capture) while it's minimized or
+  on another workspace no longer shows a cursor where the pointer is on the screen.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

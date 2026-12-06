@@ -563,7 +563,27 @@ impl Session {
     }
 }
 
+/// What a capture shows, for where the pointer shows in it
+/// (`Pila::pointer_shown`).
+pub(crate) enum Shown<'a> {
+    /// An output's screen, or a region of it (global).
+    Area(Rectangle<i32, Logical>),
+    Window(&'a Window),
+}
+
 impl Pila {
+    /// Whether the pointer shows in a capture of `shown`, at `pointer`
+    /// (global): where it's in the area, or over the window while the window
+    /// is on the screen. A window minimized or on another workspace is
+    /// still captured, with no pointer over it.
+    pub(crate) fn pointer_shown(&self, shown: Shown<'_>, pointer: Point<f64, Logical>) -> bool {
+        let rect = match shown {
+            Shown::Area(area) => Some(area),
+            Shown::Window(window) => self.space.element_geometry(window),
+        };
+        rect.is_some_and(|rect| rect.to_f64().contains(pointer))
+    }
+
     /// The size (physical pixels) and scale `target` is captured at, or
     /// `None` if it's gone. `last`: the geometry advertised before, if any.
     pub(crate) fn capture_geometry(
@@ -762,9 +782,14 @@ impl Pila {
         };
         let clear = clear_for(window.as_ref(), scene);
 
-        let output_for_blur = self
-            .target_area(&session.target)
-            .map(|a| (a.output.name(), a.geo));
+        let target_area = self.target_area(&session.target);
+        let with_pointer = session.paint_cursors
+            && match (&window, &target_area) {
+                (Some(window), _) => self.pointer_shown(Shown::Window(window), input.pointer),
+                (None, Some(area)) => self.pointer_shown(Shown::Area(area.area), input.pointer),
+                (None, None) => false,
+            };
+        let output_for_blur = target_area.map(|a| (a.output.name(), a.geo));
         let Pila {
             backend,
             blur,
@@ -781,7 +806,7 @@ impl Pila {
         let renderer = &mut *renderer;
 
         let mut elements: Vec<PilaRenderElement> = Vec::new();
-        if session.paint_cursors {
+        if with_pointer {
             elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
         }
         match (&window, &output_for_blur) {

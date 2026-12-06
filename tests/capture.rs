@@ -63,8 +63,18 @@ fn session(
     source: &ExtImageCaptureSourceV1,
     tag: &str,
 ) -> (ExtImageCopyCaptureSessionV1, (i32, i32)) {
+    session_with(client, source, CaptureOptions::empty(), tag)
+}
+
+/// `session`, with `options`.
+fn session_with(
+    client: &Client,
+    source: &ExtImageCaptureSourceV1,
+    options: CaptureOptions,
+    tag: &str,
+) -> (ExtImageCopyCaptureSessionV1, (i32, i32)) {
     let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
-    let session = manager.create_session(source, CaptureOptions::empty(), &client.qh, tag.into());
+    let session = manager.create_session(source, options, &client.qh, tag.into());
     client.flush();
     client.wait_logged(tag, "Done");
     let size = client
@@ -710,6 +720,54 @@ fn a_window_leaving_the_screen_keeps_its_capture_scale() {
     client.wait_logged("next", "Ready");
     assert!(!client.has_logged("next", "BufferConstraints"));
     assert_eq!(read_pixel(&file, 800, 400, 300), [0, 255, 0]);
+}
+
+/// A window captured with the cursor, minimized: its capture goes on, but
+/// the pointer is over no part of it, so no cursor shows in it (it showed
+/// where the pointer was on the screen, as if the window were at 0,0).
+#[test]
+fn a_minimized_window_captured_with_the_cursor_shows_none() {
+    const WHITE: [u8; 4] = [255, 255, 255, 255];
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    pila.settle();
+    let source = window_source(&client, "a");
+    let (session, size) = session_with(&client, &source, CaptureOptions::PaintCursors, "session");
+    client.request(a, |t| t.set_minimized());
+    pila.wait("minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    // Another window under the pointer, with a cursor of its own: 16 px of
+    // white from the hotspot, inside where `a` would be at the screen's
+    // corner.
+    let other = pila.client();
+    other.window("b").size(1200, 700).create();
+    pila.wait_focus("b");
+    pila.move_to(200.0, 200.0);
+    other.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("b"));
+    let serial = other.lock().pointer_enter_serial;
+    let cursor = {
+        let compositor = other.lock().compositor.clone().unwrap();
+        let surface = compositor.create_surface(&other.qh, ());
+        let shm = other.lock().shm.clone().unwrap();
+        common::client::paint(&shm, &other.qh, &surface, WHITE, (16, 16));
+        surface
+    };
+    let pointer = other.lock().pointer.clone().expect("a pointer");
+    pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    other.flush();
+    pila.wait("the client's cursor", |s| {
+        s["pointer"]["cursor"] == "surface"
+    });
+    let (_frame, file) = capture(&client, &session, size, "frame");
+    client.wait_logged("frame", "Ready");
+    for y in 200..216 {
+        for x in 200..216 {
+            assert_eq!(read_pixel(&file, size.0, x, y), [255, 0, 0], "at {x},{y}");
+        }
+    }
 }
 
 #[test]
