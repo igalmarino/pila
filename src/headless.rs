@@ -497,7 +497,7 @@ pub fn init_headless(
     specs: &[OutputSpec],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (mut renderer, node) = create_renderer()?;
-    render::warm_up(&mut renderer);
+    render::renderer_ready(state, &mut renderer, node.as_ref().map(|(_, dev)| *dev));
 
     let formats = renderer.dmabuf_formats();
     let feedback = node.as_ref().and_then(|(_, dev)| {
@@ -539,9 +539,6 @@ pub fn init_headless(
                     Some(DrmSyncobjState::new::<Pila>(&state.display_handle, fd));
             }
         }
-    }
-    if let Some((_, dev)) = node {
-        state.capture.dmabuf = crate::capture::DmabufTarget::new(dev, &renderer);
     }
 
     let checking = std::env::var_os("PILA_HEADLESS_CHECK_REDRAWS").is_some_and(|v| v == "1");

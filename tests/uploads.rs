@@ -24,6 +24,22 @@ fn one_window() -> (TestPila, Client, Window) {
     (pila, client, window)
 }
 
+/// wl_shm offers every format the renderer reads, nested and headless as
+/// on bare metal (not only the two every compositor must): 10-bit and
+/// half-float buffers go through the same uploads.
+#[test]
+fn shm_offers_the_formats_the_renderer_reads() {
+    let pila = TestPila::start();
+    let client = pila.client();
+    let _shm: wayland_client::protocol::wl_shm::WlShm = client.bind("wl_shm", 1);
+    client.roundtrip();
+    assert!(
+        client.has_logged("wl_shm", "Abgr8888"),
+        "{:?}",
+        client.logged("wl_shm")
+    );
+}
+
 #[test]
 fn a_shown_windows_new_buffer_is_uploaded_at_its_commit() {
     let (mut pila, client, window) = one_window();

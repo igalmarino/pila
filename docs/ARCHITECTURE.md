@@ -269,7 +269,9 @@ Key flows and invariants:
   imports, `queue_redraw`/`queue_redraw_output`, `draws_cursor`, `cursor_changed`, LEDs, VT switch) rather than matching. All
   feed the same `scene()`, `render.rs`, `frame.rs` and `post_render`. `Pila::new`
   hard-codes a keyboard and pointer for all. Each renderer, when created, goes through
-  `render::warm_up` (the rounded-corner and blur shaders, a draw into an offscreen texture of
+  `render::renderer_ready` (headless and nested; udev's GPU setup does the same): wl_shm offers the
+  formats it reads, captures get its dmabuf formats (`capture::DmabufTarget`), and
+  `render::warm_up` runs (the rounded-corner and blur shaders, a draw into an offscreen texture of
   what a window is made of: a solid, a rounded one, a texture uploaded from memory, blended, and
   an `ImportMem::update_memory` subimage transfer so the driver's shm upload path starts warm),
   so the first frame or shm commit that needs them doesn't pay for it: a driver builds what a kind

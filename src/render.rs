@@ -1278,6 +1278,18 @@ impl OffscreenWindow {
     }
 }
 
+/// A backend's renderer is set up: warm it up (`warm_up`), offer clients the
+/// shm formats it reads, and keep what captures can render into on its GPU
+/// (`device`; `None` without one, llvmpipe: shm captures only). The same
+/// on every backend.
+pub fn renderer_ready(state: &mut crate::Pila, renderer: &mut GlesRenderer, device: Option<u64>) {
+    warm_up(renderer);
+    use smithay::backend::renderer::ImportMemWl;
+    state.protocols.shm.update_formats(renderer.shm_formats());
+    state.capture.dmabuf =
+        device.and_then(|device| crate::capture::DmabufTarget::new(device, renderer));
+}
+
 /// Do once, at startup, what the first window and the first animation would
 /// otherwise pay for inside a frame (performance pillar): compile the
 /// rounded-corner and blur shaders, create an offscreen texture and draw into

@@ -147,17 +147,14 @@ pub fn init_winit(
     let display_handle = &state.display_handle.clone();
 
     let (mut backend, winit) = winit::init_from_attributes::<GlesRenderer>(window_attributes())?;
-    crate::render::warm_up(backend.renderer());
     let node = render_node(&mut backend);
+    crate::render::renderer_ready(state, backend.renderer(), node.map(|node| node.dev_id()));
     init_dmabuf(
         &mut backend,
         node,
         &mut state.protocols.dmabuf,
         display_handle,
     );
-    if let Some(node) = node {
-        state.capture.dmabuf = crate::capture::DmabufTarget::new(node.dev_id(), backend.renderer());
-    }
 
     let mode = Mode {
         size: backend.window_size(),

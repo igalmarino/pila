@@ -1339,6 +1339,7 @@ logged!(
     wayland_protocols::xdg::toplevel_drag::v1::client::xdg_toplevel_drag_v1::XdgToplevelDragV1,
 );
 logged!(WlSeat);
+logged!(wayland_client::protocol::wl_shm::WlShm);
 
 /// A keyboard of a seat bound apart (`Client::keyboard_at_seat_version`):
 /// its events logged, the keymap as what a client would map of it.
