@@ -104,3 +104,42 @@ fn an_urgent_window_has_the_urgent_title_bar() {
     pila.settle();
     assert_eq!(pila.pixel(corner.0, corner.1), [255, 0, 0, 255]);
 }
+
+/// A modal dialog asking for attention is no longer urgent once Mod+Tab
+/// stops on its window, which gives the dialog the focus.
+#[test]
+fn a_modal_dialog_mod_tab_stops_on_is_no_longer_urgent() {
+    use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").create();
+    pila.wait_focus("parent");
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(parent);
+    let dialog = client
+        .window("dialog")
+        .size(200, 120)
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    let other = pila.client();
+    other.window("other").create();
+    pila.wait_focus("other");
+    ask_for_attention(&client, dialog);
+    pila.wait("dialog urgent", |s| {
+        window_in(s, "dialog").unwrap()["urgent"] == true
+    });
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("dialog");
+    pila.key_release("Super");
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+    pila.wait("dialog no longer urgent", |s| {
+        window_in(s, "dialog").unwrap()["urgent"] == false
+    });
+}

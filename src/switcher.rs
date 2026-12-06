@@ -206,8 +206,12 @@ impl Pila {
                 );
             }
             self.touch_focus_history(&window);
-            // Stopping there is looking at it (`urgency.rs`).
+            // Stopping there is looking at it (`urgency.rs`), and at the
+            // modal dialog focused in its place.
             self.set_urgent(&window, false);
+            if let Some(focused) = self.focused_window() {
+                self.set_urgent(&focused, false);
+            }
         }
     }
 
