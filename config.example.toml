@@ -147,7 +147,9 @@ default-bindings = true
 # Changes apply to newly launched programs; on a TTY they are also exported to
 # D-Bus and systemd --user. Pila-managed variables (WAYLAND_DISPLAY, DISPLAY,
 # XAUTHORITY, XDG_CURRENT_DESKTOP, XDG_SESSION_TYPE, PILA_SOCKET, PILA_OUTPUT,
-# plus XCURSOR_THEME/XCURSOR_SIZE when set in [cursor]) cannot be overridden.
+# XDG_ACTIVATION_TOKEN, DESKTOP_STARTUP_ID, plus XCURSOR_THEME/XCURSOR_SIZE when
+# set in [cursor]) and those it removes (other compositors' sockets, NOTIFY_*)
+# cannot be changed: Pila warns.
 # Defaults below prefer Wayland with Xwayland fallback; override or set false
 # to drop any entry. Locale variables set here (LANG, LANGUAGE, LC_ALL,
 # LC_MESSAGES) are also the language of Pila's own text, at once.

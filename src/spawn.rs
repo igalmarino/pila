@@ -40,7 +40,7 @@ pub fn notify_after_startup(
 /// picks its backends from `pila-portals.conf` by it.
 const DESKTOP_NAME: &str = "pila";
 /// What `export_environment` hands the session bus.
-const SESSION_ENV: [&str; 6] = [
+pub const SESSION_ENV: [&str; 6] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XAUTHORITY",
@@ -54,7 +54,7 @@ const SESSION_ENV: [&str; 6] = [
 /// inherit when it's started from inside another session (nested, or a TTY
 /// run from one of its terminals): desktop shells pick their compositor
 /// backend by them, and would drive that compositor.
-const OTHER_COMPOSITORS_ENV: [&str; 11] = [
+pub const OTHER_COMPOSITORS_ENV: [&str; 11] = [
     "NIRI_SOCKET",
     "SWAYSOCK",
     "I3SOCK",
@@ -234,14 +234,27 @@ impl Pila {
         exported_vars(&names, &self.spawned_env(), |name| std::env::var(name).ok())
     }
 
+    /// A variable Pila sets or removes for what it starts, which
+    /// `[environment]` must warn about rather than see it overridden in
+    /// silence (`config::pila_owns`): debug builds check it.
+    fn owned(&self, name: &str) {
+        debug_assert!(
+            crate::config::pila_owns(name, &self.config.cursor).is_some(),
+            "Pila sets or removes {name} for what it starts, and [environment] doesn't warn about it"
+        );
+    }
+
     /// The variables everything Pila starts gets set (`Some`) or removed
     /// (`None`), on top of Pila's own environment, in order: a name can come
     /// twice, and the last one counts. `[environment]` comes first, so the
-    /// variables Pila sets itself (`config::PILA_ENV`, and `[cursor]`'s)
-    /// stay as Pila sets them.
+    /// variables Pila sets itself stay as Pila sets them; it can't name
+    /// them (`config::pila_owns`, which `owned` checks of each).
     fn spawned_env(&self) -> Vec<(String, Option<String>)> {
         let mut env = self.config.environment.clone();
-        let mut set = |name: &str, value: Option<String>| env.push((name.to_string(), value));
+        let mut set = |name: &str, value: Option<String>| {
+            self.owned(name);
+            env.push((name.to_string(), value))
+        };
         set(
             "WAYLAND_DISPLAY",
             Some(self.socket_name.to_string_lossy().into_owned()),
@@ -339,6 +352,7 @@ impl Pila {
         // The output under the pointer, for commands that act on "this
         // screen" (e.g. `grim -o "$PILA_OUTPUT"`).
         let pointer = self.seat.get_pointer().map(|p| p.current_location());
+        self.owned("PILA_OUTPUT");
         match pointer.and_then(|pos| self.output_at(pos)) {
             Some(output) => cmd.env("PILA_OUTPUT", output.name()),
             None => cmd.env_remove("PILA_OUTPUT"),
@@ -346,6 +360,8 @@ impl Pila {
         // An xdg-activation token, for an app already running that it hands
         // the launch to; DESKTOP_STARTUP_ID too, which older toolkits read.
         let token = self.spawn_token();
+        self.owned("XDG_ACTIVATION_TOKEN");
+        self.owned("DESKTOP_STARTUP_ID");
         cmd.env("XDG_ACTIVATION_TOKEN", &token)
             .env("DESKTOP_STARTUP_ID", &token);
         match cmd.spawn() {
@@ -450,6 +466,15 @@ mod tests {
         let taken_back: Vec<&str> = line.split_whitespace().collect();
         for name in super::SESSION_ENV {
             assert!(taken_back.contains(&name), "{name} not in {line}");
+        }
+    }
+
+    /// What Pila exports to the bus is what it gives its programs, which
+    /// `[environment]` can't change.
+    #[test]
+    fn the_session_env_is_pilas_own() {
+        for name in super::SESSION_ENV {
+            assert!(crate::config::PILA_ENV.contains(&name), "{name}");
         }
     }
 

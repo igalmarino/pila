@@ -174,7 +174,7 @@ enum EnvFile {
 /// The variables Pila gives what it starts itself (`Pila::session_env`,
 /// `Pila::spawn`), which `[environment]` can't change: the session needs
 /// them as they are.
-pub const PILA_ENV: [&str; 7] = [
+pub const PILA_ENV: [&str; 9] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XAUTHORITY",
@@ -182,12 +182,38 @@ pub const PILA_ENV: [&str; 7] = [
     "XDG_SESSION_TYPE",
     "PILA_SOCKET",
     "PILA_OUTPUT",
+    "XDG_ACTIVATION_TOKEN",
+    "DESKTOP_STARTUP_ID",
 ];
 
+/// Why `[environment]` can't set or remove `name`, if it can't: Pila sets
+/// it itself (`PILA_ENV`, and `[cursor]`'s `XCURSOR_*` when `cursor` sets
+/// them) or takes it out of what it starts (`spawn::OTHER_COMPOSITORS_ENV`,
+/// the service manager's). Every variable `Pila::spawned_env` and
+/// `Pila::spawn` set or remove is one of them (debug builds check).
+pub fn pila_owns(name: &str, cursor: &CursorConfig) -> Option<&'static str> {
+    use crate::sd_notify::{NOTIFY_FD, NOTIFY_SOCKET};
+    if PILA_ENV.contains(&name) {
+        Some("Pila sets it itself for what it starts; left as Pila sets it")
+    } else if (name == "XCURSOR_THEME" && cursor.theme.is_some())
+        || (name == "XCURSOR_SIZE" && cursor.size.is_some())
+    {
+        Some("[cursor] sets it for what Pila starts; left as [cursor] sets it")
+    } else if crate::spawn::OTHER_COMPOSITORS_ENV.contains(&name)
+        || [NOTIFY_SOCKET, NOTIFY_FD].contains(&name)
+    {
+        Some("Pila takes it out of what it starts; left out")
+    } else {
+        None
+    }
+}
+
 /// `[environment]`, validated: each variable with its value, `None` to
-/// remove it; Pila's own (`PILA_ENV`) left out, with a warning each.
+/// remove it; those Pila sets or removes itself (`pila_owns`) left out,
+/// with a warning each.
 fn environment(
     entries: BTreeMap<String, EnvFile>,
+    cursor: &CursorConfig,
     warnings: &mut Vec<String>,
 ) -> Result<Vec<(String, Option<String>)>, String> {
     let mut environment = Vec::new();
@@ -210,10 +236,8 @@ fn environment(
                 ))
             }
         };
-        if PILA_ENV.contains(&name.as_str()) {
-            warnings.push(format!(
-                "[environment] {name}: Pila sets it itself for what it starts; left as Pila sets it"
-            ));
+        if let Some(why) = pila_owns(&name, cursor) {
+            warnings.push(format!("[environment] {name}: {why}"));
             continue;
         }
         environment.push((name, value));
@@ -701,7 +725,7 @@ pub struct Config {
     /// a notification when it's loaded.
     pub warnings: Vec<String>,
     /// `[environment]`: variables for everything Pila starts, set (`Some`)
-    /// or removed (`None`), before Pila's own (`PILA_ENV`).
+    /// or removed (`None`), before Pila's own (`pila_owns`).
     pub environment: Vec<(String, Option<String>)>,
     /// The files `include` names, resolved (missing ones too): set by
     /// `read`, empty for a config parsed from text alone.
@@ -1265,7 +1289,7 @@ impl Config {
         // The example's, then the user's over them.
         let mut entries = example.environment;
         entries.extend(file.environment);
-        let environment = environment(entries, &mut warnings)?;
+        let environment = environment(entries, &cursor, &mut warnings)?;
         warnings.extend(wallpaper_warning);
         warnings.extend(idle_warning);
         for (i, output) in outputs.iter().enumerate() {

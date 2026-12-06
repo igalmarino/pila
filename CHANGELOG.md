@@ -418,6 +418,11 @@
   keys that work in every window.
 - **Fixed:** `focus-output` focuses the regular window on top of the other monitor, not a window
   kept on top above it (a picture in picture), as lowering a window already did.
+- **Changed:** `[environment]` warns about every variable it can't change, as it did for
+  `WAYLAND_DISPLAY` and the others Pila sets: the activation token (`XDG_ACTIVATION_TOKEN`,
+  `DESKTOP_STARTUP_ID`), `XCURSOR_THEME` and `XCURSOR_SIZE` when `[cursor]` sets them, and those Pila
+  takes out of what it starts (other compositors' sockets such as `SWAYSOCK`, `NOTIFY_SOCKET`).
+  They were dropped without a word.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

@@ -781,9 +781,11 @@ QT_QPA_PLATFORMTHEME = false
 Changes apply to programs started after saving. On a TTY, `[environment]` is also exported to the
 D-Bus session bus and `systemd --user` so portals and D-Bus-activated apps receive them. Variables
 managed by Pila itself (`WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`, `XDG_CURRENT_DESKTOP`,
-`XDG_SESSION_TYPE`, `PILA_SOCKET`, `PILA_OUTPUT`, plus `XCURSOR_THEME`/`XCURSOR_SIZE` when set
-under `[cursor]`) cannot be overridden here and trigger a warning if listed. Pila itself doesn't
-read `[environment]`.
+`XDG_SESSION_TYPE`, `PILA_SOCKET`, `PILA_OUTPUT`, the activation token's `XDG_ACTIVATION_TOKEN` and
+`DESKTOP_STARTUP_ID`, plus `XCURSOR_THEME`/`XCURSOR_SIZE` when set under `[cursor]`) and those it
+removes (other compositors' sockets such as `SWAYSOCK`, the service manager's `NOTIFY_SOCKET` and
+`NOTIFY_FD`) cannot be changed here and trigger a warning if listed. Pila itself doesn't read
+`[environment]`.
 
 By default, `[environment]` nudges Wayland-capable apps onto Wayland (falling back to Xwayland):
 `QT_QPA_PLATFORM = "wayland;xcb"`, `ELECTRON_OZONE_PLATFORM_HINT = "auto"`,
@@ -1121,8 +1123,9 @@ Desktop apps expect three session services that full desktop environments start 
 desktop portals (file chooser, etc.), a polkit authentication agent (administrator password
 prompts), and a keyring (saved passwords). Pila doesn't implement these itself; standard tools
 provide them. On a TTY, Pila exports `WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`,
-`XDG_CURRENT_DESKTOP=pila`, and `[environment]` to D-Bus and `systemd --user` automatically, so you
-don't need `dbus-update-activation-environment` in `autostart`.
+`XDG_CURRENT_DESKTOP=pila`, `XDG_SESSION_TYPE`, `PILA_SOCKET`, and `[environment]` to D-Bus and
+`systemd --user` automatically, so you don't need `dbus-update-activation-environment` in
+`autostart`.
 
 **Portals.** `xdg-desktop-portal` selects backends via `pila-portals.conf` (matched by
 `XDG_CURRENT_DESKTOP`). Pila's default `/etc/xdg/xdg-desktop-portal/pila-portals.conf` routes

@@ -263,14 +263,29 @@ fn environment_sets_removes_and_leaves_pilas_own() {
         ]
     );
     assert!(config.warnings.is_empty());
-    // Pila's own: left out, with a warning, not an error.
-    for name in PILA_ENV {
-        let text = format!("[environment]\n{name} = \"x\"\nKEPT = \"y\"\n");
+    // Pila's own, those it removes, and [cursor]'s when it sets them: left
+    // out, with a warning, not an error.
+    let removed = crate::spawn::OTHER_COMPOSITORS_ENV
+        .into_iter()
+        .chain([crate::sd_notify::NOTIFY_SOCKET, crate::sd_notify::NOTIFY_FD]);
+    let cursor = "[cursor]\ntheme = \"Adwaita\"\nsize = 32\n";
+    let owned = PILA_ENV
+        .into_iter()
+        .chain(removed)
+        .map(|name| (name, ""))
+        .chain([("XCURSOR_THEME", cursor), ("XCURSOR_SIZE", cursor)]);
+    for (name, before) in owned {
+        let text = format!("{before}[environment]\n{name} = \"x\"\nKEPT = \"y\"\n");
         let config = Config::from_toml(&text, &no_env).unwrap();
         assert_eq!(user(&config), [("KEPT".to_string(), Some("y".to_string()))]);
         assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
         assert!(config.warnings[0].contains(name), "{:?}", config.warnings);
     }
+    // Without [cursor]'s, the variables are the user's to set.
+    let text = "[environment]\nXCURSOR_THEME = \"x\"\nXCURSOR_SIZE = \"48\"\n";
+    let config = Config::from_toml(text, &no_env).unwrap();
+    assert_eq!(user(&config).len(), 2, "{:?}", config.warnings);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     let err = |text: &str| Config::from_toml(text, &no_env).unwrap_err();
     assert!(err("[environment]\n\"A=B\" = \"x\"").contains("can't be empty or have"));
     assert!(err("[environment]\n\"\" = \"x\"").contains("can't be empty or have"));

@@ -1918,12 +1918,14 @@ Key flows and invariants:
 - **Session environment** (`spawn.rs`: `Pila::spawn`, `start_session`):
   - *Child environment:* Spawned processes receive `[environment]` (`Config::environment`, merged
     from example then user config; Pila's own process env is untouched) overridden by Pila's
-    managed variables (`config::PILA_ENV`, left out of `[environment]` with a warning):
+    managed variables (`config::PILA_ENV`; every name Pila sets or removes is left out of
+    `[environment]` with a warning, `config::pila_owns`, which debug builds check of each name
+    `spawned_env` and `spawn` touch):
     `WAYLAND_DISPLAY`, reserved Xwayland `DISPLAY`/`XAUTHORITY` (unless `[xwayland] enabled =
     false`), `XDG_CURRENT_DESKTOP=pila`, `XDG_SESSION_TYPE=wayland`, `PILA_SOCKET` (`ipc.rs`), and
     `PILA_OUTPUT` and an activation token (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`:
-    `Pila::spawn_token`) on `spawn`; `[cursor]`'s `XCURSOR_*` win over `[environment]` too (not in
-    `PILA_ENV`: no warning). Foreign compositor markers (`OTHER_COMPOSITORS_ENV`:
+    `Pila::spawn_token`) on `spawn`; `[cursor]`'s `XCURSOR_*` win over `[environment]` too (with a
+    warning only when `[cursor]` sets them). Foreign compositor markers (`OTHER_COMPOSITORS_ENV`:
     `SWAYSOCK`, `HYPRLAND_INSTANCE_SIGNATURE`, …) are stripped so shells target Pila.
   - *Bus export and portals:* On a TTY, before launching startup commands, `export_environment`
     exports `SESSION_ENV` and `spawned_env` over D-Bus via `session_bus::export`

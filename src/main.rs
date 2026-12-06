@@ -498,6 +498,16 @@ mod tests {
         }
     }
 
+    /// The usage names every variable Pila exports to the session bus.
+    #[test]
+    fn the_usage_names_what_is_exported() {
+        let exported = USAGE.split("On a TTY, Pila exports").nth(1).unwrap();
+        let exported = exported.split("to the D-Bus").next().unwrap();
+        for name in pila::spawn::SESSION_ENV {
+            assert!(exported.contains(name), "{name} isn't in USAGE's list");
+        }
+    }
+
     #[test]
     fn a_library_that_is_there_is_not_missing() {
         assert_eq!(missing_library("libc.so.6"), None);
