@@ -267,12 +267,9 @@ impl Shown {
         }
     }
 
-    /// The first window's row shown: from the top, until the selected
-    /// window's would fall off.
-    fn first_window_row(&self, rows: usize) -> usize {
-        let (outputs, windows) = self.counts();
-        let selected = self.selected.checked_sub(outputs);
-        crate::switcher_view::first_shown(windows, rows, selected)
+    /// The selected window, as the windows' rows count, if it's one.
+    fn selected_window(&self) -> Option<usize> {
+        self.selected.checked_sub(self.counts().0)
     }
 }
 
@@ -367,8 +364,9 @@ fn rows_shown(area: Rectangle<i32, Logical>, tabbed: bool, remember: bool) -> us
 
 /// The panel for the outputs at `outputs` (each with its source's index,
 /// global), the buttons `buttons` after them (All screens, Region: their
-/// sources) and the windows `windows` (their sources; rows of them from
-/// `first_row` shown), in the middle of `area`. With
+/// sources) and the windows `windows` (their sources; rows of them shown
+/// from the top, until `selected_window`'s would fall off), in the middle of
+/// `area`. With
 /// both kinds, they're on tabs, `tab` shown. Its size is the same whatever
 /// it offers, on either tab: the outputs fitted in its sources' box as
 /// they're laid out, the buttons under them, the windows a list. With
@@ -381,7 +379,7 @@ pub fn layout(
     buttons: &[usize],
     windows: std::ops::Range<usize>,
     tab: Tab,
-    first_row: usize,
+    selected_window: Option<usize>,
     remember: bool,
     grow: i32,
 ) -> Layout {
@@ -444,7 +442,7 @@ pub fn layout(
             }
         }
         Tab::Windows => {
-            let first_row = first_row.min(windows.len().saturating_sub(rows));
+            let first_row = crate::switcher_view::first_shown(windows.len(), rows, selected_window);
             for (i, index) in windows.skip(first_row).take(rows).enumerate() {
                 tiles.push(Tile {
                     rect: Rectangle::new(
@@ -1140,11 +1138,7 @@ impl Pila {
                     &buttons,
                     screens..shown.sources.len(),
                     shown.tab,
-                    shown.first_window_row(rows_shown(
-                        area,
-                        shown.tabbed(),
-                        shown.remember.is_some(),
-                    )),
+                    shown.selected_window(),
                     shown.remember.is_some(),
                     grow,
                 )
@@ -1854,7 +1848,7 @@ mod tests {
             &buttons,
             0..0,
             Tab::Screens,
-            0,
+            None,
             false,
             0,
         )
@@ -1904,7 +1898,7 @@ mod tests {
             }
         }
         for windows in [1, 3, 12] {
-            let l = layout(area(), &[], &[], 0..windows, Tab::Windows, 0, false, 0);
+            let l = layout(area(), &[], &[], 0..windows, Tab::Windows, None, false, 0);
             assert_inside(&l, &format!("{windows} windows"));
             sizes.push(l.panel.size);
         }
@@ -1919,7 +1913,7 @@ mod tests {
             let small = Rectangle::new((0, 0).into(), (w, h).into());
             for tab in [Tab::Screens, Tab::Windows] {
                 let what = format!("{w}x{h}, {tab:?}");
-                let l = layout(small, &geos(&[LAPTOP]), &[1], 2..12, tab, 0, true, 0);
+                let l = layout(small, &geos(&[LAPTOP]), &[1], 2..12, tab, None, true, 0);
                 assert!(small.contains_rect(l.panel), "{what}: {:?}", l.panel);
                 assert_inside(&l, &what);
                 if tab == Tab::Windows {
@@ -1933,14 +1927,13 @@ mod tests {
         let small = Rectangle::new((0, 0).into(), (640, 400).into());
         let rows = rows_shown(small, true, true);
         assert!(rows < ROWS);
-        let first = crate::switcher_view::first_shown(10, rows, Some(9));
         let l = layout(
             small,
             &geos(&[LAPTOP]),
             &[1],
             2..12,
             Tab::Windows,
-            first,
+            Some(9),
             true,
             0,
         );
@@ -1992,8 +1985,18 @@ mod tests {
                 Tab::Windows
             };
             let outputs = geos(&[LAPTOP]);
-            let make =
-                |remember| layout(area(), &outputs, &[1], windows.clone(), tab, 0, remember, 0);
+            let make = |remember| {
+                layout(
+                    area(),
+                    &outputs,
+                    &[1],
+                    windows.clone(),
+                    tab,
+                    None,
+                    remember,
+                    0,
+                )
+            };
             let (without, with) = (make(false), make(true));
             assert_eq!(without.remember, None);
             let row = with.remember.expect("the row");
@@ -2016,8 +2019,8 @@ mod tests {
     fn outputs_and_windows_are_on_tabs() {
         let small = Rectangle::new((0, 0).into(), (1280, 800).into());
         let outputs = geos(&[LAPTOP, MONITOR]);
-        let on = |tab, first| layout(small, &outputs, &[2, 3], 4..16, tab, first, true, 0);
-        let (screens, windows) = (on(Tab::Screens, 0), on(Tab::Windows, 0));
+        let on = |tab, selected| layout(small, &outputs, &[2, 3], 4..16, tab, selected, true, 0);
+        let (screens, windows) = (on(Tab::Screens, None), on(Tab::Windows, None));
         for (layout, tab) in [(&screens, Tab::Screens), (&windows, Tab::Windows)] {
             assert_eq!(
                 layout.tabs.iter().map(|(t, _)| *t).collect::<Vec<_>>(),
@@ -2045,13 +2048,14 @@ mod tests {
             let bottom = row.loc.y + row.size.h - (preview.loc.y + preview.size.h);
             assert_eq!((top, bottom), (left, left), "as much room on every side");
         }
-        // Scrolled: from the fourth window; past the end, the last ones.
+        // Scrolled to the window selected: the eighth's row the last shown,
+        // from the fourth; past the end, the last ones.
         assert_eq!(
-            on(Tab::Windows, 3).sources(),
+            on(Tab::Windows, Some(3 + ROWS - 1)).sources(),
             (7..7 + ROWS).collect::<Vec<_>>()
         );
         assert_eq!(
-            on(Tab::Windows, 40).sources(),
+            on(Tab::Windows, Some(40)).sources(),
             (16 - ROWS..16).collect::<Vec<_>>()
         );
     }
@@ -2059,7 +2063,7 @@ mod tests {
     /// Windows alone: no tabs, their list.
     #[test]
     fn windows_alone_have_no_tabs() {
-        let layout = layout(area(), &[], &[], 0..3, Tab::Windows, 0, false, 0);
+        let layout = layout(area(), &[], &[], 0..3, Tab::Windows, None, false, 0);
         assert!(layout.tabs.is_empty());
         assert_eq!(layout.tab, None);
         assert_eq!(layout.sources(), [0, 1, 2]);
