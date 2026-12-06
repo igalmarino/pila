@@ -155,6 +155,40 @@ fn a_client_cursor_surface_is_drawn_bigger_too() {
     pila.wait_pixel(px + 30.0, py + 30.0, window);
 }
 
+/// A client's cursor surface destroyed while it's the cursor: the default
+/// arrow takes its place at the next frame (`Pila::before_output_frame`),
+/// and what was the client's isn't drawn anymore.
+#[test]
+fn a_destroyed_cursor_surface_falls_back_to_the_default_arrow() {
+    let mut pila = start("");
+    let client = pila.client();
+    client.window("a").size(500, 400).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = rect(&pila.window("a")["geometry"]);
+    let (px, py) = ((x + 300) as f64, (y + 150) as f64);
+    pila.move_to(px, py);
+    client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
+    let window = pila.pixel(px + 30.0, py + 30.0);
+    let serial = client.lock().pointer_enter_serial;
+    let surface = {
+        let compositor = client.lock().compositor.clone().unwrap();
+        let surface = compositor.create_surface(&client.qh, ());
+        let shm = client.lock().shm.clone().unwrap();
+        common::client::paint(&shm, &client.qh, &surface, WHITE, (40, 40));
+        surface
+    };
+    let pointer = client.lock().pointer.clone().expect("a pointer");
+    pointer.set_cursor(serial, Some(&surface), 0, 0);
+    client.flush();
+    pila.wait("a surface cursor", |s| cursor(s) == "surface");
+    pila.wait_pixel(px + 30.0, py + 30.0, WHITE);
+    surface.destroy();
+    client.flush();
+    pila.wait("the default arrow", |s| cursor(s) == "default");
+    // The arrow is smaller than 30 px: the window shows there again.
+    pila.wait_pixel(px + 30.0, py + 30.0, window);
+}
+
 /// `[cursor] theme` and `size` are the cursor Pila draws, before
 /// `XCURSOR_THEME` and `XCURSOR_SIZE`, and the ones of the apps it starts
 /// (those that draw their own cursor read them); a reload changes them.

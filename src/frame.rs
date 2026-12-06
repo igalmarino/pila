@@ -279,6 +279,18 @@ pub(crate) fn hidden_and_waiting(surface: &WlSurface, data: &SurfaceData) -> boo
 }
 
 impl Pila {
+    /// What every backend does before it builds a frame of `output`: a
+    /// destroyed cursor surface falls back to the default arrow (through
+    /// `set_cursor`, as any change of cursor), and the commits due by when
+    /// the frame shows apply (`signal_commit_timers`).
+    pub fn before_output_frame(&mut self, output: &smithay::output::Output) {
+        use smithay::{input::pointer::CursorImageStatus, reexports::wayland_server::Resource};
+        if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if !s.is_alive()) {
+            self.set_cursor(CursorImageStatus::default_named());
+        }
+        self.signal_commit_timers(output);
+    }
+
     /// Frames are drawn on demand, and a surface shown nowhere gets its
     /// throttled frame callback (`HIDDEN_FRAME_THROTTLE`) only when a frame
     /// is drawn: on an idle screen a covered client asking for one would

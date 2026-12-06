@@ -48,7 +48,7 @@ use smithay::{
         udev::{UdevBackend, UdevEvent},
     },
     desktop::{layer_map_for_output, utils::OutputPresentationFeedback},
-    input::{keyboard::LedState, pointer::CursorImageStatus},
+    input::keyboard::LedState,
     output::{Mode as WlMode, Output, PhysicalProperties, Scale as OutputScale},
     reexports::{
         calloop::{
@@ -67,7 +67,7 @@ use smithay::{
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
         wayland_server::backend::GlobalId,
     },
-    utils::{DeviceFd, IsAlive, Logical, Point, Transform},
+    utils::{DeviceFd, Logical, Point, Transform},
     wayland::{
         dmabuf::{DmabufFeedback, DmabufFeedbackBuilder},
         presentation::Refresh,

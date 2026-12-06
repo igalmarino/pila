@@ -24,7 +24,7 @@ use smithay::{
             TokenFactory,
         },
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
-        wayland_server::{DisplayHandle, Resource},
+        wayland_server::DisplayHandle,
         winit::{
             dpi::LogicalSize,
             platform::wayland::WindowAttributesWayland,
@@ -294,12 +294,7 @@ fn reserve_uploads_when_settled(state: &Pila, resized_at: Rc<Cell<Option<Instant
 /// Draw the frame; whether one was submitted.
 #[profiling::function]
 fn redraw(state: &mut Pila, output: &Output, damage_tracker: &mut OutputDamageTracker) -> bool {
-    // A destroyed cursor surface falls back to the default arrow.
-    if matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.is_alive()) {
-        state.set_cursor(CursorImageStatus::default_named());
-    }
-
-    state.signal_commit_timers(output);
+    state.before_output_frame(output);
     // Everything taken from `state` is collected before borrowing the backend.
     let input = state.frame_input();
     let scene = &input.scene;

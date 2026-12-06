@@ -217,11 +217,7 @@ fn prepare(state: &mut Pila, id: OutputId) -> Option<Ready> {
     let output_geo = state.space.output_geometry(&output)?;
 
     let started = std::time::Instant::now();
-    // A destroyed cursor surface falls back to the default arrow.
-    if matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.alive()) {
-        state.cursor_status = CursorImageStatus::default_named();
-    }
-    state.signal_commit_timers(&output);
+    state.before_output_frame(&output);
     Some(Ready {
         id,
         output,

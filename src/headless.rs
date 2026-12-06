@@ -36,7 +36,6 @@ use std::{
 use crate::edid::Monitor;
 use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
 use smithay::backend::drm::DrmDeviceFd;
-use smithay::reexports::wayland_server::Resource;
 use smithay::utils::DeviceFd;
 use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
 use smithay::{
@@ -58,7 +57,6 @@ use smithay::{
         },
     },
     desktop::layer_map_for_output,
-    input::pointer::CursorImageStatus,
     output::{Mode, Output, PhysicalProperties, Scale as OutputScale, Subpixel},
     reexports::{
         calloop::{
@@ -1113,11 +1111,7 @@ fn prepare(state: &mut Pila, index: usize, lock_pending: bool) -> Prepared {
         return Err(true);
     };
     let started = Instant::now();
-    // A destroyed cursor surface falls back to the default arrow.
-    if matches!(&state.cursor_status, CursorImageStatus::Surface(s) if !s.is_alive()) {
-        state.cursor_status = CursorImageStatus::default_named();
-    }
-    state.signal_commit_timers(&output);
+    state.before_output_frame(&output);
     Ok((output, output_geo, started.elapsed()))
 }
 
