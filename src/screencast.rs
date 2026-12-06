@@ -957,7 +957,7 @@ impl Pila {
             // The pointer alone: no picture in it.
             // SAFETY: as above.
             unsafe {
-                mark_cursor_only(buffer);
+                mark_empty(buffer);
                 cast.stream.queue_raw_buffer(buffer);
             }
             return;
@@ -1288,11 +1288,12 @@ unsafe fn write_cursor_meta(buffer: *mut pw::sys::pw_buffer, frame: &CursorFrame
     }
 }
 
-/// Mark a dequeued `buffer` as bringing the pointer alone: no picture (its
-/// data empty), so apps keep the last one.
+/// Mark a dequeued `buffer` as holding no picture (each plane's data
+/// empty), so apps keep the last one: bringing the pointer alone, or a
+/// frame that failed, queued back.
 ///
 /// SAFETY: as `fill`'s.
-unsafe fn mark_cursor_only(buffer: *mut pw::sys::pw_buffer) {
+unsafe fn mark_empty(buffer: *mut pw::sys::pw_buffer) {
     // SAFETY: per this function's contract.
     unsafe {
         for chunk in chunks(buffer) {
@@ -1373,24 +1374,6 @@ unsafe fn fill(
     chunk.stride = stride as i32;
     chunk.flags = 0;
     Ok(())
-}
-
-/// Mark a dequeued `buffer` as holding nothing, to queue it back.
-///
-/// SAFETY: as `fill`'s.
-unsafe fn mark_empty(buffer: *mut pw::sys::pw_buffer) {
-    // SAFETY: per this function's contract.
-    unsafe {
-        let spa_buffer = (*buffer).buffer;
-        if spa_buffer.is_null() || (*spa_buffer).datas.is_null() || (*spa_buffer).n_datas == 0 {
-            return;
-        }
-        let data = &mut *(*spa_buffer).datas;
-        if let Some(chunk) = data.chunk.as_mut() {
-            chunk.size = 0;
-            chunk.flags = spa::sys::SPA_CHUNK_FLAG_CORRUPTED as i32;
-        }
-    }
 }
 
 /// A stream for cast `id`, offering frames of `size` up to `fps` a second,
