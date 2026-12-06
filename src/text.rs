@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use crate::sync::Locked;
 
 use cosmic_text::{
-    Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics, Shaping,
-    SwashCache, Wrap,
+    Attrs, BorrowedWithFontSystem, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family,
+    FontSystem, Metrics, Shaping, SwashCache, Wrap,
 };
 use tracing::{debug, info, warn};
 
@@ -329,19 +329,7 @@ fn render_with(
     // First with no width: how wide the whole text is, which the line cut
     // to fit ("…", a few pixels short of the room) doesn't tell.
     buffer.set_size(None, Some(height as f32));
-    // Titles are one line; newlines and other control characters become spaces.
-    let title: String = title
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    buffer.set_text(&title, &attrs(style), Shaping::Advanced, None);
-    let line_width = |buffer: &mut cosmic_text::BorrowedWithFontSystem<'_, Buffer>| {
-        buffer
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0.0, f32::max)
-    };
-    let full_width = line_width(&mut buffer);
+    let full_width = set_line(&mut buffer, title, style);
     buffer.set_size(Some(width as f32), Some(height as f32));
 
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -502,11 +490,23 @@ fn shaped_width(system: &mut FontSystem, text: &str, style: Style) -> f32 {
     let mut buffer = buffer.borrow_with(system);
     buffer.set_wrap(Wrap::None);
     buffer.set_size(None, None);
+    set_line(&mut buffer, text, style)
+}
+
+/// Set `text` in `buffer` as one line, as it's both measured and drawn
+/// (newlines and other control characters become spaces), and how wide it
+/// is: the two must agree for a panel to fit what it draws.
+fn set_line(buffer: &mut BorrowedWithFontSystem<'_, Buffer>, text: &str, style: Style) -> f32 {
     let text: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     buffer.set_text(&text, &attrs(style), Shaping::Advanced, None);
+    line_width(buffer)
+}
+
+/// The widest of `buffer`'s lines, as laid out.
+fn line_width(buffer: &mut BorrowedWithFontSystem<'_, Buffer>) -> f32 {
     buffer
         .layout_runs()
         .map(|run| run.line_w)
