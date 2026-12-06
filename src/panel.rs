@@ -323,9 +323,6 @@ pub fn centered(
     Rectangle::new(area.loc + at, size)
 }
 
-/// A dialog's two buttons in its bottom right corner, `PADDING` in: the
-/// primary at the right, the secondary `BUTTON_GAP` left of it.
-/// (primary, secondary).
 /// A dialog's width: `base`, `grow` wider for its text in a longer
 /// language (`fit`), narrower on an output that is (`PADDING` left on each
 /// side), but never narrower than `min`.
@@ -333,6 +330,9 @@ pub fn dialog_width(base: i32, grow: i32, area: Rectangle<i32, Logical>, min: i3
     (base + grow.max(0)).min(area.size.w - 2 * PADDING).max(min)
 }
 
+/// A dialog's two buttons in its bottom right corner, `PADDING` in: the
+/// primary at the right, the secondary `BUTTON_GAP` left of it.
+/// (primary, secondary).
 pub fn footer_buttons(
     panel: Rectangle<i32, Logical>,
 ) -> (Rectangle<i32, Logical>, Rectangle<i32, Logical>) {
