@@ -88,6 +88,34 @@ fn the_example_lists_the_terminals_in_order() {
     }
 }
 
+/// Each key of `[colors]` in `config.example.toml` is one `Colors::named`
+/// gives, and sets that color alone: the keys `ColorsFile` reads,
+/// `validate` and `named` agree.
+#[test]
+fn each_color_key_sets_its_color() {
+    let example: toml::Table = toml::from_str(EXAMPLE).unwrap();
+    let mut keys: Vec<&str> = example["colors"]
+        .as_table()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let defaults = Config::default().colors.named();
+    let mut named: Vec<&str> = defaults.iter().map(|(key, _)| *key).collect();
+    keys.sort_unstable();
+    named.sort_unstable();
+    assert_eq!(keys, named);
+    let set = [1.0 / 255.0, 2.0 / 255.0, 3.0 / 255.0, 1.0];
+    for key in keys {
+        let config = Config::from_toml(&format!("[colors]\n{key} = \"#010203\"\n"), &no_env)
+            .unwrap_or_else(|err| panic!("{key}: {err}"));
+        for ((name, color), (_, default)) in config.colors.named().iter().zip(&defaults) {
+            let expected = if *name == key { &set } else { default };
+            assert_eq!(color, expected, "colors.{key} = \"#010203\": {name}");
+        }
+    }
+}
+
 /// The manual's Actions section has every action, as a config writes it.
 #[test]
 fn the_manual_lists_every_action() {

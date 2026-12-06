@@ -1047,7 +1047,16 @@ fn colors_are_listed_and_followed() {
     // The rest are the example's.
     assert_eq!(answer["colors"]["bar_inactive"], "#26272b", "{answer}");
     assert_eq!(answer["colors"]["snap_preview"], "#4477cc4d", "{answer}");
-    assert_eq!(answer["colors"].as_object().unwrap().len(), 11, "{answer}");
+    // Every color of [colors], and only those.
+    let example = include_str!("../config.example.toml");
+    let section = example.split("\n[colors]\n").nth(1).unwrap();
+    let section = section.split("\n\n").next().unwrap();
+    let keys = section.lines().filter(|l| !l.starts_with('#')).count();
+    assert_eq!(
+        answer["colors"].as_object().unwrap().len(),
+        keys,
+        "{answer}"
+    );
     let shown = text(&msg(&pila, &["colors"]));
     assert!(shown.contains("bar  #102030\n"), "{shown}");
 
