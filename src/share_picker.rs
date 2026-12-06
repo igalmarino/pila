@@ -50,7 +50,9 @@ use smithay::{desktop::Window, utils::IsAlive};
 
 use crate::{
     config::Colors,
-    panel::{Align, ContentImage, FrameBuffers, Item, TextKey, BUTTON_GAP, BUTTON_HEIGHT},
+    panel::{
+        Align, ContentImage, FrameBuffers, Item, TextKey, BUTTON_GAP, BUTTON_HEIGHT, LINE_HEIGHT,
+    },
     portal::Refused,
     render::{OffscreenWindow, PilaRenderElement},
     screencast::Share,
@@ -78,7 +80,6 @@ const SELECTED_EDGE: i32 = 3;
 const PLATE: (i32, i32) = (200, 28);
 const PLATE_BOTTOM: i32 = 10;
 const PLATE_ALPHA: f32 = 0.85;
-const LABEL_HEIGHT: i32 = 20;
 /// The buttons under the outputs (All screens, Region): their width, the
 /// room above them.
 const SOURCE_BUTTON_WIDTH: i32 = 150;
@@ -1469,9 +1470,9 @@ fn items(
                 let (x, y) = local(plate);
                 Item::Text {
                     text: label.clone(),
-                    at: (x, y + (plate.size.h - LABEL_HEIGHT) / 2),
+                    at: (x, y + (plate.size.h - LINE_HEIGHT) / 2),
                     w: plate.size.w,
-                    h: LABEL_HEIGHT,
+                    h: LINE_HEIGHT,
                     font: BODY,
                     align: Align::Center,
                     color: text,
@@ -1491,9 +1492,9 @@ fn items(
                 let at = 2 * ROW_INSET + ROW_PREVIEW.0;
                 Item::Text {
                     text: label.clone(),
-                    at: (x + at, y + (tile.size.h - LABEL_HEIGHT) / 2),
+                    at: (x + at, y + (tile.size.h - LINE_HEIGHT) / 2),
                     w: tile.size.w - at - ROW_INSET,
-                    h: LABEL_HEIGHT,
+                    h: LINE_HEIGHT,
                     font: BODY,
                     align: Align::Left,
                     color: text,
@@ -1533,10 +1534,10 @@ fn items(
             text: label,
             at: (
                 x + REMEMBER_LABEL_AT,
-                y + (REMEMBER_HEIGHT - LABEL_HEIGHT) / 2,
+                y + (REMEMBER_HEIGHT - LINE_HEIGHT) / 2,
             ),
             w: row.size.w - REMEMBER_LABEL_AT,
-            h: LABEL_HEIGHT,
+            h: LINE_HEIGHT,
             font: BODY,
             align: Align::Left,
             color: text,

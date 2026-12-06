@@ -61,7 +61,6 @@ const WIDTH: i32 = 720;
 const PATH_AT: i32 = 58;
 const NOTE_AT: i32 = 82;
 const LASTS_AT: i32 = 106;
-const NOTE_HEIGHT: i32 = 20;
 
 /// How long Allow does nothing once the prompt shows: it may pop up while
 /// the user is typing, and an Enter meant for the app mustn't allow a capture.
@@ -195,7 +194,7 @@ fn connected(dh: &smithay::reexports::wayland_server::backend::Handle, id: &Clie
 /// text in a longer language, `panel::fit`), narrower on an output that is.
 pub fn layout(area: Rectangle<i32, Logical>, grow: i32) -> Layout {
     let width = panel::dialog_width(WIDTH, grow, area, panel::DIALOG_MIN_WIDTH);
-    let body_bottom = LASTS_AT + NOTE_HEIGHT;
+    let body_bottom = LASTS_AT + panel::LINE_HEIGHT;
     let height = body_bottom + panel::FOOTER_GAP + panel::BUTTON_HEIGHT + panel::PADDING;
     let panel = panel::centered(area, Size::from((width, height)));
     let (allow, deny) = panel::footer_buttons(panel);
@@ -1163,7 +1162,7 @@ mod tests {
         assert!(l.panel.contains_rect(l.deny));
         assert!(!l.allow.overlaps(l.deny));
         // The buttons sit below the notes.
-        assert!(l.allow.loc.y >= l.panel.loc.y + LASTS_AT + NOTE_HEIGHT);
+        assert!(l.allow.loc.y >= l.panel.loc.y + LASTS_AT + panel::LINE_HEIGHT);
     }
 
     /// The question fits the prompt whole for a long program name (it used

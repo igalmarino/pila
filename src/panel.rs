@@ -59,6 +59,9 @@ const CAP_GAP: i32 = 18;
 pub const PADDING: i32 = 28;
 pub const TITLE_AT: i32 = 20;
 pub const TITLE_HEIGHT: i32 = 34;
+/// The row a line of text is laid out in, at any of the type scale's sizes
+/// but the titles'.
+pub const LINE_HEIGHT: i32 = 20;
 /// The footer: its row (a keycap's height), and the room above it.
 pub const FOOTER_HEIGHT: i32 = CAP_HEIGHT;
 pub const FOOTER_GAP: i32 = 32;
@@ -300,9 +303,9 @@ pub fn banner_width(text: &str, min: i32) -> i32 {
 pub fn banner(text: String, width: i32, colors: &Colors) -> Item {
     Item::Text {
         text,
-        at: (BANNER_INSET, (BANNER_HEIGHT - 20) / 2),
+        at: (BANNER_INSET, (BANNER_HEIGHT - LINE_HEIGHT) / 2),
         w: width - 2 * BANNER_INSET,
-        h: 20,
+        h: LINE_HEIGHT,
         font: BODY,
         align: Align::Left,
         color: text_colors(colors).0,
@@ -354,9 +357,9 @@ pub fn button_label(
     let at = button.loc - panel.loc;
     Item::Text {
         text: label.into(),
-        at: (at.x, at.y + (button.size.h - 20) / 2),
+        at: (at.x, at.y + (button.size.h - LINE_HEIGHT) / 2),
         w: button.size.w,
-        h: 20,
+        h: LINE_HEIGHT,
         font: BODY,
         align: Align::Center,
         color,
@@ -708,7 +711,7 @@ pub fn note(text: &str, y: i32, width: i32, colors: &Colors) -> Item {
         text: text.into(),
         at: (PADDING, y),
         w: width - 2 * PADDING,
-        h: 20,
+        h: LINE_HEIGHT,
         font: NOTE,
         align: Align::Left,
         color: text_colors(colors).1,
@@ -722,7 +725,7 @@ pub fn footer(note: &str, y: i32, width: i32, colors: &Colors) -> Item {
         text: note.into(),
         at: (PADDING, y + 1),
         w: width - 2 * PADDING,
-        h: 20,
+        h: LINE_HEIGHT,
         font: NOTE,
         align: Align::Right,
         color: text_colors(colors).1,
