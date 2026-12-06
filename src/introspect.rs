@@ -219,12 +219,7 @@ impl Pila {
                         "mode": mode.map(|m| json!({ "w": m.size.w, "h": m.size.h, "refresh_mhz": m.refresh })),
                         "scale": output.current_scale().fractional_scale(),
                         "transform": format!("{:?}", output.current_transform()),
-                        "usable": o.enabled().then(|| {
-                            let map = layer_map_for_output(output);
-                            let zone = map.non_exclusive_zone();
-                            let loc = self.space.output_geometry(output).unwrap_or_default().loc;
-                            rect(Rectangle::new(zone.loc + loc, zone.size))
-                        }),
+                        "usable": o.enabled().then(|| self.output_area(output, true)).flatten().map(rect),
                         "gamma_set": o.gamma.is_some(),
                         "frames": o.frames,
                         "idle": o.idle,
