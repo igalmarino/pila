@@ -52,6 +52,35 @@ enum Repeated {
     OverviewKey(Keysym, Option<char>),
 }
 
+/// What the keyboard filter took a key for (`Pila::on_keyboard`), done once
+/// the key was handled.
+enum Taken {
+    /// Nothing more: it woke the monitors, a program typed it into a modal
+    /// panel, an app's shortcut got it, or it's a press's release.
+    Nothing,
+    /// A key that only hides the shortcuts cheatsheet (`shortcuts_view.rs`).
+    HideShortcuts,
+    /// A press for the modal panel shown.
+    Modal(ModalKey),
+    /// A press for the window menu.
+    Menu(Keysym),
+    /// Escape or an arrow during Mod+Tab (`switcher.rs`).
+    Switch(Keysym),
+    /// Escape during a move or resize (`Pila::cancel_drag`).
+    CancelDrag,
+    /// A key for the overview, and what it types for its filter.
+    Overview(Keysym, Option<char>),
+    /// A binding to run (`Pila::run_binding`), first hiding the cheatsheet if
+    /// it's shown and the binding isn't `show-shortcuts`; with `repeat`, run
+    /// again while held.
+    Binding {
+        action: Action,
+        when_locked: bool,
+        repeat: bool,
+        hide_shortcuts: bool,
+    },
+}
+
 /// A left press on a title bar's drag area (`InputState::title_bar_press`).
 pub struct TitleBarPress {
     window: Window,
@@ -276,29 +305,16 @@ impl Pila {
         };
         let inhibited = self.shortcuts_inhibited();
 
-        // What the filter leaves for after the key was handled: a press for
-        // the window menu, a binding's repeat to start, a tap's action (run
-        // once the client got the release).
-        let mut menu_key = None;
-        // Escape during a move or resize (`Pila::cancel_drag`).
-        let mut cancel_drag = false;
-        // Escape or an arrow during Mod+Tab (`switcher.rs`).
-        let mut switch_key = None;
-        // A key that hides the shortcuts cheatsheet (`shortcuts_view.rs`).
-        let mut hide_shortcuts = false;
-        let mut modal_key = None;
-        let mut overview_key = None;
-        let mut repeat_next = None;
+        // A forwarded modifier's tap: its action, run once the client got the
+        // release.
         let mut tap_action = None;
-        // The binding pressed is a spawn allowed on the lock screen.
-        let mut when_locked = false;
         // A key pressed for the client, not a modifier alone: typing
         // (`cursor_hide.rs`).
         let mut typed = false;
         // `input_from_source`, but while locked a key that isn't Pila's goes
         // to the lock surface even if an input method holds the keyboard: it
         // mustn't see what's typed there (`input_method.rs`).
-        let intercepted = keyboard.input_intercept::<FilterResult<Option<Action>>, _>(
+        let intercepted = keyboard.input_intercept::<FilterResult<Taken>, _>(
             source,
             self,
             keycode,
@@ -325,7 +341,7 @@ impl Pila {
                 // A key that wakes the monitors does only that.
                 if key_state == KeyState::Pressed && state.wake_monitors() {
                     state.input.suppressed_keys.insert(keycode);
-                    return FilterResult::Intercept(None);
+                    return FilterResult::Intercept(Taken::Nothing);
                 }
                 // Ctrl+Alt+F<N>: the keymap turns it into XF86_Switch_VT_<N>.
                 if key_state == KeyState::Pressed {
@@ -333,9 +349,12 @@ impl Pila {
                     let first = Keysym::XF86_Switch_VT_1.raw();
                     if (first..=Keysym::XF86_Switch_VT_12.raw()).contains(&raw) {
                         state.input.suppressed_keys.insert(keycode);
-                        return FilterResult::Intercept(Some(Action::ChangeVt(
-                            (raw - first + 1) as i32,
-                        )));
+                        return FilterResult::Intercept(Taken::Binding {
+                            action: Action::ChangeVt((raw - first + 1) as i32),
+                            when_locked: false,
+                            repeat: false,
+                            hide_shortcuts: false,
+                        });
                     }
                 }
                 // Locking closes Pila's panels; were one left open, the
@@ -345,12 +364,14 @@ impl Pila {
                 if key_state == KeyState::Pressed && !state.is_locked() && state.modal_panel_open()
                 {
                     state.input.suppressed_keys.insert(keycode);
-                    modal_key = (!from_program).then(|| ModalKey {
+                    if from_program {
+                        return FilterResult::Intercept(Taken::Nothing);
+                    }
+                    return FilterResult::Intercept(Taken::Modal(ModalKey {
                         modified: handle.modified_sym(),
                         raw: handle.raw_latin_sym_or_raw_current_sym(),
                         mods: *mods,
-                    });
-                    return FilterResult::Intercept(None);
+                    }));
                 }
                 // The window menu takes every press while it's open.
                 if key_state == KeyState::Pressed
@@ -358,8 +379,7 @@ impl Pila {
                     && state.window_menu.is_some()
                 {
                     state.input.suppressed_keys.insert(keycode);
-                    menu_key = Some(handle.modified_sym());
-                    return FilterResult::Intercept(None);
+                    return FilterResult::Intercept(Taken::Menu(handle.modified_sym()));
                 }
                 // During Mod+Tab, Escape cancels it and the arrows step.
                 if key_state == KeyState::Pressed
@@ -372,8 +392,7 @@ impl Pila {
                         Keysym::Escape | Keysym::Left | Keysym::Right | Keysym::Up | Keysym::Down
                     ) {
                         state.input.suppressed_keys.insert(keycode);
-                        switch_key = Some(sym);
-                        return FilterResult::Intercept(None);
+                        return FilterResult::Intercept(Taken::Switch(sym));
                     }
                 }
                 // Escape puts a window being moved or resized back.
@@ -383,8 +402,7 @@ impl Pila {
                     && state.pointer_grab_window().is_some()
                 {
                     state.input.suppressed_keys.insert(keycode);
-                    cancel_drag = true;
-                    return FilterResult::Intercept(None);
+                    return FilterResult::Intercept(Taken::CancelDrag);
                 }
                 // While locked, everything goes to the locker but what
                 // `pila msg` may run then too (`runs_while_locked`: switching
@@ -421,8 +439,8 @@ impl Pila {
                     KeyState::Pressed => {
                         let binding = sym.and_then(|sym| state.config.binding_for(sym, mods));
                         let action = binding.map(|b| b.action.clone());
-                        let repeats = binding.is_some_and(|b| b.repeat);
-                        when_locked = binding.is_some_and(|b| b.when_locked)
+                        let repeat = binding.is_some_and(|b| b.repeat);
+                        let when_locked = binding.is_some_and(|b| b.when_locked)
                             || action
                                 .as_ref()
                                 .is_some_and(|action| state.restarts_dead_locker(action));
@@ -430,12 +448,11 @@ impl Pila {
                         // The cheatsheet goes with any key but a modifier;
                         // a binding still runs (`show-shortcuts` hides it
                         // itself), any other key goes nowhere else.
-                        if state.shortcuts_shown() && !handle.modified_sym().is_modifier_key() {
-                            hide_shortcuts = action != Some(Action::ShowShortcuts);
-                            if action.is_none() {
-                                state.input.suppressed_keys.insert(keycode);
-                                return FilterResult::Intercept(None);
-                            }
+                        let hide_shortcuts =
+                            state.shortcuts_shown() && !handle.modified_sym().is_modifier_key();
+                        if hide_shortcuts && action.is_none() {
+                            state.input.suppressed_keys.insert(keycode);
+                            return FilterResult::Intercept(Taken::HideShortcuts);
                         }
                         // The overview takes every key that's no binding
                         // (bindings close it or work in it: `run_action`).
@@ -448,21 +465,19 @@ impl Pila {
                             let typed = handle.modified_sym().key_char().filter(|c| {
                                 !c.is_control() && !(mods.ctrl || mods.alt || mods.logo)
                             });
-                            overview_key = Some((keycode, handle.modified_sym(), typed));
-                            return FilterResult::Intercept(None);
+                            return FilterResult::Intercept(Taken::Overview(
+                                handle.modified_sym(),
+                                typed,
+                            ));
                         }
                         if let Some(action) = action {
                             state.input.suppressed_keys.insert(keycode);
-                            if repeats {
-                                repeat_next = Some((
-                                    keycode,
-                                    Repeated::Binding {
-                                        action: action.clone(),
-                                        when_locked,
-                                    },
-                                ));
-                            }
-                            return FilterResult::Intercept(Some(action));
+                            return FilterResult::Intercept(Taken::Binding {
+                                hide_shortcuts: hide_shortcuts && action != Action::ShowShortcuts,
+                                action,
+                                when_locked,
+                                repeat,
+                            });
                         }
                         // An app's global shortcut goes to its session, not
                         // to the window with the keyboard; Pila's bindings
@@ -474,14 +489,14 @@ impl Pila {
                         if let Some(shortcut) = shortcut {
                             state.input.suppressed_keys.insert(keycode);
                             state.app_shortcut_pressed(keycode.raw(), shortcut);
-                            return FilterResult::Intercept(None);
+                            return FilterResult::Intercept(Taken::Nothing);
                         }
                     }
                     // Don't send the client a release for a press it never saw
                     // (an app's shortcut's ends with it).
                     KeyState::Released if state.input.suppressed_keys.remove(&keycode) => {
                         state.app_shortcut_released(keycode.raw());
-                        return FilterResult::Intercept(None);
+                        return FilterResult::Intercept(Taken::Nothing);
                     }
                     // A modifier released with nothing since its press: its
                     // tap, after the client gets the release.
@@ -504,10 +519,10 @@ impl Pila {
                 FilterResult::Forward
             },
         );
-        let action = match intercepted {
+        let taken = match intercepted {
             // Absorbed: another source holds the key.
             None => None,
-            Some((FilterResult::Intercept(action), _)) => Some(action),
+            Some((FilterResult::Intercept(taken), _)) => Some(taken),
             Some((FilterResult::Forward, mods_changed)) => {
                 self.forward_key(&keyboard, keycode, key_state, serial, time, mods_changed);
                 if typed {
@@ -518,39 +533,43 @@ impl Pila {
         };
 
         // Intercepted (`Some`), or forwarded to the client.
-        let mut acted = action.is_some();
-        if let Some(sym) = menu_key {
-            self.window_menu_key(sym);
-        }
-        match switch_key {
-            Some(Keysym::Escape) => self.cancel_switch(serial),
-            Some(Keysym::Right | Keysym::Down) => self.cycle_focus(true, serial),
-            Some(_) => self.cycle_focus(false, serial),
-            None => {}
-        }
-        if cancel_drag {
-            self.cancel_drag();
-        }
-        if let Some(key) = modal_key {
-            self.modal_panel_key(key);
-        }
-        if hide_shortcuts {
-            self.hide_shortcuts();
-        }
-        if let Some((keycode, sym, typed)) = overview_key {
-            self.overview_key(sym, typed);
-            // Held, it goes on (the arrows, Backspace, what's typed; Enter
-            // closed it, and Escape either closed it or took the text away,
-            // which a repeat mustn't take as closing it).
-            if self.overview_open() && sym != Keysym::Escape {
-                self.start_binding_repeat(keycode, Repeated::OverviewKey(sym, typed));
+        let mut acted = taken.is_some();
+        match taken.unwrap_or(Taken::Nothing) {
+            Taken::Nothing => {}
+            Taken::HideShortcuts => self.hide_shortcuts(),
+            Taken::Modal(key) => self.modal_panel_key(key),
+            Taken::Menu(sym) => self.window_menu_key(sym),
+            Taken::Switch(Keysym::Escape) => self.cancel_switch(serial),
+            Taken::Switch(Keysym::Right | Keysym::Down) => self.cycle_focus(true, serial),
+            Taken::Switch(_) => self.cycle_focus(false, serial),
+            Taken::CancelDrag => self.cancel_drag(),
+            Taken::Overview(sym, typed) => {
+                self.overview_key(sym, typed);
+                // Held, it goes on (the arrows, Backspace, what's typed;
+                // Enter closed it, and Escape either closed it or took the
+                // text away, which a repeat mustn't take as closing it).
+                if self.overview_open() && sym != Keysym::Escape {
+                    self.start_binding_repeat(keycode, Repeated::OverviewKey(sym, typed));
+                }
             }
-        }
-        if let Some(action) = action.flatten() {
-            self.run_binding(action, serial, when_locked);
-        }
-        if let Some((keycode, repeated)) = repeat_next {
-            self.start_binding_repeat(keycode, repeated);
+            Taken::Binding {
+                action,
+                when_locked,
+                repeat,
+                hide_shortcuts,
+            } => {
+                if hide_shortcuts {
+                    self.hide_shortcuts();
+                }
+                let again = repeat.then(|| Repeated::Binding {
+                    action: action.clone(),
+                    when_locked,
+                });
+                self.run_binding(action, serial, when_locked);
+                if let Some(repeated) = again {
+                    self.start_binding_repeat(keycode, repeated);
+                }
+            }
         }
         if let Some(action) = tap_action {
             if action != Action::ShowShortcuts {

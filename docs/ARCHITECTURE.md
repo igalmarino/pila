@@ -102,7 +102,9 @@ Key flows and invariants:
 - **Keybindings** (`input.rs`): Intercepted inside the keyboard filter closure, which matches key
   presses against `Config::bindings` with exact modifiers (ignoring Caps/Num Lock; keys without Mod
   such as media keys are allowed). Intercepted keycodes go into `suppressed_keys` so their releases
-  are not forwarded to clients.
+  are not forwarded to clients. The filter returns what it took the key for (`Taken`:
+  a binding, a key for a modal panel, the window menu, Mod+Tab, a drag or the overview), and
+  `on_keyboard` acts on it in one `match` once the key is handled.
 
   - *Key repeat:* Bindings with `repeat = true` (`config::Binding::repeat`, parsed via
     `config::BindingFile`), and the keys the overview takes, arm a calloop timer
