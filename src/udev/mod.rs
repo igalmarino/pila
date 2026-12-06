@@ -1026,6 +1026,7 @@ impl UdevData {
             gpus,
             primary,
             session,
+            dmabuf_formats,
             ..
         } = self;
         let Some(GpuDevice {
@@ -1069,9 +1070,15 @@ impl UdevData {
             warn!(name, "failed to power the output on");
             return false;
         };
-        surface.crtc_set_up(drm_output);
+        outputs::crtc_came_up(
+            surface,
+            drm_output,
+            id.node,
+            *render_node,
+            *primary,
+            dmabuf_formats,
+        );
         info!(name, "output powered on");
-        outputs::apply_vrr(surface);
         self.reapply_gamma(id);
         self.queue_redraw();
         true

@@ -1174,24 +1174,14 @@ pub(super) fn enable_output(state: &mut Pila, id: OutputId) -> bool {
     let Some(drm_output) = initialize_on(drm, gpus, primary, render_node, id.crtc, surface) else {
         return false;
     };
-    // Only the primary's outputs show a client's buffer as it is.
-    surface.scanout_feedback = (*render_node == *primary)
-        .then(|| {
-            let plane = drm_output
-                .with_compositor(|compositor| compositor.surface().plane_info().formats.clone());
-            scanout_feedback(primary.dev_id(), dmabuf_formats, id.node.dev_id(), &plane)
-        })
-        .flatten();
-    // `false`: its primary plane and the renderer share no format, so no
-    // client is told one it could show as it is.
-    debug!(
-        target: "pila::frames",
-        name,
-        scanout_formats = surface.scanout_feedback.is_some(),
-        "direct scanout formats for clients"
+    crtc_came_up(
+        surface,
+        drm_output,
+        id.node,
+        *render_node,
+        *primary,
+        dmabuf_formats,
     );
-    surface.crtc_set_up(drm_output);
-    apply_vrr(surface);
     surface.global = Some(surface.output.create_global::<Pila>(&state.display_handle));
     let output = surface.output.clone();
     let loc = output.current_location();
@@ -1202,6 +1192,38 @@ pub(super) fn enable_output(state: &mut Pila, id: OutputId) -> bool {
     // scale (`scan_connectors`, `Pila::fit_to_outputs`), not here for the
     // mode this one came on with, then again.
     true
+}
+
+/// A CRTC was set up for `surface` (enabled, or powered back on), on the
+/// GPU `node` whose renderer is `render_node`: what clients may show on it
+/// as it is (only the primary's outputs do, by their primary plane's
+/// formats), its frames started over, its adaptive sync. Its gamma is
+/// `UdevData::reapply_gamma`'s, after.
+pub(super) fn crtc_came_up(
+    surface: &mut OutputSurface,
+    drm_output: PilaDrmOutput,
+    node: DrmNode,
+    render_node: DrmNode,
+    primary: DrmNode,
+    dmabuf_formats: &FormatSet,
+) {
+    surface.scanout_feedback = (render_node == primary)
+        .then(|| {
+            let plane = drm_output
+                .with_compositor(|compositor| compositor.surface().plane_info().formats.clone());
+            scanout_feedback(primary.dev_id(), dmabuf_formats, node.dev_id(), &plane)
+        })
+        .flatten();
+    // `false`: its primary plane and the renderer share no format, so no
+    // client is told one it could show as it is.
+    debug!(
+        target: "pila::frames",
+        name = surface.output.name(),
+        scanout_formats = surface.scanout_feedback.is_some(),
+        "direct scanout formats for clients"
+    );
+    surface.crtc_set_up(drm_output);
+    apply_vrr(surface);
 }
 
 /// Take an output out of use: its CRTC is cleared, its global removed and
