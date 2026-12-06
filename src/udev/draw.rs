@@ -188,11 +188,7 @@ fn prepare(state: &mut Pila, id: OutputId) -> Option<Ready> {
     if surface.crtc_state.frame_pending {
         flip_overdue(&surface.output, &mut surface.crtc_state);
     }
-    if surface.crtc_state.frame_pending
-        || surface.drm_output.is_none()
-        || !active
-        || surface.crtc_state.recovery.blocks_render()
-    {
+    if !surface.can_commit(active) {
         return None;
     }
     // An output that had nothing new to show just now waits its turn
@@ -586,10 +582,7 @@ fn draw(
                 match drm_output.queue_frame(Some(feedback)) {
                     Ok(()) => {
                         let queue = queue_started.elapsed();
-                        surface.crtc_state.frame_pending = true;
-                        surface.crtc_state.pending_since = Some(std::time::Instant::now());
-                        surface.crtc_state.committed_at = Some(committed);
-                        surface.crtc_state.overdue_logged = false;
+                        surface.crtc_state.committed(committed);
                         surface.crtc_state.queued_held = held.is_some();
                         // What it took to be ready, once its GPU work is
                         // done too (`render_late.rs`).

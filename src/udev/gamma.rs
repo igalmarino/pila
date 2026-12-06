@@ -168,12 +168,7 @@ pub(super) fn commit_pending_gamma(data: &mut UdevData, id: OutputId) -> bool {
         return false;
     };
     let crtc = id.crtc;
-    if surface.gamma_pending.is_none()
-        || surface.crtc_state.frame_pending
-        || surface.drm_output.is_none()
-        || !active
-        || surface.crtc_state.recovery.blocks_render()
-    {
+    if surface.gamma_pending.is_none() || !surface.can_commit(active) {
         return false;
     }
     let Some(ramp) = surface.gamma_pending.take() else {
@@ -183,10 +178,7 @@ pub(super) fn commit_pending_gamma(data: &mut UdevData, id: OutputId) -> bool {
     if let Some(prop) = surface.gamma_lut {
         let committed: Duration = clock.now().into();
         if commit_gamma_lut(drm.device(), crtc, prop, &ramp, size) {
-            surface.crtc_state.frame_pending = true;
-            surface.crtc_state.pending_since = Some(std::time::Instant::now());
-            surface.crtc_state.committed_at = Some(committed);
-            surface.crtc_state.overdue_logged = false;
+            surface.crtc_state.committed(committed);
             surface.crtc_state.gamma_in_flight = true;
             return true;
         }

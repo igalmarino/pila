@@ -490,6 +490,15 @@ impl CrtcState {
             ..Self::default()
         }
     }
+
+    /// A commit (a frame, or a gamma ramp) was queued at `at` (monotonic):
+    /// its page flip event is waited for.
+    fn committed(&mut self, at: Duration) {
+        self.frame_pending = true;
+        self.pending_since = Some(std::time::Instant::now());
+        self.committed_at = Some(at);
+        self.overdue_logged = false;
+    }
 }
 
 /// A redraw asked for with something new to show (`CrtcState::request`).
@@ -519,6 +528,16 @@ impl OutputSurface {
         self.reset_crtc_state();
         self.needs_redraw();
         self.power_changed();
+    }
+
+    /// Whether a commit (a frame, a gamma ramp) can be queued now: none is
+    /// on its way, the CRTC is set up, the session `active` and no recovery
+    /// holds it back.
+    fn can_commit(&self, active: bool) -> bool {
+        !self.crtc_state.frame_pending
+            && self.drm_output.is_some()
+            && active
+            && !self.crtc_state.recovery.blocks_render()
     }
 
     /// A redraw is due, of whatever it brings (a redraw asked already keeps
