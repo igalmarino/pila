@@ -308,7 +308,7 @@ impl Pila {
             || self.is_locked()
             || self.color_pick_open()
             || self.region_selecting()
-            || (!self.overview_open() && self.fullscreen_on(&output))
+            || (!self.overview_open() && self.fullscreen_on_top(&output).is_some())
         {
             return;
         }
@@ -397,15 +397,5 @@ impl Pila {
         {
             hot_corner.ripple = None;
         }
-    }
-
-    /// Whether the window on top on `output` is fullscreen.
-    fn fullscreen_on(&self, output: &Output) -> bool {
-        self.space
-            .elements()
-            .rev()
-            .filter(|w| !crate::workspaces::is_override_redirect(w))
-            .find(|w| self.window_output(w).as_ref() == Some(output))
-            .is_some_and(|w| crate::fill::fill_state(w).1)
     }
 }

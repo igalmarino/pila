@@ -2324,8 +2324,9 @@ Key flows and invariants:
   `keep_on_top` itself (a new window's, in `place_new_window_with`: the focus that would raise
   it goes to the lock screen while locked), but X11
   override-redirect windows' (on top by design) and `unpark_active`'s (`show_workspace` ends in
-  `keep_on_top`). `top_layer_covered` skips a marked window
-  that isn't fullscreen itself, so one kept over a fullscreen window doesn't bring panels back.
+  `keep_on_top`). `Pila::fullscreen_on_top` skips a marked window that isn't fullscreen itself,
+  so one kept over a fullscreen window brings neither the panels (`top_layer_covered`) nor the
+  hot corner back.
   A window on all workspaces is never parked: `show_workspace` leaves it in the `Space`, raises
   it after focusing, and a slide draws it fixed (`SceneSlide::carried`); `workspace_of` says the
   active one; `move-to-workspace` removes the mark. Neither is saved with a session.

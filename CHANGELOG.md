@@ -402,6 +402,8 @@
 - **Fixed:** an app bringing its window to the front during Mod+Tab (xdg-activation, X11's
   `_NET_ACTIVE_WINDOW`) ends the switch, as a taskbar does; on releasing Mod, the switcher's pick
   took the focus back.
+- **Fixed:** the hot corner stays off over a fullscreen window with a window kept on top above it
+  (a picture in picture), as the panels stay hidden.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

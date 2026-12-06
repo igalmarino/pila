@@ -108,6 +108,20 @@ pub(crate) fn is_x11_menu(window: &Window) -> bool {
 }
 
 impl Pila {
+    /// The fullscreen window `output` shows, if the top one of its windows
+    /// is: windows kept on top above it (a picture in picture) don't count,
+    /// it's still what the output is given to.
+    pub(crate) fn fullscreen_on_top(&self, output: &Output) -> Option<Window> {
+        self.space
+            .elements()
+            .rev()
+            .filter(|w| !is_override_redirect(w))
+            .filter(|w| !is_always_on_top(w) || fill_state(w).1)
+            .find(|w| self.window_output(w).as_ref() == Some(output))
+            .filter(|w| fill_state(w).1)
+            .cloned()
+    }
+
     /// Mark `window` as `rule` says when it opens, or as its parent is.
     pub(crate) fn mark_new_window(&mut self, window: &Window, on_top: bool, all_workspaces: bool) {
         let parent = self.transient_parent(window);

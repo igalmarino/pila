@@ -1068,6 +1068,32 @@ fn the_hot_corner_does_nothing_over_a_fullscreen_window_or_with_a_button_held() 
     );
 }
 
+/// A window kept on top over a fullscreen one (a picture in picture)
+/// doesn't make the corner hot again, as it doesn't bring the panels back:
+/// the fullscreen window is still what the output shows.
+#[test]
+fn the_hot_corner_does_nothing_over_a_fullscreen_window_under_one_on_top() {
+    let mut pila = TestPila::start();
+    let (client, _) = windows(&mut pila, &["a"]);
+    pila.combo("Super+f");
+    pila.wait("fullscreen", |s| {
+        window_in(s, "a").unwrap()["fullscreen"] == true
+    });
+    client.window("pip").size(300, 200).create();
+    pila.wait_focus("pip");
+    pila.combo("Super+t");
+    pila.wait("pip on top", |s| {
+        window_in(s, "pip").unwrap()["always_on_top"] == true
+    });
+    pila.move_to(300.0, 300.0);
+    pila.move_to(0.0, 0.0);
+    pila.stays(
+        "closed: a fullscreen window under one on top",
+        Duration::from_millis(300),
+        |s| s["overview"]["open"] == false,
+    );
+}
+
 #[test]
 fn only_a_corner_of_the_whole_layout_is_hot() {
     let mut pila = TestPila::start_with(Options {

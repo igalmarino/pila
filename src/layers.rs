@@ -22,9 +22,7 @@ use smithay::{
 };
 
 use crate::{
-    fill::fill_state,
     state::{has_buffer, MapChange},
-    workspaces::is_override_redirect,
     Pila,
 };
 
@@ -65,15 +63,7 @@ impl Pila {
         if self.overview_open() || self.overview_moving() {
             return false;
         }
-        let top = self
-            .space
-            .elements()
-            .rev()
-            .filter(|w| !is_override_redirect(w))
-            // One kept above a fullscreen window doesn't bring panels back.
-            .filter(|w| !crate::stacking::is_always_on_top(w) || fill_state(w).1)
-            .find(|w| self.window_output(w).as_ref() == Some(output));
-        top.is_some_and(|w| fill_state(w).1)
+        self.fullscreen_on_top(output).is_some()
             && !layer_map_for_output(output)
                 .layers_on(Layer::Top)
                 .any(takes_keyboard)
