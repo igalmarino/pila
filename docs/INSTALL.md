@@ -151,7 +151,7 @@ yet. Please [report](../README.md#help-test-pila) your results.
 
 [`pila-git`](https://aur.archlinux.org/packages/pila-git) builds `main` from GitHub and installs
 the same files as `scripts/install` with `PREFIX=/usr` (plus `README.md`, `config.example.toml`,
-`MANUAL.md`, and `IPC.md` in `/usr/share/doc/pila`):
+`noctalia.toml`, `MANUAL.md`, and `IPC.md` in `/usr/share/doc/pila`):
 
 ```bash
 git clone https://aur.archlinux.org/pila-git.git

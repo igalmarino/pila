@@ -84,7 +84,7 @@ or login session, and **Alt** when running nested. Set `mod` in your config to `
 |---|---|
 | `Mod+Return` | Open a terminal (`terminal`, or auto-detect `kitty`, `foot`, `alacritty`, etc.) |
 | `Mod+D` | Open the launcher (`launcher`, default `fuzzel`) |
-| `Mod` | Tap and release alone (with no other key or click) to open the launcher |
+| `Mod` | Tap and release alone (with no other key, click, scroll, or gesture) to open the launcher |
 | `Mod+Tab`, `Mod+J` | Switch to the previously focused window; hold `Mod` and tap again to step further back |
 | `Mod+Shift+Tab` | Switch windows in reverse order |
 | `Alt+Tab`, `Alt+Shift+Tab` | Same as `Mod+Tab` / `Mod+Shift+Tab`, regardless of what `mod` is set to |
@@ -250,8 +250,9 @@ takes you to the dialog; in `Mod+Tab` too the two are one entry.
   - When it opens or closes the overview, a ring in the accent color grows from the corner and
     fades (`hot-corner` under `[animations]`; `false` turns it off). It's drawn on the screen
     alone, never in screenshots or screencasts.
-- Other keybindings close the overview and run normally, except workspace-switching bindings
-  (`Mod+1`–`Mod+9`, etc.), which switch workspaces while keeping the overview open.
+- Other keybindings close the overview and run normally, except going to a workspace (`Mod+1`–`Mod+9`,
+  etc.), moving the focused window to one (`Mod+Shift+1`–`Mod+Shift+9`, etc.), and `switch-layout`,
+  which keep the overview open.
 - When you have more than one workspace, a live workspace strip appears at the top of each monitor
   with the active workspace highlighted in the accent color. Each thumbnail shows the part of the
   monitor your panels leave free (they aren't drawn in it), so a maximized window fills it. Click a workspace to switch to it, or
@@ -752,8 +753,8 @@ configured through `config.toml` and can be replaced freely:
 your own config for a tool, Pila generates matching configs on the fly in
 `$XDG_RUNTIME_DIR/pila-tools` (cleared on logout). They inherit your `[colors]`, system sans-serif
 font (`fc-match sans-serif`), and 8 px rounded corners for floating popups (while keeping `waybar`
-square along the screen edge). Pila's `waybar` config displays workspaces and window icons on the
-left, and tray, volume (click to mute), battery, and clock on the right, using Font Awesome icons
+square along the screen edge). Pila's `waybar` config displays workspaces and a taskbar (each window's icon
+and title) on the left, and tray, volume (click to mute), battery, and clock on the right, using Font Awesome icons
 when installed (`pila-desktop` includes it) and plain text labels otherwise.
 
 Because Pila passes these configs via command-line flags (`waybar -c ...`, `mako -c ...`,
@@ -1121,8 +1122,8 @@ Screenshots taken through Pila's own portal picker are not listed as captures.
 
 Desktop apps expect three session services that full desktop environments start automatically:
 desktop portals (file chooser, etc.), a polkit authentication agent (administrator password
-prompts), and a keyring (saved passwords). Pila doesn't implement these itself; standard tools
-provide them. On a TTY, Pila exports `WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`,
+prompts), and a keyring (saved passwords). Apart from its own screen-sharing, screenshot, and
+global-shortcut portals, Pila doesn't implement these; standard tools provide them. On a TTY, Pila exports `WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`,
 `XDG_CURRENT_DESKTOP=pila`, `XDG_SESSION_TYPE`, `PILA_SOCKET`, and `[environment]` to D-Bus and
 `systemd --user` automatically, so you don't need `dbus-update-activation-environment` in
 `autostart`.
