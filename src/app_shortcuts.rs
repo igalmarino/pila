@@ -234,9 +234,6 @@ pub struct AppShortcuts {
     /// The panel, while it asks.
     panel: Option<Panel>,
     text: ModalText,
-    /// Save waits `permissions::ALLOW_DELAY` from when the panel is seen: it
-    /// gives the app keys that work in every window.
-    arming: crate::permissions::Arming,
     /// Where signals go to be emitted, on a thread of their own.
     signals: Option<std::sync::mpsc::Sender<(String, String, Signal, u64)>>,
 }
@@ -255,6 +252,9 @@ struct Panel {
     /// `BindShortcuts`' answer, or `None` for `ConfigureShortcuts` (the app
     /// hears of a change through `ShortcutsChanged`).
     reply: Option<Reply<Result<Vec<Bound>, Refused>>>,
+    /// Save waits `permissions::ALLOW_DELAY` from when the panel is seen: it
+    /// gives the app keys that work in every window.
+    arming: crate::permissions::Arming,
 }
 
 /// Where the panel and its parts are, global.
@@ -552,9 +552,9 @@ impl Pila {
             refused: None,
             output: output.name(),
             reply,
+            arming: Default::default(),
         });
         self.app_shortcuts.text.reset();
-        self.app_shortcuts.arming = Default::default();
         self.queue_redraw();
         self.draw_app_shortcuts_text();
     }
@@ -566,7 +566,6 @@ impl Pila {
     fn take_app_shortcuts_panel(&mut self) -> Option<Panel> {
         let panel = self.app_shortcuts.panel.take()?;
         self.app_shortcuts.text.reset();
-        self.app_shortcuts.arming = Default::default();
         self.queue_redraw();
         // A share or capture permission asked meanwhile waited for it.
         self.show_waiting_panels();
@@ -641,7 +640,7 @@ impl Pila {
             Keysym::Up if plain => panel.selected = (panel.selected + count - 1) % count,
             Keysym::Down | Keysym::Tab if plain => panel.selected = (panel.selected + 1) % count,
             Keysym::Return | Keysym::KP_Enter if plain => {
-                if self.app_shortcuts.arming.armed() {
+                if panel.arming.armed() {
                     self.save_app_shortcuts();
                 }
                 return;
@@ -697,7 +696,7 @@ impl Pila {
         };
         let layout = &view.layout;
         if layout.save.to_f64().contains(location) {
-            if self.app_shortcuts.arming.armed() {
+            if view.armed {
                 self.save_app_shortcuts();
             }
         } else if layout.cancel.to_f64().contains(location) {
@@ -791,7 +790,7 @@ impl Pila {
             output: output.name(),
             layout,
             selected: panel.selected,
-            armed: self.app_shortcuts.arming.armed(),
+            armed: panel.arming.armed(),
             rounding: panel::rounding(&self.config),
             items,
             buffers: self.app_shortcuts.text.buffers.clone(),
@@ -818,7 +817,8 @@ impl Pila {
                 state.app_shortcuts.text.buffers.borrow_mut().text = Some(text);
                 // Seen from its next frame: Save counts from now, and is
                 // drawn again when it takes input.
-                if state.app_shortcuts.arming.seen() {
+                let panel = state.app_shortcuts.panel.as_mut();
+                if panel.is_some_and(|panel| panel.arming.seen()) {
                     state.redraw_when_armed(|state| {
                         if let Some(view) = state.scene_app_shortcuts() {
                             state.queue_redraw_named_output(&view.output);
