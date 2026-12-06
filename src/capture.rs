@@ -1181,10 +1181,7 @@ pub(crate) fn copy_frame(
     source: Source<'_>,
 ) -> Result<Copied, CopyError> {
     match buffer_type(buffer) {
-        Some(BufferType::Shm) => {
-            let textures = &mut capture.shm_textures;
-            copy_to_shm(renderer, textures, buffer, size, scale, source)
-        }
+        Some(BufferType::Shm) => copy_to_shm(renderer, capture, buffer, size, scale, source),
         Some(BufferType::Dma) => {
             let dmabuf = capture.dmabuf.as_ref();
             render_to_dmabuf(renderer, buffer, dmabuf, size, scale, source)
@@ -1305,7 +1302,7 @@ fn render_to_dmabuf(
 /// Draw `source` offscreen and copy the pixels into the shm `buffer`.
 fn copy_to_shm(
     renderer: &mut GlesRenderer,
-    textures: &mut Vec<GlesTexture>,
+    capture: &mut Captures,
     buffer: &WlBuffer,
     size: Size<i32, Physical>,
     scale: Scale<f64>,
@@ -1320,9 +1317,8 @@ fn copy_to_shm(
     .ok_or(CopyError::Constraints)?;
     let wanted = shm_read_order(format).ok_or(CopyError::Constraints)?;
     let buffer = buffer.clone();
-    read_back(
+    capture.read_back(
         renderer,
-        textures,
         size,
         scale,
         source,
@@ -1386,7 +1382,7 @@ impl Mapped {
     }
 }
 
-/// Pixels read back from an offscreen texture (`read_back`), in the byte
+/// Pixels read back from an offscreen texture (`Captures::read_back`), in the byte
 /// order asked for once written.
 pub(crate) struct ReadBack<'a> {
     pixels: &'a [u8],
@@ -1500,105 +1496,90 @@ impl Captures {
         wanted: Fourcc,
         write: Write,
     ) -> Result<Copied, CopyError> {
-        read_back(
-            renderer,
-            &mut self.shm_textures,
-            size,
-            scale,
-            source,
-            wanted,
-            write,
-        )
-    }
-}
-
-/// `Captures::read_back`, on its textures.
-fn read_back(
-    renderer: &mut GlesRenderer,
-    textures: &mut Vec<GlesTexture>,
-    size: Size<i32, Physical>,
-    scale: Scale<f64>,
-    source: Source<'_>,
-    wanted: Fourcc,
-    write: Write,
-) -> Result<Copied, CopyError> {
-    let (w, h) = (size.w, size.h);
-    // One of this size from an earlier copy, or a new one.
-    let mut texture = match textures.iter().position(|t| t.size() == (w, h).into()) {
-        Some(i) => textures.remove(i),
-        None => Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, (w, h).into())
-            .map_err(|e| render_error(&e))?,
-    };
-    let mut target = renderer.bind(&mut texture).map_err(|e| render_error(&e))?;
-    // The read-back below comes after the drawing in the same context: no
-    // need to wait for it.
-    let _ = draw(renderer, &mut target, size, scale, source)?;
-    let region = Rectangle::from_size((w, h).into());
-    // Read back directly in the order wanted where GL can; otherwise read
-    // RGBA and swap per pixel.
-    let (mapping, swap_rb) = match renderer.copy_framebuffer(&target, region, wanted) {
-        Ok(mapping) => (mapping, false),
-        Err(_) => (
-            renderer
-                .copy_framebuffer(&target, region, Fourcc::Abgr8888)
-                .map_err(|e| render_error(&e))?,
-            wanted != Fourcc::Abgr8888,
-        ),
-    };
-    drop(target);
-    // The read-back above is ordered before anything drawn into it next.
-    textures.push(texture);
-    if textures.len() > MAX_SHM_TEXTURES {
-        textures.remove(0);
-    }
-    // Reading the pixels waits for the GPU: with a fence to wait on, that's
-    // after it signals, off the event loop's back.
-    let display = renderer.egl_context().display().clone();
-    let fence = renderer
-        .with_context(|gl| {
-            let fence = EGLFence::create(&display).ok();
-            // SAFETY: a plain flush in the renderer's current context.
-            unsafe { gl.Flush() };
-            fence
-        })
-        .ok()
-        .flatten()
-        .and_then(|fence| fence.export().ok());
-    let finish = move |renderer: &mut GlesRenderer| -> Result<Option<Job>, CopyError> {
-        let bottom_up = !mapping.flipped();
-        let (width, height) = (w as usize, h as usize);
-        let (pixels, len) = {
-            let pixels = renderer
-                .map_texture(&mapping)
-                .map_err(|e| render_error(&e))?;
-            (pixels.as_ptr(), pixels.len())
+        let (w, h) = (size.w, size.h);
+        // One of this size from an earlier copy, or a new one.
+        let mut texture = match self
+            .shm_textures
+            .iter()
+            .position(|t| t.size() == (w, h).into())
+        {
+            Some(i) => self.shm_textures.remove(i),
+            None => {
+                Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, (w, h).into())
+                    .map_err(|e| render_error(&e))?
+            }
         };
-        if len < width * 4 * height {
-            return Err(CopyError::Render("short read-back".into()));
-        }
-        let mapped = Mapped {
-            pixels,
-            len,
-            width,
-            height,
-            bottom_up,
-            swap_rb,
-            _mapping: mapping,
+        let mut target = renderer.bind(&mut texture).map_err(|e| render_error(&e))?;
+        // The read-back below comes after the drawing in the same context: no
+        // need to wait for it.
+        let _ = draw(renderer, &mut target, size, scale, source)?;
+        let region = Rectangle::from_size((w, h).into());
+        // Read back directly in the order wanted where GL can; otherwise read
+        // RGBA and swap per pixel.
+        let (mapping, swap_rb) = match renderer.copy_framebuffer(&target, region, wanted) {
+            Ok(mapping) => (mapping, false),
+            Err(_) => (
+                renderer
+                    .copy_framebuffer(&target, region, Fourcc::Abgr8888)
+                    .map_err(|e| render_error(&e))?,
+                wanted != Fourcc::Abgr8888,
+            ),
         };
-        match write {
-            Write::OnLoop(write) => write(&mapped.read_back()).map(|()| None),
-            Write::OffLoop(write) => Ok(Some(Box::new(move || write(&mapped.read_back())))),
+        drop(target);
+        // The read-back above is ordered before anything drawn into it next.
+        self.shm_textures.push(texture);
+        if self.shm_textures.len() > MAX_SHM_TEXTURES {
+            self.shm_textures.remove(0);
         }
-    };
-    match fence {
-        Some(fence) => Ok(Copied::InFlight {
-            fence,
-            finish: Box::new(finish),
-        }),
-        None => Ok(match finish(renderer)? {
-            Some(job) => Copied::Writing(job),
-            None => Copied::Done,
-        }),
+        // Reading the pixels waits for the GPU: with a fence to wait on, that's
+        // after it signals, off the event loop's back.
+        let display = renderer.egl_context().display().clone();
+        let fence = renderer
+            .with_context(|gl| {
+                let fence = EGLFence::create(&display).ok();
+                // SAFETY: a plain flush in the renderer's current context.
+                unsafe { gl.Flush() };
+                fence
+            })
+            .ok()
+            .flatten()
+            .and_then(|fence| fence.export().ok());
+        let finish = move |renderer: &mut GlesRenderer| -> Result<Option<Job>, CopyError> {
+            let bottom_up = !mapping.flipped();
+            let (width, height) = (w as usize, h as usize);
+            let (pixels, len) = {
+                let pixels = renderer
+                    .map_texture(&mapping)
+                    .map_err(|e| render_error(&e))?;
+                (pixels.as_ptr(), pixels.len())
+            };
+            if len < width * 4 * height {
+                return Err(CopyError::Render("short read-back".into()));
+            }
+            let mapped = Mapped {
+                pixels,
+                len,
+                width,
+                height,
+                bottom_up,
+                swap_rb,
+                _mapping: mapping,
+            };
+            match write {
+                Write::OnLoop(write) => write(&mapped.read_back()).map(|()| None),
+                Write::OffLoop(write) => Ok(Some(Box::new(move || write(&mapped.read_back())))),
+            }
+        };
+        match fence {
+            Some(fence) => Ok(Copied::InFlight {
+                fence,
+                finish: Box::new(finish),
+            }),
+            None => Ok(match finish(renderer)? {
+                Some(job) => Copied::Writing(job),
+                None => Copied::Done,
+            }),
+        }
     }
 }
 
