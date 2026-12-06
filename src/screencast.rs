@@ -1730,6 +1730,40 @@ mod tests {
     use super::*;
     use crate::screencast_buffers::{format_modifiers, Negotiated};
 
+    /// A multi-plane buffer's chunks: emptied (no picture, apps keep the
+    /// last one) for every plane, not the first alone, and filled for every
+    /// plane with its rows.
+    #[test]
+    fn every_plane_of_a_buffer_is_marked_empty_or_whole() {
+        // SAFETY: zero is a valid value of these plain C structs.
+        let mut chunks: [spa::sys::spa_chunk; 2] = unsafe { std::mem::zeroed() };
+        for chunk in &mut chunks {
+            chunk.size = 100;
+            chunk.stride = 16;
+        }
+        // SAFETY: as above.
+        let mut datas: [spa::sys::spa_data; 2] = unsafe { std::mem::zeroed() };
+        for (data, chunk) in datas.iter_mut().zip(&mut chunks) {
+            data.chunk = chunk;
+        }
+        // SAFETY: as above.
+        let mut spa_buffer: spa::sys::spa_buffer = unsafe { std::mem::zeroed() };
+        spa_buffer.n_datas = 2;
+        spa_buffer.datas = datas.as_mut_ptr();
+        // SAFETY: as above.
+        let mut buffer: pw::sys::pw_buffer = unsafe { std::mem::zeroed() };
+        buffer.buffer = &mut spa_buffer;
+
+        // SAFETY: the buffer and its datas and chunks outlive the calls.
+        unsafe { mark_empty(&mut buffer) };
+        let corrupted = spa::sys::SPA_CHUNK_FLAG_CORRUPTED as i32;
+        let marks = |chunks: &[spa::sys::spa_chunk; 2]| chunks.map(|c| (c.size, c.flags));
+        assert_eq!(marks(&chunks), [(0, corrupted), (0, corrupted)]);
+        // SAFETY: as above.
+        unsafe { mark_whole(&mut buffer, 10) };
+        assert_eq!(marks(&chunks), [(160, 0), (160, 0)]);
+    }
+
     /// A consumer asking for fewer frames than offered gets them that far
     /// apart; one asking for as many or more, or saying nothing, all.
     #[test]
