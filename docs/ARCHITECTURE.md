@@ -1246,7 +1246,7 @@ Key flows and invariants:
     presses to `overview_press` (a close button closes its window; thumbnail clicks switch
     workspace; window presses start a `Press`;
     panel clicks pass to panels; empty space closes) and releases to `overview_release` (picks the
-    window via `activate_toplevel`, or—after exceeding `DRAG_THRESHOLD` via `overview_drag`—drops
+    window via `activate_window`, or—after exceeding `DRAG_THRESHOLD` via `overview_drag`—drops
     it onto a workspace thumbnail using `move_window_to_output` for the thumbnail's output and
     `move_window_to_workspace`, carrying its transient family and keeping minimized windows
     minimized (on their output); dropping elsewhere snaps back). Dragged windows
@@ -1767,7 +1767,7 @@ Key flows and invariants:
   per manager, destroyed ones `closed` (`remove_foreign_toplevel`). Requests map onto
   `focus_window`/`restore_window`, `minimize_window`, `set_fill_state(_on)` and
   `close_window`, and are ignored while locked; activating a window and unminimizing a
-  minimized one are the same (`activate_toplevel`): its workspace shown first
+  minimized one are the same (`activate_window`): its workspace shown first
   (`reveal_workspace_of`), then the window restored with the focus.
 - **Gamma** (`gamma_control.rs`, wlr-gamma-control): one control per output, ramps set
   through `Backend::set_gamma` (nested: fails). Destroying the control restores linear.
@@ -1955,9 +1955,12 @@ Key flows and invariants:
   serial is issued too, but only marks its window urgent (`UrgentOnlyToken`, see "Urgency").
   `spawn` makes one of Pila's own for what it starts (`Pila::spawn_token`, an external token
   with no serial and no `UrgentOnlyToken`), which activates. Tokens
-  are single-use and expire after `TOKEN_TIMEOUT`. A request switches to the window's
-  workspace (`reveal_workspace_of`), shows it if minimized and focuses it if it's mapped;
-  while locked it does nothing (a token from before the lock), but an urgency token still marks.
+  are single-use and expire after `TOKEN_TIMEOUT`. A request goes through `activate_window`,
+  as a taskbar's activation, `pila msg focus` and a pick in the overview or switcher do: a Mod+Tab
+  under way ends first (`end_switch`: its pick doesn't take the focus back on release), then it
+  switches to the window's workspace (`reveal_workspace_of`), shows it if minimized and focuses it
+  if it's mapped; while locked it does nothing (a token from before the lock), but an urgency
+  token still marks.
   Every token keeps the workspace active when it was made (`LaunchWorkspace`), and is kept
   `LAUNCH_TIMEOUT` for it: a window activated before it maps (GTK and Qt do it with their launch's
   token; `OpensOnWorkspace`, even past `TOKEN_TIMEOUT`) or an X11 window whose `_NET_STARTUP_ID`

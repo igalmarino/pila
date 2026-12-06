@@ -1192,7 +1192,7 @@ impl Pila {
         if button_state == ButtonState::Pressed {
             if let Some(window) = self.switcher_view_window_at(pointer.current_location()) {
                 self.input.suppressed_buttons.insert(button);
-                self.activate_toplevel(&window);
+                self.activate_window(&window);
                 return;
             }
         }

@@ -109,17 +109,22 @@ impl XdgActivationHandler for Pila {
 }
 
 impl Pila {
-    /// Bring `window` to the front for an activation that passed the
-    /// focus-stealing policy (a token, an X11 app's `_NET_ACTIVE_WINDOW`):
-    /// to its workspace, back from minimized, focused. Nothing while locked:
-    /// a request from before the screen locked brings nothing back.
+    /// Bring `window` to the front with the keyboard focus: an activation
+    /// that passed the focus-stealing policy (a token, an X11 app's
+    /// `_NET_ACTIVE_WINDOW`), a taskbar's, `pila msg focus`, a pick in the
+    /// overview or the switcher. A Mod+Tab under way ends first, so the
+    /// window it would have picked doesn't take the focus back on release;
+    /// then the window's workspace, back from minimized, focused. Nothing
+    /// while locked: a request from before the screen locked brings nothing
+    /// back.
     pub(crate) fn activate_window(&mut self, window: &smithay::desktop::Window) {
         if self.is_locked() {
             debug!("ignoring an activation while locked");
             return;
         }
-        // On another workspace: go there; minimized: bring it back (as a
-        // taskbar's activate does).
+        if self.windows.switch.is_some() {
+            self.end_switch();
+        }
         self.reveal_workspace_of(window);
         if self.is_minimized(window) {
             self.show_window(window);
@@ -129,6 +134,7 @@ impl Pila {
             debug!("activating window");
             self.focus_window(Some(window.clone()), SERIAL_COUNTER.next_serial());
         }
+        self.queue_redraw_window(window);
     }
 
     /// A token for a program Pila starts (a binding, the launcher, autostart:

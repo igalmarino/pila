@@ -399,6 +399,9 @@
   on another workspace no longer shows a cursor where the pointer is on the screen.
 - **Fixed:** the panel where you confirm an app's global shortcuts fits on a narrow monitor (such
   as 1366 px wide at scale 2) instead of running past its edges with Save cut off.
+- **Fixed:** an app bringing its window to the front during Mod+Tab (xdg-activation, X11's
+  `_NET_ACTIVE_WINDOW`) ends the switch, as a taskbar does; on releasing Mod, the switcher's pick
+  took the focus back.
 - **Security (portal):** the portal Pila serves answers xdg-desktop-portal alone: another program
   on the session bus can no longer ask it directly for global shortcuts in another app's name, nor
   close an app's screen share.

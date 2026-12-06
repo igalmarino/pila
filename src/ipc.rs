@@ -443,7 +443,7 @@ fn handle(
             Err("the session is locked".to_string())
         }
         Request::Focus(id) => {
-            state.activate_toplevel(&named_window(state, &id)?);
+            state.activate_window(&named_window(state, &id)?);
             Ok(json!({}))
         }
         Request::Close(id) => {

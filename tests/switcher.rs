@@ -210,6 +210,51 @@ fn holding_mod_and_tapping_tab_goes_further_back() {
     assert_eq!(history(&state), vec!["b", "c", "a"]);
 }
 
+/// An app activating a window during Mod+Tab (a token from before the
+/// switch) ends the switch, as a taskbar's activation does: the activated
+/// window keeps the focus when Mod is released. The switcher's pick took it
+/// back.
+#[test]
+fn an_activation_during_mod_tab_ends_the_switch() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    let a2 = app.window("a2").create();
+    pila.wait_focus("a2");
+    let other = pila.client();
+    other.window("b").create();
+    pila.wait_focus("b");
+    app.window("a").create();
+    pila.wait_focus("a");
+    // A key press gives it a fresh serial for a valid token.
+    pila.key("x");
+    app.wait("the key", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, common::client::Ev::Key { pressed: false, .. }))
+    });
+    let activation: XdgActivationV1 = app.bind("xdg_activation_v1", 1);
+    let token = activation.get_activation_token(&app.qh, "token".into());
+    token.set_serial(app.last_serial(), &app.seat());
+    token.commit();
+    app.flush();
+    app.wait_logged("token", "Done");
+    let text = app.logged("token")[0].clone();
+    let token = text.split('"').nth(1).expect("a token string").to_string();
+
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("b");
+    activation.activate(token, &app.surface(a2));
+    app.flush();
+    pila.wait("the switch to end on a2", |s| {
+        s["switch"].is_null() && s["focused"] == "a2"
+    });
+    pila.key_release("Super");
+    pila.stays("the focus on a2", Duration::from_millis(300), |s| {
+        s["focused"] == "a2"
+    });
+}
+
 /// A window only passed over during Mod+Tab keeps its urgency: the user
 /// didn't stop there. The one switched to loses it.
 #[test]

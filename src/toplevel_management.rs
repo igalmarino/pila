@@ -26,7 +26,7 @@ use smithay::{
             DisplayHandle, GlobalDispatch, New, Resource,
         },
     },
-    utils::{Rectangle, SERIAL_COUNTER},
+    utils::Rectangle,
 };
 use tracing::debug;
 
@@ -284,20 +284,6 @@ impl Pila {
             }
         }
     }
-
-    /// Bring a window to the front with keyboard focus, as a taskbar asks.
-    pub(crate) fn activate_toplevel(&mut self, window: &Window) {
-        if self.windows.switch.is_some() {
-            self.end_switch();
-        }
-        self.reveal_workspace_of(window);
-        if self.is_minimized(window) {
-            self.restore_window(window);
-        } else {
-            self.focus_window(Some(window.clone()), SERIAL_COUNTER.next_serial());
-        }
-        self.queue_redraw_window(window);
-    }
 }
 
 impl GlobalDispatch<ZwlrForeignToplevelManagerV1, ()> for Pila {
@@ -361,13 +347,13 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, String> for Pila {
         };
         debug!(?request, identifier, "toplevel management request");
         match request {
-            handle::Request::Activate { .. } => state.activate_toplevel(&window),
+            handle::Request::Activate { .. } => state.activate_window(&window),
             handle::Request::Close => state.request_close(&window),
             handle::Request::SetMinimized => state.minimize_window(&window),
             // Restored as when activated: on its own workspace, shown, with
             // the focus, as an X11 unminimize or `pila msg focus` does.
             handle::Request::UnsetMinimized if state.is_minimized(&window) => {
-                state.activate_toplevel(&window);
+                state.activate_window(&window);
             }
             handle::Request::UnsetMinimized => {}
             handle::Request::SetMaximized => {

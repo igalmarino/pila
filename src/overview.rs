@@ -687,7 +687,7 @@ impl Pila {
     /// Close it on `window`, focused and raised (brought back if minimized).
     fn pick_in_overview(&mut self, window: &Window) {
         self.close_overview();
-        self.activate_toplevel(window);
+        self.activate_window(window);
     }
 
     /// A key pressed while it's open that's no binding: Escape takes what's
