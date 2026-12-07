@@ -84,7 +84,7 @@ meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). 
 | `config` | — | `protocol`, `config` |
 | `switch` | — | `protocol`, `switch` (active window-switch state, or `null`) |
 | `focused` | — | `protocol`, `window` (focused window object, or `null`) |
-| `subscribe` | `events`: array of `windows`, `workspaces`, `outputs`, `keyboard`, `colors`, `switch`, `captures`, `config` (all of them when left out; an empty array is refused) | `protocol`, followed by event lines (see below) |
+| `subscribe` | `events`: array of `windows`, `workspaces`, `outputs`, `keyboard`, `colors`, `switch`, `captures`, `config` (all of them when left out; an empty array is refused; one named again counts once) | `protocol`, followed by event lines (see below) |
 | `action` | `action`: string, as in `[bindings]` | — |
 | `focus` | `id` | — |
 | `close` | `id` | — |

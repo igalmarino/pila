@@ -364,14 +364,20 @@ pub fn parse_request(line: &[u8]) -> Result<Request, String> {
         "version" => Request::Version,
         "subscribe" => Request::Subscribe(match request.get("events") {
             None => Kind::ALL.to_vec(),
-            Some(Value::Array(names)) if !names.is_empty() => names
-                .iter()
-                .map(|name| {
-                    name.as_str()
+            Some(Value::Array(names)) if !names.is_empty() => {
+                // Each kind once, in the order first named.
+                let mut kinds: Vec<Kind> = Vec::new();
+                for name in names {
+                    let kind = name
+                        .as_str()
                         .and_then(Kind::named)
-                        .ok_or_else(|| format!("no such events {name}"))
-                })
-                .collect::<Result<_, _>>()?,
+                        .ok_or_else(|| format!("no such events {name}"))?;
+                    if !kinds.contains(&kind) {
+                        kinds.push(kind);
+                    }
+                }
+                kinds
+            }
             Some(_) => return Err("\"events\" is a list of event names".to_string()),
         }),
         "focused" => Request::Focused,

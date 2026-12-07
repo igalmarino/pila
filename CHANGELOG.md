@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a `pila msg subscribe` naming an event kind more than once got its state and each
+  of its changes once per name; it gets them once.
+
 - **Fixed:** two Pilas sharing the state directory (a TTY run beside the login session) saving
   the same file at once (remembered shares, app shortcuts) could fail or lose a save, and a save
   that failed left a `.json.tmp` file behind.

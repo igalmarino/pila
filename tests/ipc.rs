@@ -827,6 +827,19 @@ fn a_subscriber_gets_the_state_then_each_change() {
     events.wait("windows", "a gone", |e| app_ids(e).is_empty());
 }
 
+/// A kind named twice (or a thousand times) is one subscription: its state
+/// comes once, and each change once.
+#[test]
+fn a_kind_named_again_in_a_subscription_comes_once() {
+    let pila = TestPila::start();
+    let names = vec!["workspaces"; 1000];
+    let (mut events, answer) = Subscription::new(&pila, Some(&names));
+    assert_eq!(answer["ok"], true);
+    let first = events.during(Duration::from_millis(300));
+    assert_eq!(first.len(), 1, "{} events", first.len());
+    assert_eq!(first[0]["event"], "workspaces");
+}
+
 #[test]
 fn a_subscriber_gets_only_what_it_asked_for_and_a_drag_once_done() {
     let mut pila = TestPila::start();
