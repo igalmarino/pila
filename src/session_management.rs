@@ -67,6 +67,11 @@ use crate::{
 
 const VERSION: u32 = 1;
 const MAX_SESSIONS: usize = 256;
+
+/// The most sessions a sandboxed app keeps: past them its own least
+/// recently used goes, so one making session after session can't push
+/// every other app's out (`MAX_SESSIONS` for all).
+const MAX_APP_SESSIONS: usize = 32;
 /// The saved state a client can leave behind is bounded, since it's on disk
 /// and a sandboxed app may ask for it: toplevels per session, the bytes of
 /// their names, and sessions a client can have in use at once.
@@ -95,6 +100,10 @@ pub struct Session {
     /// The object using it. Another object for this session is inert.
     #[serde(skip)]
     owner: Option<XdgSessionV1>,
+    /// The sandboxed app that made it (`clients::sandboxed_app`), which
+    /// keeps at most `MAX_APP_SESSIONS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app: Option<String>,
 }
 
 /// A toplevel's state. All default: nothing known yet.
@@ -262,20 +271,28 @@ impl SessionManagement {
         }
     }
 
-    /// Make room for a new session: the least recently used not in use, those
-    /// with no windows to restore first.
-    fn evict(&mut self) {
-        while self.sessions.len() >= MAX_SESSIONS {
-            let oldest = self
-                .sessions
-                .iter()
-                .filter(|(_, session)| session.owner.is_none())
-                .min_by_key(|(_, session)| (!session.toplevels.is_empty(), session.last_used))
+    /// Make room for a new session of sandboxed `app` (if it is one): the
+    /// least recently used not in use goes, those with no windows to restore
+    /// first. A sandboxed app's own go before anyone else's, and it keeps at
+    /// most `MAX_APP_SESSIONS`: one making session after session can't push
+    /// every other app's out.
+    fn evict(&mut self, app: Option<&str>) {
+        let of_app = |session: &Session| app.is_some() && session.app.as_deref() == app;
+        loop {
+            let app_full = self.sessions.values().filter(|s| of_app(s)).count() >= MAX_APP_SESSIONS;
+            if !app_full && self.sessions.len() < MAX_SESSIONS {
+                return;
+            }
+            let unused = || self.sessions.iter().filter(|(_, s)| s.owner.is_none());
+            let own_unused = unused().any(|(_, s)| of_app(s));
+            let oldest = unused()
+                .filter(|(_, s)| of_app(s) || !(app_full || own_unused))
+                .min_by_key(|(_, s)| (!s.toplevels.is_empty(), s.last_used))
                 .map(|(id, _)| id.clone());
             let Some(oldest) = oldest else {
                 return;
             };
-            debug!(session = oldest, "forgetting the oldest session");
+            debug!(session = oldest, app, "forgetting the oldest session");
             self.sessions.remove(&oldest);
         }
     }
@@ -612,18 +629,24 @@ impl Dispatch<XdgSessionManagerV1, ()> for Pila {
             debug!(session = session_id, "session restored");
             session.restored();
         } else {
-            state.session_management.evict();
-            // None could go: all in use, by clients of their own.
-            if state.session_management.sessions.len() >= MAX_SESSIONS {
+            let app = crate::clients::sandboxed_app(client);
+            let sessions = &mut state.session_management;
+            sessions.evict(app.as_deref());
+            // None could go: all in use, by clients of their own (or the
+            // app's own, by it).
+            let full_for_app = app.is_some()
+                && sessions.sessions.values().filter(|s| s.app == app).count() >= MAX_APP_SESSIONS;
+            if sessions.sessions.len() >= MAX_SESSIONS || full_for_app {
                 debug!("as many sessions in use as are kept: this one is inert");
                 return;
             }
-            state.session_management.sessions.insert(
+            sessions.sessions.insert(
                 session_id.clone(),
                 Session {
                     toplevels: HashMap::new(),
                     last_used: now(),
                     owner: Some(session.clone()),
+                    app,
                 },
             );
             debug!(session = session_id, "session created");
@@ -872,6 +895,7 @@ mod tests {
                 toplevels: HashMap::from([("main".to_string(), saved)]),
                 last_used: 5,
                 owner: None,
+                app: None,
             },
         )]);
         let text = serde_json::to_string(&sessions).unwrap();

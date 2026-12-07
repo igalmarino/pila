@@ -670,6 +670,91 @@ fn sessions_in_use_cap_the_sessions_kept() {
     drop(pila);
 }
 
+/// A client connected through `wp_security_context_v1` as Flatpak app
+/// `app_id`.
+fn sandboxed_client(pila: &TestPila, app_id: &str) -> Client {
+    use std::os::fd::{AsFd, FromRawFd, OwnedFd};
+    use wayland_protocols::wp::security_context::v1::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
+    let client = pila.client();
+    let manager: WpSecurityContextManagerV1 = client.bind("wp_security_context_manager_v1", 1);
+    let path = pila.dir.join(format!("sandbox-{app_id}"));
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let mut fds = [0; 2];
+    // SAFETY: two new fds, owned below.
+    assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+    let (close_read, close_write) =
+        unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    let context = manager.create_listener(
+        listener.as_fd(),
+        close_read.as_fd(),
+        &client.qh,
+        "context".into(),
+    );
+    context.set_sandbox_engine("org.flatpak".into());
+    context.set_app_id(app_id.into());
+    context.set_instance_id("1".into());
+    context.commit();
+    client.flush();
+    client.roundtrip();
+    // The listener stays as long as the test: its close fd isn't closed.
+    std::mem::forget(close_write);
+    std::mem::forget(listener);
+    Client::connect(&path)
+}
+
+/// A sandboxed app keeps at most 32 sessions: past them its own oldest
+/// goes, never another app's, so an app making session after session can't
+/// push every other app's out of the file.
+#[test]
+fn a_sandboxed_app_cant_push_other_apps_sessions_out() {
+    let state = StateDir::new("sandboxed-churn");
+    std::fs::create_dir_all(state.0.join("pila")).unwrap();
+    let saved = |last_used: u64| {
+        serde_json::json!({
+            "toplevels": { "main": { "rect": [10, 10, 400, 300], "maximized": false, "fullscreen": false } },
+            "last_used": last_used,
+        })
+    };
+    // The victim, oldest, and others: the file 24 short of full.
+    let mut sessions = serde_json::Map::new();
+    sessions.insert("victim".into(), saved(1));
+    for i in 0..231 {
+        sessions.insert(format!("other{i}"), saved(2));
+    }
+    std::fs::write(
+        state.0.join("pila/sessions.json"),
+        Value::Object(sessions).to_string(),
+    )
+    .unwrap();
+    let mut pila = state.start_pila();
+    pila.wait_log("sessions loaded");
+    let app = sandboxed_client(&pila, "org.example.Churn");
+    for i in 0..40 {
+        let tag = format!("s{i}");
+        let session = app.session(None, &tag);
+        app.session_id(&tag);
+        let window = add(&app, &session, "main");
+        pila.wait_focus("a");
+        session.destroy();
+        app.destroy(window);
+        app.flush();
+        pila.wait("closed", |s| window_in(s, "a").is_none());
+    }
+    let last = app.session_id("s39");
+    let path = state.0.join("pila/sessions.json");
+    let started = std::time::Instant::now();
+    let saved: Value = loop {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if text.contains(&last) {
+            break serde_json::from_str(&text).unwrap();
+        }
+        assert!(started.elapsed() < TIMEOUT, "{last} never saved");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(saved.get("victim").is_some(), "the victim was pushed out");
+    drop(pila);
+}
+
 #[test]
 fn empty_sessions_are_forgotten_before_ones_with_windows() {
     let mut pila = TestPila::start();

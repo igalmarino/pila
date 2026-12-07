@@ -153,6 +153,14 @@ pub fn is_privileged(client: &Client) -> bool {
         .is_some_and(|state| state.security_context.is_none())
 }
 
+/// The app a sandboxed `client` is, as its sandbox named it (`""` if it
+/// named none); `None` for one that isn't sandboxed.
+pub fn sandboxed_app(client: &Client) -> Option<String> {
+    let state = client.get_data::<ClientState>()?;
+    let context = state.security_context.as_ref()?;
+    Some(context.app_id.clone().unwrap_or_default())
+}
+
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, reason: DisconnectReason) {

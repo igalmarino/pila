@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a sandboxed app making session after session (xdg-session-management) could push
+  every other app's saved windows out of the 256 sessions Pila keeps. Its own go first now, and
+  it keeps 32 at most.
+
 - **Fixed:** an `[[output]]` `mode` with a refresh of `inf` or `NaN` picked a mode of that size at
   random; it's an error now, as a refresh of 0 is.
 
