@@ -111,8 +111,6 @@ impl Pila {
         *self.color_pick.buffers.borrow_mut() = Buffers::default();
         self.set_cursor(CursorImageStatus::default_named());
         self.redraw_color_pick();
-        // A share or capture permission asked meanwhile waited for it.
-        self.show_waiting_panels();
         Some(reply)
     }
 
@@ -121,6 +119,8 @@ impl Pila {
         if let Some(reply) = self.end_color_pick() {
             info!("portal: color picking cancelled");
             reply.send(Err(Refused::Cancelled));
+            // A share or capture permission asked meanwhile waited for it.
+            self.show_waiting_panels();
         }
     }
 
@@ -137,6 +137,18 @@ impl Pila {
         let Some(reply) = self.end_color_pick() else {
             return;
         };
+        self.pick_color_at(location, reply);
+        // A share or capture permission asked meanwhile waited for it, and
+        // shows once the pixel is read: its panel dims the screen.
+        self.show_waiting_panels();
+    }
+
+    /// Read the color at `location` for `reply`.
+    fn pick_color_at(
+        &mut self,
+        location: Point<f64, Logical>,
+        reply: Reply<Result<Color, Refused>>,
+    ) {
         let Some(output) = self.output_at(location) else {
             return reply.send(Err(Refused::Cancelled));
         };

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a color picked while a screen-share request waited for the color picker was the
+  color of the dimmed screen behind the share picker, which opened before the pixel was read.
+
 - **Fixed:** display tools (wlr-randr, kanshi, wdisplays) applying a configuration got the new
   heads' `done` before `succeeded`, and on a failed one a `done` for each step of applying and
   undoing it; a configuration applied twice is now the protocol's error even when the first

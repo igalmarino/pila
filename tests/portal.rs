@@ -1755,6 +1755,40 @@ fn a_share_asked_while_picking_a_color_waits_for_it() {
     assert_eq!(answered_with(started), 1);
 }
 
+/// The color picked is the one under the pointer, not the one a panel that
+/// waited for the picker (a share asked meanwhile) dims it to as it shows.
+#[test]
+fn a_color_picked_with_a_share_waiting_is_the_one_under_the_pointer() {
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    client.window("colors").size(200, 150).color(BLUE).create();
+    let (x, y) = window_center(&mut pila, "colors");
+    pila.move_to(x as f64, y as f64);
+    pila.settle();
+    client.roundtrip();
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    let started = portal.request("waiting", "org.example.Browser", 1);
+    pila.wait("the share waiting", |s| s["share_picker"]["waiting"] == 1);
+    pila.click("left");
+    let (response, color) = asked.join().unwrap();
+    assert_eq!(response, 0, "PickColor");
+    let [_, r, g, b] = BLUE;
+    let expected = [r, g, b].map(|c| f64::from(c) / 255.0);
+    let (cr, cg, cb) = color.expect("a color");
+    for (got, want) in [cr, cg, cb].iter().zip(expected) {
+        assert!(
+            (got - want).abs() < 0.01,
+            "{:?} for {expected:?}",
+            (cr, cg, cb)
+        );
+    }
+    wait_picker(&mut pila);
+    pila.key("Escape");
+    assert_eq!(answered_with(started), 1);
+}
+
 #[test]
 fn no_color_is_picked_over_the_shortcuts_panel() {
     let (mut pila, bus, _pipewire) = start();
