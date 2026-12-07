@@ -2025,6 +2025,29 @@ fn included_tables_merge_and_the_config_file_wins() {
     assert_eq!(config.colors.hover, Config::default().colors.hover);
 }
 
+/// A binding the config file sets in a table replaces an included file's
+/// for the same key whole: none of the included one's flags
+/// (`allow-when-locked`, `repeat`) carry over to it.
+#[test]
+fn a_binding_comes_whole_from_one_file() {
+    let config = read_with_includes(
+        "include-binding",
+        "include = [\"keys.toml\"]\n[bindings]\n\"XF86Calculator\" = { action = \"spawn mine\" }\n",
+        &[(
+            "keys.toml",
+            "[bindings]\n\"XF86Calculator\" = { action = \"spawn theirs\", \
+             allow-when-locked = true, repeat = true }\n",
+        )],
+    )
+    .unwrap();
+    let binding = config
+        .binding_for(Keysym::XF86_Calculator, &ModifiersState::default())
+        .unwrap();
+    assert_eq!(binding.action, Action::Spawn("mine".into()));
+    assert!(!binding.when_locked, "allow-when-locked carried over");
+    assert!(!binding.repeat, "repeat carried over");
+}
+
 #[test]
 fn a_list_comes_whole_from_one_file_and_later_includes_win() {
     let config = read_with_includes(

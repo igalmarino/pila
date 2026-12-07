@@ -68,7 +68,8 @@ Key flows and invariants:
   - *Includes:* `include` names files merged under the config (`config::with_includes`, called by
     `Config::read`): each is checked as a `ConfigFile` on its own first, so an error names the
     file and line, then the `toml::Table`s merge (`config::merge_tables`: tables key by key, the
-    config file over the includes, a later include over an earlier one; arrays whole) and the
+    config file over the includes, a later include over an earlier one; arrays whole, and each
+    `[bindings]` entry whole, its flags with its action) and the
     result goes through `Config::from_file` like a single file. Paths are relative to the config's
     directory or `~/` (`config::resolve_include`); a missing one is skipped, but its
     directory watched (`Config::include_paths`); an included file with `include` is an error. A top-level entry of an

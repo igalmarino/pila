@@ -937,9 +937,14 @@ fn overridden(included: &toml::Table, main: &toml::Table) -> Vec<String> {
 }
 
 /// `over` merged into `base`: tables key by key, anything else `over`'s.
+/// But `[bindings]`' entries: each is one binding, `over`'s whole (none of
+/// `base`'s `allow-when-locked` or `repeat` left on another file's action).
 fn merge_tables(base: &mut toml::Table, over: toml::Table) {
     for (key, value) in over {
         match (base.get_mut(&key), value) {
+            (Some(toml::Value::Table(base)), toml::Value::Table(over)) if key == "bindings" => {
+                base.extend(over);
+            }
             (Some(toml::Value::Table(base)), toml::Value::Table(over)) => merge_tables(base, over),
             (_, value) => {
                 base.insert(key, value);

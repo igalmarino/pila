@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a binding your config file sets in table form, for a key an included file binds too,
+  kept the included one's `repeat` and `allow-when-locked` (a spawn of yours could run on the lock
+  screen). Each binding now comes whole from one file.
+
 - **Fixed:** a config reload that changed only `[keyboard]`'s key repeat made a new keymap,
   which turned Caps Lock (and Num Lock, without `numlock = true`) off and sent every app the
   keymap again; it changes the repeat alone now.

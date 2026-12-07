@@ -631,7 +631,8 @@ include = ["noctalia-colors.toml", "~/.config/pila/keys.toml"]
 
 Relative paths start from the config file's directory. Tables merge key by key, and your own file's
 values win over an included file's (a later included file's over an earlier one's); anything else,
-such as `autostart` or the `[[window-rule]]` list, comes whole from one file. The `config.toml` Pila
+such as `autostart` or the `[[window-rule]]` list, comes whole from one file, and so does each
+binding in `[bindings]` (none of an included file's `repeat` or `allow-when-locked` stays on yours). The `config.toml` Pila
 writes on first start sets every default, `[colors]` included: delete or comment out the keys you
 want an included file to set, or yours stay (Pila warns when your file sets everything an included
 file sets in a table or key, which then changes nothing). A missing file is
