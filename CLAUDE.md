@@ -29,7 +29,7 @@ read the one for the directory before working in `tests/` or `scripts/`. Release
   creates its own socket in `$XDG_RUNTIME_DIR` and clients launched from it connect there.
   The nested window's app id is `pila`: the user's host config opens it on eDP-1, unfocused,
   away from the work on DP-1.
-- The user drives the container from the host with `scripts/dev` (`up`, `shell`, `claude`,
+- The user drives the container from the host with `scripts/dev` (`up`, `shell`, `claude`, `agy`,
   `cargo ...`, `rebuild` after a Dockerfile change; see CONTRIBUTING.md); any `scripts/dev`
   command run from a session makes its Wayland socket again. Logging out and back in leaves
   `/run/host-wayland/` empty until then, and nested runs fail with `EventLoopCreation`. The
@@ -86,8 +86,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 - Config: `config.example.toml` (written to `~/.config/pila/config.toml` if missing, or
   `--config`); `pila --check-config [--config FILE]` validates a file as Pila reads it, plus the
   keymap (`config::check_keymap`), and exits 0/1 (`main::run_config_check`).
-  Env overrides: `USAGE` in `main.rs`. Alt is the default because GNOME grabs Super while
-  nested.
+  Env overrides: `USAGE` in `main.rs`. Mod is Super on a TTY, Alt nested (GNOME grabs Super
+  there).
 - Test clients available inside the nested compositor: `foot`, `weston-terminal`,
   `weston-simple-egl`, `wayland-info`, and `gtk4-widget-factory` / `gtk4-demo` (menus,
   popovers, dropdowns: the way to exercise popups and popup grabs). `foot` and GTK use
@@ -134,8 +134,6 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   repo (`~/.config/pila`); keep `config.example.toml` valid (a test parses it).
   `scripts/layer-namespaces [config]` runs the same way and lists the namespaces of the layer
   surfaces the user's tools open, for writing `[[layer-rule]]` sections.
-- This container is connected to the user's Pila session, so `cargo run` opens a nested
-  window inside it. Changes that need a Pila restart are tested by the user.
 - Git: small commits straight to `main`, after the user has checked anything visual or
   hardware-related; push to GitHub (`origin`, public, GPL-3.0-or-later) only when asked.
 
@@ -195,14 +193,16 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
       otherwise make it redraw as fast as it loops. A change of Pila's own skips it (up to
       `SURE_STREAK` in a row), a client's new picture once (`redraw::Content`);
     - on bare metal, the wait of a frame held to be drawn its margin before the vblank
-      (`udev/render_late.rs`: the vblank paces it, the timer only places it in the period).
+      (`udev/render_late.rs`: the vblank paces it, the timer only places it in the period);
     - nested, the wait for the window's size to settle before making room for uploads
-      (`winit.rs`, `RESIZE_SETTLE`).
+      (`winit.rs`, `RESIZE_SETTLE`);
     - one redraw when a consent panel starts taking input (`Pila::redraw_when_armed`);
     - an app's 5 s to answer a ping, a hidden window's 3 s before it's suspended
       (`not_responding.rs`, `suspend.rs`);
     - the cursor hidden after `[cursor] hide-after-inactive-ms` without pointer input
-      (`cursor_hide.rs`).
+      (`cursor_hide.rs`);
+    - delays that pace no frame: the bell's flash, the switcher's and the hot corner's, a
+      binding's key repeat, a failed frame's retry (`udev/recovery.rs`).
   - Redraws are per output: a change redraws only the outputs it shows on (`redraw.rs`).
     Idle callbacks inserted outside an event source come with a `Pila::wake` ping (see
     "Architecture").
@@ -324,6 +324,6 @@ What breaks silently anywhere in the code, whichever subsystem you're in:
 ## Reference code
 
 Smithay's `smallvil` (minimal stacking compositor) and `anvil` (full-featured) examples are
-the canonical references. Clone `https://github.com/Smithay/smithay` outside `/workspace`
-(e.g. `/tmp`) at the `rev` of the `smithay` dependency in `Cargo.toml` and read them before
+the canonical references. Clone the `smithay` dependency's `git` URL in `Cargo.toml` (the fork,
+for now) outside `/workspace` (e.g. `/tmp`) at its `rev` and read them before
 inventing new patterns. Moving `rev` forward is a change of its own: follow the `smithay-bump` skill.

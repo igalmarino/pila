@@ -18,5 +18,5 @@ Always make a Smithay bump its own commit:
      together, and update `Cargo.lock` and `fuzz/Cargo.lock` (CI builds with `--locked`).
 3. Run the full test suite (`cargo test`), `scripts/check --nested`, and `scripts/apps`, and ask
    the user to verify bare metal (`udev/`).
-4. Only once those pass: because the dev container has no git network access, move the fork's
+4. Only once those pass: because git in the dev container has no push credentials, move the fork's
    `pila` branch to the rebase through the GitHub API, at the user's word.

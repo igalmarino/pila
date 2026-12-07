@@ -263,17 +263,18 @@ Arch by the `pila` package itself):
 - `xdg-utils`: provides `xdg-open` so apps like `kitty` can open links and files
 - `Xwayland`: support for X11 applications
 
-To install all of these manually without `pila-desktop`:
+To install these manually without `pila-desktop` (for X11 apps, add your distro's Xwayland
+package, named in the build table above):
 
 ```bash
 # Arch
-sudo pacman -S swaybg kitty waybar fuzzel mako otf-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xorg-xwayland
+sudo pacman -S swaybg kitty waybar fuzzel mako otf-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
 
 # Debian, Ubuntu
-sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xwayland
+sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
 
 # Fedora
-sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xorg-x11-server-Xwayland
+sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
 ```
 
 For customizing or replacing these tools with your own setup or a full desktop shell, see

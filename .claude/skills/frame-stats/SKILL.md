@@ -17,14 +17,15 @@ by `scripts/check`.
 - **First frame after setup:** The first frame after an output is connected, powered on, mode-set,
   or restored after a VT switch includes swapchain/modeset setup; it is logged separately and
   excluded from the budget.
-- **`idle`:** Redraw passes that found nothing new to present, along with their summed CPU time
+- **`idle`:** Redraw passes that found nothing new to present, along with their summed CPU time (`idle_cpu_ms`)
   (`scripts/check` reports them per output).
 - **Missed and `late` refreshes:** Vblanks skipped while an animation runs, plus (on bare metal)
   any frame requested in time that presented a vblank late (`late`), animated or not. On bare
   metal this is measured directly from DRM vblank sequences; in nested mode it is estimated from
   gaps over 1.5 refresh periods (since the host controls presentation).
-- **`gpu_avg_ms`, `gpu_max_ms`:** GPU time from frame submission until its native fence signals
-  (non-blocking; unavailable on software renderers). Reported per output by `scripts/check` as
+- **`gpu_frames`, `gpu_avg_ms`, `gpu_max_ms`:** The frames timed and their GPU time, from frame submission until its native fence signals
+  (non-blocking; unavailable on software renderers). A frame over half the period logs
+  `slow frame on the GPU`. Reported per output by `scripts/check` as
   informational—the 4 ms budget applies to CPU time.
 - **`queue_avg_ms`, `queue_max_ms` (bare metal):** The frame's KMS commit (Smithay's
   `queue_frame`, the page flip's ioctl), part of its CPU time: a slow frame with a big `queue` lost
@@ -36,8 +37,10 @@ by `scripts/check`.
 - **`torn` (bare metal):** Asynchronous page flips for fullscreen apps with vsync disabled (such as
   `vkcube`); torn frames never count as missed refreshes.
 - **Late rendering (`render-late`, `udev/render_late.rs`, bare metal):** In steady scenes, Pila
-  holds frames and renders just before vblank. Logs and `scripts/check` report held frame counts,
-  margins, spare time before vblank, and end-to-end latency (redraw request to presenting vblank;
+  holds frames and renders just before vblank. Logs and `scripts/check` report held frame counts (`held`),
+  margins (`margin_avg_ms`, `margin_max_ms`), spare time before vblank (`spare_frames`,
+  `spare_avg_ms`, `spare_min_ms`), and end-to-end latency (`latency_frames`, `latency_avg_ms`,
+  `latency_max_ms`: redraw request to presenting vblank;
   `scripts/check` leaves out the 5-second intervals that tore, whose frames show at once and
   would pull the average to near zero). Run `PILA_CHECK_RENDER_LATE=false scripts/check` to compare against immediate rendering.
 
@@ -48,7 +51,11 @@ by `scripts/check`.
 - **`loop`:** Event-loop post-frame housekeeping (`after_frames`: taskbars, IPC, `Space` updates),
   paced by events rather than frames.
 - **`uploads` (`upload.rs`):** Client shared-memory buffers uploaded to the GPU on commit rather
-  than mid-frame.
+  than mid-frame. One over 8 ms also logs `slow upload` with the buffer's `width` and `height`;
+  `room for uploads` logs the buffers reserved for them (`Pila::reserve_uploads`).
+- **`gamma` (bare metal, `udev/gamma.rs`):** One line per gamma change: the `ms` it held the event
+  loop and `how` (a commit, which doesn't wait, or the blocking ioctl). `scripts/check` holds the
+  commits to its budget and only reports the ioctls.
 - **`connector scan` (bare metal, `udev::scan_connectors`):** One line per scan (the udev change
   events of a GPU read in one loop iteration, startup, the session back; more than one event is
   said first: `udev change events, one connector scan`, `events`): `probe_ms` is the kernel

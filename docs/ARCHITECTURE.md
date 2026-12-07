@@ -1775,7 +1775,7 @@ Key flows and invariants:
   `restore_data` and `persist_mode`); a new one is kept only then (`keep_screen_grant`, from
   `handle_cast_events`), so a share that never started leaves none. `persist_mode` 2 grants are
   saved to `$XDG_STATE_HOME/pila/screen-shares.json` (`save_store`, whole or not at all, mode
-  0600, `state_file::save`: one thread writes the state files, a save after another in the order
+  0600, `state_file::save`: one thread writes these state files, a save after another in the order
   asked, so a revoked grant never comes back; the app shortcuts save the same way), read by the portal's thread at startup
   (`Request::ScreenGrants`, merged with any made meanwhile); mode 1 grants stay in memory.
   `pila msg screen-shares` lists them, `forget-screen-share` forgets one or all (allowed while
@@ -1891,7 +1891,7 @@ Key flows and invariants:
     `SceneWindow::popup_blur` / `SceneLayer::popup_blur` (`render::PopupBlur`, ordered via
     `PopupManager::popups_for_surface`; window rules support `popup-blur` and `popup-corner-radius`
     using `blur::popup_frame` and input-region shapes for GTK popovers; `blur = false` blocks
-    popups too). Windows or layers with popup blur draw popups explicitly via
+    popups too, unless the rule sets `popup-blur`). Windows or layers with popup blur draw popups explicitly via
     `render::popup_elements` so each backdrop sits right behind its popup.
   - *Dual-Kawase passes and caching:* Before building output elements, `render::output_elements`
     runs `BlurCache::prepare` back to front (windows before their popups, then upper layers) so
@@ -1958,7 +1958,8 @@ Key flows and invariants:
     stalls Pila. Startup commands proceed once export finishes and Pila's portal backend
     (`resources/portals/pila.portal`, `resources/xdg/xdg-desktop-portal/pila-portals.conf`;
     `scripts/tty` overrides `XDG_DESKTOP_PORTAL_DIR`) is registered (`startup_step_done`), or after
-    `EXPORT_TIMEOUT`. Config reloads re-export changed `[environment]` entries.
+    `EXPORT_TIMEOUT`. A config reload that changes `[environment]` or the
+    cursor's theme or size exports again.
   - *Reaping, missing tools, and limits:* Spawned children live in `Pila::children` and are reaped
     on `SIGCHLD` (`reap_children`). Exit code 127 inspects command names (`missing_program::programs`)
     on child `PATH` and sends a one-time notification (`notify_missing_programs`,
@@ -1991,7 +1992,8 @@ Key flows and invariants:
   switches to the window's workspace (`reveal_workspace_of`), shows it if minimized and focuses it
   if it's mapped; while locked it does nothing (a token from before the lock), but an urgency
   token still marks.
-  Every token keeps the workspace active when it was made (`LaunchWorkspace`), and is kept
+  Every token with a serial, and Pila's own, keeps the workspace active when it was made
+  (`LaunchWorkspace`; an urgency token keeps none), and is kept
   `LAUNCH_TIMEOUT` for it: a window activated before it maps (GTK and Qt do it with their launch's
   token; `OpensOnWorkspace`, even past `TOKEN_TIMEOUT`) or an X11 window whose `_NET_STARTUP_ID`
   is one (`DESKTOP_STARTUP_ID`) opens there (`Pila::launch_workspace`, read by
@@ -2048,7 +2050,8 @@ Key flows and invariants:
   the focus types see it, so the focus types don't guard them: `lock` closes them, cancelling
   the portal and capture permission requests waiting first (else cancelling the shown picker would show the next one,
   the session not locked yet), the input paths skip them while locked, and `start_cast` and
-  `take_screenshot` refuse while locked. A Mod+Tab in progress ends (`end_switch`), and the
+  `take_screenshot` refuse while locked. The cheatsheet and the overview close too
+  (`hide_shortcuts`, `close_overview`), a Mod+Tab in progress ends (`end_switch`), and the
   switcher's tiles take no click while locked.
   `tests/lock.rs::nothing_but_the_lock_gets_input_or_shows_while_locked` tries every action
   (`Action::examples`, a table a new kind of action doesn't build without), gesture,
@@ -2124,7 +2127,8 @@ Key flows and invariants:
     running meanwhile. While stopped,
     `listen_for_x11` polls the listening socket without accepting; the first client connection
     triggers `x11_app_connecting` (removing the watcher in an idle callback) and `spawn_xwayland`
-    with `-auth`, its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
+    with `-auth`, the signals Pila blocks unblocked around the spawn (`with_signals_unblocked`: a
+    blocked mask survives exec, and the idle shutdown's `SIGTERM` must reach it), its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
     (`xwayland_stderr`: why it failed, xkbcomp's warnings). When ready, `X11Wm` attaches and syncs buffered Wayland selections
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`). Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
@@ -2230,7 +2234,9 @@ Key flows and invariants:
     a launcher has neither. One that moves (its ConfigureNotify) is followed where it goes but not
     raised: its place in the stack stays Pila's (`keep_on_top` restacks the menus in X, and raising
     each again on the notify that brings would reorder the others, without end).
-    Maximize/fullscreen go through `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
+    Maximize/fullscreen requests go through `request_fill_state` (`x11_fill_request`, as a Wayland
+    client's; before mapping only the flags are set, for `map_window_request`), which ends in
+    `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read).
 - **Snapping and keyboard moves** (`snap.rs`): a snapped window fills half of its output's
@@ -2336,7 +2342,9 @@ Key flows and invariants:
   state.
 - **Urgency** (`urgency.rs`): a mark in a window's user data (`set_urgent`, `is_urgent`), set by
   an activation whose token had no serial (`UrgentOnlyToken`, accepted for any client in
-  `token_created`) or X11's `WM_HINTS` urgency hint (`property_notify` `Hints`), never
+  `token_created`), X11's `WM_HINTS` urgency hint (`property_notify` `Hints`) or
+  `_NET_WM_STATE_DEMANDS_ATTENTION`, an X11 activation refused (`active_window_request`) or a
+  window opened behind the focused one (`open_behind`), never
   on the focused window, and cleared when it gets the keyboard (`SeatHandler::focus_changed`,
   from the surface it's given: Smithay holds the keyboard's lock there, so asking it for the
   focus deadlocks). Shown by the title bar (`colors.bar_urgent`), ext-workspace's `urgent`
@@ -2408,7 +2416,8 @@ Key flows and invariants:
   (`ScreenCasts::shares`), allowed `ext-image-copy-capture` sessions (`Captures::capturing`), and
   pending `wlr-screencopy` frames (`screencopy::frame_target`, coalescing full-output regions to
   output targets). Direct capturers are named from `ClientState::executable` (read off-loop via
-  `Pila::read_client_executable` → `capturing_program_read`; PID until ready) and deduplicated by
+  `Pila::read_client_executable` → `capturing_program_read`; PID until ready) and deduplicated (several
+  sessions of one program on one target are one capture); across updates a capture is the same by
   `Capturer::same` (client, protocol, target; a window by its identifier, `Captured::same`, so one
   moved to another output or retitled is the same capture, its light following it). Ended captures stay listed for `HOLD` (1 s; a calloop timer
   at the first hold's end wakes the loop: it changes what's shown, it paces no frame) so brief screenshots appear; the most recent ended capture remains in
@@ -2462,7 +2471,7 @@ Key flows and invariants:
   `output_geometry_for_window`, as `window_output` for the output it draws for), not the one under its middle, which may be
   none beside a shorter output. A window that can't change size (`fill::resizable`: its
   minimum size is its maximum, xdg's or X11's `WM_NORMAL_HINTS`; a maximum below the minimum
-  is raised to it in one place, `fill::size_limits`) isn't maximized (a request
+  is raised to it in one place, `fill::consistent_limits`, which `fill::size_limits` reads them through) isn't maximized (a request
   to is answered with the state it has) or snapped, from anywhere (`set_fill_state_on`,
   `request_fill_state`, `snap_window`, a drag's edge preview), and has no maximize button
   (minimize takes its place: `decoration::title_bar_part`) or resize border; fullscreen it
@@ -2513,7 +2522,8 @@ Key flows and invariants:
 - **Rounded corners** (`rounded.rs`, `corner-radius`, default 8, and `rounded-corners`, `"top"`
   by default as GTK rounds its own windows, or `"all"`: `rounded::Corners`, whose `radii` gives
   each corner's radius, top-left first, to every shader through a vec4): `Pila::scene` gives each
-  window a `Rounding` (geometry plus title bar; none when maximized or fullscreen; the global
+  window a `Rounding` (geometry plus title bar; none when it fills its output, `Pila::fills_output`:
+  fullscreen, or maximized without `gaps`; the global
   radius not for a client that draws its own shadow, `bbox` past its geometry, as for shadows,
   since it draws its own corners: a rule's radius still applies; a blur behind it still gets
   the configured radius, on all four corners whatever `rounded-corners` says (such an app,
