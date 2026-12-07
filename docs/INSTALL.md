@@ -263,8 +263,7 @@ Arch by the `pila` package itself):
 - `xdg-utils`: provides `xdg-open` so apps like `kitty` can open links and files
 - `Xwayland`: support for X11 applications
 
-To install these manually without `pila-desktop` (for X11 apps, add your distro's Xwayland
-package, named in the build table above):
+To install all of these manually without `pila-desktop`:
 
 ```bash
 # Arch
@@ -276,6 +275,8 @@ sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome xdg
 # Fedora
 sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
 ```
+
+For X11 apps, add your distro's Xwayland package (named in the build table above).
 
 For customizing or replacing these tools with your own setup or a full desktop shell, see
 [Building your desktop](MANUAL.md#building-your-desktop) in the user manual.
