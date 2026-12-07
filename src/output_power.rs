@@ -114,6 +114,18 @@ impl Pila {
         true
     }
 
+    /// `outputs`, told they came on, didn't after all (the backend's power-on
+    /// when the session came back failed): their power objects hear off, and
+    /// so do IPC subscribers.
+    pub fn output_power_failed(&mut self, outputs: &[Output]) {
+        for (r, o) in &self.outputs.power {
+            if outputs.contains(o) {
+                r.mode(Mode::Off);
+            }
+        }
+        self.ipc_events_due();
+    }
+
     /// Whether `output`'s display is off (it draws no frames until it's on).
     pub fn output_off(&self, output: &Output) -> bool {
         self.backend.as_ref().and_then(|b| b.output_power(output)) == Some(false)

@@ -1843,7 +1843,9 @@ Key flows and invariants:
   again with the stored connector and mode through `initialize_with_fallback`
   (`UdevData::set_output_power`; a lighter mode if that one no longer fits, followed by
   `Pila::fit_to_outputs`), with gamma and adaptive sync set again and its recovery and first
-  frame reset.
+  frame reset. One asked to come on while the session was away comes on when it's back
+  (`power_on_waiting`); if it can't then, its power objects, told on, hear off
+  (`Pila::output_power_failed`).
   Code using `drm_output` must handle `None`; a powered-off output stays mapped and counts
   as showing the lock screen. Disabled, an output is off; enabled again, it comes on, whatever
   its power was (its power objects failed as it was disabled). Nested: fails. Clients and the actions go through

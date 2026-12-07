@@ -9,6 +9,10 @@
 - **Fixed:** on bare metal, taking `adaptive-sync` out of an `[[output]]` section left adaptive
   sync on until Pila restarted; it goes off, as at startup.
 
+- **Fixed:** a monitor asked to come on (wlopm, a bar's button) while you were on another VT,
+  which then couldn't when you came back, was still reported on to the tool that asked and to
+  `pila msg`; it's reported off.
+
 - **Fixed:** a monitor whose EDID has a second, empty name or serial descriptor lost the first
   one's: it was named by its product code (in `[[output]]` names, `pila msg outputs`).
 

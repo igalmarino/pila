@@ -265,6 +265,10 @@ fn draw_renderer<'a>(
 /// them.
 pub struct UdevData {
     outputs: HashMap<OutputId, OutputSurface>,
+    /// Outputs asked to come on while the session was away, which then
+    /// couldn't (`power_on_waiting`): their power objects were told on,
+    /// and hear off (`tell_power_on_failures`).
+    power_on_failed: Vec<Output>,
     /// Outputs removed with a commit in flight (`OutputSurface::stale_flip`):
     /// set up again on the same CRTC (`outputs::connector_connected`), the
     /// new one may still read that commit's page flip event.
@@ -709,6 +713,7 @@ impl UdevData {
         for output in waiting {
             if !self.set_output_power(&output, true) {
                 warn!(name = output.name(), "couldn't power the output on");
+                self.power_on_failed.push(output);
             }
         }
     }
@@ -1273,6 +1278,7 @@ fn session_activated(state: &mut Pila) {
         // Powered on while away.
         data.power_on_waiting(None);
     }
+    tell_power_on_failures(state);
     // Monitors plugged or unplugged while away. Those it found
     // then couldn't come on without DRM master: they do here.
     scan_connectors(state, None);
@@ -1289,8 +1295,23 @@ fn activated(state: &mut Pila, node: DrmNode) {
     if let Some(Backend::Udev(data)) = &mut state.backend {
         data.schedule_render();
     }
+    tell_power_on_failures(state);
     scan_connectors(state, Some(node));
     state.apply_outputs();
+}
+
+/// The outputs that didn't come on as asked while the session was away
+/// (`UdevData::power_on_failed`): their power objects, told on then, hear
+/// off, and so do IPC subscribers.
+fn tell_power_on_failures(state: &mut Pila) {
+    let Some(Backend::Udev(data)) = &mut state.backend else {
+        return;
+    };
+    let failed = std::mem::take(&mut data.power_on_failed);
+    if failed.is_empty() {
+        return;
+    }
+    state.output_power_failed(&failed);
 }
 
 /// The primary node of the DRM device at `path` (a seat may name another):
@@ -1641,6 +1662,7 @@ pub fn init_udev(
         })?;
 
     state.backend = Some(Backend::Udev(Box::new(UdevData {
+        power_on_failed: Vec::new(),
         session,
         loop_handle: event_loop.handle(),
         libinput,
