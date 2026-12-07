@@ -282,8 +282,15 @@ fn write_the_rest(state: &mut Pila, client: &Rc<RefCell<Client>>) {
             return;
         }
     }
-    let Ok(source) = client.borrow().stream.try_clone() else {
-        return;
+    let source = match client.borrow().stream.try_clone() {
+        Ok(source) => source,
+        Err(err) => {
+            // Out of fds: what's left would wait forever, and the client
+            // with it. It's told by the connection closing.
+            warn!(?err, "IPC: can't wait to write");
+            let _ = client.borrow().stream.shutdown(Shutdown::Both);
+            return;
+        }
     };
     client.borrow_mut().writing = true;
     let shared = client.clone();
