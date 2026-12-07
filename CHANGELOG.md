@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an app locking the pointer while you dragged its window (Mod+drag) was told it
+  had the pointer locked while the pointer moved the window.
+
 - **Fixed:** a held binding with `repeat` kept running behind a modal panel that opened meanwhile
   (the quit dialog, a capture prompt), and touchpad swipes switched windows or workspaces behind
   one, or behind the window menu.

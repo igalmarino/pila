@@ -447,6 +447,48 @@ fn a_locked_pointer_stays_put_and_gets_relative_motion() {
     pila.wait("released", |s| s["pointer"]["constrained"] == false);
 }
 
+/// A lock asked for while Pila moves the window (a Mod+drag) waits for the
+/// move to end: the pointer moves the window, not a locked client.
+#[test]
+fn a_pointer_lock_asked_during_a_move_waits_for_it_to_end() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    let (x, y, ..) = pila.geometry("game");
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    client.wait("pointer enter", |s| {
+        s.pointer_name.as_deref() == Some("game")
+    });
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
+    let _locked = constraints.lock_pointer(
+        &client.surface(window),
+        &client.pointer(),
+        None,
+        Lifetime::Persistent,
+        &client.qh,
+        "locked".into(),
+    );
+    client.flush();
+    client.roundtrip();
+    pila.settle();
+    pila.move_by(40.0, 20.0);
+    pila.wait("moved", |s| {
+        rect(&window_in(s, "game").unwrap()["geometry"]).0 == x + 40
+    });
+    client.roundtrip();
+    assert!(
+        !client.has_logged("locked", "Locked"),
+        "locked during the move"
+    );
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("the move over", |s| s["pointer"]["grab"].is_null());
+}
+
 #[test]
 fn going_to_another_output_leaves_a_locked_pointer_where_it_is() {
     let mut pila = TestPila::start_with(Options {

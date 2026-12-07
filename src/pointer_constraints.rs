@@ -266,6 +266,19 @@ impl Pila {
 
 impl PointerConstraintsHandler for Pila {
     fn new_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
+        // Not while one of Pila's grabs (a move, a resize, a menu) has the
+        // pointer: the next motion after it activates it, as motions do. A
+        // button held on the surface (Smithay's click grab: a browser locking
+        // the pointer on a press) is no such grab.
+        let pilas_grab = pointer
+            .with_grab(|_, grab| {
+                grab.downcast_ref::<smithay::input::pointer::ClickGrab<Pila>>()
+                    .is_none()
+            })
+            .unwrap_or(false);
+        if pilas_grab {
+            return;
+        }
         // Activate right away if the pointer is already over the surface.
         let pos = pointer.current_location();
         if let Some((under, origin)) = self.surface_under(pos) {
