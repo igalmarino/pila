@@ -65,6 +65,8 @@ overrides:
     # compositor, and the defaults that aren't installed are skipped.
     suggests:
       - pila-desktop
+      # pila-check's window, workspace and capture scenarios.
+      - python3
   # Built on the oldest Fedora maintained, 44: its glibc is the minimum.
   rpm:
     depends:
@@ -85,3 +87,5 @@ overrides:
       - xdg-utils
     suggests:
       - pila-desktop
+      # pila-check's window, workspace and capture scenarios.
+      - python3

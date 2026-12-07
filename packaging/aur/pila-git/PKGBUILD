@@ -37,6 +37,7 @@ optdepends=(
     'pipewire: screen sharing'
     'xdg-desktop-portal-gtk: file chooser and other portals'
     'xdg-utils: opening links and files from programs such as kitty (xdg-open)'
+    "python: pila-check's window, workspace and capture scenarios"
 )
 provides=(pila)
 conflicts=(pila)
