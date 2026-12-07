@@ -129,8 +129,9 @@ Latest bare-metal numbers (AMD Renoir laptop):
 
 Because the DRM/KMS backend can't run in the dev container, I run `scripts/check` on a spare TTY of
 my development laptop, which also runs Pila as my daily login session. Testers have reported Pila
-working on Intel GPUs (including an Intel NUC on Arch), an AMD Radeon RX 6800 XT, one NVIDIA
-GTX 1060, NixOS, Debian with SDDM, LightDM, and started from a login script with no display manager;
+working on Intel GPUs (including an Intel NUC on Arch), an AMD Radeon RX 6800 XT, an AMD laptop on
+Fedora, one NVIDIA GTX 1060, NixOS, Debian with SDDM, LightDM, and started from a login script with
+no display manager;
 [TESTERS.md](TESTERS.md) lists who tested what and what their reports changed. A rented cloud GPU
 (an NVIDIA Tesla T4) ran the test suite, the real apps and the DRM backend on both NVIDIA's driver
 and nouveau with NVK, rendering for a virtual `vkms` display; it has no monitors or input of its
@@ -142,8 +143,8 @@ non-systemd systems, high refresh rates, 4K displays, and mixed monitor scaling.
 
 Every push to `main` and every pull request runs `cargo fmt`, `clippy -D warnings`, a `--locked`
 release build, the tests (split in two halves across two runners), real apps (`foot`, `kitty`,
-`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, and the overview) driven with
-real input by `scripts/apps`, an AUR package build (the same way users build it), a `.deb` and
+`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, the overview, and Noctalia) driven
+with real input by `scripts/apps`, an AUR package build (the same way users build it), a `.deb` and
 `.rpm` build, a staged install, and `shellcheck`. Each release's `.deb` and `.rpm` packages are
 built and installed in clean Ubuntu, Debian, and Fedora containers
 before they reach the package repositories. Weekly, and whenever dependencies change, CI also
