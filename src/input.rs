@@ -613,6 +613,7 @@ impl Pila {
                 } => {
                     (!state.is_locked() || action.runs_while_locked() || *when_locked)
                         && state.window_menu.is_none()
+                        && !state.modal_panel_open()
                         && (!state.shortcuts_inhibited() || action.escapes_inhibitor())
                 }
                 Repeated::OverviewKey(..) => state.overview_open() && !state.is_locked(),

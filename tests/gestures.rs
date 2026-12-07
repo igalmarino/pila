@@ -149,6 +149,31 @@ fn gestures_do_nothing_while_locked() {
     );
 }
 
+/// While a modal panel (the quit dialog) or the window menu is shown, a
+/// swipe runs nothing behind it.
+#[test]
+fn gestures_do_nothing_behind_a_modal_panel_or_the_window_menu() {
+    let (mut pila, _client) = setup();
+    assert!(pila.msg(&["action", "confirm-quit"]).status.success());
+    pila.wait("the quit dialog", |s| !s["quit_dialog"]["shown"].is_null());
+    swipe(&mut pila, 4, &[(-80.0, 0.0)]);
+    pila.stays(
+        "still workspace 1, the dialog shown",
+        std::time::Duration::from_millis(200),
+        |s| s["workspace"] == 1,
+    );
+    pila.key("Escape");
+    pila.wait("the dialog closed", |s| s["quit_dialog"]["shown"].is_null());
+    assert!(pila.msg(&["action", "window-menu"]).status.success());
+    pila.wait("the window menu", |s| !s["window_menu"].is_null());
+    swipe(&mut pila, 4, &[(-80.0, 0.0)]);
+    pila.stays(
+        "still workspace 1, the menu shown",
+        std::time::Duration::from_millis(200),
+        |s| s["workspace"] == 1,
+    );
+}
+
 /// A swipe begun before the screen locked runs nothing once it's locked
 /// (here one that needs no focused window, which a lock takes away).
 #[test]

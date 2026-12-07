@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a held binding with `repeat` kept running behind a modal panel that opened meanwhile
+  (the quit dialog, a capture prompt), and touchpad swipes switched windows or workspaces behind
+  one, or behind the window menu.
+
 - **Fixed:** while the quit dialog, the capture prompt or another of Pila's modal panels is
   shown, a program's virtual keyboard can no longer hold modifiers down (a held Ctrl kept
   Escape from closing the quit dialog), and an input method's keys no longer reach the window

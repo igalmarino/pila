@@ -181,8 +181,9 @@ impl Pila {
     /// each time, anything else runs once, when the swipe takes its `first`.
     fn run_swipe(&mut self, gesture: Gesture, steps: u32, first: bool) {
         // Begun before the screen locked: kept from the clients still, but
-        // it runs nothing.
-        if self.is_locked() {
+        // it runs nothing. Nor behind a modal panel or the window menu,
+        // which take the input meanwhile.
+        if self.is_locked() || self.modal_panel_open() || self.window_menu.is_some() {
             return;
         }
         let Some(action) = self.config.gesture_action(gesture) else {

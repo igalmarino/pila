@@ -1230,6 +1230,27 @@ fn another_key_stops_a_repeating_binding() {
     pila.key_release("Super");
 }
 
+/// A modal panel that shows while a binding repeats (the quit dialog,
+/// opened from elsewhere) stops it: nothing runs behind the panel.
+#[test]
+fn a_modal_panel_stops_a_repeating_binding() {
+    let (mut pila, _client, _, (x, ..)) = one_window(REPEATING);
+    hold_mod_shift_right(&mut pila);
+    pila.wait("two moves or more", |s| x_of(s) >= x + 2 * 40);
+    assert!(pila.msg(&["action", "confirm-quit"]).status.success());
+    pila.wait("the quit dialog", |s| !s["quit_dialog"]["shown"].is_null());
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    let stopped = x_of(&pila.state());
+    pila.stays(
+        "no more moves",
+        std::time::Duration::from_millis(400),
+        |s| x_of(s) == stopped,
+    );
+    pila.key_release("Right");
+    pila.key_release("Shift");
+    pila.key_release("Super");
+}
+
 /// The volume keys' default bindings run wpctl, the brightness keys
 /// brightnessctl and the media keys playerctl.
 #[test]
