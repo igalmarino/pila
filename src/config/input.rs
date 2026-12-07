@@ -3,7 +3,12 @@
 use serde::Deserialize;
 use smithay::{backend::input::AxisSource, input::keyboard::xkb};
 
-use super::{need, or_example};
+use super::{in_range, need, or_example};
+
+/// The longest `repeat-delay`, in milliseconds.
+const MAX_REPEAT_DELAY: i32 = 10_000;
+/// The fastest `repeat-rate`, per second.
+const MAX_REPEAT_RATE: i32 = 1000;
 
 /// `[keyboard]`: passed to xkbcommon, plus key repeat.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,8 +75,20 @@ impl KeyboardFile {
             variant: self.variant.unwrap_or_default(),
             model: self.model.unwrap_or_default(),
             options: self.options,
-            repeat_delay: need(self.repeat_delay, "keyboard.repeat-delay")?,
-            repeat_rate: need(self.repeat_rate, "keyboard.repeat-rate")?,
+            // The protocol's are unsigned; Pila's own repeat (bindings') a
+            // timer of a rate's period.
+            repeat_delay: in_range(
+                need(self.repeat_delay, "keyboard.repeat-delay")?,
+                "keyboard.repeat-delay",
+                0..=MAX_REPEAT_DELAY,
+                "ms",
+            )?,
+            repeat_rate: in_range(
+                need(self.repeat_rate, "keyboard.repeat-rate")?,
+                "keyboard.repeat-rate",
+                0..=MAX_REPEAT_RATE,
+                "per second",
+            )?,
             numlock: need(self.numlock, "keyboard.numlock")?,
         })
     }

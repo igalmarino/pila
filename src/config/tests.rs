@@ -623,6 +623,28 @@ fn outputs_are_parsed_and_scales_rounded() {
     assert_eq!(dp.primary, None);
 }
 
+/// Key repeat within what apps and Pila's own repeat can take: no negative
+/// delay or rate (the protocol's are unsigned), no rate past 1000 a second
+/// or delay past 10 s.
+#[test]
+fn key_repeat_out_of_range_is_an_error() {
+    let config = |key: &str, value: i64| {
+        Config::from_toml(&format!("[keyboard]\n{key} = {value}\n"), &no_env)
+    };
+    for (key, ok, bad) in [
+        ("repeat-delay", [0, 10_000], [-1, 10_001]),
+        ("repeat-rate", [0, 1000], [-1, 1001]),
+    ] {
+        for value in ok {
+            assert!(config(key, value).is_ok(), "{key} = {value}");
+        }
+        for value in bad {
+            let err = config(key, value).unwrap_err();
+            assert!(err.contains(key), "{key} = {value}: {err}");
+        }
+    }
+}
+
 #[test]
 fn an_output_placed_out_of_range_is_an_error() {
     let config = |position: &str| {

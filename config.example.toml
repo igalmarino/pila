@@ -244,8 +244,8 @@ enabled = true
 # variant = ",dvorak"              # e.g.: one variant per layout
 # model = "pc105"                  # e.g.: physical keyboard model
 # options = "grp:alt_shift_toggle,caps:escape"   # e.g.
-repeat-delay = 200               # ms before a held key begins repeating
-repeat-rate = 25                 # repeats per second
+repeat-delay = 200               # ms before a held key begins repeating (0 to 10000)
+repeat-rate = 25                 # repeats per second (0 to 1000; 0: no repeat)
 numlock = false                  # enable Num Lock at startup and on keymap reload
 
 # Input device settings (bare metal via libinput; nested mode uses host input).

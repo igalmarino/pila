@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** `[keyboard]`'s `repeat-delay` and `repeat-rate` took any number: a negative one
+  went to apps as is, and a huge rate made a held binding with `repeat` run as fast as Pila
+  could. They're checked now: 0 to 10000 ms, and 0 to 1000 a second.
+
 - **Fixed:** with an empty `autostart` and a session bus that didn't answer, Pila never told
   systemd the session was ready (`graphical-session.target` waited); it does after the export's
   timeout, as with startup programs.
