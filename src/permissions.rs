@@ -843,12 +843,18 @@ impl Pila {
                            id: smithay::reexports::wayland_server::backend::ObjectId|
          -> Option<bool> {
             let client = dh.get_client(id).ok()?;
-            let Some(executable) = client
-                .get_data::<ClientState>()
-                .and_then(|s| s.executable.get())
-            else {
-                unresolved.push(client);
-                return None;
+            // A client without `ClientState` (Xwayland's own) has no
+            // executable to read: unknown now, as it will stay. Sent to be
+            // read, it would come back here at once, and again.
+            let executable = match client.get_data::<ClientState>() {
+                Some(data) => match data.executable.get() {
+                    Some(executable) => executable.clone(),
+                    None => {
+                        unresolved.push(client);
+                        return None;
+                    }
+                },
+                None => None,
             };
             let exe = executable.as_deref();
             Some(decision(rules, grants, client_grants, &client.id(), exe) == Decision::Allow)
