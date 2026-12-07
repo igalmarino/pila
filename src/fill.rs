@@ -595,12 +595,18 @@ impl Pila {
 
     /// The output a fullscreen window fills (`fullscreen_area`).
     fn fullscreen_output(&self, window: &Window) -> Option<Output> {
-        let on = window
+        self.fullscreen_on(window)
+            .or_else(|| self.output_for_window(window))
+    }
+
+    /// The output `window` was made fullscreen on (`FullscreenOn`), if it's
+    /// still there.
+    pub(crate) fn fullscreen_on(&self, window: &Window) -> Option<Output> {
+        let name = window
             .user_data()
             .get::<FullscreenOn>()
-            .and_then(|on| on.0.borrow().clone());
-        let put_on = on.and_then(|name| self.space.outputs().find(|o| o.name() == name).cloned());
-        put_on.or_else(|| self.output_for_window(window))
+            .and_then(|on| on.0.borrow().clone())?;
+        self.space.outputs().find(|o| o.name() == name).cloned()
     }
 }
 

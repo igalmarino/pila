@@ -220,8 +220,8 @@ impl XdgShellHandler for Pila {
         output: Option<wl_output::WlOutput>,
     ) {
         // The output the client asked for, if any; else the window's own.
-        // Not honored before the window is mapped: it then goes fullscreen
-        // on the pointer's output (`place_new_window`).
+        // Asked for before the window maps, it opens there unless a rule
+        // says where (`place_new_window_with`).
         let output = output.as_ref().and_then(|o| self.live_output(o));
         match self.window_for_surface(surface.wl_surface()) {
             Some(window) => {

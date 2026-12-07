@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window asking to open fullscreen on a given monitor (mpv's `--fs-screen`, SDL
+  games) first appeared on the pointer's monitor at the other one's size, until it redrew.
+
 - **Fixed:** a panel's menu opened while an input method was active, closed by focusing another
   window, could keep the pointer until the panel destroyed it: the next click went to it.
 

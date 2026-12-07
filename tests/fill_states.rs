@@ -166,6 +166,38 @@ fn fullscreen_on_a_named_output() {
     assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
 }
 
+/// A window asking before it maps to be fullscreen on an output (mpv's
+/// `--fs-screen`, an SDL game) opens there, not on the pointer's output at
+/// that output's size.
+#[test]
+fn a_window_fullscreen_on_a_named_output_from_the_start_opens_there() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let output_b = client
+        .lock()
+        .outputs
+        .iter()
+        .find(|(_, name)| name == "B")
+        .map(|(o, _)| o.clone())
+        .expect("output B");
+    client
+        .window("a")
+        .size(400, 300)
+        .before_commit(|t| t.set_fullscreen(Some(&output_b)))
+        .create();
+    pila.wait_window("a");
+    let state = pila.wait("fullscreen on B", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["fullscreen"] == true && rect(&a["geometry"]) == (1280, 0, 1024, 768)
+    });
+    assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
+    // Mapped there, not first on A at B's size until its next commit.
+    pila.wait_log("mapping window app_id=\"a\" location=Point<smithay::utils::geometry::Logical> { x: 1280, y: 0 }");
+}
+
 /// A fullscreen window sent to a smaller output that commits a frame more
 /// at its old size before taking the new one (an app busy drawing) stays
 /// on the output it was sent to: that frame, mostly over the other output,

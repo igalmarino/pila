@@ -122,9 +122,17 @@ impl Pila {
                     .app_position
                     .filter(|_| maximized || fullscreen)
                     .map(|loc| (loc + window.geometry().size.to_point().downscale(2)).to_f64());
+                // Fullscreen asked for before mapping, on an output the app
+                // named (`fullscreen_request`): there.
+                let fullscreen_on = fullscreen
+                    .then(|| self.fullscreen_on(&window))
+                    .flatten()
+                    .and_then(|output| self.space.output_geometry(&output))
+                    .map(|geo| geo.loc.to_f64());
                 let anchor = placed_output
                     .map(|geo| geo.loc.to_f64())
                     .or(app_anchor)
+                    .or(fullscreen_on)
                     .unwrap_or(pointer_location);
                 if fullscreen {
                     self.output_geometry_at(anchor)

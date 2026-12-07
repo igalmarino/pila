@@ -923,8 +923,9 @@ Key flows and invariants:
   a window with a transient parent placed (a dialog) centered over the parent's frame on the
   parent's output, kept in its usable area (`centered_over`), unless a rule's output or its
   session places it; or
-  where its session restores it, see "Session management"; cascaded by `CASCADE_STEP` if
-  the spot is taken). Moving a window goes through `place_window`, which places it in the
+  where its session restores it, see "Session management"; fullscreen asked for before it
+  maps on an output the app named (`FullscreenOn`, set by `fullscreen_request` then): on that
+  output, unless a rule's says otherwise; cascaded by `CASCADE_STEP` if the spot is taken). Moving a window goes through `place_window`, which places it in the
   `Space` if it's there, else where it comes back to when shown again (minimized, on another
   workspace). Lookups that must find unmapped windows
   use `window_for_surface`, which searches both.
