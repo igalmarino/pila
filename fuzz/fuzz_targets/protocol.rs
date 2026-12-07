@@ -139,6 +139,9 @@ fn server() -> &'static Mutex<Server> {
             .env_remove("DISPLAY")
             .env("XDG_RUNTIME_DIR", &dir)
             .env("RUST_LOG", "warn")
+            // A broken invariant (headless.rs) is a crash too, as in the
+            // tests: a sequence that leaves Pila in a wrong state is found.
+            .env("PILA_HEADLESS_CHECK_INVARIANTS", "1")
             .stdin(Stdio::null())
             .stdout(file.try_clone().unwrap())
             .stderr(file);
