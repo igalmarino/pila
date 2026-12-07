@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 # Pila: a stacking Wayland compositor
 
 A daily-driver **stacking** Wayland compositor (crate/binary name `pila`) written in **Rust**
@@ -10,7 +8,7 @@ cosmic-comp does: 0.7.0, the last release, is from June 2025; for now from Pila'
 `igalmarino/smithay`, branch `pila`: a rev of Smithay's plus the fixes `Cargo.toml` lists).
 
 Two more files go with this one: `tests/CLAUDE.md` (how the integration tests work) and
-`scripts/CLAUDE.md` (`scripts/check`, `scripts/apps`, the demo video, `scripts/install`);
+`scripts/CLAUDE.md` (`scripts/check`, `scripts/apps`, the demo video, `scripts/install`, `scripts/report`);
 read the one for the directory before working in `tests/` or `scripts/`. Releases and packaging are in the
 `release` skill (`.claude/skills/release`). `AGENTS.md` inlines this file for other agents
 (Antigravity, which cuts a rule file past 24,000 bytes: `docs_names` checks it fits).

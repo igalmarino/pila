@@ -64,7 +64,7 @@ current bindings.
 graphical user services (`WantedBy=graphical-session.target`) along with XDG autostart entries from
 `~/.config/autostart` and `/etc/xdg/autostart` (respecting `OnlyShowIn`), and stops them when Pila
 exits. Avoid listing the same program in both XDG autostart and Pila's `autostart`, or it will
-launch twice. Under systemd, logs are also available via `journalctl --user -u pila`, and starting
+launch twice. Under systemd, logs are also available via `journalctl -t pila -b`, and starting
 a second Pila session while one is running is prevented. Set `PILA_NO_SYSTEMD=1` to run Pila
 directly instead of through systemd, matching non-systemd behavior.
 
@@ -1424,6 +1424,7 @@ daemons should use `subscribe` instead of polling. Full socket and schema detail
 go to the journal (`journalctl -t pila -b`), each line at its level, so `journalctl -t pila -b -p
 warning` lists only the warnings and errors. For verbose logging, start with `RUST_LOG=debug`
 (e.g., `RUST_LOG=debug pila-session` on a TTY, or `RUST_LOG=debug scripts/tty` from source).
+`PILA_DEBUG_DAMAGE=1` tints red what each frame redraws.
 
 **`pila-report`:** Generates `pila-report.txt` containing the Pila version, OS/GPU/monitor info,
 config validation result, and the tail of the log (redacting your username, hostname, and home
