@@ -137,24 +137,27 @@ fn primary_renderer<'a>(
     gpus: &'a mut GpuManager<GpuApi>,
     primary: &DrmNode,
 ) -> Option<PrimaryRenderer<'a>> {
-    lend(gpus.single_renderer(primary))
+    lend(primary, gpus.single_renderer(primary))
 }
 
-/// A renderer the GPU manager lent, or `None`, its error logged once until
-/// one is lent again (they're asked for every frame).
+/// A renderer the GPU manager lent for `node`, or `None`, its error logged
+/// once until one is lent for that GPU again (they're asked for every frame,
+/// and one GPU failing while another's are lent mustn't log at each).
 fn lend<'a>(
+    node: &DrmNode,
     lent: Result<PrimaryRenderer<'a>, smithay::backend::renderer::multigpu::Error<GpuApi, GpuApi>>,
 ) -> Option<PrimaryRenderer<'a>> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static FAILING: AtomicBool = AtomicBool::new(false);
+    thread_local! {
+        static FAILING: std::cell::RefCell<HashSet<DrmNode>> = Default::default();
+    }
     match lent {
         Ok(renderer) => {
-            FAILING.store(false, Ordering::Relaxed);
+            FAILING.with_borrow_mut(|failing| failing.remove(node));
             Some(renderer)
         }
         Err(err) => {
-            if !FAILING.swap(true, Ordering::Relaxed) {
-                warn!(?err, "no renderer for a GPU");
+            if FAILING.with_borrow_mut(|failing| failing.insert(*node)) {
+                warn!(?err, gpu = %node, "no renderer for a GPU");
             }
             None
         }
@@ -242,7 +245,7 @@ fn setup_renderer<'a>(
     if render_node == primary {
         return primary_renderer(gpus, primary).map(OutputRenderer::Primary);
     }
-    lend(gpus.single_renderer(render_node)).map(OutputRenderer::Secondary)
+    lend(render_node, gpus.single_renderer(render_node)).map(OutputRenderer::Secondary)
 }
 
 /// The renderer to draw an output of the GPU `render_node` with, whose
@@ -256,7 +259,7 @@ fn draw_renderer<'a>(
     if render_node == primary {
         return primary_renderer(gpus, primary).map(OutputRenderer::Primary);
     }
-    lend(gpus.renderer(primary, render_node, format)).map(OutputRenderer::Secondary)
+    lend(render_node, gpus.renderer(primary, render_node, format)).map(OutputRenderer::Secondary)
 }
 
 /// Fields drop in declaration order, which matters here: the outputs go

@@ -148,24 +148,43 @@ fn try_add_gpu(state: &mut Pila, path: &Path) -> Result<(), Box<dyn std::error::
     let gbm = GbmDevice::new(fd)?;
     let (render_node, _display) = render_node(&gbm, node)?;
     // Its own renderer: what its outputs are set up with, and the copies
-    // land through.
+    // land through. Taken out again if the GPU can't be used after all,
+    // unless it's another device's too (a render node two display devices
+    // share).
+    let shared = data.primary == render_node
+        || data
+            .devices
+            .values()
+            .any(|device| device.render_node == render_node);
     data.gpus.as_mut().add_node(render_node, gbm.clone())?;
-    let render_formats = {
-        let mut renderer = data.gpus.single_renderer(&render_node)?;
-        renderer
-            .as_mut()
-            .egl_context()
-            .dmabuf_render_formats()
-            .clone()
+    let set_up = (|| -> Result<_, Box<dyn std::error::Error>> {
+        let render_formats = {
+            let mut renderer = data.gpus.single_renderer(&render_node)?;
+            renderer
+                .as_mut()
+                .egl_context()
+                .dmabuf_render_formats()
+                .clone()
+        };
+        let drm = output_manager(drm, gbm, render_node, render_formats);
+        let events = data
+            .loop_handle
+            .insert_source(notifier, move |event, metadata, state| match event {
+                DrmEvent::VBlank(crtc) => frame_finish(state, OutputId { node, crtc }, metadata),
+                DrmEvent::Error(err) => tracing::error!(?err, "DRM error"),
+            })
+            .map_err(|err| err.error)?;
+        Ok((drm, events))
+    })();
+    let (drm, events) = match set_up {
+        Ok(set_up) => set_up,
+        Err(err) => {
+            if !shared {
+                data.gpus.as_mut().remove_node(&render_node);
+            }
+            return Err(err);
+        }
     };
-    let drm = output_manager(drm, gbm, render_node, render_formats);
-    let events = data
-        .loop_handle
-        .insert_source(notifier, move |event, metadata, state| match event {
-            DrmEvent::VBlank(crtc) => frame_finish(state, OutputId { node, crtc }, metadata),
-            DrmEvent::Error(err) => tracing::error!(?err, "DRM error"),
-        })
-        .map_err(|err| err.error)?;
     data.devices.insert(
         node,
         GpuDevice {
