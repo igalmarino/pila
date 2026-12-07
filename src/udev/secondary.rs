@@ -148,14 +148,8 @@ fn try_add_gpu(state: &mut Pila, path: &Path) -> Result<(), Box<dyn std::error::
     let gbm = GbmDevice::new(fd)?;
     let (render_node, _display) = render_node(&gbm, node)?;
     // Its own renderer: what its outputs are set up with, and the copies
-    // land through. Taken out again if the GPU can't be used after all,
-    // unless it's another device's too (a render node two display devices
-    // share).
-    let shared = data.primary == render_node
-        || data
-            .devices
-            .values()
-            .any(|device| device.render_node == render_node);
+    // land through. Taken out again if the GPU can't be used after all
+    // (`UdevData::release_render_node`).
     data.gpus.as_mut().add_node(render_node, gbm.clone())?;
     let set_up = (|| -> Result<_, Box<dyn std::error::Error>> {
         let render_formats = {
@@ -179,9 +173,7 @@ fn try_add_gpu(state: &mut Pila, path: &Path) -> Result<(), Box<dyn std::error::
     let (drm, events) = match set_up {
         Ok(set_up) => set_up,
         Err(err) => {
-            if !shared {
-                data.gpus.as_mut().remove_node(&render_node);
-            }
+            data.release_render_node(render_node);
             return Err(err);
         }
     };
@@ -246,7 +238,7 @@ fn drop_gpu(state: &mut Pila, node: DrmNode) {
         if let Some(events) = device.events {
             data.loop_handle.remove(events);
         }
-        data.gpus.as_mut().remove_node(&device.render_node);
+        data.release_render_node(device.render_node);
     }
     info!(%node, "a GPU went away");
     state.apply_outputs();

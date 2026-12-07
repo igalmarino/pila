@@ -140,6 +140,25 @@ fn primary_renderer<'a>(
     lend(primary, gpus.single_renderer(primary))
 }
 
+thread_local! {
+    /// The GPUs, by their render node's device number (`DrmNode::dev_id`),
+    /// the GPU manager failed to lend a renderer for, and that was logged
+    /// (`lend`).
+    static FAILING: std::cell::RefCell<HashSet<u64>> = Default::default();
+}
+
+/// The GPU `dev` failed to lend a renderer: whether that's new, to be logged.
+/// It is again once one is lent for it (`failure_over`), or it left the GPU
+/// manager and came back (`UdevData::release_render_node`).
+fn first_failure(dev: u64) -> bool {
+    FAILING.with_borrow_mut(|failing| failing.insert(dev))
+}
+
+/// The GPU `dev` lent a renderer, or left the GPU manager.
+fn failure_over(dev: u64) {
+    FAILING.with_borrow_mut(|failing| failing.remove(&dev));
+}
+
 /// A renderer the GPU manager lent for `node`, or `None`, its error logged
 /// once until one is lent for that GPU again (they're asked for every frame,
 /// and one GPU failing while another's are lent mustn't log at each).
@@ -147,21 +166,28 @@ fn lend<'a>(
     node: &DrmNode,
     lent: Result<PrimaryRenderer<'a>, smithay::backend::renderer::multigpu::Error<GpuApi, GpuApi>>,
 ) -> Option<PrimaryRenderer<'a>> {
-    thread_local! {
-        static FAILING: std::cell::RefCell<HashSet<DrmNode>> = Default::default();
-    }
     match lent {
         Ok(renderer) => {
-            FAILING.with_borrow_mut(|failing| failing.remove(node));
+            failure_over(node.dev_id());
             Some(renderer)
         }
         Err(err) => {
-            if FAILING.with_borrow_mut(|failing| failing.insert(*node)) {
+            if first_failure(node.dev_id()) {
                 warn!(?err, gpu = %node, "no renderer for a GPU");
             }
             None
         }
     }
+}
+
+/// Whether a render node is still rendered with: the primary GPU's, or
+/// another display device's (two may share one).
+fn render_node_in_use<T: PartialEq>(
+    node: T,
+    primary: T,
+    others: impl IntoIterator<Item = T>,
+) -> bool {
+    node == primary || others.into_iter().any(|other| other == node)
 }
 
 /// An output: a CRTC of a GPU's DRM device (two GPUs may number their
@@ -672,6 +698,18 @@ impl UdevData {
                 debug!(?err, "couldn't take DRM master");
             }
         }
+    }
+
+    /// A display device is gone, or couldn't be set up: its render node
+    /// leaves the GPU manager, unless it's still rendered with
+    /// (`render_node_in_use`; call it once the device is out of `devices`).
+    fn release_render_node(&mut self, render_node: DrmNode) {
+        let others = self.devices.values().map(|device| device.render_node);
+        if render_node_in_use(render_node, self.primary, others) {
+            return;
+        }
+        self.gpus.as_mut().remove_node(&render_node);
+        failure_over(render_node.dev_id());
     }
 
     /// `id`'s CRTC after its device was reset (`activate(true)`: the session
@@ -1725,6 +1763,25 @@ pub fn init_udev(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A GPU that failed, left and came back failing is logged again.
+    #[test]
+    fn a_gpu_failing_again_after_it_came_back_is_logged_again() {
+        let dev = 0xfeed;
+        assert!(first_failure(dev));
+        assert!(!first_failure(dev), "logged once");
+        failure_over(dev);
+        assert!(first_failure(dev), "lent again, then failing");
+        failure_over(dev);
+    }
+
+    /// A render node two display devices share stays while one of them does.
+    #[test]
+    fn a_render_node_another_device_shares_stays() {
+        assert!(render_node_in_use(2, 1, [3, 2]));
+        assert!(render_node_in_use(1, 1, []), "the primary's");
+        assert!(!render_node_in_use(2, 1, [3]));
+    }
 
     /// The GPU busy or refused at startup is tried again until it opens or
     /// the wait is over; any other failure is at once.

@@ -428,7 +428,8 @@ Key flows and invariants:
     returns `Option<RendererRef>`). When `other-gpus = true` (`secondary.rs`, `docs/MULTI_GPU.md`;
     off by default and toggled live via `apply_other_gpus`), secondary GPUs open at startup, on
     `UdevEvent::Added`, and after VT resume (`add_gpu`; dropped on `Removed` with outputs
-    unplugged). Secondary outputs draw via a `MultiRenderer` from the primary (`setup_renderer`,
+    unplugged; its render node leaves the GPU manager, unless another device shares it, and its
+    "no renderer" warning is logged again if it comes back failing: `UdevData::release_render_node`). Secondary outputs draw via a `MultiRenderer` from the primary (`setup_renderer`,
     `draw_renderer` → `OutputRenderer`) wrapping elements in `PrimaryGpuElement` (never direct
     scanout; captures draw from the scene). Copies use dmabuf import or fall back to CPU memory—and
     always use CPU memory for software renderers (`gpus.rs`'s `draws_in_software` checks
