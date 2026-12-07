@@ -234,6 +234,21 @@ pub enum SceneModal {
 }
 
 impl Scene {
+    /// Whether the screen of `output_name` shows something no capture of it
+    /// may (`screen_elements`): a frame composited for it isn't one for its
+    /// captures (`udev/draw.rs`). The regions shared anywhere count, which
+    /// leaves captures to their own draw a little more often than needed.
+    pub fn shows_on_screen_only(&self, output_name: &str) -> bool {
+        self.ripple
+            .as_ref()
+            .is_some_and(|ripple| !self.locked && ripple.output == output_name)
+            || self
+                .capture_lights
+                .iter()
+                .any(|(name, _)| name == output_name)
+            || (!self.locked && !self.shared_regions.is_empty())
+    }
+
     /// Nothing to draw but the background, in `colors`.
     pub fn blank(colors: Colors) -> Self {
         Self {
@@ -2283,4 +2298,50 @@ fn dnd_icon_elements(
 /// A renderer error, as it's logged.
 pub fn error_text(err: &dyn std::fmt::Debug) -> String {
     format!("{err:?}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> Scene {
+        let colors = crate::config::Config::parse("", &|_| None, crate::config::ModKey::Super)
+            .unwrap()
+            .colors;
+        Scene::blank(colors)
+    }
+
+    /// What only the screen shows keeps a frame from its captures: the
+    /// capture light of that output, locked or not, a region's outline and
+    /// the hot corner's ripple there, but not while locked.
+    #[test]
+    fn what_the_screen_alone_shows_is_seen() {
+        let rect = Rectangle::new((0, 0).into(), (10, 10).into());
+        let mut lit = scene();
+        assert!(!lit.shows_on_screen_only("A"));
+        lit.capture_lights.push(("A".into(), rect));
+        assert!(lit.shows_on_screen_only("A"));
+        assert!(!lit.shows_on_screen_only("B"));
+        lit.locked = true;
+        assert!(lit.shows_on_screen_only("A"));
+
+        let mut shared = scene();
+        shared.shared_regions.push(("A".into(), rect));
+        assert!(shared.shows_on_screen_only("A"));
+        shared.locked = true;
+        assert!(!shared.shows_on_screen_only("A"));
+
+        let mut rippled = scene();
+        rippled.ripple = Some(crate::hot_corner::SceneRipple {
+            output: "A".into(),
+            area: rect,
+            center: (0.0, 0.0),
+            radius: 1.0,
+            alpha: 1.0,
+        });
+        assert!(rippled.shows_on_screen_only("A"));
+        assert!(!rippled.shows_on_screen_only("B"));
+        rippled.locked = true;
+        assert!(!rippled.shows_on_screen_only("A"));
+    }
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** on bare metal, captures of a monitor (screenshots, recordings, screen sharing)
+  showed the capture light at the top of the screen, and a shared region's outline or the hot
+  corner's ripple when there were any: what the screen alone shows. They're drawn without them.
+
 - **Fixed:** a monitor whose EDID has a second, empty name or serial descriptor lost the first
   one's: it was named by its product code (in `[[output]]` names, `pila msg outputs`).
 

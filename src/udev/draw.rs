@@ -334,9 +334,13 @@ fn draw(
     let pointer_here = output_geo.to_f64().contains(input.pointer);
     // Captures can't take the frame shown (`Captures::take_composited`) if
     // what rules block out of captures is on the screen (they're drawn from
-    // a scene of their own, `block_out.rs`), nor if it's tinted by
-    // `PILA_DEBUG_DAMAGE` (`debug_damage.rs`).
-    let not_for_captures = state.shows_blocked(scene) || crate::debug_damage::enabled();
+    // a scene of their own, `block_out.rs`), nor what the screen alone shows
+    // (the capture light, shared regions' outlines, the hot corner's ripple:
+    // `render::screen_elements`), nor if it's tinted by `PILA_DEBUG_DAMAGE`
+    // (`debug_damage.rs`).
+    let not_for_captures = state.shows_blocked(scene)
+        || scene.shows_on_screen_only(&output.name())
+        || crate::debug_damage::enabled();
     let scale = crate::scale::output_scale(&output);
 
     let direct_scanout = state.config.direct_scanout;

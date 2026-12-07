@@ -1545,7 +1545,10 @@ Key flows and invariants:
   - *Bare-metal blit and presentation timestamps:* On primary-GPU outputs, `Captures::take_composited`
     + `Pila::finish_composited` blit the freshly composited DRM frame
     (`RenderFrameResult::blit_frame_result` in `udev/draw.rs`, `capture::Source`) whenever output
-    transform, cursor mode, and constraints match (skipped by `process_captures` via
+    transform, cursor mode, and constraints match, and the frame shows nothing blocked out of
+    captures nor what the screen alone shows (`Scene::shows_on_screen_only`: the capture light,
+    shared regions' outlines, the hot corner's ripple; with the light on, as by default, an
+    output's captures are drawn from the scene) (skipped by `process_captures` via
     `Session::composited`, time billed to captures). Presentation timestamps (`Pila::presented_at`
     via `Backend::next_frame_time` / `HeadlessData::last_render_time`) reflect actual scanout for
     A/V sync (on no output, or one that's off, with no refresh to come: the time of the copy);
