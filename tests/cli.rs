@@ -719,11 +719,17 @@ fn scripts_tty_leaves_another_runs_portal_directory_alone() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    assert!(live.join("pid").exists(), "another run's directory was removed");
+    assert!(
+        live.join("pid").exists(),
+        "another run's directory was removed"
+    );
     assert!(!dead.exists(), "a gone run's directory was left");
     let its = std::fs::read_to_string(dir.join("its-dir")).unwrap();
     assert!(its.contains("pila-tty-portals."), "{its}");
-    assert!(!std::path::Path::new(&its).exists(), "its own was left: {its}");
+    assert!(
+        !std::path::Path::new(&its).exists(),
+        "its own was left: {its}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
