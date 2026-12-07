@@ -135,7 +135,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PILA_SOCKET \
     RUST_LOG=info,pila::frames=debug \
     timeout 300 dbus-run-session -- "$bin" --backend headless \
     --headless-outputs "eDP-1:1920x1080@60=Pila/Demo" \
-    -c "$here/scripts/demo-scenes play $out --$mode >$out/scenes.log 2>&1" \
+    -c "$(printf '%q play %q --%q >%q 2>&1' "$here/scripts/demo-scenes" "$out" "$mode" "$out/scenes.log")" \
     >"$out/pila.log" 2>&1 || status=$?
 
 if ! grep -qx "demo-scenes: done" "$out/scenes.log"; then

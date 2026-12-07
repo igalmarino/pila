@@ -994,10 +994,11 @@ def main(argv):
                 os.makedirs(os.path.join(home, ".config/noctalia"))
                 with open(os.path.join(home, ".config/noctalia/config.toml"), "w") as n:
                     n.write("[theme.templates.user.pila]\n"
-                            f'input_path = "{os.path.join(repo, "resources/noctalia-template.toml")}"\n'
-                            f'output_path = "{os.path.join(sealed, "noctalia-colors.toml")}"\n')
+                            # JSON strings are TOML basic strings: paths escaped.
+                            f'input_path = {json.dumps(os.path.join(repo, "resources/noctalia-template.toml"))}\n'
+                            f'output_path = {json.dumps(os.path.join(sealed, "noctalia-colors.toml"))}\n')
                 if shutil.which("grim"):
-                    f.write(f'\n[[permission]]\nexecutable = "{os.path.realpath(shutil.which("grim"))}"\n'
+                    f.write(f'\n[[permission]]\nexecutable = {json.dumps(os.path.realpath(shutil.which("grim")))}\n'
                             'access = "allow"\n')
         env = {k: v for k, v in os.environ.items()
                if k not in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PILA_SOCKET",
@@ -1011,7 +1012,7 @@ def main(argv):
                    XDG_DATA_HOME=os.path.join(home, ".local/share"),
                    PILA_HEADLESS_CHECK_INVARIANTS="1", PILA_APPS_BIN=pila,
                    RUST_LOG=env.get("PILA_APPS_RUST_LOG", "info,pila=debug,pila::frames=info"))
-        workload = f"python3 -I {os.path.abspath(__file__)} --workload {app} {out}"
+        workload = shlex.join(["python3", "-I", os.path.abspath(__file__), "--workload", app, out])
         with open(os.path.join(out, "pila.log"), "w") as log:
             try:
                 subprocess.run(["timeout", "180", "dbus-run-session", "--", pila, "--backend", "headless",
