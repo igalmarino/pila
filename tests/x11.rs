@@ -5140,6 +5140,45 @@ fn a_filled_x11_window_keeps_its_size_when_it_asks_for_another() {
     }
 }
 
+/// An X11 app's `_GTK_FRAME_EXTENTS` as large as X allows (each side
+/// `i32::MAX`, past its window's size) is a shadow bigger than the window:
+/// mapping, moving and snapping it don't overflow Pila's arithmetic (which
+/// ended debug builds).
+#[test]
+#[ignore = "bug: Smithay's window manager (xwm/surface.rs, fetch_gtk_frame_extents) takes each side up to i32::MAX, and X11Surface::geometry subtracts them from the window's rectangle, which overflows (a panic in debug builds; release builds wrap)"]
+fn an_x11_window_with_absurd_frame_extents_is_still_managed() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.unmapped_window("XApp", (340, 240), 0xff0000, false);
+    let extents = x.atom("_GTK_FRAME_EXTENTS");
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            id,
+            extents,
+            AtomEnum::CARDINAL,
+            &[0x7fff_ffff; 4],
+        )
+        .unwrap();
+    x.conn.map_window(id).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait_focus("XApp");
+    x.conn
+        .configure_window(id, &ConfigureWindowAux::new().x(100).y(100))
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.settle();
+    pila.combo("Super+Left");
+    pila.wait("snapped", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["snapped"] == "left")
+    });
+    pila.combo("Super+Up");
+    pila.settle();
+    assert!(pila.alive());
+}
+
 /// An X11 window that draws its own shadow (`_GTK_FRAME_EXTENTS`, GTK on
 /// X11) fills the half it's snapped to and the output it's maximized on with
 /// what it shows: X gets the rectangle with the shadow around it.
