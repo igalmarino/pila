@@ -44,7 +44,10 @@
 use crate::sync::Locked;
 use std::{
     io::{Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
     path::PathBuf,
 };
 
@@ -80,6 +83,9 @@ pub fn init(state: &mut Pila) -> std::io::Result<PathBuf> {
     let path = dir.join(name);
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
+    // It drives input and reads every window's state: the user's alone,
+    // like the IPC socket.
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
     state
         .loop_handle

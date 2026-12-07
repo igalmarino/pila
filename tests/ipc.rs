@@ -549,6 +549,16 @@ fn a_hangup_or_a_termination_quits_cleanly() {
     }
 }
 
+/// The headless backend's control socket drives input and reads state: it's
+/// the user's alone too.
+#[test]
+fn the_test_control_socket_is_private() {
+    let pila = TestPila::start();
+    let path = pila.dir.join(format!("{}.control", pila.display));
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[test]
 fn the_socket_is_private_given_to_programs_and_gone_at_the_end() {
     let mut pila = TestPila::start_with(Options {
