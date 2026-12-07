@@ -105,8 +105,8 @@ or login session, and **Alt** when running nested. Set `mod` in your config to `
 | `Mod+L` | Lock the screen (requires `swaylock`) |
 | `Mod+O` | Move pointer and focus to the next monitor |
 | `Mod+Shift+O` | Move the focused window to the next monitor |
-| `Mod+1` to `Mod+9` | Switch to workspace 1–9 |
-| `Mod+Shift+1` to `Mod+Shift+9` | Move the focused window to workspace 1–9 |
+| `Mod+1` to `Mod+9` | Switch to workspace 1–9 (as many as `workspaces`: 4 by default) |
+| `Mod+Shift+1` to `Mod+Shift+9` | Move the focused window to workspace 1–9 (likewise) |
 | `Mod+Page_Down`, `Mod+Page_Up` | Next / previous workspace |
 | `Mod+Shift+Page_Down`, `Mod+Shift+Page_Up` | Move the focused window to the next / previous workspace |
 | `Mod+WheelScrollDown`, `Mod+WheelScrollUp` | Next / previous workspace with the mouse wheel (cooldown prevents overshooting on fast spins) |
@@ -165,8 +165,8 @@ With the keyboard, `Mod` + arrow keys (`snap <left|right|up|down>`) step smoothl
   expands a quarter back into a half.
 - `Mod+Up` maximizes a floating window or a top quarter; `Mod+Down` restores a maximized window or
   a bottom quarter.
-- Snapped windows remember their floating size and position. Restore them by pressing the arrow
-  toward the edge they're already against, pressing `Mod+Down` past the bottom, running `restore`,
+- Snapped windows remember their floating size and position. Restore them by pressing the left or right
+  arrow toward the side they're already against, pressing `Mod+Down` past the bottom, running `restore`,
   or simply dragging the window away.
 
 Direct snap actions also exist if you prefer fixed bindings: `snap-left`, `snap-right`, `snap-top`,
@@ -183,7 +183,8 @@ bindings:
 ```
 
 **Maximize and fullscreen.** `Mod+M` and `Mod+Up` maximize the focused window (filling the monitor
-while leaving space for panels); `Mod+F` toggles fullscreen. Press again to restore. By default,
+while leaving space for panels); `Mod+F` toggles fullscreen. Press `Mod+M` or `Mod+F` again to
+restore (or `Mod+Down` from maximized). By default,
 maximized and fullscreen windows have square corners and no shadow. A fullscreen window that
 stays smaller than the monitor (a game at a lower resolution) is centered on black.
 
@@ -470,8 +471,9 @@ until `wlopm` turns them back on. `pila msg outputs` tags powered-off monitors w
 ## Keyboard, mouse, and touchpad
 
 **Keyboard layout.** Configure XKB `layout`, `variant`, `model`, and `options` under `[keyboard]`
-(on systemd distros, `localectl list-x11-keymap-layouts` lists available layouts). Example with
-two layouts and a toggle key:
+(on systemd distros, `localectl list-x11-keymap-layouts` lists available layouts). Left empty,
+they come from the `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`, and `XKB_DEFAULT_OPTIONS`
+environment variables, or xkbcommon's defaults. Example with two layouts and a toggle key:
 
 ```toml
 [keyboard]
@@ -606,7 +608,7 @@ cp /usr/share/doc/pila/config.example.toml ~/.config/pila/config.toml
 ```
 
 **Live reload:** Saving `config.toml` applies every change immediately except `autostart` (which
-only runs at startup). If your saved file has a syntax or value error, Pila keeps the active config
+only runs at startup) and `render-gpu` (read at the next start). If your saved file has a syntax or value error, Pila keeps the active config
 and shows a notification (and log entry) with the line number and reason. If the config is invalid
 at startup, Pila falls back to defaults and notifies you. Valid files with likely mistakes (such as
 two `[[output]]` blocks with the same `name`, where only the first applies, or the same keys bound
@@ -662,6 +664,9 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
 - Key names use XKB keysyms (`Return`, `Tab`, `q`, `F5`, `XF86AudioMute`), or mouse wheel
   directions (`WheelScrollUp`, `WheelScrollDown`, `WheelScrollLeft`, `WheelScrollRight`, governed
   by `[input] wheel-binding-cooldown` and never triggered by touchpad scrolling).
+- A modifier alone (`"Mod"`, `"Super"`, `"Alt"`, `"Ctrl"`) is a tap: it runs when that key is
+  pressed and released with no other key, click, scroll, or gesture in between, as the default
+  `"Mod" = "launcher"` does.
 - Modifiers (`Mod`, `Shift`, `Ctrl`, `Alt`, `Super`) must match exactly.
 - `spawn` runs its command through `sh` with `PILA_OUTPUT` set to the monitor under the pointer.
   Every action is listed under [Actions](#actions) below.
