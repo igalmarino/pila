@@ -28,6 +28,19 @@ pub struct KeyboardConfig {
     pub numlock: bool,
 }
 
+impl KeyboardConfig {
+    /// Whether `other` makes the same keymap (and Num Lock on it): only key
+    /// repeat, if anything, differs.
+    pub fn same_keymap(&self, other: &KeyboardConfig) -> bool {
+        let without_repeat = |kb: &KeyboardConfig| KeyboardConfig {
+            repeat_delay: 0,
+            repeat_rate: 0,
+            ..kb.clone()
+        };
+        without_repeat(self) == without_repeat(other)
+    }
+}
+
 /// `[keyboard]` as written.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]

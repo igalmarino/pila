@@ -188,7 +188,13 @@ impl Pila {
             self.queue_redraw();
             self.measure_panel_texts();
         }
-        if old.keyboard != self.config.keyboard {
+        if old.keyboard.same_keymap(&self.config.keyboard) {
+            // Repeat alone: the keymap, and the locks on in it, stay.
+            if let Some(keyboard) = self.seat.get_keyboard() {
+                let kb = &self.config.keyboard;
+                keyboard.change_repeat_info(kb.repeat_rate, kb.repeat_delay);
+            }
+        } else {
             self.apply_keyboard_config();
         }
         // Hiding when typing is read when a key comes.

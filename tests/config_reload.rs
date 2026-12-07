@@ -628,6 +628,41 @@ fn num_lock_stays_on_when_the_keymap_changes() {
     });
 }
 
+/// A reload that changes only key repeat keeps the keymap, and with it
+/// the locks on (Caps Lock), which a new keymap would turn off.
+#[test]
+fn a_repeat_change_keeps_the_keymap_and_its_locks() {
+    let mut pila = TestPila::with_config("[keyboard]\nlayout = \"us\"\n");
+    let client = pila.client();
+    client.window("a").create();
+    pila.wait_focus("a");
+    pila.key("Caps_Lock");
+    client.wait("Caps Lock on", |s| caps_lock_on(s) == Some(true));
+    pila.write_config("[keyboard]\nlayout = \"us\"\nrepeat-rate = 40\n");
+    pila.wait_log("config reloaded");
+    client.clear_events();
+    client.window("b").create();
+    pila.wait_focus("b");
+    client.wait("told the modifiers", |s| caps_lock_on(s).is_some());
+    client.roundtrip();
+    assert_eq!(
+        caps_lock_on(&client.lock()),
+        Some(true),
+        "Caps Lock turned off"
+    );
+}
+
+/// Lock, Caps Lock in the keymaps Pila makes.
+const CAPS_LOCK: u32 = 2;
+
+/// Whether the client's last modifiers event has Caps Lock on.
+fn caps_lock_on(s: &common::client::Shared) -> Option<bool> {
+    s.events.iter().rev().find_map(|e| match e {
+        common::client::Ev::Modifiers { locked, .. } => Some(locked & CAPS_LOCK != 0),
+        _ => None,
+    })
+}
+
 /// How many "Config reloaded" notifications `pila` has sent.
 fn reload_notices(pila: &TestPila) -> usize {
     pila.log().matches("summary=\"Config reloaded\"").count()

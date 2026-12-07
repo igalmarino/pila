@@ -90,7 +90,8 @@ Key flows and invariants:
     (`notifications.rs`) on a dedicated thread using `[environment]`'s `DBUS_SESSION_BUS_ADDRESS`
     (or Pila's), logging once if no bus/daemon is present and retrying on later notifications.
   - *Applying changes:* `apply_config` updates keyboard (`set_xkb_config`, re-enabling Num Lock via
-    `state::lock_num_lock` since a new keymap resets locks), rules (`refresh_rule_props`),
+    `state::lock_num_lock` since a new keymap resets locks; a change of key repeat alone,
+    `KeyboardConfig::same_keymap`, keeps the keymap and its locks and only changes the repeat), rules (`refresh_rule_props`),
     workspace count (`apply_workspace_count`), `[input]` on connected devices
     (`UdevData::apply_input_config`), and `[[output]]` (`Pila::apply_outputs` →
     `backend::apply_output_config` with `use_mode`; nested applies only `scale`; then `fit_to_outputs`, and `Pila::outputs.overrides`

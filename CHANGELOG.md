@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a config reload that changed only `[keyboard]`'s key repeat made a new keymap,
+  which turned Caps Lock (and Num Lock, without `numlock = true`) off and sent every app the
+  keymap again; it changes the repeat alone now.
+
 - **Fixed:** `[keyboard]`'s `repeat-delay` and `repeat-rate` took any number: a negative one
   went to apps as is, and a huge rate made a held binding with `repeat` run as fast as Pila
   could. They're checked now: 0 to 10000 ms, and 0 to 1000 a second.
