@@ -525,7 +525,8 @@ def caption_filters(items, height):
                  f"if(gt(t,{b - fade:.3f}),({b:.3f}-t)/{fade},1))")
         text = c["caption"].replace("\\", "\\\\").replace(":", "\\:").replace("'", "’")
         filters.append(
-            f"drawtext=font='{FONT}':text='{text}':fontsize={size}:fontcolor=white"
+            # expansion=none: a % in a caption is shown, not expanded.
+            f"drawtext=font='{FONT}':text='{text}':expansion=none:fontsize={size}:fontcolor=white"
             f":box=1:boxcolor=black@0.55:boxborderw={size // 2}"
             f":x=(w-text_w)/2:y=h-text_h-{round(height * 0.07)}"
             # A caption of two lines: each one centered, a line apart.

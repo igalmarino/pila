@@ -90,6 +90,8 @@ class Connection:
             while len(self.buf) >= 8:
                 obj, word = struct.unpack("<II", self.buf[:8])
                 size, opcode = word >> 16, word & 0xFFFF
+                if size < 8:
+                    raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
                 if len(self.buf) < size:
                     break
                 body, self.buf = self.buf[8:size], self.buf[size:]

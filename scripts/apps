@@ -597,7 +597,16 @@ class Workload:
                    f"a prompt for {prompt and prompt['capture_permission']['shown']['executable']}")
 
     def run_noctalia(self):
-        """Noctalia with resources/noctalia.toml (module docs)."""
+        """Noctalia with resources/noctalia.toml (module docs), stopped
+        however its steps end: a failed step or an early return left it
+        running past the Pila it was drawing on."""
+        try:
+            return self.noctalia_steps()
+        finally:
+            self.stop_noctalia()
+
+    def noctalia_steps(self):
+        """run_noctalia's steps."""
         self.mark(f"{self.app} begin")
         home = os.environ["HOME"]
         self.move(960, 540)

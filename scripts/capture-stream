@@ -58,6 +58,8 @@ def events(deadline=None):
         while len(buf) >= 8:
             obj, word = struct.unpack("<II", buf[:8])
             size, opcode = word >> 16, word & 0xFFFF
+            if size < 8:
+                raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
             if len(buf) < size:
                 break
             body, buf = buf[8:size], buf[size:]

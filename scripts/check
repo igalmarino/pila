@@ -115,13 +115,18 @@ if [ "${1:-}" = "--workload" ]; then
     }
     # A step that fails ends the scenarios (set -e): say which, and quit pila
     # all the same, or it would wait there until someone quits it.
+    # The scenarios' temporary directories go too.
     set -E
     failed_line=
+    bar_dir=
+    shell_dir=
     trap 'failed_line=$LINENO' ERR
     trap 'status=$?
         if [ "$status" -ne 0 ]; then
             mark "workload failed: line ${failed_line:-?} exited with $status"
         fi
+        [ -z "$bar_dir" ] || rm -rf "$bar_dir"
+        [ -z "$shell_dir" ] || rm -rf "$shell_dir"
         quit_pila' EXIT
 
     terminal=
