@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** the Noctalia preset let only `/usr/bin/noctalia` capture without a prompt; Nix's
+  package, in its store, is allowed too.
+
 - **Fixed:** a sandboxed app making session after session (xdg-session-management) could push
   every other app's saved windows out of the 256 sessions Pila keeps. Its own go first now, and
   it keeps 32 at most.

@@ -2,7 +2,8 @@
 # launcher, on-screen display, lock screen and idle actions take the place of
 # Pila's default tools (swaybg, waybar, mako, fuzzel, swayidle and swaylock).
 #
-# Install Noctalia (Arch: `pacman -S noctalia`), then copy this file:
+# Install Noctalia (your distribution's package noctalia, or its own
+# installer), then copy this file:
 #
 #   cp /usr/share/doc/pila/noctalia.toml ~/.config/pila/config.toml
 #
@@ -77,6 +78,11 @@ title-bar = true
 # With `[permissions] enforce = true`, Noctalia captures without a prompt: its
 # screenshots, and the picture of the desktop its lock screen takes each time
 # the session locks (a prompt would come up just then).
+# Where packages put it; Nix's in its store. Installed somewhere else, add
+# a rule of the same kind with its path (`command -v noctalia`).
 [[permission]]
 executable = "/usr/bin/noctalia"
+access = "allow"
+[[permission]]
+executable = "/nix/store/*/bin/noctalia"
 access = "allow"

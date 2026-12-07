@@ -1629,6 +1629,16 @@ fn the_noctalia_preset_puts_noctalia_in_the_default_tools_place() {
         ),
         crate::permissions::Decision::Allow
     );
+    // Nix's package, in the store, root's; not any `noctalia` the user can
+    // write.
+    let decide = |exe| {
+        crate::permissions::evaluate(&config.permission_rules, &Default::default(), Some(exe))
+    };
+    assert_eq!(
+        decide("/nix/store/0123abcd-noctalia-4.1/bin/noctalia"),
+        crate::permissions::Decision::Allow
+    );
+    assert_ne!(decide("/home/me/bin/noctalia"), crate::permissions::Decision::Allow);
     // Noctalia's colors, where its template writes them (the file's own
     // comment, and `the_noctalia_colors_template_sets_every_color`).
     let preset: ConfigFile = toml::from_str(include_str!("../../resources/noctalia.toml")).unwrap();
