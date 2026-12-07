@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a panel's menu opened while an input method was active, closed by focusing another
+  window, could keep the pointer until the panel destroyed it: the next click went to it.
+
 - **Fixed:** a window its app unmapped while you resized it from a top or left edge, then mapped
   again, jumped back on each redraw to where that resize had anchored it.
 

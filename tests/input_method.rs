@@ -758,6 +758,11 @@ fn a_panels_menu_opened_while_typing_closes_when_the_focus_moves() {
     other.window("b").create();
     pila.wait_focus("b");
     panel.wait_surface_closed(menu);
+    // Its pointer grab ends with it, though the panel keeps its popup
+    // objects: no pointer event spent ending it, no click taken by it.
+    pila.wait("the menu's pointer grab over", |s| {
+        s["pointer"]["grab"].is_null()
+    });
     app.roundtrip();
     assert!(
         !app.surface_data(tip, |s| s.closed),

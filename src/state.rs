@@ -1090,8 +1090,10 @@ impl Pila {
         // panel's, while the keyboard is on a window): its grab knows its
         // popups, and the focused surface's aren't its.
         if std::mem::take(&mut self.input.menu_pointer_only) && pointer_grab {
-            if let Some(menu) = self.input.menu_grab.as_mut().filter(|m| !m.has_ended()) {
+            if let Some(mut menu) = self.input.menu_grab.take().filter(|m| !m.has_ended()) {
                 menu.ungrab(PopupUngrabStrategy::All);
+                // Ended now, as below, not at the next pointer event.
+                self.end_finished_popup_grab();
                 return;
             }
         }
