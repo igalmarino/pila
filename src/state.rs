@@ -1299,8 +1299,9 @@ impl Pila {
             // It follows the pointer at once, no animation in the way.
             self.without_geometry_animation(|state| state.set_fill_state(window, false, false));
             // Keep the grab point on the title bar if pila draws one,
-            // otherwise near the top of the client's own.
-            let y_offset = if decoration::is_ssd(window) {
+            // otherwise near the top of the client's own (or of a window a
+            // rule draws without one).
+            let y_offset = if decoration::layout_offset(window, false) > 0 {
                 -decoration::TITLE_BAR_HEIGHT / 2
             } else {
                 CASCADE_STEP / 2

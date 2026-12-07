@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a window that a rule draws without a title bar (`title-bar = false`), dragged out
+  of maximized or fullscreen with Mod, came back with its top below the pointer, which then held
+  it from outside.
+
 - **Fixed:** a click outside the window menu that closed it still sent its release, without the
   press, to the window under the pointer.
 

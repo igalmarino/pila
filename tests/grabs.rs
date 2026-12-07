@@ -770,6 +770,43 @@ fn dragging_a_maximized_window_restores_it_under_the_pointer() {
     pila.release("left");
 }
 
+/// One a rule draws without a title bar, dragged out of maximized by Mod,
+/// comes back under the pointer too, not with the pointer above its top
+/// where a title bar would be.
+#[test]
+fn a_maximized_window_without_a_title_bar_restores_under_the_pointer() {
+    let mut pila = TestPila::with_config("[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n");
+    let client = pila.client();
+    client
+        .window("a")
+        .size(400, 300)
+        .decorations(Decorations::Server)
+        .create();
+    pila.wait_focus("a");
+    pila.combo("Super+m");
+    pila.wait("maximized", |s| {
+        window_in(s, "a").unwrap()["geometry"]["w"] == 1280
+    });
+    pila.move_to(640.0, 5.0);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.move_by(0.0, 100.0);
+    pila.wait("restored", |s| {
+        window_in(s, "a").unwrap()["maximized"] == false
+    });
+    pila.settle();
+    let (x, y, w, h) = pila.geometry("a");
+    let (px, py) = (640, 105);
+    assert!(
+        (x..x + w).contains(&px) && (y..y + h).contains(&py),
+        "the pointer at {:?} is outside {:?}",
+        (px, py),
+        (x, y, w, h)
+    );
+    pila.release("left");
+    pila.key_release("Super");
+}
+
 /// A maximized window pressed on its title bar and moved a few pixels (a
 /// click that slipped) stays maximized: it's restored only past
 /// `RESTORE_DISTANCE`.
