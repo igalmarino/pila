@@ -477,8 +477,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
             .change_current_state(None, None, None, Some(loc));
         // Rotated a quarter turn, width and height swap.
         let width = crate::scale::logical_width(&surface.output, transform, scale);
-        // Left out of the config, it goes off (`adaptive-sync`'s default).
-        vrr.push((id, config.adaptive_sync.unwrap_or(false)));
+        // Left out of the config, it goes off.
+        vrr.push((id, config.adaptive_sync()));
         if !surface.enabled() {
             continue;
         }

@@ -42,6 +42,11 @@ impl OutputConfig {
         self.enabled.unwrap_or(true)
     }
 
+    /// Whether it asks for adaptive sync: only if set on (see `scale`).
+    pub fn adaptive_sync(&self) -> bool {
+        self.adaptive_sync.unwrap_or(false)
+    }
+
     /// A section with nothing set: the defaults.
     pub fn named(name: &str) -> Self {
         OutputConfig {
