@@ -498,6 +498,16 @@ impl CrtcState {
         }
     }
 
+    /// The CRTC took a new mode: its state starts over, but for a commit
+    /// still on its way, whose vblank is still waited for (`reset_with`),
+    /// and taken for what it is (a gamma ramp's isn't a frame's).
+    fn remodeled(&self, now: std::time::Instant) -> Self {
+        Self {
+            gamma_in_flight: self.gamma_in_flight,
+            ..Self::reset_with(self.frame_pending, now)
+        }
+    }
+
     /// A commit (a frame, or a gamma ramp) was queued at `at` (monotonic):
     /// its page flip event is waited for.
     fn committed(&mut self, at: Duration) {
@@ -1858,6 +1868,20 @@ mod tests {
         use smithay::backend::allocator::format::has_alpha;
         assert!(!has_alpha(COLOR_FORMATS[0]), "{:?}", COLOR_FORMATS[0]);
         assert!(!has_alpha(COLOR_FORMATS[1]), "{:?}", COLOR_FORMATS[1]);
+    }
+
+    /// A gamma ramp still on its way when the mode changes: its vblank is
+    /// still a gamma ramp's, not counted as a frame shown.
+    #[test]
+    fn a_gamma_ramp_on_its_way_through_a_mode_change_stays_one() {
+        let mut state = CrtcState::default();
+        state.committed(Duration::from_secs(1));
+        state.gamma_in_flight = true;
+        let state = state.remodeled(std::time::Instant::now());
+        assert!(state.frame_pending && state.gamma_in_flight);
+        assert!(state.first_frame && state.committed_at.is_none());
+        let state = CrtcState::default().remodeled(std::time::Instant::now());
+        assert!(!state.frame_pending && !state.gamma_in_flight);
     }
 
     #[test]

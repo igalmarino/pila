@@ -487,7 +487,9 @@ Key flows and invariants:
     counted the frame in its damage tracker (a failed render) or its swapchain (a failed queue), so the retry draws whole. Per-CRTC runtime state (`CrtcState`) always resets wholesale via `CrtcState::default`
     on `OutputSurface::crtc_cleared`, `crtc_set_up`, and `ActivateSession` (there
     `CrtcState::reset_with`: a frame Smithay still has on its way, its page flip event not read
-    yet, stays `frame_pending`, else the next frame would be queued behind it and freeze). CRTC setup
+    yet, stays `frame_pending`, else the next frame would be queued behind it and freeze; and on a
+    mode change, `CrtcState::remodeled`: whatever commit is on its way, a gamma ramp's still taken for
+    one, not counted as a frame shown). CRTC setup
     (`enable_output`, `set_output_power`) uses `initialize_with_fallback` (up to 8 tries along
     `fallback_order`: lower refresh, then smaller modes, never interlaced, but after an interlaced
     mode the progressive one of its size and rate; the mode itself from `pick_mode`, progressive
