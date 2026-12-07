@@ -125,20 +125,30 @@ pub fn path(name: &str) -> Option<PathBuf> {
 }
 
 /// Write `text` to `path` whole or not at all, readable by the user alone.
+/// Through a temporary file of its own (by process and write: two Pilas
+/// can share the state directory, a TTY run beside the login session),
+/// removed if anything fails.
 pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let temporary = path.with_extension("json.tmp");
-    let mut file = std::fs::OpenOptions::new()
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = path.with_extension(format!("json.{}.{write}.tmp", std::process::id()));
+    let written = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
-        .open(&temporary)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&temporary, path)
+        .open(&temporary)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, path)
+        });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written
 }
 
 /// 128 random bits, in hex: an id that is a secret (`None`, logged, if
@@ -171,5 +181,44 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A write that fails (here its rename: a directory where the file
+    /// goes) leaves no temporary file behind.
+    #[test]
+    fn a_failed_write_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("pila-state-failed-{}", std::process::id()));
+        let path = dir.join("grants.json");
+        std::fs::create_dir_all(path.join("in the way")).unwrap();
+        assert!(write(&path, "text").is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(left, ["grants.json"], "only the directory in the way");
+    }
+
+    /// Two writes of the same file at once (two Pilas sharing the state
+    /// directory) each go through a temporary file of their own: whichever
+    /// is renamed last is the file, whole.
+    #[test]
+    fn writes_at_once_each_have_their_own_temporary_file() {
+        let dir = std::env::temp_dir().join(format!("pila-state-at-once-{}", std::process::id()));
+        let path = dir.join("grants.json");
+        let texts: Vec<String> = (0..8).map(|i| i.to_string().repeat(100_000)).collect();
+        std::thread::scope(|scope| {
+            for text in &texts {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..20 {
+                        write(path, text).unwrap();
+                    }
+                });
+            }
+        });
+        let kept = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(texts.contains(&kept), "a mix of writes");
     }
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** two Pilas sharing the state directory (a TTY run beside the login session) saving
+  the same file at once (remembered shares, app shortcuts) could fail or lose a save, and a save
+  that failed left a `.json.tmp` file behind.
+
 - **Fixed:** with the overview open on monitors of different scales, each one's frame threw
   away the titles the other had drawn, which were then drawn again on its next frame.
 
