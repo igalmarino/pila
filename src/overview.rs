@@ -628,18 +628,20 @@ impl Pila {
             crate::animation::log_overview_glide(false);
             self.overview.closing = Some(slots);
         } else {
-            self.overview_closed(&slots);
+            self.overview_closed();
         }
         self.queue_redraw();
         self.refresh_pointer_focus();
     }
 
-    /// Done closing: what was kept for it goes.
-    fn overview_closed(&mut self, slots: &[Slot]) {
+    /// Done closing: what was kept for it goes, the textures of every
+    /// window it drew too (not only its places': a modal dialog drawn over
+    /// its window's, one a filter left out), but those animating.
+    fn overview_closed(&mut self) {
         *self.overview.buffers.borrow_mut() = Buffers::default();
-        for slot in slots {
-            if !self.window_animates(&slot.window) {
-                crate::animation::clear_textures(slot.window.user_data());
+        for window in self.all_windows() {
+            if !self.window_animates(window) {
+                crate::animation::clear_textures(window.user_data());
             }
         }
     }
@@ -669,8 +671,8 @@ impl Pila {
     pub(crate) fn end_finished_overview(&mut self, now: std::time::Duration) {
         if self.overview.glide.as_ref().is_some_and(|g| g.done(now)) {
             self.overview.glide = None;
-            if let Some(slots) = self.overview.closing.take() {
-                self.overview_closed(&slots);
+            if self.overview.closing.take().is_some() {
+                self.overview_closed();
             }
         }
     }
@@ -678,8 +680,8 @@ impl Pila {
     /// Stop gliding at once (the session locked, `drop_animations`).
     pub(crate) fn stop_overview_glide(&mut self) {
         self.overview.glide = None;
-        if let Some(slots) = self.overview.closing.take() {
-            self.overview_closed(&slots);
+        if self.overview.closing.take().is_some() {
+            self.overview_closed();
             self.queue_redraw();
         }
     }

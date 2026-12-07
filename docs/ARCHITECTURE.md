@@ -1307,7 +1307,8 @@ Key flows and invariants:
     `[animations] overview` (`Overview::glide`, `overview_shown`, `Overview::closing`,
     `end_finished_overview`, `overview_closed`), counted in `animating`/`animations_held` and
     stopped by `drop_animations`. Closing, it's closed to input at once while the windows glide
-    back. The lock closes it, and it doesn't open while locked. Exposed in state dump via `overview_json`.
+    back; closed, every window not animating lets go of the texture it was drawn into
+    (`overview_closed`: a modal dialog drawn over its window's place, one a filter left out). The lock closes it, and it doesn't open while locked. Exposed in state dump via `overview_json`.
     A toggle by the hot corner that took effect (the overview's open state changed: a modal panel
     may still refuse it) starts a ripple (`Ripple`, `[animations] hot-corner`): an accent ring
     growing from the corner and fading, `SceneRipple` in `Scene::ripple`, drawn by a pixel shader

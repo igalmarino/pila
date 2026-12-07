@@ -401,6 +401,45 @@ fn outputs_of_different_scales_keep_their_titles_drawn() {
     );
 }
 
+/// Closed, the overview keeps no window drawn into a texture for it, a
+/// modal dialog drawn over its window's place included.
+#[test]
+fn closing_keeps_no_windows_texture() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").size(600, 400).create();
+    pila.wait_focus("parent");
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(parent);
+    client
+        .window("dialog")
+        .size(200, 120)
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    open(&mut pila);
+    pila.wait("both drawn into textures", |s| {
+        ["parent", "dialog"]
+            .iter()
+            .all(|w| window_in(s, w).unwrap()["animation_textures"] != 0)
+    });
+    action(&pila, &["overview"]);
+    pila.wait("closed", |s| s["overview"]["open"] == false);
+    let state = pila.settle();
+    for name in ["parent", "dialog"] {
+        assert_eq!(
+            window_in(&state, name).unwrap()["animation_textures"],
+            0,
+            "{name}"
+        );
+    }
+}
+
 /// A modal dialog goes with its window: no place of its own, drawn over
 /// its window's, which is selected when the dialog has the focus. A dialog
 /// that isn't modal (a palette) keeps its own place.
