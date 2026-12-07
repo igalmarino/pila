@@ -87,7 +87,7 @@ for old in "$runtime"/pila-tty-portals "$runtime"/pila-tty-portals.*; do
     [ -d "$old" ] && [ -O "$old" ] || continue
     pid="$(cat "$old/pid" 2>/dev/null || true)"
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
-        rm -rf "$old"
+        rm -rf "$old" 2>/dev/null || true
     fi
 done
 portal_dir="$(mktemp -d "$runtime/pila-tty-portals.XXXXXX")"

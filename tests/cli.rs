@@ -677,6 +677,56 @@ fn scripts_tty_points_the_portal_to_pilas_backend() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// scripts/tty's portals directory is its own run's: another run's, on
+/// another VT, stays; a run that's gone (killed) has its removed, and a run
+/// removes its own as it ends.
+#[test]
+fn scripts_tty_leaves_another_runs_portal_directory_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("portals-runs");
+    for file in [
+        "resources/xdg/xdg-desktop-portal/pila-portals.conf",
+        "resources/portals/pila.portal",
+    ] {
+        std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+        std::fs::copy(
+            format!("{}/{file}", env!("CARGO_MANIFEST_DIR")),
+            dir.join(file),
+        )
+        .unwrap();
+    }
+    let fake = dir.join("fake-pila");
+    std::fs::write(
+        &fake,
+        "#!/bin/sh\nprintf %s \"$XDG_DESKTOP_PORTAL_DIR\" > \"$XDG_RUNTIME_DIR/its-dir\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&fake);
+    let live = dir.join("pila-tty-portals.live");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("pid"), format!("{}\n", std::process::id())).unwrap();
+    let dead = dir.join("pila-tty-portals.dead");
+    std::fs::create_dir_all(&dead).unwrap();
+    // Above any pid_max.
+    std::fs::write(dead.join("pid"), "999999999\n").unwrap();
+    let out = copied_script(&dir, "tty")
+        .env("PILA_BIN", &fake)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(live.join("pid").exists(), "another run's directory was removed");
+    assert!(!dead.exists(), "a gone run's directory was left");
+    let its = std::fs::read_to_string(dir.join("its-dir")).unwrap();
+    assert!(its.contains("pila-tty-portals."), "{its}");
+    assert!(!std::path::Path::new(&its).exists(), "its own was left: {its}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn scripts_check_refuses_an_option_it_doesnt_know() {
     let dir = scripts_copy("option");
