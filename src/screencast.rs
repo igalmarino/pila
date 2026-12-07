@@ -323,8 +323,9 @@ impl Pila {
             }
             Request::ConfigureShortcuts { session } => self.configure_app_shortcuts(session),
             Request::DbusInhibitors(inhibitors) => self.set_dbus_inhibitors(inhibitors),
-            // Told the idle notifier with this iteration's input.
-            Request::UserActivity => self.input_activity = true,
+            // Told the idle notifier with this iteration's input. Not while
+            // locked: an app would keep a locked screen awake.
+            Request::UserActivity => self.input_activity |= !self.is_locked(),
             Request::ScreenSaverActive { reply } => reply.send(self.is_locked()),
             Request::Screenshot { shot } => self.portal_screenshot(shot),
             Request::Close { session } => {

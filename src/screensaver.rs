@@ -15,7 +15,8 @@
 //! crashes doesn't keep the session awake; one that leaves before its call
 //! is served keeps none either (`still_on_the_bus`; the event loop is told
 //! of a cookie only once that's checked). A connection holds at
-//! most `MAX_PER_APP` cookies. If another program has the
+//! most `MAX_PER_APP` cookies, all of them `MAX_HELD`, and an app name or reason
+//! is kept to its first `MAX_TEXT` characters. If another program has the
 //! name, it's theirs, and nothing is left at the paths either.
 
 use std::{
@@ -31,6 +32,21 @@ use crate::{portal::Request, sync::Locked};
 /// The most cookies one connection holds at once: an app keeps one or two
 /// (a video, a call), and no app grows the map without end.
 pub const MAX_PER_APP: usize = 32;
+
+/// The most cookies all connections hold together: a program can open
+/// connection after connection.
+pub const MAX_HELD: usize = 256;
+
+/// The most characters of an inhibitor's app name and reason kept.
+const MAX_TEXT: usize = 256;
+
+/// `text`, cut to its first `MAX_TEXT` characters.
+fn cut_short(mut text: String) -> String {
+    if let Some((end, _)) = text.char_indices().nth(MAX_TEXT) {
+        text.truncate(end);
+    }
+    text
+}
 
 /// The name apps call.
 pub const BUS_NAME: &str = "org.freedesktop.ScreenSaver";
@@ -104,6 +120,8 @@ impl ScreenSaver {
         let Some(owner) = header.sender() else {
             return Err(fdo::Error::Failed("no sender".into()));
         };
+        let (application_name, reason_for_inhibit) =
+            (cut_short(application_name), cut_short(reason_for_inhibit));
         let cookie = {
             let mut cookies = self.cookies.locked();
             let its_own = cookies
@@ -119,6 +137,16 @@ impl ScreenSaver {
                 );
                 return Err(fdo::Error::LimitsExceeded(format!(
                     "at most {MAX_PER_APP} inhibitors per connection"
+                )));
+            }
+            if cookies.held.len() >= MAX_HELD {
+                warn!(
+                    app = application_name,
+                    max = MAX_HELD,
+                    "idle: apps asked for too many inhibitors"
+                );
+                return Err(fdo::Error::LimitsExceeded(format!(
+                    "at most {MAX_HELD} inhibitors in all"
                 )));
             }
             let cookie = cookies.next();
@@ -242,8 +270,13 @@ pub async fn serve(connection: &zbus::Connection, send: calloop::channel::Sender
     let spawned = std::thread::Builder::new()
         .name("pila-screensaver".into())
         .spawn(move || zbus::block_on(watch_departures(departures, cookies)));
+    // Unwatched, an app's cookies would outlive it: not served then.
     if let Err(err) = spawned {
-        warn!(?err, "idle: can't watch the session bus");
+        warn!(
+            ?err,
+            "idle: can't watch the session bus; not serving org.freedesktop.ScreenSaver"
+        );
+        withdraw(connection.object_server()).await;
     }
 }
 

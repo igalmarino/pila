@@ -293,6 +293,75 @@ fn a_dbus_simulate_user_activity_counts_as_activity() {
     client.wait_logged("idle", "Resumed");
 }
 
+/// While the session is locked it doesn't: an app can't keep a locked
+/// screen awake (the monitors on) with it.
+#[test]
+fn a_dbus_simulate_user_activity_doesnt_count_while_locked() {
+    let (mut pila, bus, client) = on_a_bus();
+    let app = app_on(&bus);
+    let cookie = inhibit(&app, "/org/freedesktop/ScreenSaver");
+    uninhibit(&app, "/org/freedesktop/ScreenSaver", cookie);
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    locker.lock_surface(&lock, "HEADLESS-1", [0, 0, 0, 255]);
+    locker.wait_logged("lock", "Locked");
+    let _n = idle_notification(&client);
+    client.wait_logged("idle", "Idled");
+    screensaver_call(&app, "SimulateUserActivity", &()).unwrap();
+    pila.stays("still idle", Duration::from_millis(300), |_| true);
+    client.roundtrip();
+    assert!(
+        !client.has_logged("idle", "Resumed"),
+        "{:?}",
+        client.logged("idle")
+    );
+}
+
+/// All apps together hold at most `MAX_HELD` cookies (each connection
+/// `MAX_PER_APP`): one app connecting again and again can't add more.
+#[test]
+fn dbus_apps_together_hold_a_limited_number_of_inhibits() {
+    let (mut pila, bus, _client) = on_a_bus();
+    let (per_app, max) = (pila::screensaver::MAX_PER_APP, pila::screensaver::MAX_HELD);
+    let apps: Vec<_> = (0..max / per_app).map(|_| app_on(&bus)).collect();
+    for app in &apps {
+        for _ in 0..per_app {
+            inhibit(app, "/org/freedesktop/ScreenSaver");
+        }
+    }
+    pila.wait("every cookie listed", |s| {
+        s["idle_inhibitors"].as_array().map(Vec::len) == Some(max)
+    });
+    let one_more = app_on(&bus);
+    let refused = screensaver_call(&one_more, "Inhibit", &("Firefox", "one too many"));
+    assert!(
+        matches!(&refused, Err(zbus::Error::FDO(err)) if matches!(**err, zbus::fdo::Error::LimitsExceeded(_))),
+        "not refused: {refused:?}"
+    );
+}
+
+/// An inhibitor's app name and reason are kept at most 256 characters
+/// long: an app can't fill Pila's memory, or `pila msg`, with them.
+#[test]
+fn a_dbus_inhibitors_texts_are_cut_short() {
+    let (mut pila, bus, _client) = on_a_bus();
+    let app = app_on(&bus);
+    // Served once an inhibit gets through.
+    let cookie = inhibit(&app, "/org/freedesktop/ScreenSaver");
+    uninhibit(&app, "/org/freedesktop/ScreenSaver", cookie);
+    let long = "é".repeat(100_000);
+    screensaver_call(&app, "Inhibit", &(long.as_str(), long.as_str())).unwrap();
+    let state = pila.wait("listed", |s| {
+        s["idle_inhibitors"].as_array().map(Vec::len) == Some(1)
+    });
+    let listed = &state["idle_inhibitors"][0];
+    for field in ["app", "reason"] {
+        let text = listed[field].as_str().unwrap();
+        assert_eq!(text.chars().count(), 256, "{field}");
+        assert!(long.starts_with(text));
+    }
+}
+
 /// `GetActive` answers whether the screen is locked.
 #[test]
 fn the_dbus_screensaver_is_active_while_the_session_is_locked() {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** an app calling `org.freedesktop.ScreenSaver`'s `SimulateUserActivity` kept a locked
+  screen awake; it counts only while unlocked now. Apps together hold at most 256 idle
+  inhibitors over D-Bus, and an inhibitor's app name and reason are kept to 256 characters.
+
 - **Fixed:** a remembered screen share was restored for an app that now asked for another kind
   of source (an output for one asking for windows only), and one remembered until revoked,
   restored by an app asking to keep it only while it runs, stayed on disk.

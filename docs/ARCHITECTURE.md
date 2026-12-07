@@ -2093,7 +2093,8 @@ Key flows and invariants:
   program that has it already keeps it, the interface taken off both paths again (`withdraw`)).
   Pila's connections to the bus share `session_bus::TIMEOUT` (`session_bus::builder`), and
   follow names' owners with `session_bus::name_owner_changes`. `SimulateUserActivity` sets `input_activity`
-  (`portal::Request::UserActivity`), and `GetActive` asks the event loop whether the session is
+  (`portal::Request::UserActivity`), but not while locked (an app would keep a locked screen
+  awake), and `GetActive` asks the event loop whether the session is
   locked (`portal::Request::ScreenSaverActive`); the rest of the interface isn't served. A cookie counts
   wherever its app is (no surface) but not while locked; only the app that got it can give
   it back, and an app's cookies go when it leaves the bus (`NameOwnerChanged`, on a thread of
@@ -2101,8 +2102,9 @@ Key flows and invariants:
   asks the bus whether the caller is still there once the cookie is in, and drops it if not
   (`still_on_the_bus`). Until that answer the cookie is unconfirmed (`Held.confirmed`): in, so
   the leaving finds it, but left out of what the event loop is told (`changed`, which another
-  app's call may run meanwhile), so dropping it tells the event loop nothing. A connection holds at most `screensaver::MAX_PER_APP` cookies, the
-  next refused with `LimitsExceeded`. The event loop gets the list of holders (`portal::Request::DbusInhibitors`) on
+  app's call may run meanwhile), so dropping it tells the event loop nothing. A connection holds at most `screensaver::MAX_PER_APP` cookies, all
+  of them `screensaver::MAX_HELD`, the next refused with `LimitsExceeded`; an app name or reason
+  is kept to its first 256 characters. The event loop gets the list of holders (`portal::Request::DbusInhibitors`) on
   each change. `pila msg idle-inhibitors` (`Pila::ipc_idle_inhibitors`) lists the holders and
   the visible surfaces whose inhibitor counts. A new input path
   must go through `process_input_event` (or set `input_activity`) to count as activity.
