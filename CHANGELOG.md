@@ -13,6 +13,9 @@
   which then couldn't when you came back, was still reported on to the tool that asked and to
   `pila msg`; it's reported off.
 
+- **Fixed:** a device tagged `ID_INPUT_POINTINGSTICK=0` by a udev rule or hwdb entry (saying it
+  isn't one) took `[input.trackpoint]` all the same.
+
 - **Fixed:** a monitor whose EDID has a second, empty name or serial descriptor lost the first
   one's: it was named by its product code (in `[[output]]` names, `pila msg outputs`).
 

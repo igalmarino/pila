@@ -56,7 +56,10 @@ fn is_pointing_stick(device: &libinput::Device) -> bool {
     // the context `udev_device` asks for, and the crate takes a reference
     // of its own on what it returns.
     let udev = unsafe { device.udev_device() };
-    udev.is_some_and(|udev| udev.property_value("ID_INPUT_POINTINGSTICK").is_some())
+    // "1" when it is: a hwdb entry or rule may set it to "0" to say not.
+    udev.is_some_and(|udev| {
+        udev.property_value("ID_INPUT_POINTINGSTICK") == Some(std::ffi::OsStr::new("1"))
+    })
 }
 
 /// Apply `[input.touchpad]` or `[input.mouse]` to a device. Unset options
