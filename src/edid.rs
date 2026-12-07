@@ -80,8 +80,9 @@ pub fn parse(edid: &[u8]) -> Option<Monitor> {
             continue;
         }
         match descriptor[3] {
-            TAG_NAME => name = descriptor_text(descriptor),
-            TAG_SERIAL => serial = descriptor_text(descriptor),
+            // An empty one after leaves the first.
+            TAG_NAME => name = descriptor_text(descriptor).or(name),
+            TAG_SERIAL => serial = descriptor_text(descriptor).or(serial),
             // Laptop panels often have no name, and their part number here;
             // when there are two texts the first is the panel's maker.
             TAG_TEXT => text = descriptor_text(descriptor).or(text),
@@ -151,6 +152,14 @@ mod tests {
     fn of_two_texts_the_second_is_the_part_number() {
         let monitor = parse(&edid(0, &[(TAG_TEXT, "AUO"), (TAG_TEXT, "B140HAN")])).unwrap();
         assert_eq!(monitor.model, "B140HAN");
+    }
+
+    #[test]
+    fn an_empty_second_name_or_serial_leaves_the_first() {
+        let monitor = parse(&edid(0, &[(TAG_NAME, "27GL850"), (TAG_NAME, "")])).unwrap();
+        assert_eq!(monitor.model, "27GL850");
+        let monitor = parse(&edid(0, &[(TAG_SERIAL, "ABC123"), (TAG_SERIAL, " ")])).unwrap();
+        assert_eq!(monitor.serial.as_deref(), Some("ABC123"));
     }
 
     #[test]

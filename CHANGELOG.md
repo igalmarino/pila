@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a monitor whose EDID has a second, empty name or serial descriptor lost the first
+  one's: it was named by its product code (in `[[output]]` names, `pila msg outputs`).
+
 - **Fixed:** the Noctalia preset let only `/usr/bin/noctalia` capture without a prompt; Nix's
   package, in its store, is allowed too.
 
