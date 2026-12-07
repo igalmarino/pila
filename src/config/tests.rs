@@ -839,6 +839,14 @@ fn modes_pick_size_then_refresh() {
     assert_eq!(spec("2560x1440").pick(&modes, Some(2)), Some(1));
     assert_eq!(spec("1920x1080").pick(&modes, None), Some(2));
     assert_eq!(spec("800x600").pick(&modes, None), None);
+    // A refresh that isn't a number of Hz above 0 is an error, not a mode
+    // picked at random.
+    for bad in ["inf", "NaN", "0", "-60"] {
+        assert!(
+            ModeSpec::parse(&format!("1920x1080@{bad}")).is_err(),
+            "{bad}"
+        );
+    }
 }
 
 #[test]

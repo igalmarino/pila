@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an `[[output]]` `mode` with a refresh of `inf` or `NaN` picked a mode of that size at
+  random; it's an error now, as a refresh of 0 is.
+
 - **Fixed:** a `PILA_MOD` Pila couldn't read made it start with Alt as Mod on bare metal, instead
   of the defaults' Super (the error is still told).
 

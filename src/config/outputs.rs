@@ -96,7 +96,7 @@ impl ModeSpec {
                     .trim_end_matches("Hz")
                     .parse::<f64>()
                     .ok()
-                    .filter(|r| *r > 0.0)
+                    .filter(|r| r.is_finite() && *r > 0.0)
                     .ok_or_else(bad)?,
             ),
             None => None,

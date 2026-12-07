@@ -154,8 +154,9 @@ pub fn parse_output_spec(spec: &str) -> Result<OutputSpec, String> {
         Some(hz) => hz
             .parse::<f64>()
             .ok()
-            .filter(|hz| *hz > 0.0)
+            .filter(|hz| hz.is_finite())
             .map(|hz| (hz * 1000.0).round() as i32)
+            .filter(|mhz| *mhz > 0)
             .ok_or_else(|| format!("output {spec:?}: bad refresh {hz:?}"))?,
     };
     Ok(OutputSpec {
@@ -1552,6 +1553,13 @@ mod tests {
         assert_eq!((fixed.refresh_mhz, fixed.vrr), (75_000, false));
         assert!(parse_output_spec("A:800x600/vrr").is_err());
         assert!(parse_output_spec("A").is_err());
+        // A refresh of no millihertz (or none at all) is an error.
+        for bad in ["inf", "0.0001", "0"] {
+            assert!(
+                parse_output_spec(&format!("A:800x600@{bad}")).is_err(),
+                "{bad}"
+            );
+        }
         let monitor = parse_output_spec("A:800x600=GSM/27GL 850/ABC")
             .unwrap()
             .monitor;
