@@ -150,10 +150,12 @@ impl Pila {
     pub(crate) fn show_window(&mut self, window: &Window) {
         // A child that went with its parent comes back with it.
         let root = self.minimized_root(window);
-        if root != *window {
-            self.show_window(&root);
-            return;
-        }
+        self.show_minimized(&root);
+    }
+
+    /// `show_window` for the window the family is shown from: up through no
+    /// parents (in a cycle of X11 parents, each would lead to another).
+    fn show_minimized(&mut self, window: &Window) {
         let Some(index) = self.windows.minimized.iter().position(|w| w == window) else {
             return;
         };
@@ -168,22 +170,25 @@ impl Pila {
         self.keep_transients_above(window);
         for child in self.transient_children(window) {
             if went_with_parent(&child).get() {
-                self.show_window(&child);
+                self.show_minimized(&child);
             }
         }
     }
 
     /// The minimized window `window` went with, up through parents it went
-    /// with too; `window` itself if it was minimized on its own.
+    /// with too; `window` itself if it was minimized on its own. X11 parents
+    /// can make a cycle, so the walk remembers where it has been.
     pub(crate) fn minimized_root(&self, window: &Window) -> Window {
         let mut current = window.clone();
+        let mut seen = vec![current.clone()];
         while went_with_parent(&current).get() {
             let Some(parent) = self
                 .transient_parent(&current)
-                .filter(|p| p != window && self.is_minimized(p))
+                .filter(|p| !seen.contains(p) && self.is_minimized(p))
             else {
                 break;
             };
+            seen.push(parent.clone());
             current = parent;
         }
         current

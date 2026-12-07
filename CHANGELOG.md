@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an X11 app that made two of its minimized windows each other's parent
+  (`WM_TRANSIENT_FOR`) could hang Pila when one of their children was restored.
+
 ## 0.12.0 (2026-12-06)
 
 - **Added:** the overview shows each window's title under it, the selected one's on the accent

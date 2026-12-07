@@ -2851,6 +2851,55 @@ fn a_transient_x11_window_stays_above_its_parent() {
     wait_x_stacking_agrees(&mut pila, &x);
 }
 
+/// A family minimized together whose app then makes a cycle of
+/// `WM_TRANSIENT_FOR` among the children that went with it: restoring the
+/// youngest finds the window it went with without walking the cycle forever.
+#[test]
+fn restoring_a_minimized_x11_window_whose_ancestors_make_a_cycle_does_not_hang() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let set_parent = |child: u32, parent: u32| {
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                child,
+                AtomEnum::WM_TRANSIENT_FOR,
+                AtomEnum::WINDOW,
+                &[parent],
+            )
+            .unwrap();
+        x.conn.flush().unwrap();
+    };
+    let w = x.window("W", (400, 300), 0xff0000);
+    pila.wait_focus("W");
+    let p = x.window("P", (300, 200), 0x00ff00);
+    pila.wait_focus("P");
+    set_parent(p, w);
+    let g = x.window("G", (200, 150), 0x0000ff);
+    pila.wait_focus("G");
+    set_parent(g, p);
+    let h = x.window("H", (100, 100), 0xffff00);
+    pila.wait_focus("H");
+    set_parent(h, g);
+    pila.settle();
+    // W minimized: P, G and H go with it.
+    x.root_message(w, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]);
+    pila.wait("the family minimized", |s| {
+        ["W", "P", "G", "H"]
+            .iter()
+            .all(|name| x11_window(s, name).is_some_and(|w| w["minimized"] == true))
+    });
+    // P on G, G on P: a cycle among windows that went with their parent.
+    set_parent(p, g);
+    pila.settle();
+    x.root_message(h, "WM_CHANGE_STATE", [1, 0, 0, 0, 0]);
+    pila.wait("H back", |s| {
+        x11_window(s, "H").is_some_and(|w| w["minimized"] == false)
+    });
+}
+
 /// A parent and a dialog set on it (`WM_TRANSIENT_FOR`), modal from the start
 /// (`_NET_WM_STATE_MODAL` set before mapping) if `modal`; the dialog has the
 /// focus.
