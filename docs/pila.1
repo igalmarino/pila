@@ -75,7 +75,7 @@ Nothing is uploaded automatically.
 .PP
 .B pila\-check
 benchmarks and smoke-tests Pila on your hardware.
-Run from a spare TTY while no graphical session is active, it drives real programs for roughly a
+Run from a spare TTY (a graphical session can keep running on its own VT), it drives real programs for roughly a
 minute (windows, workspaces, screen capture, blur, fullscreen), prints PASS or FAIL per check along
 with frame times and monitor latency, and writes its log to
 .IR ~/.local/state/pila/pila\-tty.log .
@@ -210,7 +210,7 @@ Open a terminal.
 .B Mod+D
 Open the configured launcher (default:
 .BR fuzzel ;
-does nothing if not installed).
+a notification says so once if it isn't installed).
 .TP
 .B Mod
 Tap and release alone (with no other key, click, scroll, or gesture) to open the launcher.
@@ -460,7 +460,7 @@ when installed with
 .BR scripts/install ).
 Enabled in Noctalia's config, it writes
 .I ~/.config/pila/noctalia\-colors.toml
-each time Noctalia's palette changes, and the Noctalia config includes it.
+each time Noctalia's palette changes, and Pila's Noctalia config above includes it.
 .TP
 .I $XDG_RUNTIME_DIR/pila\-tools/
 Auto-generated configs for default tools (waybar, fuzzel, mako, swaylock, and swaybg's wallpaper),

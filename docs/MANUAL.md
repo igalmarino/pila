@@ -1108,8 +1108,9 @@ enabled—Pila makes it visible in three ways:
 - **IPC and custom Waybar module:** `pila msg captures` lists all active captures (program, target,
   and protocol) along with the most recently ended capture and how long ago it finished, so even a
   brief screenshot can still be identified afterward. To show active captures in a custom Waybar
-  module instead of the tray icon (displaying the app name in the accent color, full details in the
-  tooltip, and hiding itself when idle), add:
+  module instead of the tray icon (displaying `●` and the app's name, or the number of apps when
+  several capture, full details in the tooltip, and hiding itself when idle; style it in your
+  `style.css` as `#custom-pila-captures.capturing`), add:
 
 ```jsonc
 "modules-right": ["custom/pila-captures", ...],
@@ -1444,7 +1445,7 @@ sending even when everything passed. Run `pila-check --nested` to test inside a 
 | Config edits don't take effect | The saved file has an error, so Pila kept the last valid config. `pila msg config` or `pila --check-config` shows the exact line and error (notifications require a running notification daemon). |
 | Holding volume or brightness keys only steps once | Use table syntax with `repeat = true`: `"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", repeat = true }`. |
 | Volume, brightness, or media keys do nothing | Defaults use `wpctl` (`wireplumber`), `brightnessctl`, and `playerctl`. Install them or rebind the keys (e.g., `pactl` on PulseAudio). Media keys require an MPRIS-compatible player. Pila shows a one-time notification when a bound program is missing (default `autostart` tools are skipped quietly). |
-| `Mod+Shift+S` or `Mod+Ctrl+S` does nothing | Install `grim` (plus `slurp` and `wl-clipboard` for region capture). Pila notifies you if one is missing. |
+| `Mod+Shift+S` or `Mod+Ctrl+S` does nothing | Install `grim` (plus `slurp` and `wl-clipboard` for region capture). Pila notifies you of a missing `wl-copy`, or of `grim` on `Mod+Ctrl+S`; in the `Mod+Shift+S` pipeline a missing `grim` or `slurp` shows only in the log. |
 | Clicking links in the terminal does nothing | Install `xdg-utils` (provides `xdg-open`). |
 | No notifications from Pila | Make sure a notification daemon (such as `mako`) is running on the session bus; Pila logs once if none is found. |
 | Administrator password prompts fail (`pkexec` exits immediately) | Start a polkit authentication agent from `autostart` (see [Portals, polkit, and the keyring](#portals-polkit-and-the-keyring)). |

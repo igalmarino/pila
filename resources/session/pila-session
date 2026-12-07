@@ -36,7 +36,7 @@ set -euo pipefail
 pila="$(dirname "$(readlink -f "$0")")/pila"
 [ -x "$pila" ] || pila=pila
 
-# What Pila exports to systemd (SESSION_ENV in src/state.rs), taken back when
+# What Pila exports to systemd (SESSION_ENV in src/spawn.rs), taken back when
 # the session ends.
 session_env=(WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PILA_SOCKET)
 
