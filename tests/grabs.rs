@@ -825,6 +825,32 @@ fn a_new_press_of_the_moving_button_ends_the_move() {
     pila.release("left");
 }
 
+/// The same for a resize: a new press of its button, while held, ends it.
+#[test]
+fn a_new_press_of_the_resizing_button_ends_the_resize() {
+    let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
+    pila.move_to((x + w - 50) as f64, (y + h - 50) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.move_by(40.0, 30.0);
+    pila.wait("resized", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w + 40, h + 30)
+    });
+    pila.key_release("Super");
+    pila.press("right");
+    pila.wait("the resize ends", |s| s["pointer"]["grabbed"] == false);
+    client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
+    pila.move_by(50.0, 50.0);
+    pila.settle();
+    assert_eq!(
+        pila.geometry("a"),
+        (x, y, w + 40, h + 30),
+        "no longer resizing"
+    );
+    pila.release("right");
+}
+
 #[test]
 fn dragging_a_snapped_window_restores_its_size() {
     let (mut pila, _client, _, (_, _, w, _)) = one_window(Decorations::Server);

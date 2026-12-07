@@ -2,6 +2,7 @@
 use crate::Pila;
 use smithay::xwayland::xwm::ResizeEdge as X11ResizeEdge;
 use smithay::{
+    backend::input::ButtonState,
     desktop::Window,
     input::pointer::{
         AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent,
@@ -91,6 +92,9 @@ pub struct ResizeSurfaceGrab {
     /// Escape gave the window back its size: the rest of the drag resizes
     /// nothing.
     cancelled: bool,
+    /// The pointer moved since the grab started (`MoveSurfaceGrab::moved`):
+    /// only a press of its button after that means its release was lost.
+    moved: bool,
 }
 
 impl ResizeSurfaceGrab {
@@ -121,6 +125,7 @@ impl ResizeSurfaceGrab {
             initial_rect,
             last_window_size: initial_rect.size,
             cancelled: false,
+            moved: false,
         }
     }
 }
@@ -182,6 +187,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
+        self.moved = true;
         // Escape: its size and place when the resize started.
         if std::mem::take(&mut data.input.cancel_drag) && !self.cancelled {
             self.cancelled = true;
@@ -241,8 +247,13 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         handle.button(data, event);
 
         // End the grab when the button that started it is released
-        // (left for client moves, left or right for modifier drags).
-        if !handle.current_pressed().contains(&self.start_data.button) {
+        // (left for client resizes, left or right for modifier drags). A new
+        // press of that button means its release got lost (nested: released
+        // over the host window's own title bar), so that ends it too.
+        let pressed_again = self.moved
+            && event.state == ButtonState::Pressed
+            && event.button == self.start_data.button;
+        if pressed_again || !handle.current_pressed().contains(&self.start_data.button) {
             // No more buttons are pressed, release the grab (`unset` ends
             // the resize).
             handle.unset_grab(self, data, event.serial, event.time, true);

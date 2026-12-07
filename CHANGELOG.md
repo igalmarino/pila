@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a resize whose button release got lost (nested, released over the host's own title
+  bar) went on following the pointer after the button was pressed again; it ends there now, as a
+  move does.
+
 - **Fixed:** a window that asked to start minimized and that a rule (or its launch) opened on
   another workspace appeared on that workspace instead of starting minimized.
 
