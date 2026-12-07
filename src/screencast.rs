@@ -302,10 +302,7 @@ impl Pila {
                 if let Some((target, remembered)) = self.restored_share(&share) {
                     return self.start_cast(share, target, remembered);
                 }
-                self.screencast
-                    .waiting
-                    .push_back(crate::share_picker::Ask::Cast(share));
-                self.show_share_picker();
+                self.queue_ask(crate::share_picker::Ask::Cast(share));
             }
             Request::PickColor { reply } => self.start_color_pick(reply),
             Request::ShortcutsStore(store) => self.app_shortcuts_store(store),

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** an app could queue screen-share and screenshot requests without end, each one
+  another picker to dismiss before the screen was usable again. An app with a request waiting
+  (other than the one shown) is refused another, and at most 8 wait in all.
+
 - **Fixed:** every window closing during Mod+Tab left an empty switcher shown until Mod was
   released.
 

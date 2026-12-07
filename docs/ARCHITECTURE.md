@@ -1696,7 +1696,9 @@ Key flows and invariants:
   (`Captures::read_back`, `when_copied`). Locking cancels it (`SessionLockHandler::lock`).
 - **Share picker** (`share_picker.rs`): the consent to share, or to take a screenshot (`Ask`:
   either kind waits in `ScreenCasts::waiting`, also while another modal panel is
-  shown, each showing it when it closes, `show_waiting_panels`; a screenshot's panel offers
+  shown, each showing it when it closes, `show_waiting_panels`; `Pila::queue_ask` refuses one
+  past `MAX_WAITING`, or from a sandboxed app with one waiting already, which would otherwise
+  hold the screen with picker after picker; a screenshot's panel offers
   both kinds of source, says Take). A panel on the output under the
   pointer names the app (`portal::Request::Start`'s `app`: its desktop entry's `Name`, read on
   the bus's thread, else its app id; an app with none, outside a sandbox, by the window it asks

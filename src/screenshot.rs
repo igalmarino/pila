@@ -37,6 +37,8 @@ pub struct Shot {
     /// Who asks (`portal::Request::Screenshot`), and the window it asks
     /// from.
     pub app: Option<String>,
+    /// Its app id, as the portal said it (`share_picker::Ask::app_id`).
+    pub app_id: String,
     pub parent: Option<crate::portal::ParentWindow>,
     pub reply: Reply<Result<String, Refused>>,
 }
@@ -48,10 +50,7 @@ impl Pila {
         if self.is_locked() {
             return shot.reply.send(Err(Refused::Cancelled));
         }
-        self.screencast
-            .waiting
-            .push_back(crate::share_picker::Ask::Screenshot(shot));
-        self.show_share_picker();
+        self.queue_ask(crate::share_picker::Ask::Screenshot(shot));
     }
 
     /// Take a screenshot of `target` (`None`: every output, the whole

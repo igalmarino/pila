@@ -908,6 +908,53 @@ fn requests_wait_their_turn() {
     assert_eq!(answered_with(second), 1);
 }
 
+/// An app can't queue picker after picker (a sandboxed one would hold the
+/// screen with them): one of its requests waits behind the one shown, the
+/// next is refused at once, a share or a screenshot alike; another app's
+/// still waits its turn. All apps together keep at most 8 waiting.
+#[test]
+fn an_app_cant_queue_up_pickers() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let shown = portal.request("shown", "org.example.Spam", 1);
+    wait_picker(&mut pila);
+    let waiting = portal.screenshot("org.example.Spam", true, false);
+    pila.wait("one waiting", |s| s["share_picker"]["waiting"] == 1);
+    let refused_cast = portal.request("refused", "org.example.Spam", 1);
+    let refused_shot = portal.screenshot("org.example.Spam", true, false);
+    pila.stays(
+        "still one waiting",
+        std::time::Duration::from_millis(300),
+        |s| s["share_picker"]["waiting"] == 1,
+    );
+    assert_eq!(
+        answered_with(refused_cast),
+        2,
+        "refused, the app has one waiting"
+    );
+    assert_eq!(refused_shot.join().unwrap().0, 2, "a screenshot too");
+    let others: Vec<_> = (0..7)
+        .map(|i| portal.screenshot(&format!("org.example.App{i}"), true, false))
+        .collect();
+    pila.wait("8 waiting", |s| s["share_picker"]["waiting"] == 8);
+    let refused = portal.screenshot("org.example.OneTooMany", true, false);
+    pila.stays(
+        "still 8 waiting",
+        std::time::Duration::from_millis(300),
+        |s| s["share_picker"]["waiting"] == 8,
+    );
+    assert_eq!(refused.join().unwrap().0, 2, "past 8 waiting");
+    for _ in 0..9 {
+        wait_picker(&mut pila);
+        pila.key("Escape");
+    }
+    assert_eq!(answered_with(shown), 1);
+    assert_eq!(waiting.join().unwrap().0, 1);
+    for other in others {
+        assert_eq!(other.join().unwrap().0, 1);
+    }
+}
+
 #[test]
 fn the_app_closing_its_session_takes_the_picker_away() {
     let (mut pila, bus, _pipewire) = start();

@@ -805,6 +805,7 @@ impl Screenshot {
         let taken = self::ask(&self.send, |reply| Request::Screenshot {
             shot: crate::screenshot::Shot {
                 app: app_name(&app_id, &data_dirs()),
+                app_id,
                 parent: parent_handle(&parent_window),
                 reply,
             },

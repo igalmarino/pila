@@ -44,7 +44,7 @@ use smithay::{
     input::keyboard::Keysym,
     utils::{Logical, Physical, Point, Rectangle, Scale, Size},
 };
-use tracing::info;
+use tracing::{info, warn};
 
 use smithay::{desktop::Window, utils::IsAlive};
 
@@ -190,6 +190,15 @@ impl Ask {
         }
     }
 
+    /// Its app's id, as the portal said it: empty for an app that isn't
+    /// sandboxed (xdg-desktop-portal finds none).
+    fn app_id(&self) -> &str {
+        match self {
+            Ask::Cast(share) => &share.app_id,
+            Ask::Screenshot(shot) => &shot.app_id,
+        }
+    }
+
     /// The window it was asked from, as the portal said it.
     fn parent(&self) -> Option<&crate::portal::ParentWindow> {
         match self {
@@ -224,7 +233,19 @@ impl Ask {
             Ask::Screenshot(shot) => shot.reply.send(Err(Refused::Cancelled)),
         }
     }
+
+    /// Refused unasked (`Pila::queue_ask`).
+    fn refuse(self) {
+        match self {
+            Ask::Cast(share) => share.reply.send(Err(Refused::Failed)),
+            Ask::Screenshot(shot) => shot.reply.send(Err(Refused::Failed)),
+        }
+    }
 }
+
+/// Requests that wait for the picker, all apps together: past them, one
+/// more is refused (`Pila::queue_ask`).
+const MAX_WAITING: usize = 8;
 
 /// Something the picker offers.
 #[derive(Clone, PartialEq)]
@@ -632,6 +653,28 @@ impl ScenePicker {
 }
 
 impl Pila {
+    /// Queue `ask` for the picker, shown now if nothing else is. Refused
+    /// at once instead past `MAX_WAITING`, or when its app (a sandboxed one:
+    /// those not sandboxed have no app id, and could do anything anyway) has
+    /// one waiting already: an app asking again and again would hold the
+    /// screen with picker after picker.
+    pub(crate) fn queue_ask(&mut self, ask: Ask) {
+        let app_id = ask.app_id();
+        let full = self.screencast.waiting.len() >= MAX_WAITING;
+        let again = !app_id.is_empty()
+            && self
+                .screencast
+                .waiting
+                .iter()
+                .any(|waiting| waiting.app_id() == app_id);
+        if full || again {
+            warn!(app_id, full, "portal: request refused, too many waiting");
+            return ask.refuse();
+        }
+        self.screencast.waiting.push_back(ask);
+        self.show_share_picker();
+    }
+
     /// Show the picker for the first request waiting, unless one is shown.
     /// Never while locked: the requests are cancelled. While another of
     /// Pila's panels that takes every key is open (the color picker, an
