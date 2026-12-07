@@ -1114,6 +1114,28 @@ fn adaptive_sync_set_by_a_client_or_the_config_shows_on_the_head() {
     );
 }
 
+/// Taken out of the config, adaptive sync goes off at the reload, as a scale
+/// taken out goes back to 1.
+#[test]
+fn adaptive_sync_taken_out_of_the_config_goes_off() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[[output]]\nname = \"HEADLESS-1\"\nadaptive-sync = true\n".into(),
+        ..Options::default()
+    });
+    let (client, _manager) = manager(&pila);
+    let head = head(&client, "HEADLESS-1");
+    assert!(client
+        .events_of(&head)
+        .iter()
+        .any(|e| e == "AdaptiveSync { state: Value(Enabled) }"));
+    pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 1\n");
+    client.wait("adaptive sync off", |s| {
+        s.logged("head")
+            .iter()
+            .any(|e| e == "AdaptiveSync { state: Value(Disabled) }")
+    });
+}
+
 /// A tool that sends every head's adaptive sync as it is, off on a monitor
 /// that can't do it (wlr-randr 0.3 does, with `--scale` or `--mode`), gets
 /// its change: only turning it on there is refused.

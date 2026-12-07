@@ -744,9 +744,8 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         let transform = config.transform.unwrap_or(Transform::Normal);
         let loc: Point<i32, smithay::utils::Logical> =
             config.position.unwrap_or((right_edge, 0)).into();
-        if let Some(on) = config.adaptive_sync.filter(|_| o.vrr) {
-            o.adaptive_sync = on;
-        }
+        // Left out: off, as at startup.
+        o.adaptive_sync = o.vrr && config.adaptive_sync.unwrap_or(false);
         if o.output.current_mode() != Some(mode) {
             info!(name = o.output.name(), mode = ?mode.size, refresh_mhz = mode.refresh, "output mode changed");
             o.texture = None;
