@@ -965,6 +965,8 @@ impl Pila {
             },
         );
         pointer.frame(self);
+        // The cursor where it went, if Pila draws it.
+        self.queue_redraw_pointer(current, location, crate::redraw::Content::Sure);
         self.update_decoration_cursor(location);
         if let Some((surface, origin)) = &under {
             self.maybe_activate_constraint(surface, *origin, location);

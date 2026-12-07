@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** when an app moved the pointer itself (pointer-warp: SDL 3 games, apps putting it on
+  a default button), the cursor Pila draws (every cursor on a TTY session) stayed where it was
+  until the next frame.
+
 - **Fixed:** a window asking to open fullscreen on a given monitor (mpv's `--fs-screen`, SDL
   games) first appeared on the pointer's monitor at the other one's size, until it redrew.
 

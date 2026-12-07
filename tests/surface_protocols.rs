@@ -628,6 +628,35 @@ fn a_client_warps_the_pointer_within_its_surface() {
     });
 }
 
+/// A cursor Pila draws (the client's own surface here; every cursor on bare
+/// metal) is drawn where a warp puts the pointer: the warp asks for the
+/// redraw (the harness's redraw check fails otherwise).
+#[test]
+fn a_warped_pointers_cursor_is_redrawn_where_it_goes() {
+    let mut pila = TestPila::with_config(TWO_WINDOWS);
+    let client = pila.client();
+    let (warp, serial) = pointer_on_a(&mut pila, &client);
+    let cursor = {
+        let compositor = client.lock().compositor.clone().unwrap();
+        let surface = compositor.create_surface(&client.qh, ());
+        let shm = client.lock().shm.clone().unwrap();
+        common::client::paint(&shm, &client.qh, &surface, [255, 255, 255, 255], (16, 16));
+        surface
+    };
+    let pointer = client.pointer();
+    pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    client.flush();
+    pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
+    pila.wait_pixel(128.0, 128.0, [255, 255, 255, 255]);
+    let surface = client.surface(common::client::Window(0));
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
+    client.flush();
+    pila.wait("the pointer where the client put it", |s| {
+        pointer_at(s) == (400.0, 250.0)
+    });
+    pila.wait_pixel(408.0, 258.0, [255, 255, 255, 255]);
+}
+
 #[test]
 fn a_warp_off_the_surface_with_a_stale_serial_or_while_locked_does_nothing() {
     let mut pila = TestPila::with_config(TWO_WINDOWS);
