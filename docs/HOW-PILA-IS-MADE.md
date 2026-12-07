@@ -84,19 +84,25 @@ Some bugs have no obvious visual symptom, so the test suite checks them continuo
   if a popup grab outlives its menu, if keyboard focus remains on a layer surface that doesn't
   accept keyboard input, if anything other than the lock screen holds the keyboard or pointer while
   locked, if a window is tracked in two places at once (for example, on screen and minimized) or
-  nowhere, if a regular window ends up above an always-on-top window, or if any window ends up
-  above an X11 menu.
+  nowhere, if a regular window ends up above an always-on-top window, if any window ends up
+  above an X11 menu, or if Pila and its backend disagree on whether a monitor is off.
 - **Session lock isolation:** While locked, any code path that tries to deliver input to anything
   other than a lock surface panics in debug builds.
 - **No stale doc references:** A test fails if the documentation references a source file or symbol
   that no longer exists.
 - **Random sequences:** `tests/random_sequences.rs` (with `proptest`) runs random sequences of
-  window management (windows opening, closing, minimizing and moving between workspaces and
-  outputs, always-on-top, monitors plugged and unplugged, the session locked and unlocked) and
-  checks the invariants after every step. A failing sequence is shrunk to the shortest one that
-  still fails. Its first hunts found four bugs that no hand-written test had covered.
+  window management (windows opening, closing, unmapping and mapping again, every action a binding
+  can run, apps asking to be maximized, fullscreen or minimized, apps dying, monitors plugged and
+  unplugged down to none, the session locked and unlocked, the pointer moving and clicking, menus
+  opened with a grab) and checks the invariants after every step. A failing sequence is shrunk to
+  the shortest one that still fails and kept, replayed first on every run. Its first hunts found
+  four bugs that no hand-written test had covered, and the weekly long hunts have found five more
+  since: an app disconnected for opening a menu while another app's menu was open, a window that
+  mapped itself again mid-resize behind Pila's back, a resize dragged past the window's opposite
+  edge asking for a negative size, a session lock never confirmed with no monitor connected, and a
+  window menu left showing stale entries.
 - **Compatibility:** `tests/compat.rs` maintains a config file containing every key Pila accepts,
-  and the fields of `pila msg`'s answers, so a change that breaks user configs or scripts is made
+  every action's name, and the fields of `pila msg`'s answers and events, so a change that breaks user configs or scripts is made
   on purpose, with a `CHANGELOG.md` note, never by accident.
 
 ### Performance
@@ -108,8 +114,9 @@ output, and (on bare metal) end-to-end latency from redraw request to scanout. O
 refreshes are measured exactly from DRM vblank sequences.
 
 `scripts/check` runs a release build through real programs (terminals, `xterm`, a launcher, a bar,
-a 4K wallpaper, screenshots, screen sharing, blur, workspace switches, the overview, and fullscreen
-apps, including one that uploads its frames from shared memory) and fails on any missed refresh or
+a 4K wallpaper, screenshots, screen sharing, blur, workspace switches, the overview, fullscreen
+apps, including one that uploads its frames from shared memory, and, when it's installed, the
+Noctalia shell) and fails on any missed refresh or
 budget violation, including a client upload or capture copy over 8 ms. Changes touching rendering,
 input, or the event loop go through it before being committed.
 
@@ -129,8 +136,8 @@ Latest bare-metal numbers (AMD Renoir laptop):
 
 Because the DRM/KMS backend can't run in the dev container, I run `scripts/check` on a spare TTY of
 my development laptop, which also runs Pila as my daily login session. Testers have reported Pila
-working on Intel GPUs (including an Intel NUC on Arch), an AMD Radeon RX 6800 XT, one NVIDIA
-GTX 1060, NixOS, Debian with SDDM, LightDM, and started from a login script with no display manager;
+working on Intel GPUs (including an Intel NUC on Arch), an AMD Radeon RX 6800 XT, a laptop with
+integrated AMD Radeon Vega graphics on Fedora, one NVIDIA GTX 1060, NixOS, Debian with SDDM, LightDM, and started from a login script with no display manager;
 [TESTERS.md](TESTERS.md) lists who tested what and what their reports changed. A rented cloud GPU
 (an NVIDIA Tesla T4) ran the test suite, the real apps and the DRM backend on both NVIDIA's driver
 and nouveau with NVK, rendering for a virtual `vkms` display; it has no monitors or input of its
@@ -142,7 +149,8 @@ non-systemd systems, high refresh rates, 4K displays, and mixed monitor scaling.
 
 Every push to `main` and every pull request runs `cargo fmt`, `clippy -D warnings`, a `--locked`
 release build, the tests (split in two halves across two runners), real apps (`foot`, `kitty`,
-`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, and the overview) driven with
+`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, the overview, and the Noctalia
+shell) driven with
 real input by `scripts/apps`, an AUR package build (the same way users build it), a `.deb` and
 `.rpm` build, a staged install, and `shellcheck`. Each release's `.deb` and `.rpm` packages are
 built and installed in clean Ubuntu, Debian, and Fedora containers
@@ -159,14 +167,15 @@ invariants (see above).
 
 [docs/ARCHITECTURE.md](ARCHITECTURE.md) documents each subsystem's flows and invariants, and
 changes update the relevant section in the same commit. I rely on it just as much as the AI does:
-nobody holds over 60,000 lines of code in their head.
+nobody holds over 75,000 lines of code in their head.
 
 ## About the speed
 
 The first commit was on 2026-10-31. Less than two weeks later, Pila was a daily-driver alpha with
-roughly 36,000 lines of Rust and 20,000 lines of tests. A month in, at 0.9.11, it's over 1,000
-commits, about 63,000 lines of Rust and 37,000 lines of integration tests. Nobody writes that by
-hand in a month, and I'm not pretending I did.
+roughly 36,000 lines of Rust and 20,000 lines of tests. A month in, at 0.9.11, it was about 1,000
+commits, 63,000 lines of Rust and 36,000 lines of integration tests. Five weeks in, at 0.12.0
+(2026-12-06), it's nearly 1,500 commits, about 77,000 lines of Rust and 52,000 lines of
+integration tests. Nobody writes that by hand in five weeks, and I'm not pretending I did.
 
 Speed only helps if verification keeps up with it. Every change still has to pass the test suite,
 stay within the frame budget, and (when it touches rendering) be tested on real hardware.
