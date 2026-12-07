@@ -1095,7 +1095,8 @@ fn draw_items(key: &TextKey) -> Option<Vec<u8>> {
 pub struct ContentImage {
     pub key: TextKey,
     pixels: Vec<u8>,
-    /// Made from `pixels` by the first frame that shows it.
+    /// Made from `pixels` by the first frame that shows it, which lets go
+    /// of them.
     buffer: Option<MemoryRenderBuffer>,
 }
 
@@ -1119,10 +1120,11 @@ impl ContentImage {
     ) -> Option<PilaRenderElement> {
         let (width, height) = self.key.size;
         let text_scale = self.key.scale;
-        let pixels = &self.pixels;
+        let pixels = &mut self.pixels;
         let buffer = self.buffer.get_or_insert_with(|| {
+            // Copied into the buffer: not kept twice.
             MemoryRenderBuffer::from_slice(
-                pixels,
+                &std::mem::take(pixels),
                 Fourcc::Argb8888,
                 (width * text_scale, height * text_scale),
                 text_scale,
