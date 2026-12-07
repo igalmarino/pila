@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a `PILA_MOD` Pila couldn't read made it start with Alt as Mod on bare metal, instead
+  of the defaults' Super (the error is still told).
+
 - **Fixed:** a binding your config file sets in table form, for a key an included file binds too,
   kept the included one's `repeat` and `allow-when-locked` (a spawn of yours could run on the lock
   screen). Each binding now comes whole from one file.

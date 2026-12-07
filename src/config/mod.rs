@@ -1017,7 +1017,11 @@ impl Config {
             Ok(config) => (config, None),
             Err(err) => {
                 warn!(%err, "invalid config; using defaults");
-                let config = Self::parse("", &env_override, default_mod).unwrap_or_default();
+                // An environment variable may be what's wrong (`PILA_MOD`):
+                // then without them, still with the backend's Mod.
+                let config = Self::parse("", &env_override, default_mod)
+                    .or_else(|_| Self::parse("", &|_| None, default_mod))
+                    .unwrap_or_default();
                 (config, Some(err))
             }
         }

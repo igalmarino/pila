@@ -157,6 +157,22 @@ fn pila_mod_overrides_the_config() {
     client.wait("close request", |s| s.windows[window.0].close_requested);
 }
 
+/// A `PILA_MOD` Pila can't read is an error, and the defaults it falls
+/// back on have the backend's own Mod (here Super), not another.
+#[test]
+fn a_bad_pila_mod_falls_back_on_the_backends_mod() {
+    let mut pila = TestPila::start_with(Options {
+        env: vec![("PILA_MOD".into(), "bogus".into())],
+        ..Options::default()
+    });
+    assert!(pila.log().contains("invalid config"), "not an error");
+    let client = pila.client();
+    let window = client.window("a").create();
+    pila.wait_focus("a");
+    pila.combo("Super+Shift+q");
+    client.wait("close request", |s| s.windows[window.0].close_requested);
+}
+
 #[test]
 fn mod_m_and_mod_up_maximize_and_toggle_back() {
     let (mut pila, client, window, before) = one_window("");
