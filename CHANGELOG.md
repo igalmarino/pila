@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed:** an X11 app's drag cancelled with Escape over a Wayland window still dropped there
+  when the button was released (the window then read the data from the app that had cancelled);
+  the drag ends at Escape now.
+
+- **Fixed:** an X11 app setting absurd `_GTK_FRAME_EXTENTS` (a shadow wider than any window)
+  had its window placed wrongly, and ended a debug build of Pila; its shadow is kept within X's
+  sizes now.
+
 - **Fixed:** on bare metal, captures of a monitor (screenshots, recordings, screen sharing)
   showed the capture light at the top of the screen, and a shared region's outline or the hot
   corner's ripple when there were any: what the screen alone shows. They're drawn without them.

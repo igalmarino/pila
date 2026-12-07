@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "f2c250f4c4cb41161303f096c42c56b057f642d2", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "a8bee57b96448bc57f71fd10bfe436afe0bb7026", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -130,13 +130,19 @@ pipewire = "0.10"
 #   without);
 # - a subsurface placed above or below itself is a protocol error
 #   (`surface_limits::a_subsurface_placed_above_itself_is_an_error` fails
-#   without: a panic that ended Pila, from any client).
+#   without: a panic that ended Pila, from any client);
+# - an X11 window's `_GTK_FRAME_EXTENTS` are kept within X's 16-bit sizes
+#   (`x11::an_x11_window_with_absurd_frame_extents_is_still_managed` fails
+#   without: the window's geometry overflowed);
+# - an X11 app's drag cancelled over a Wayland surface (XdndLeave) ends the
+#   drag (`x11::escape_cancels_an_x11_apps_drag_over_a_wayland_window` fails
+#   without: the release dropped on the Wayland window).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags), rebase that branch on the new rev, or go back to
 # `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "f2c250f4c4cb41161303f096c42c56b057f642d2"
+rev = "a8bee57b96448bc57f71fd10bfe436afe0bb7026"
 default-features = false
 features = [
     "backend_winit",

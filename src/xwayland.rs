@@ -1755,15 +1755,9 @@ impl Pila {
         start: Point<i32, Logical>,
         size: smithay::utils::Size<i32, Logical>,
     ) -> Option<Point<i32, Logical>> {
-        let extents = x11.frame_extents();
-        let shown = Rectangle::new(
-            start + Point::from((extents.left, extents.top)),
-            (
-                size.w - extents.left - extents.right,
-                size.h - extents.top - extents.bottom,
-            )
-                .into(),
-        );
+        // A shadow wider than the window leaves nothing shown, not a
+        // negative size.
+        let shown = Rectangle::new(start, size) - x11.frame_extents();
         // The whole output, not its usable area: over a panel is where the
         // app asked.
         let output = self.output_overlapping(shown)?;

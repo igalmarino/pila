@@ -5145,7 +5145,6 @@ fn a_filled_x11_window_keeps_its_size_when_it_asks_for_another() {
 /// mapping, moving and snapping it don't overflow Pila's arithmetic (which
 /// ended debug builds).
 #[test]
-#[ignore = "bug: Smithay's window manager (xwm/surface.rs, fetch_gtk_frame_extents) takes each side up to i32::MAX, and X11Surface::geometry subtracts them from the window's rectangle, which overflows (a panic in debug builds; release builds wrap)"]
 fn an_x11_window_with_absurd_frame_extents_is_still_managed() {
     let mut pila = TestPila::start();
     let Some(x) = X11::connect(&mut pila) else {
@@ -6238,7 +6237,6 @@ fn an_x11_app_dying_mid_drag_ends_it() {
 /// Wayland window under it is told the drag left, the button's release
 /// drops nothing, and clicks reach windows again.
 #[test]
-#[ignore = "bug: Smithay's window manager (xwm/dnd.rs, handle_leave) only marks the X11 side as left on the source's XdndLeave and never ends the drag it started in Pila, so the Wayland window keeps the offer and the release drops on it, which then reads the text from the app that cancelled"]
 fn escape_cancels_an_x11_apps_drag_over_a_wayland_window() {
     let Some(X11DragOverWayland {
         mut pila,

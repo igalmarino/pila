@@ -246,9 +246,9 @@ Key flows and invariants:
   X11 app owning `XdndSelection` with the left button held starts a `DnDGrab` itself (not
   through `dnd_requested`: no icon), its XDND messages answered by a proxy window over all of
   X's, hidden while the pointer is over an X11 window so that X carries a drag between X11
-  apps itself. Smithay doesn't end that drag when the app sends `XdndLeave` (Escape): the
-  Wayland window under the pointer keeps the offer and the release drops there (a known bug,
-  `tests/FEATURES.md`).
+  apps itself. The app's `XdndLeave` reaching the proxy while it's shown (Escape over a
+  Wayland window) is a cancel: Smithay (Pila's fork) unsets that `DnDGrab`, so the window hears
+  the drag leave and the release drops nothing.
 - **Windows carried by a drag** (`toplevel_drag.rs`, xdg-toplevel-drag-v1, Pila's own on the
   `wayland-protocols` bindings): a client makes a drag object for a data source and attaches
   one of its toplevels with the pointer's offset on it (a browser's tab dragged out as a new
@@ -2217,7 +2217,8 @@ Key flows and invariants:
     management"), though not off ext-foreign-toplevel-list, which captures name windows by. Moving a
     managed X11 window must call `x11_window_moved`; `X11Surface::last_configure()` holds X's
     configured rect while `geometry()` excludes `_GTK_FRAME_EXTENTS` (and follows X's answer, so
-    it lags a `configure`). Pila places and sizes what a window shows: `xwayland::configure_shown`
+    it lags a `configure`; each side at most 65535, as Pila's fork clamps them, and a shadow
+    wider than the window leaves an empty rectangle, not a negative one). Pila places and sizes what a window shows: `xwayland::configure_shown`
     gives X that rect with the shadow around it, and a new shadow (GTK drops it when tiled) refits
     a filled or snapped window, or tells X where another now starts (`x11_frame_extents_changed`).
     `_NET_WM_STATE` above, sticky and demands-attention requests are always on top, all workspaces
