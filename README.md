@@ -18,6 +18,13 @@ over tiling. Pila handles windows, title bars, the window switcher, and the over
 the bar, launcher, notifications, wallpaper, and lock screen to standard Wayland tools. Everything
 is configured in a single TOML file that reloads on save.
 
+**Compared to labwc,** the other floating compositor built around these tools: labwc follows
+Openbox closely, with XML configuration applied by `labwc --reconfigure`. Pila applies its TOML on
+save and refuses a broken edit, keeping the running configuration. It adds an overview of every
+window with live previews, built-in background blur, and `pila msg`, an IPC socket for querying
+state, subscribing to events, and running actions from scripts. More in
+[What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md#where-it-fits).
+
 ![Pila in about a minute: snapping to halves and quarters, blur behind a translucent terminal, the overview with live window previews, pila msg events and scripting, a configuration applied on save and a broken one refused, the protocols a sandboxed app can't see, and bare-metal frame figures](https://raw.githubusercontent.com/igalmarino/pila/main/docs/demo.webp)
 
 ## Try it
