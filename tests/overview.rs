@@ -371,6 +371,36 @@ fn each_output_shows_its_own_windows() {
     assert!(b.0 >= 1280, "on B: {b:?}");
 }
 
+/// On outputs of different scales, each keeps the titles it drew: drawing
+/// one doesn't throw away the other's, to draw them all again on its next
+/// frame.
+#[test]
+fn outputs_of_different_scales_keep_their_titles_drawn() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        config: "[[output]]\nname = \"B\"\nscale = 2\n".into(),
+        ..Options::default()
+    });
+    let (_client, _) = windows(&mut pila, &["a", "b"]);
+    pila.combo("Super+Shift+o");
+    pila.wait("b on B", |s| window_in(s, "b").unwrap()["output"] == "B");
+    open(&mut pila);
+    pila.settle();
+    let state = pila.wait("both outputs' titles kept", |s| {
+        let kept = s["overview"]["caption_textures"].as_array().unwrap();
+        kept.iter().any(|t| t == "a@1") && kept.iter().any(|t| t == "b@2")
+    });
+    assert_eq!(
+        state["overview"]["caption_textures"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2,
+        "{}",
+        state["overview"]["caption_textures"]
+    );
+}
+
 /// A modal dialog goes with its window: no place of its own, drawn over
 /// its window's, which is selected when the dialog has the focus. A dialog
 /// that isn't modal (a palette) keeps its own place.

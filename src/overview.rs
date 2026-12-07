@@ -226,7 +226,7 @@ struct Buffers {
     /// thumbnail would be drawn again on every frame.
     thumb_backgrounds: HashMap<String, SolidColorBuffer>,
     /// Each output's field of what's typed, by name, and the text drawn,
-    /// by text and buffer scale (only the last text's kept).
+    /// by text and buffer scale (only the last text's kept, at each scale).
     fields: HashMap<String, crate::panel::FrameBuffers>,
     field_texts: HashMap<(String, i32), MemoryRenderBuffer>,
     /// The windows' titles drawn, by text, buffer scale, whether selected
@@ -1522,10 +1522,21 @@ impl Pila {
             return serde_json::json!({ "open": false, "shown": shown, "textures": textures });
         };
         let rect = crate::introspect::rect;
+        // The titles drawn and kept, "title@buffer scale".
+        let mut caption_textures: Vec<String> = self
+            .overview
+            .buffers
+            .borrow()
+            .caption_texts
+            .keys()
+            .map(|(title, scale, ..)| format!("{title}@{scale}"))
+            .collect();
+        caption_textures.sort();
         serde_json::json!({
             "open": true,
             "shown": shown,
             "textures": textures,
+            "caption_textures": caption_textures,
             "selected": open.selected.as_ref().map(crate::foreign_toplevel::app_id),
             "filter": open.filter,
             "captions": self.overview_captions().into_iter().map(|(window, at, title, _)| serde_json::json!({
@@ -1649,10 +1660,11 @@ pub fn overview_elements(
     elements.extend(caption_elements(
         renderer, buffers, view, colors, &shows, origin, scale,
     ));
-    // What's typed, in a field of the panels' look.
+    // What's typed, in a field of the panels' look: at every output's
+    // scale (each output draws it at its own, and keeps the others').
     buffers
         .field_texts
-        .retain(|(text, s), _| *text == view.filter && *s == buffer_scale);
+        .retain(|(text, _), _| *text == view.filter);
     for (name, rect) in view.fields.iter().filter(|(_, rect)| shows(*rect)) {
         let text = Point::from((FIELD_PADDING, 0));
         elements.extend(crate::panel::label(
@@ -1755,7 +1767,17 @@ fn caption_elements(
         (caption.title.clone(), buffer_scale, caption.selected, width)
     };
     let keys: Vec<CaptionKey> = view.captions.iter().map(key).collect();
-    buffers.caption_texts.retain(|k, _| keys.contains(k));
+    // The titles shown now, at any output's scale: an output drawing them
+    // at its own keeps the others'.
+    let shown: std::collections::HashSet<(&str, bool, i32)> = keys
+        .iter()
+        .map(|(title, _, selected, width)| (title.as_str(), *selected, *width))
+        .collect();
+    buffers
+        .caption_texts
+        .retain(|(title, _, selected, width), _| {
+            shown.contains(&(title.as_str(), *selected, *width))
+        });
     buffers
         .caption_backgrounds
         .retain(|i, _| *i < view.captions.len());

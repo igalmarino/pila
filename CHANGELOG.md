@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** with the overview open on monitors of different scales, each one's frame threw
+  away the titles the other had drawn, which were then drawn again on its next frame.
+
 - **Fixed:** an app calling `org.freedesktop.ScreenSaver`'s `SimulateUserActivity` kept a locked
   screen awake; it counts only while unlocked now. Apps together hold at most 256 idle
   inhibitors over D-Bus, and an inhibitor's app name and reason are kept to 256 characters.
