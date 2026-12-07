@@ -95,7 +95,8 @@ Key flows and invariants:
     `KeyboardConfig::same_keymap`, keeps the keymap and its locks and only changes the repeat), rules (`refresh_rule_props`),
     workspace count (`apply_workspace_count`), `[input]` on connected devices
     (`UdevData::apply_input_config`), and `[[output]]` (`Pila::apply_outputs` →
-    `backend::apply_output_config` with `use_mode`; nested applies only `scale`; then `fit_to_outputs`, and `Pila::outputs.overrides`
+    `backend::apply_output_config` with `use_mode`, a new mode starting the output's `CrtcState`
+    over (a powered-off output's waits, gamma with it, for the CRTC to come back); nested applies only `scale`; then `fit_to_outputs`, and `Pila::outputs.overrides`
     layered on top; editing a monitor's section clears its runtime override). Settings read on
     demand (bindings, Mod, terminal) need no reload hook; `autostart` never re-runs. A new setting must either be read when used
     or be re-applied there. Keep synced:

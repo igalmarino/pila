@@ -426,6 +426,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
             (None, _) => Ok(()),
         };
         result?;
+        let on = surface.drm_output.is_some();
         surface.mode = mode;
         surface
             .output
@@ -437,8 +438,15 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
             after_the_others = again,
             "output mode changed"
         );
-        surface.crtc_state.first_frame = true;
-        remodeled.push(id);
+        // The CRTC is set up again: its state starts over, whole
+        // (`CrtcState`), but for a frame still on its way, whose vblank is
+        // still waited for (`CrtcState::reset_with`). Powered off, the
+        // mode waits, and the gamma with it.
+        if on {
+            let in_flight = surface.crtc_state.frame_pending;
+            surface.crtc_state = CrtcState::reset_with(in_flight, std::time::Instant::now());
+            remodeled.push(id);
+        }
         Ok(())
     });
     for ((id, _), err) in failed {
