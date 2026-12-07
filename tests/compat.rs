@@ -110,7 +110,37 @@ fn the_config_with_every_key_has_every_key() {
         ),
         ("window-rule", "[[window-rule]]"),
         ("layer-rule", "[[layer-rule]]"),
+        ("xwayland", "[xwayland]"),
+        ("overview", "[overview]"),
     ];
+    // Each table the example has, set or commented out, is in the list:
+    // one left out had its new keys go unchecked. Those whose keys are the
+    // user's (variables, key combos, gestures) aside.
+    let example =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/config.example.toml"))
+            .unwrap();
+    for line in example.lines() {
+        let line = line.trim_start_matches(['#', ' ']);
+        let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|l| l.split(']').next())
+            .map(|n| n.trim_matches(['[', ']']))
+            .filter(|n| {
+                !n.is_empty()
+                    && n.chars()
+                        .all(|c| c.is_ascii_lowercase() || c == '.' || c == '-')
+            })
+        else {
+            continue;
+        };
+        if ["environment", "bindings", "gestures"].contains(&name) {
+            continue;
+        }
+        assert!(
+            tables.iter().any(|(path, _)| *path == name),
+            "config.example.toml has [{name}], which this test doesn't check"
+        );
+    }
     for (path, header) in tables {
         let known = known_keys(path, header);
         assert!(!known.is_empty(), "[{path}]: {known:?}");
