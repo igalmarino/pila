@@ -143,6 +143,14 @@ impl Pila {
         }
         let id = share.restore.as_deref()?;
         let grant = self.screen_grant(id, &share.app_id)?;
+        // Only of a kind the app asks for now: the picker offers those.
+        let kind = match grant.shared {
+            Shared::Output { .. } | Shared::Region { .. } => share.sources.monitors,
+            Shared::Window { .. } => share.sources.windows,
+        };
+        if !kind {
+            return None;
+        }
         let target = self.grant_target(&grant.shared)?;
         let kept = if grant.persistent {
             PERSIST_PERSISTENT
@@ -151,11 +159,20 @@ impl Pila {
         };
         let id = id.to_string();
         info!(app = grant.app, ?grant.shared, "portal: sharing as remembered");
-        // Not to be remembered any more: the grant goes.
         let remembered = match share.persist.min(kept) {
+            // Not to be remembered any more: the grant goes.
             PERSIST_NONE => {
                 self.forget_screen_grant(&id);
                 None
+            }
+            // Remembered only while the app runs from now on: off the disk.
+            PERSIST_TRANSIENT if kept == PERSIST_PERSISTENT => {
+                self.keep_screen_grant_for_the_session(&id);
+                Some(Remembered {
+                    id,
+                    mode: PERSIST_TRANSIENT,
+                    grant: None,
+                })
             }
             mode => Some(Remembered {
                 id,
@@ -257,6 +274,18 @@ impl Pila {
 
     /// Whether the remembered shares are read (when the portal starts
     /// serving): forgetting waits for it.
+    /// Grant `id`, remembered until revoked, kept from now on only while
+    /// its app runs: off the disk.
+    fn keep_screen_grant_for_the_session(&mut self, id: &str) {
+        let Some(store) = self.screencast.grants.store.as_mut() else {
+            return;
+        };
+        if let Some(grant) = store.get_mut(id) {
+            grant.persistent = false;
+            save_store(store);
+        }
+    }
+
     pub(crate) fn screen_grants_read(&self) -> bool {
         self.screencast.grants.store.is_some()
     }

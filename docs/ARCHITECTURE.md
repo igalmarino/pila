@@ -1777,8 +1777,10 @@ Key flows and invariants:
   for the app behind a token of its own, and Pila see) for an app id and what it shares
   (`screen_grants::Shared`: an output by name, a region of one, local, logical; a window by app id
   and title). On `Start`, `restored_share` (never while locked) looks the id up among the app's
-  grants and what it shares now (`grant_target`; a region off its output isn't there) and starts
-  the cast at once (`start_cast`'s `remembered`); otherwise the request waits for the picker as
+  grants, of a kind the request's `sources` offer (an output or a region for monitors, a window
+  for windows), and what it shares now (`grant_target`; a region off its output isn't there) and
+  starts the cast at once (`start_cast`'s `remembered`; a mode 2 grant restored for mode 1 is
+  kept as mode 1 from then on, off the disk); otherwise the request waits for the picker as
   any other, the Remember toggle on if it named a grant of the app. Picked with it on,
   `new_screen_grant` makes the grant (the id asked to restore kept, so the portal's token keeps
   working) at the mode asked; with it off, the grant asked for is forgotten. The grant answered

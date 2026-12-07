@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a remembered screen share was restored for an app that now asked for another kind
+  of source (an output for one asking for windows only), and one remembered until revoked,
+  restored by an app asking to keep it only while it runs, stayed on disk.
+
 - **Fixed:** an app could queue screen-share and screenshot requests without end, each one
   another picker to dismiss before the screen was usable again. An app with a request waiting
   (other than the one shown) is refused another, and at most 8 wait in all.

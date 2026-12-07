@@ -2769,6 +2769,55 @@ fn another_apps_remembered_share_isnt_restored() {
     assert_eq!(screen_shares(&pila).len(), 1, "the recorder's kept");
 }
 
+/// A remembered output isn't restored for a request that asks for windows
+/// only: the app is asked, the windows offered.
+#[test]
+fn a_remembered_share_of_another_kind_isnt_restored() {
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    client.window("shared").size(200, 150).create();
+    pila.wait_focus("shared");
+    let mut portal = Portal::connect(&bus.address);
+    let data = share_remembered(&mut pila, &mut portal, "first")["restore_data"]
+        .try_clone()
+        .unwrap();
+    portal.close("first");
+    let windows = portal.request_remembered("windows", RECORDER, 2, 2, Some(&data));
+    let state = answered_or_picker(&mut pila, &windows);
+    assert_eq!(
+        state["share_picker"]["shown"], true,
+        "an output shared unasked"
+    );
+    pila.key("Escape");
+    assert_eq!(windows.answer().0, 1, "cancelled");
+}
+
+/// A share remembered until revoked, restored by a request that asks for
+/// it kept only while the app runs, is kept that way from then on: not on
+/// disk, listed as not persistent.
+#[test]
+fn a_remembered_share_restored_for_the_session_is_kept_for_it_only() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let data = share_remembered(&mut pila, &mut portal, "first")["restore_data"]
+        .try_clone()
+        .unwrap();
+    let id = common::pipewire::restore_id(&data);
+    pila.wait_file("state/pila/screen-shares.json");
+    portal.close("first");
+    let again = portal.request_remembered("again", RECORDER, 1, 1, Some(&data));
+    let (response, results) = again.answer_results();
+    assert_eq!(response, 0, "Start");
+    assert_eq!(u32::try_from(&results["persist_mode"]).unwrap(), 1);
+    let shares = screen_shares(&pila);
+    assert_eq!(shares.len(), 1, "{shares:?}");
+    assert_eq!(shares[0]["persistent"], false, "{shares:?}");
+    let file = pila.dir.join("state/pila/screen-shares.json");
+    pila.wait("the file without it", |_| {
+        std::fs::read_to_string(&file).is_ok_and(|text| !text.contains(&id))
+    });
+}
+
 /// `pila msg forget-screen-share` forgets a grant (an unknown id fails),
 /// or all of them: the app is asked again.
 #[test]
