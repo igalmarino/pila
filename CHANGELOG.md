@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window its app unmapped while you resized it from a top or left edge, then mapped
+  again, jumped back on each redraw to where that resize had anchored it.
+
 - **Fixed:** a window larger than 16384 pixels on a side (a client can make one up to 32768
   logical pixels) is captured, shared or screenshotted scaled down to fit, instead of at a size
   whose frame overflowed (a crash in a debug build, a failed share otherwise) or took gigabytes.

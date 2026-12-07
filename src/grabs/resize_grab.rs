@@ -348,14 +348,18 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         // X11 windows already have their final geometry. An xdg toplevel
         // its app unmapped meanwhile gets no configure: it must commit again
         // first, as a new window (`unmap_if_buffer_removed`), and an app
-        // answering it would map itself again.
-        let Some(xdg) = self
-            .window
-            .toplevel()
-            .filter(|t| t.alive() && t.is_initial_configure_sent())
-        else {
+        // answering it would map itself again. Nor is it placed by this
+        // resize any more once it maps again.
+        let Some(toplevel) = self.window.toplevel().filter(|t| t.alive()) else {
             return;
         };
+        if !toplevel.is_initial_configure_sent() {
+            ResizeSurfaceState::with(toplevel.wl_surface(), |state| {
+                *state = ResizeSurfaceState::Idle;
+            });
+            return;
+        }
+        let xdg = toplevel;
         xdg.with_pending_state(|state| {
             state.states.unset(xdg_toplevel::State::Resizing);
             state.size = Some(self.last_window_size);

@@ -164,6 +164,57 @@ fn a_window_unmapped_mid_resize_gets_no_configure_and_stays_unmapped() {
     });
 }
 
+/// A window unmapped while resized from its top-left corner, and mapped
+/// again, is placed as a new window: its commits aren't placed from the old
+/// resize's start any more (its state left `Resizing`), so it stays where it's
+/// moved.
+#[test]
+fn a_window_unmapped_mid_resize_and_mapped_again_isnt_placed_by_the_old_resize() {
+    let (mut pila, client, window, (x, y, _, _)) = one_window(Decorations::Server);
+    pila.move_to((x + 30) as f64, (y + 30) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.move_by(-40.0, -30.0);
+    client.wait_configure(window, "resizing", |c| c.has(states::RESIZING));
+    client.unmap(window);
+    pila.wait("a unmapped", |s| window_in(s, "a").is_none());
+    pila.release("right");
+    pila.key_release("Super");
+    pila.wait("the grab over", |s| s["pointer"]["grab"].is_null());
+    pila.settle();
+    client.roundtrip();
+    client.remap(window);
+    pila.wait_window("a");
+    pila.settle();
+    client.roundtrip();
+    // Moved elsewhere, then a commit of its own.
+    let (x, y, w, h) = pila.geometry("a");
+    pila.move_to((x + w / 2) as f64, (y + h / 2) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(-120.0, 80.0);
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("moved", |s| {
+        let (mx, my, ..) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        (mx, my) == (x - 120, y + 80)
+    });
+    pila.settle();
+    client.draw(window, None);
+    client.roundtrip();
+    pila.settle();
+    pila.stays(
+        "where it was moved",
+        std::time::Duration::from_millis(200),
+        |s| {
+            let (mx, my, ..) = rect(&window_in(s, "a").unwrap()["geometry"]);
+            (mx, my) == (x - 120, y + 80)
+        },
+    );
+}
+
 #[test]
 fn a_resize_waits_for_the_client_to_ack_before_its_next_configure() {
     let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
