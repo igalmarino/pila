@@ -1864,7 +1864,9 @@ Key flows and invariants:
   places heads give are the layout's after `fixup_windows` shifts it, all outputs together, to
   start at 0,0 (`start_layout_at_origin`, before `follow_outputs` moves the windows and the
   pointer with their output): `[[output]]` and tools give relative places, and X's screen
-  starts at 0,0, so an X11 window on an output at a negative x got no clicks. What a tool
+  starts at 0,0, so an X11 window on an output at a negative x got no clicks. Outputs off
+  shift too (`Backend::outputs`): one a tool turns on again with no place (`wlr-randr --on`)
+  takes its old place among the others, not one another took when the layout shifted. What a tool
   applied is kept as it gave it (the saved settings below too) and comes out shifted the same
   way each time, so a tool applying the heads it reads back changes nothing. A
   configuration is checked against the snapshot (`check_output_configuration`: known

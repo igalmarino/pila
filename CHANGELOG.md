@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a monitor turned off and on again by a display tool (`wlr-randr --output eDP-1
+  --off`, then `--on`) came back on top of the monitor right of it, showing the same part of
+  the desktop; it comes back where it was.
+
 - **Fixed:** an X11 app's drag cancelled with Escape over a Wayland window still dropped there
   when the button was released (the window then read the data from the app that had cancelled);
   the drag ends at Escape now.

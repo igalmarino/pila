@@ -932,6 +932,20 @@ impl Pila {
             return;
         }
         debug!(?origin, "outputs shifted for the layout to start at 0,0");
+        // Those off move along: one turned on again with no place given
+        // (`wlr-randr --on`) takes the one it had among the others, not the
+        // place another has now.
+        let off = self
+            .backend
+            .as_ref()
+            .map(Backend::outputs)
+            .unwrap_or_default();
+        for output in off {
+            if self.space.output_geometry(&output).is_none() {
+                let loc = output.current_location();
+                output.change_current_state(None, None, None, Some(loc - origin));
+            }
+        }
         for (output, loc) in outputs {
             output.change_current_state(None, None, None, Some(loc - origin));
             self.space.map_output(&output, loc - origin);

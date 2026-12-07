@@ -1116,6 +1116,11 @@ impl UdevData {
         self.outputs.values().map(|s| s.output.name()).collect()
     }
 
+    /// The outputs connected, on or off.
+    pub fn connected_outputs(&self) -> Vec<smithay::output::Output> {
+        self.outputs.values().map(|s| s.output.clone()).collect()
+    }
+
     /// The monitors as wlr-output-management describes them, disabled ones
     /// included (`Pila::output_heads` puts them left to right).
     pub fn output_heads(&self) -> Vec<HeadInfo> {

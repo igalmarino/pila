@@ -879,6 +879,49 @@ fn a_layout_starting_left_of_the_origin_is_shifted_to_it() {
     );
 }
 
+/// `wlr-randr --output A --off`, then `--on`: the layout shifts to start at
+/// 0,0 while A is off (B alone, at 0), and A, given no place, comes back
+/// where it was, left of B, not on top of it (both at 0,0: one showing the
+/// other's picture).
+#[test]
+fn an_output_turned_off_and_on_again_comes_back_where_it_was() {
+    let mut pila = two_outputs();
+    let (tool, manager) = manager(&pila);
+    // As wlr-randr does: every head, only what changed set.
+    let config = configuration(&tool, &manager);
+    config.disable_head(&head(&tool, "A"));
+    config.enable_head(&head(&tool, "B"), &tool.qh, "config_head".into());
+    config.apply();
+    tool.flush();
+    tool.wait_logged("config", "Succeeded");
+    let state = pila.wait("A off", |s| !enabled(s, "A"));
+    assert_eq!(rect(&output(&state, "B")["geometry"]), (0, 0, 1024, 768));
+    let config = configuration(&tool, &manager);
+    config.enable_head(&head(&tool, "A"), &tool.qh, "config_head".into());
+    config.enable_head(&head(&tool, "B"), &tool.qh, "config_head".into());
+    config.apply();
+    tool.flush();
+    tool.wait("the second configuration", |s| {
+        s.logged("config")
+            .iter()
+            .filter(|e| e.contains("Succeeded"))
+            .count()
+            == 2
+    });
+    let state = pila.wait("A on", |s| enabled(s, "A"));
+    assert_eq!(rect(&output(&state, "A")["geometry"]), (0, 0, 1280, 800));
+    assert_eq!(rect(&output(&state, "B")["geometry"]), (1280, 0, 1024, 768));
+}
+
+fn output<'a>(state: &'a Value, name: &str) -> &'a Value {
+    state["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["name"] == name)
+        .unwrap_or_else(|| panic!("no output {name}"))
+}
+
 /// Set output `name`'s scale with a display tool (wlr-output-management),
 /// every other head kept as it is.
 fn set_scale_with_a_tool(pila: &mut TestPila, name: &str, scale: f64) {

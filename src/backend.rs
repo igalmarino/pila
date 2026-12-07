@@ -177,6 +177,16 @@ impl Backend {
         }
     }
 
+    /// The outputs connected, on or off; nested, none (the window's is
+    /// always on, in the `Space`).
+    pub fn outputs(&self) -> Vec<Output> {
+        match self {
+            Backend::Winit(_) => Vec::new(),
+            Backend::Udev(data) => data.connected_outputs(),
+            Backend::Headless(data) => data.outputs.iter().map(|o| o.output.clone()).collect(),
+        }
+    }
+
     /// The monitors for wlr-output-management; `None` nested, where the
     /// window is the one head and `Pila::output_heads` describes it.
     pub fn output_heads(&self) -> Option<Vec<HeadInfo>> {
