@@ -78,11 +78,21 @@ fi
 # xdg-desktop-portal reads its backends from one directory: the installed ones
 # (each data directory's) and Pila's own, together in one made for this run.
 # Given that directory, it reads its configuration from there alone too.
-# A new one each run: an earlier run's may not be ours to clear (one run
-# with sudo leaves it root's), and those that are go.
+# A new one each run, gone when it ends: an earlier run's may not be ours to
+# clear (one run with sudo leaves it root's), and one another run on another
+# VT is using isn't. Those a run that's gone left (killed) go, by the
+# process id each notes down.
 runtime="${XDG_RUNTIME_DIR:-/tmp}"
-rm -rf "$runtime"/pila-tty-portals "$runtime"/pila-tty-portals.* 2>/dev/null || true
+for old in "$runtime"/pila-tty-portals "$runtime"/pila-tty-portals.*; do
+    [ -d "$old" ] && [ -O "$old" ] || continue
+    pid="$(cat "$old/pid" 2>/dev/null || true)"
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+        rm -rf "$old"
+    fi
+done
 portal_dir="$(mktemp -d "$runtime/pila-tty-portals.XXXXXX")"
+trap 'rm -rf "$portal_dir"' EXIT
+echo $$ >"$portal_dir/pid"
 # The checkout's own first: an installed Pila's pila.portal is among the
 # system's, and linked first it had the copy written through the link.
 cp resources/portals/pila.portal resources/xdg/xdg-desktop-portal/pila-portals.conf "$portal_dir/"
@@ -100,4 +110,4 @@ export XDG_DESKTOP_PORTAL_DIR="$portal_dir"
 [ -f pila-tty.log ] && mv -f pila-tty.log pila-tty.log.old
 
 echo "Starting $bin ${config_args[*]:-} ${pila_args[*]:-}; log in pila-tty.log. Quit with Mod+Shift+E, then Enter."
-exec dbus-run-session -- "$bin" --backend udev "${config_args[@]}" "${pila_args[@]}" 2>pila-tty.log
+dbus-run-session -- "$bin" --backend udev "${config_args[@]}" "${pila_args[@]}" 2>pila-tty.log
