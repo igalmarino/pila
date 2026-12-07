@@ -1447,7 +1447,8 @@ impl Pila {
         if self.shortcuts_need_content() {
             self.draw_shortcuts_text();
         }
-        self.cancel_orphaned_drag();
+        // Its icon's redraw held back too (`end_dnd` asks for one).
+        self.defer_redraws(Self::cancel_orphaned_drag);
         let capture_due = std::mem::take(&mut self.capture_due);
         // Its window's state can change by any path, seen or not.
         self.defer_redraws(Self::refresh_window_menu);
