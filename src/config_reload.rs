@@ -111,7 +111,10 @@ impl Pila {
                 return Ok(PostAction::Remove);
             };
             let post = on_ready(fd.as_fd(), &mut watch, state, Pila::schedule_config_reload);
-            state.config_watch = Some(watch);
+            // No longer watching: its inotify fd goes with it.
+            if !matches!(post, PostAction::Remove) {
+                state.config_watch = Some(watch);
+            }
             Ok(post)
         });
         match inserted {
