@@ -11,9 +11,9 @@ instance (`--backend headless`; see *Backends* in `docs/ARCHITECTURE.md`) in par
   `autostart` unless the test configures `[animations]`, `[shadow]`, `[cursor]`, top-level
   `corner-radius`, `[keyboard]`, or `autostart`, so the default `waybar` doesn't skew `children`
   counts). Strips host display, keymap, cursor theme (named cursors fall back to the built-in
-  arrow), Pila's overrides (`PILA_MOD`, `PILA_TERMINAL`, `PILA_LAUNCHER`, `PILA_SOCKET`), locale
+  arrow), Pila's overrides (`PILA_MOD`, `PILA_TERMINAL`, `PILA_LAUNCHER`), locale
   (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`: Pila's text stays English unless a test sets `LANG`),
-  `NOTIFY_SOCKET` and D-Bus variables, and returns only after fonts finish loading (since font
+  `NOTIFY_SOCKET` and `DBUS_SESSION_BUS_ADDRESS`, and returns only after fonts finish loading (since font
   loading triggers a full redraw). Input and state queries go through the control socket; tests wait
   for conditions via polling (`wait`, `wait_window`, `settle`) rather than fixed sleeps, and check
   that something does *not* happen with `stays`.
@@ -36,7 +36,7 @@ instance (`--backend headless`; see *Backends* in `docs/ARCHITECTURE.md`) in par
     violated for 500 ms (`headless.rs`, `broken_invariant`): a popup grab outliving its popup,
     keyboard focus on a non-interactive layer surface, keyboard or pointer focus on anything other
     than a lock surface while locked, a window tracked in two places at once (space, parked,
-    minimized, unmapped) or a focused window in none, or a regular window stacked above an
+    minimized, unmapped) or one focused before in none of the first three, or a regular window stacked above an
     always-on-top window (but an active fullscreen window, above those on its output:
     `Pila::kept_on_top`) or X11 menu, or an output whose off flag (`output_power::is_off`)
     disagrees with its backend.

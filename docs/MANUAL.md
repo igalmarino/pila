@@ -64,7 +64,7 @@ current bindings.
 graphical user services (`WantedBy=graphical-session.target`) along with XDG autostart entries from
 `~/.config/autostart` and `/etc/xdg/autostart` (respecting `OnlyShowIn`), and stops them when Pila
 exits. Avoid listing the same program in both XDG autostart and Pila's `autostart`, or it will
-launch twice. Under systemd, logs are also available via `journalctl --user -u pila`, and starting
+launch twice. Under systemd, logs are also available via `journalctl -t pila -b`, and starting
 a second Pila session while one is running is prevented. Set `PILA_NO_SYSTEMD=1` to run Pila
 directly instead of through systemd, matching non-systemd behavior.
 
@@ -105,8 +105,8 @@ or login session, and **Alt** when running nested. Set `mod` in your config to `
 | `Mod+L` | Lock the screen (requires `swaylock`) |
 | `Mod+O` | Move pointer and focus to the next monitor |
 | `Mod+Shift+O` | Move the focused window to the next monitor |
-| `Mod+1` to `Mod+9` | Switch to workspace 1–9 |
-| `Mod+Shift+1` to `Mod+Shift+9` | Move the focused window to workspace 1–9 |
+| `Mod+1` to `Mod+9` | Switch to workspace 1–9 (as many as `workspaces`: 4 by default) |
+| `Mod+Shift+1` to `Mod+Shift+9` | Move the focused window to workspace 1–9 (likewise) |
 | `Mod+Page_Down`, `Mod+Page_Up` | Next / previous workspace |
 | `Mod+Shift+Page_Down`, `Mod+Shift+Page_Up` | Move the focused window to the next / previous workspace |
 | `Mod+WheelScrollDown`, `Mod+WheelScrollUp` | Next / previous workspace with the mouse wheel (cooldown prevents overshooting on fast spins) |
@@ -165,8 +165,8 @@ With the keyboard, `Mod` + arrow keys (`snap <left|right|up|down>`) step smoothl
   expands a quarter back into a half.
 - `Mod+Up` maximizes a floating window or a top quarter; `Mod+Down` restores a maximized window or
   a bottom quarter.
-- Snapped windows remember their floating size and position. Restore them by pressing the arrow
-  toward the edge they're already against, pressing `Mod+Down` past the bottom, running `restore`,
+- Snapped windows remember their floating size and position. Restore them by pressing the left or right
+  arrow toward the side they're already against, pressing `Mod+Down` past the bottom, running `restore`,
   or simply dragging the window away.
 
 Direct snap actions also exist if you prefer fixed bindings: `snap-left`, `snap-right`, `snap-top`,
@@ -183,7 +183,8 @@ bindings:
 ```
 
 **Maximize and fullscreen.** `Mod+M` and `Mod+Up` maximize the focused window (filling the monitor
-while leaving space for panels); `Mod+F` toggles fullscreen. Press again to restore. By default,
+while leaving space for panels); `Mod+F` toggles fullscreen. Press `Mod+M` or `Mod+F` again to
+restore (or `Mod+Down` from maximized). By default,
 maximized and fullscreen windows have square corners and no shadow. A fullscreen window that
 stays smaller than the monitor (a game at a lower resolution) is centered on black.
 
@@ -470,8 +471,9 @@ until `wlopm` turns them back on. `pila msg outputs` tags powered-off monitors w
 ## Keyboard, mouse, and touchpad
 
 **Keyboard layout.** Configure XKB `layout`, `variant`, `model`, and `options` under `[keyboard]`
-(on systemd distros, `localectl list-x11-keymap-layouts` lists available layouts). Example with
-two layouts and a toggle key:
+(on systemd distros, `localectl list-x11-keymap-layouts` lists available layouts). Left empty,
+they come from the `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`, and `XKB_DEFAULT_OPTIONS`
+environment variables, or xkbcommon's defaults. Example with two layouts and a toggle key:
 
 ```toml
 [keyboard]
@@ -606,7 +608,7 @@ cp /usr/share/doc/pila/config.example.toml ~/.config/pila/config.toml
 ```
 
 **Live reload:** Saving `config.toml` applies every change immediately except `autostart` (which
-only runs at startup). If your saved file has a syntax or value error, Pila keeps the active config
+only runs at startup) and `render-gpu` (read at the next start). If your saved file has a syntax or value error, Pila keeps the active config
 and shows a notification (and log entry) with the line number and reason. If the config is invalid
 at startup, Pila falls back to defaults and notifies you. Valid files with likely mistakes (such as
 two `[[output]]` blocks with the same `name`, where only the first applies, or the same keys bound
@@ -662,6 +664,9 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
 - Key names use XKB keysyms (`Return`, `Tab`, `q`, `F5`, `XF86AudioMute`), or mouse wheel
   directions (`WheelScrollUp`, `WheelScrollDown`, `WheelScrollLeft`, `WheelScrollRight`, governed
   by `[input] wheel-binding-cooldown` and never triggered by touchpad scrolling).
+- A modifier alone (`"Mod"`, `"Super"`, `"Alt"`, `"Ctrl"`) is a tap: it runs when that key is
+  pressed and released with no other key, click, scroll, or gesture in between, as the default
+  `"Mod" = "launcher"` does.
 - Modifiers (`Mod`, `Shift`, `Ctrl`, `Alt`, `Super`) must match exactly.
 - `spawn` runs its command through `sh` with `PILA_OUTPUT` set to the monitor under the pointer.
   Every action is listed under [Actions](#actions) below.
@@ -1103,8 +1108,9 @@ enabled—Pila makes it visible in three ways:
 - **IPC and custom Waybar module:** `pila msg captures` lists all active captures (program, target,
   and protocol) along with the most recently ended capture and how long ago it finished, so even a
   brief screenshot can still be identified afterward. To show active captures in a custom Waybar
-  module instead of the tray icon (displaying the app name in the accent color, full details in the
-  tooltip, and hiding itself when idle), add:
+  module instead of the tray icon (displaying `●` and the app's name, or the number of apps when
+  several capture, full details in the tooltip, and hiding itself when idle; style it in your
+  `style.css` as `#custom-pila-captures.capturing`), add:
 
 ```jsonc
 "modules-right": ["custom/pila-captures", ...],
@@ -1418,6 +1424,7 @@ daemons should use `subscribe` instead of polling. Full socket and schema detail
 go to the journal (`journalctl -t pila -b`), each line at its level, so `journalctl -t pila -b -p
 warning` lists only the warnings and errors. For verbose logging, start with `RUST_LOG=debug`
 (e.g., `RUST_LOG=debug pila-session` on a TTY, or `RUST_LOG=debug scripts/tty` from source).
+`PILA_DEBUG_DAMAGE=1` tints red what each frame redraws.
 
 **`pila-report`:** Generates `pila-report.txt` containing the Pila version, OS/GPU/monitor info,
 config validation result, and the tail of the log (redacting your username, hostname, and home
@@ -1439,7 +1446,7 @@ sending even when everything passed. Run `pila-check --nested` to test inside a 
 | Config edits don't take effect | The saved file has an error, so Pila kept the last valid config. `pila msg config` or `pila --check-config` shows the exact line and error (notifications require a running notification daemon). |
 | Holding volume or brightness keys only steps once | Use table syntax with `repeat = true`: `"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", repeat = true }`. |
 | Volume, brightness, or media keys do nothing | Defaults use `wpctl` (`wireplumber`), `brightnessctl`, and `playerctl`. Install them or rebind the keys (e.g., `pactl` on PulseAudio). Media keys require an MPRIS-compatible player. Pila shows a one-time notification when a bound program is missing (default `autostart` tools are skipped quietly). |
-| `Mod+Shift+S` or `Mod+Ctrl+S` does nothing | Install `grim` (plus `slurp` and `wl-clipboard` for region capture). Pila notifies you if one is missing. |
+| `Mod+Shift+S` or `Mod+Ctrl+S` does nothing | Install `grim` (plus `slurp` and `wl-clipboard` for region capture). Pila notifies you of a missing `wl-copy`, or of `grim` on `Mod+Ctrl+S`; in the `Mod+Shift+S` pipeline a missing `grim` or `slurp` shows only in the log. |
 | Clicking links in the terminal does nothing | Install `xdg-utils` (provides `xdg-open`). |
 | No notifications from Pila | Make sure a notification daemon (such as `mako`) is running on the session bus; Pila logs once if none is found. |
 | Administrator password prompts fail (`pkexec` exits immediately) | Start a polkit authentication agent from `autostart` (see [Portals, polkit, and the keyring](#portals-polkit-and-the-keyring)). |

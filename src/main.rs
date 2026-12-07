@@ -67,7 +67,8 @@ Environment (overrides the config file):
   PILA_DEBUG_DAMAGE
                  1: each frame tints red what it redraws, until the next
 
-The config file is reloaded when it changes (all but autostart).
+The config file is reloaded when it changes (all but autostart and
+render-gpu).
 
 Programs Pila starts get XDG_CURRENT_DESKTOP=pila and PILA_SOCKET (pila msg),
 and commands run by bindings PILA_OUTPUT, the name of the output under the

@@ -175,7 +175,8 @@ impl XdgForeignHandler for Pila {
 }
 
 // ext_data_control_v1: clipboard access without focus. (The older
-// zwlr_data_control_v1 is deliberately not offered; see CLAUDE.md.)
+// zwlr_data_control_v1 is deliberately not offered: CLAUDE.md's protocol
+// policy prefers the ext- one.)
 impl ext_data_control::DataControlHandler for Pila {
     fn data_control_state(&mut self) -> &mut ext_data_control::DataControlState {
         &mut self.globals.ext_data_control

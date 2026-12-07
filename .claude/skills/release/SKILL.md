@@ -74,7 +74,7 @@ approval.
 - Keep `depends` aligned with dynamically linked libraries (`readelf -d`) and the package table in
   `docs/INSTALL.md`.
 - Always regenerate `.SRCINFO` (`makepkg --printsrcinfo > .SRCINFO`) after editing `PKGBUILD`.
-- Pushing any change under `packaging/aur/` (even a comment) triggers `aur.yml`, which validates
+- Pushing any change to a `PKGBUILD` or `.SRCINFO` under `packaging/aur/` (even a comment) triggers `aur.yml`, which validates
   `.SRCINFO` and publishes with `AUR_SSH_KEY` once approved.
 
 # Debian and Fedora packages
@@ -96,7 +96,7 @@ Packages are built on the oldest supported Ubuntu (`24.04`) and oldest maintaine
 `repos.yml` (triggered after `packages.yml`, or manually via `gh workflow run repos.yml`) downloads
 `.deb`, `.rpm`, and `SHA256SUMS` for the last three releases, signs the RPMs and repository
 metadata (`apt-ftparchive`, `createrepo_c`), and deploys to GitHub Pages
-(`https://igalmarino.github.io/pila/`: `deb/`, `rpm/`, `pila.asc`, and `index.html` from
+(`https://igalmarino.github.io/pila/`: `deb/`, `rpm/` with `packaging/pila.repo`, `pila.asc`, and `index.html` from
 `packaging/repo-index.html`). Nothing generated is committed to git.
 
 The Ed25519 signing key (`67A0F1D196AEC2CBB1560ECA2413E5C5541073F3`, expires 2031-11-17) has its

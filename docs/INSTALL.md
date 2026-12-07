@@ -42,8 +42,8 @@ On a TTY or in a login session, Mod is **Super**:
 ## Building from source
 
 Pila requires **Rust 1.89 or newer** (install via [rustup](https://rustup.rs) if your distro ships
-an older version). Build dependencies are `pkg-config`, `libclang` (needed to generate PipeWire
-bindings at build time), and the development headers for `libseat`, `libinput`, `libudev`, `gbm`
+an older version). Build dependencies are a C compiler (`gcc`), `pkg-config`, `libclang` (needed
+to generate PipeWire bindings at build time), and the development headers for `libseat`, `libinput`, `libudev`, `gbm`
 (Mesa), `xkbcommon`, and `libpipewire`. At runtime, Pila loads EGL (Mesa) and optionally launches
 `Xwayland` for X11 apps.
 
@@ -92,7 +92,7 @@ sudo dnf install pila-desktop    # or: pila
 Repositories and packages are signed with [`packaging/pila.asc`](../packaging/pila.asc),
 fingerprint `67A0 F1D1 96AE C2CB B156 0ECA 2413 E5C5 5410 73F3`. The repositories keep the last
 three releases. Standalone `.deb` and `.rpm` packages are also attached to every release since
-0.2.2 ([GitHub Releases](https://github.com/igalmarino/pila/releases)) for manual installation
+0.2.2 but 0.9.1 ([GitHub Releases](https://github.com/igalmarino/pila/releases)) for manual installation
 (`sudo apt install ./pila_*.deb` or `sudo dnf install ./pila-*.rpm`), though manual installs don't
 receive automatic updates.
 
@@ -228,7 +228,7 @@ Switch to a spare TTY (`Ctrl+Alt+F3`) and run from a source checkout:
 
 ```bash
 scripts/tty                        # release build with ~/.config/pila/config.toml
-scripts/tty my-test.toml           # custom config file (add --debug for debug build)
+scripts/tty my-test.toml           # custom config file (--debug first for the debug build)
 ```
 
 This lets you test a new build or config while your main desktop stays running on another VT.
@@ -276,12 +276,14 @@ sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome xdg
 sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
 ```
 
+For X11 apps, add your distro's Xwayland package (named in the build table above).
+
 For customizing or replacing these tools with your own setup or a full desktop shell, see
 [Building your desktop](MANUAL.md#building-your-desktop) in the user manual.
 
 **Noctalia instead.** Noctalia (Arch: `noctalia`) can take the place of all these tools as one
-desktop shell: install it with `pila` alone and copy the preset Pila installs,
-`/usr/share/doc/pila/noctalia.toml`, to `~/.config/pila/config.toml` (see "Using Noctalia" in the
+desktop shell: install it with `pila` alone and copy the preset the packages install,
+`/usr/share/doc/pila/noctalia.toml` (`resources/noctalia.toml` in a source checkout), to `~/.config/pila/config.toml` (see "Using Noctalia" in the
 manual). Pila's title bars and panels then take Noctalia's colors once its template,
 `/usr/share/pila/noctalia-template.toml` (`/usr/local/share/pila` from `scripts/install`), is
 enabled in Noctalia's config, as the manual shows.

@@ -14,6 +14,9 @@ uses shared-memory buffers uploaded to the GPU on each commit).
 `scripts/check` prints `PASS` or `FAIL` for each check and exits `1` on any failure:
 - All scenarios finished without a panic.
 - Animations ran (`starts` on `pila::animation`).
+- A terminal (`kitty` or `foot`) ran the window scenarios.
+- The `blur` scenario's window rule gave the translucent window a backdrop (`blur: allocated`), and
+  the `overview` scenario's overview glided open and closed.
 - `swaybg`'s layer surface mapped, and `waybar`'s surfaces followed their layer rule.
 - When `noctalia` is installed (the `noctalia` scenario: sealed off from a Noctalia of the session
   with its own `HOME` and runtime directory, its bar up, a notification, the control center and
@@ -44,6 +47,11 @@ Additional `INFO` lines report unjudged metrics:
 
 ## Options and installation
 
+- `scripts/check --nested`: in a window of the current session (log `pila-check.log`); plain, from
+  a TTY (log `pila-tty.log`).
+- `scripts/check [...] <config.toml>`: the base config. On a TTY the default is the user's own,
+  nested none; its `[animations]`, rules, `workspaces` and capture permissions are left out (the
+  checks expect animations on, their own rules, four workspaces and captures unasked).
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.
 - `scripts/check --vrr` (bare metal): requests adaptive sync on every monitor and verifies that VRR
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on
@@ -173,3 +181,12 @@ else in the container (`--container` forces it; `--no-build` reuses an existing 
 where there's systemd, the user units). `scripts/uninstall` removes those files. Both scripts source
 `scripts/install-paths` (`PREFIX`, `BINDIR`, `DATADIR`, `SYSCONFDIR`, `SYSTEMDUSERUNITDIR`,
 `DESTDIR`, and the `install_files` and `removed_files` lists).
+
+# scripts/report
+
+`scripts/report [file]` (default `pila-report.txt`; installed as `pila-report`) gathers what a bug
+or test report needs: Pila's version, the system, each GPU and its driver (from `/sys` and
+`pci.ids`, no `lspci`), the monitors, whether the config is valid (`pila --check-config`) and the
+end of the log. The home directory, user name and host name are taken out, and nothing is sent.
+`tests/cli.rs` tests it (`PILA_REPORT_SYSFS` and `PILA_REPORT_PCI_IDS` stand in for `/sys` and
+`pci.ids`).

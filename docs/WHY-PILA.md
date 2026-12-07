@@ -57,16 +57,16 @@ invariants, see [ARCHITECTURE.md](ARCHITECTURE.md).
   control (`wp-tearing-control`), surface alpha (`wp-alpha-modifier`), pointer warping
   (`wp-pointer-warp`), Xwayland keyboard grabs (`xwayland-keyboard-grab`), Vulkan FIFO and commit
   timing (`wp-fifo`, `wp-commit-timing`), explicit sync (`linux-drm-syncobj`), and virtual keyboards
-  (`wtype`). Sandboxed apps (Flatpak) are hidden from privileged protocols via
-  `wp-security-context`.
+  (`wtype`). Privileged protocols are hidden from sandboxed apps (Flatpak, via
+  `wp-security-context`).
 - **Built-in desktop portal:** Pila implements its own `xdg-desktop-portal` backend (no
   `xdg-desktop-portal-wlr` required):
   - *Screen sharing* over PipeWire for browsers, video calls, and OBS: pick a monitor, a custom
     screen region (outlined in the accent color while shared), or a single window (kept live even
     when covered, minimized, or on another workspace) from a picker with live previews, with an
     optional **Remember** toggle to reuse the same share without re-prompting.
-  - *App screenshots* (either all monitors when permitted without prompting, or chosen via the same
-    picker).
+  - *App screenshots*, always chosen via the same picker (a monitor, a region, a window, or all
+    monitors at once).
   - *Color picker* for GTK, GIMP, Inkscape, and similar apps.
   - *Global shortcuts* (such as push-to-talk or recording hotkeys), confirmed and persisted per app.
   Nothing is shared through the portal without your approval, shared windows pause updates while
@@ -115,8 +115,8 @@ Pila doesn't redraw.
 - **Idle-redraw throttling:** If a redraw finds nothing new (for instance, a client committing
   unchanged buffers in a frame-callback or FIFO loop, or pointer movement with no visible cursor),
   the next redraw on that output waits until half a refresh period before the next vblank. Clients
-  cannot force Pila to spin faster than the refresh rate, while compositor-initiated changes never
-  wait.
+  cannot force Pila to spin faster than the refresh rate, while compositor-initiated changes don't
+  wait (unless eight redraws in a row found nothing to show).
 - **Hidden surfaces throttled:** Frame callbacks go only to surfaces visible on the output being
   drawn. Completely hidden surfaces get one callback per second so covered apps don't spin.
 - **Change-driven blur:** Dual-Kawase blur (`ext-background-effect` or per-window rules) renders
@@ -137,7 +137,8 @@ Pila doesn't redraw.
   outputs (`direct-scanout = false` disables it).
 - **Late rendering:** On the DRM backend, when the scene is steady, Pila holds each frame and draws
   it as close to the vblank as recent frame timings safely allow (using the worst CPU + GPU time
-  from the last 128 frames, plus other outputs and safety slack, capped at half a refresh period).
+  from the last 128 frames, plus other outputs and safety slack, never less than half a refresh
+  period).
   This lets commits and pointer motion that arrive mid-frame hit the upcoming refresh instead of
   waiting for the next one. Late rendering pauses during animations, for 300 ms after windows or
   layers open or resize, and during tearing or adaptive sync. If the scene becomes busy, a held

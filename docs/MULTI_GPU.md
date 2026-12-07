@@ -44,7 +44,8 @@ the target GPU can scan out. Rendering on the GPU that drives the monitor instea
 copy, is a possible later step (listed in [ROADMAP.md](ROADMAP.md)) that waits for a dual-GPU
 tester.
 
-- `UdevData` owns a `GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>` plus per-device
+- `UdevData` owns a `GpuManager<GpuApi>` (`udev/gpus.rs`: Smithay's
+  `GbmGlesBackend<GlesRenderer, DrmDeviceFd>`, wrapped) plus per-device
   (`DrmNode`) `DrmOutputManager`, GBM device, and connector scanner. Outputs are keyed by
   `(DrmNode, crtc::Handle)`.
 - Offscreen work (blur, animation snapshots, screen captures, `render::warm_up`) borrows the
@@ -80,8 +81,8 @@ it).
 Each step keeps the test suite green and preserves `scripts/check --nested` frame budgets.
 
 1. **`GpuManager` with a single GPU (done):** `udev/` creates a
-   `GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>` holding the primary GPU and borrows its
-   renderer through `RendererRef`. The primary GPU is the one `render-gpu` names, else the boot
+   `GpuManager<GpuApi>` (`udev/gpus.rs`, over Smithay's `GbmGlesBackend`) holding the primary GPU
+   and borrows its renderer through `RendererRef`. The primary GPU is the one `render-gpu` names, else the boot
    GPU if it can render (has a render node), else the first card that can; with no boot GPU (a
    system on a chip), the first card with connectors that isn't a firmware framebuffer
    (`simpledrm` and the like, by their driver: `FIRMWARE_DRIVERS`), else the first that can render

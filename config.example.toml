@@ -9,7 +9,7 @@
 #
 # Environment variables PILA_MOD, PILA_TERMINAL, and PILA_LAUNCHER override
 # their matching settings. Changes reload automatically on save (except
-# autostart). Invalid edits keep the active config and show a notification; an
+# autostart and render-gpu). Invalid edits keep the active config and show a notification; an
 # invalid file at startup falls back to defaults. Run `pila --check-config` to
 # validate your config and XKB keymap without starting Pila.
 
