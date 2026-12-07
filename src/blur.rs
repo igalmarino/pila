@@ -603,6 +603,8 @@ fn blur_texture(
     let texture = Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, size)
         .map_err(|e| render_error(&e))?;
     let id = texture.tex_id();
+    // SAFETY: the renderer's context is current inside `with_context`, and
+    // `id` is a live texture of that context (`texture` holds it).
     renderer
         .with_context(|gl| unsafe {
             gl.BindTexture(ffi::TEXTURE_2D, id);
