@@ -1596,6 +1596,32 @@ fn a_virtual_keyboard_types_into_the_focused_window() {
     });
 }
 
+/// While one of Pila's modal panels is shown, a virtual keyboard can't hold
+/// modifiers down for the user's keys: the quit dialog's Escape still
+/// cancels it, as a plain Escape, with Ctrl set by another program.
+#[test]
+fn a_virtual_keyboards_modifiers_dont_reach_a_modal_panel() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    app.window("editor").create();
+    pila.wait_focus("editor");
+    let typist = pila.client();
+    let keyboard = virtual_keyboard(&typist, &keymap_of(&app));
+    typist.roundtrip();
+    pila.combo("Super+Shift+e");
+    pila.wait("the quit dialog", |s| {
+        s["quit_dialog"]["shown"]["text"] == true
+    });
+    // Ctrl (mask 4) held, from now on.
+    keyboard.modifiers(4, 0, 0, 0);
+    typist.flush();
+    typist.roundtrip();
+    pila.settle();
+    pila.key("Escape");
+    pila.wait("the dialog closed", |s| s["quit_dialog"]["shown"].is_null());
+    assert!(pila.alive());
+}
+
 /// A virtual keyboard is a keyboard: an on-screen one can use pila's
 /// bindings, and its keys that make one never reach the client.
 #[test]

@@ -178,7 +178,11 @@ Key flows and invariants:
   had its own modifiers. Pila's modal panels (the capture permission prompt, the share picker, the global
   shortcuts panel, the color picker, the quit dialog) take a virtual keyboard's keys and
   do nothing with them (`on_keyboard`'s `from_program`): a program mustn't allow its own
-  capture or confirm its own shortcuts. The pointer still answers them.
+  capture or confirm its own shortcuts. Nor does a virtual keyboard's `modifiers` count while
+  one is shown (a held Ctrl would make its Escape not plain, or go into a shortcut being
+  recorded), and an input method hands back no new press while one, the window menu or the
+  overview takes the keys (it would go past them to the window behind); a release whose press
+  it didn't hand back goes nowhere. The pointer still answers them.
 - **Input methods** (`input_method.rs`, text-input-v3 and input-method-v2, both Smithay's):
   text-input is for every client, input-method only for privileged ones (it reads everything
   typed). Smithay follows the keyboard focus: `KeyboardTarget` of a `WlSurface` (which

@@ -97,10 +97,22 @@ impl VirtualKeyboardHandler for Pila {
         match event {
             InputEvent::Keyboard { event } => {
                 let device = event.device();
-                self.activate_virtual_keymap(&device);
                 let key = (device.clone(), event.key_code());
                 let handed_back = self.input.handed_back_keys.iter().position(|k| *k == key);
-                if self.is_input_method_keyboard(&device) {
+                let input_method = self.is_input_method_keyboard(&device);
+                // While a modal panel, the window menu or the overview takes
+                // the keys, an input method hands back no new press: it
+                // would go past them to the window behind (its release still
+                // goes, for a key already handed back).
+                if input_method && event.state() == KeyState::Pressed && self.keys_taken_by_pila() {
+                    return;
+                }
+                // And a release goes only for a press that went.
+                if input_method && event.state() == KeyState::Released && handed_back.is_none() {
+                    return;
+                }
+                self.activate_virtual_keymap(&device);
+                if input_method {
                     // Its held modifiers go with its keys.
                     let depressed = self.input.echoed_modifiers.depressed;
                     self.hold_echoed_modifiers(depressed, None);
@@ -139,6 +151,12 @@ impl VirtualKeyboardHandler for Pila {
                 mods_locked,
                 group,
             }) => {
+                // A modal panel reads the user's own modifiers (a held Ctrl
+                // would make its Escape not plain, or go into a shortcut
+                // being recorded): no program sets them meanwhile.
+                if self.modal_panel_open() {
+                    return;
+                }
                 // The masks are relative to the device's keymap.
                 self.activate_virtual_keymap(&device);
                 if self.is_input_method_keyboard(&device) {
@@ -192,6 +210,12 @@ impl VirtualKeyboardHandler for Pila {
 }
 
 impl Pila {
+    /// Pila's own panels take the keys typed: a modal one, the window menu
+    /// or the overview.
+    fn keys_taken_by_pila(&self) -> bool {
+        self.modal_panel_open() || self.window_menu.is_some() || self.overview_open()
+    }
+
     /// Whether `device` is the input method's that holds the keyboard: the
     /// keys it hands back, those it didn't use (`input_method.rs`).
     fn is_input_method_keyboard(&self, device: &VirtualKeyboardDevice) -> bool {

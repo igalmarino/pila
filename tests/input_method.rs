@@ -238,6 +238,38 @@ fn key_handed_back_then(dies: bool) {
     });
 }
 
+/// While one of Pila's modal panels takes the keys (the quit dialog here),
+/// a key the input method hands back doesn't reach the window behind it.
+#[test]
+fn a_key_handed_back_while_a_modal_panel_is_shown_reaches_no_window() {
+    let (mut pila, app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
+    let _grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
+    ime.roundtrip();
+    pila.combo("Super+Shift+e");
+    pila.wait("the quit dialog", |s| {
+        s["quit_dialog"]["shown"]["text"] == true
+    });
+    app.roundtrip();
+    app.clear_events();
+    keyboard.key(1, KEY_Q, 1);
+    keyboard.key(2, KEY_Q, 0);
+    ime.flush();
+    ime.roundtrip();
+    pila.settle();
+    app.roundtrip();
+    assert!(
+        !app.events().iter().any(|e| matches!(e, Ev::Key { .. })),
+        "a key reached the window behind the dialog: {:?}",
+        app.events()
+    );
+    pila.key("Escape");
+    pila.wait("the dialog closed", |s| s["quit_dialog"]["shown"].is_null());
+}
+
 #[test]
 fn bindings_run_before_the_input_method_sees_the_keys() {
     let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));

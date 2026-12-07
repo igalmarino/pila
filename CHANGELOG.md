@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** while the quit dialog, the capture prompt or another of Pila's modal panels is
+  shown, a program's virtual keyboard can no longer hold modifiers down (a held Ctrl kept
+  Escape from closing the quit dialog), and an input method's keys no longer reach the window
+  behind the panel, the window menu or the overview.
+
 - **Fixed:** a color picked while a screen-share request waited for the color picker was the
   color of the dimmed screen behind the share picker, which opened before the pixel was read.
 
