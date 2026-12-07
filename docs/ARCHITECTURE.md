@@ -1855,7 +1855,11 @@ Key flows and invariants:
   in `Pila::outputs.overrides`, which `Pila::effective_output_config` layers over the file
   for `connector_connected` and `apply_output_config`. If the backend can't do it
   (`apply_outputs` returns false: a failed modeset) the overrides go back to what they were
-  and the client gets `failed`. Applied, they're kept for the monitors connected
+  and the client gets `failed`. While it's applied (`OutputManagement::applying`) the heads
+  aren't told about each step nor a rollback: once `succeeded` or `failed` is sent,
+  `refresh_output_heads` sends one `done`, as the protocol orders them. A configuration used
+  stays known until destroyed, so using it again is `already_used` even after the serial moved.
+  Applied, they're kept for the monitors connected
   (`saved_outputs.rs`: `save_output_overrides`, keyed by each head's name, make, model and
   serial, `monitor_set_key`) in `$XDG_STATE_HOME/pila/outputs.json` (`state_file`, on its
   thread), read at startup into `Outputs::saved` by the pila that saves sessions alone

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** display tools (wlr-randr, kanshi, wdisplays) applying a configuration got the new
+  heads' `done` before `succeeded`, and on a failed one a `done` for each step of applying and
+  undoing it; a configuration applied twice is now the protocol's error even when the first
+  changed the monitors.
+
 - **Fixed:** when an app moved the pointer itself (pointer-warp: SDL 3 games, apps putting it on
   a default button), the cursor Pila draws (every cursor on a TTY session) stayed where it was
   until the next frame.

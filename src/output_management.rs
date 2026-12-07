@@ -14,7 +14,7 @@
 //! (`saved_outputs.rs`); editing a monitor's `[[output]]` section drops
 //! its override. Nested, only the scale can change.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use smithay::{
     reexports::{
@@ -138,6 +138,13 @@ pub struct OutputManagement {
     heads: Vec<HeadInfo>,
     managers: HashMap<ZwlrOutputManagerV1, ClientHeads>,
     configurations: HashMap<ZwlrOutputConfigurationV1, Configuration>,
+    /// Configurations applied or tested, until destroyed: using one again
+    /// is an error, even once the serial has moved on.
+    used: HashSet<ZwlrOutputConfigurationV1>,
+    /// A configuration is being applied: the heads are told once it has
+    /// succeeded or failed (`done` follows them), and not about each step,
+    /// nor a rollback's.
+    applying: bool,
 }
 
 impl OutputManagement {
@@ -466,6 +473,9 @@ impl Pila {
         self.refresh_workspaces();
         self.update_x11_primary();
         self.update_x11_workarea();
+        if self.outputs.management.applying {
+            return;
+        }
         let new = self.output_heads();
         let dh = self.display_handle.clone();
         let om = &mut self.outputs.management;
@@ -751,7 +761,7 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
         _: &Client,
         resource: &ZwlrOutputConfigurationV1,
         request: configuration::Request,
-        serial: &u32,
+        _: &u32,
         _: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
@@ -806,7 +816,7 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
                 let Some(configuration) = state.outputs.management.configurations.remove(resource)
                 else {
                     // Cancelled ones were told so; a used one is an error.
-                    if *serial == state.outputs.management.serial {
+                    if state.outputs.management.used.contains(resource) {
                         resource.post_error(
                             configuration::Error::AlreadyUsed,
                             "configuration applied or tested twice",
@@ -814,6 +824,7 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
                     }
                     return;
                 };
+                state.outputs.management.used.insert(resource.clone());
                 let unconfigured = state
                     .outputs
                     .management
@@ -835,8 +846,10 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
                         return;
                     }
                 }
+                state.outputs.management.applying = true;
                 let applied = !matches!(request, configuration::Request::Apply)
                     || state.apply_output_configuration(configuration.heads);
+                state.outputs.management.applying = false;
                 if applied {
                     resource.succeeded();
                 } else {
@@ -851,6 +864,7 @@ impl Dispatch<ZwlrOutputConfigurationV1, u32> for Pila {
 
     fn destroyed(state: &mut Self, _: ClientId, resource: &ZwlrOutputConfigurationV1, _: &u32) {
         state.outputs.management.configurations.remove(resource);
+        state.outputs.management.used.remove(resource);
     }
 }
 

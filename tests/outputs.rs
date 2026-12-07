@@ -754,6 +754,45 @@ fn applying_a_configuration_changes_the_outputs() {
         .any(|e| e == "Scale { scale: 2.0 }"));
 }
 
+/// The configuration hears it succeeded before the manager's `done` with the
+/// new serial (the protocol's order: a tool waits for one, then the other),
+/// and one `done` follows, not one per step of applying it.
+#[test]
+fn a_configuration_succeeds_before_the_heads_are_done() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let a = head(&client, "A");
+    let b = head(&client, "B");
+    let config = configuration(&client, &manager);
+    config
+        .enable_head(&a, &client.qh, "config_head".into())
+        .set_scale(2.0);
+    config.enable_head(&b, &client.qh, "config_head".into());
+    let from = client.lock().log.len();
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    client.wait("a new done", |s| {
+        s.log[from..]
+            .iter()
+            .any(|l| l.tag == "zwlr_output_manager_v1" && l.event.starts_with("Done"))
+    });
+    pila.settle();
+    client.roundtrip();
+    let log = client.lock().log[from..]
+        .iter()
+        .filter(|l| l.tag == "config" || l.tag == "zwlr_output_manager_v1")
+        .map(|l| format!("{}: {}", l.tag, l.event))
+        .filter(|e| e.contains("Succeeded") || e.contains("Done"))
+        .collect::<Vec<_>>();
+    assert!(log[0].contains("Succeeded"), "{log:?}");
+    assert_eq!(
+        log.iter().filter(|e| e.contains("Done")).count(),
+        1,
+        "{log:?}"
+    );
+}
+
 /// A display tool placing A left of B at a negative x: the layout is shifted
 /// to start at 0,0 (as X's screen does), the heads say where the outputs
 /// are now, and a window on B, and the pointer, stay where they were on it.
@@ -1844,7 +1883,22 @@ fn the_gpus_time_on_each_frame_is_measured() {
 #[test]
 fn a_configuration_used_wrongly_is_a_protocol_error() {
     type Wrong = fn(&Client, &ZwlrOutputConfigurationV1);
-    let cases: [(&str, Wrong, String); 5] = [
+    let cases: [(&str, Wrong, String); 6] = [
+        (
+            "applied twice, the first changing the outputs (a new serial)",
+            |client, config| {
+                config
+                    .enable_head(&head(client, "A"), &client.qh, "config_head".into())
+                    .set_scale(2.0);
+                config.enable_head(&head(client, "B"), &client.qh, "config_head".into());
+                config.apply();
+                config.apply();
+            },
+            format!(
+                "{} on object zwlr_output_configuration_v1",
+                ConfigurationError::AlreadyUsed as u32
+            ),
+        ),
         (
             "a head enabled twice",
             |client, config| {
