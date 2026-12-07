@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a window larger than 16384 pixels on a side (a client can make one up to 32768
+  logical pixels) is captured, shared or screenshotted scaled down to fit, instead of at a size
+  whose frame overflowed (a crash in a debug build, a failed share otherwise) or took gigabytes.
+
 - **Fixed:** an X11 app that made two of its minimized windows each other's parent
   (`WM_TRANSIENT_FOR`) could hang Pila when one of their children was restored.
 

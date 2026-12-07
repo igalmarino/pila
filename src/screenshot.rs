@@ -165,7 +165,16 @@ impl Pila {
             // Memory of its own, new: its pages fault in as it's written.
             Write::OffLoop(Box::new(move |read| {
                 let mut pixels = filled.locked();
-                pixels.resize(w * h * 4, 0);
+                // Up to 1 GiB (`capture::MAX_SIDE`): failing to get it
+                // fails the screenshot, not Pila.
+                let len = w * h * 4;
+                let more = len.saturating_sub(pixels.len());
+                if pixels.try_reserve_exact(more).is_err() {
+                    return Err(crate::capture::CopyError::Render(format!(
+                        "no memory for a {w}x{h} screenshot"
+                    )));
+                }
+                pixels.resize(len, 0);
                 read.write_into(&mut pixels, 0, w * 4)
             })),
         );

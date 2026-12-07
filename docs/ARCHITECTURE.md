@@ -1507,7 +1507,10 @@ Key flows and invariants:
 - **Screen capture** (`capture.rs`, `ext-image-capture-source` + `ext-image-copy-capture` on
   `wayland-protocols` bindings): Sources target either an output or a window (by foreign-toplevel
   identifier, using `window_output`'s scale or `window_capture_scale` when off-screen so minimizing
-  or switching workspaces doesn't renegotiate buffers). Sessions live in `Pila::capture.sessions`.
+  or switching workspaces doesn't renegotiate buffers). A window longer than `capture::MAX_SIDE`
+  (16384 px) on a side at that scale is captured at a scale that fits, so no capture's frame passes
+  1 GiB or `i32` byte counts (PipeWire's params, `Buffers::add`, checked too). Sessions live in
+  `Pila::capture.sessions`.
 
   - *Rendering and lifecycle:* Frames render from `scene()` (window sources omit title bars)
     directly into client dmabufs (advertising `Pila::capture.dmabuf` formats/modifiers; mismatched

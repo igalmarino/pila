@@ -1685,7 +1685,9 @@ fn meta_param(kind: u32, size: usize) -> Option<Vec<u8>> {
 /// The buffers a stream of `width` by `height` BGRx frames wants, `kind`:
 /// shm (`MemFd`), one plane, tightly packed; or dma-bufs of so many planes.
 fn buffers_param(width: u32, height: u32, kind: Kind) -> Option<Vec<u8>> {
-    let stride = width as i32 * 4;
+    // Sizes past `i32` (no window capture is: `capture::MAX_SIDE`) get no param.
+    let stride = i32::try_from(width).ok()?.checked_mul(4)?;
+    let size = stride.checked_mul(i32::try_from(height).ok()?)?;
     let (blocks, data_type) = match kind {
         Kind::Shm => (1, spa::sys::SPA_DATA_MemFd),
         Kind::Dmabuf { planes, .. } => (planes as i32, spa::sys::SPA_DATA_DmaBuf),
@@ -1706,10 +1708,7 @@ fn buffers_param(width: u32, height: u32, kind: Kind) -> Option<Vec<u8>> {
                 ))),
             ),
             Property::new(spa::sys::SPA_PARAM_BUFFERS_blocks, Value::Int(blocks)),
-            Property::new(
-                spa::sys::SPA_PARAM_BUFFERS_size,
-                Value::Int(stride * height as i32),
-            ),
+            Property::new(spa::sys::SPA_PARAM_BUFFERS_size, Value::Int(size)),
             Property::new(spa::sys::SPA_PARAM_BUFFERS_stride, Value::Int(stride)),
             Property::new(
                 spa::sys::SPA_PARAM_BUFFERS_dataType,
@@ -1802,5 +1801,14 @@ mod tests {
         assert!(Pod::from_bytes(&buffers).is_some());
         let meta = meta_param(spa::sys::SPA_META_Cursor, cursor_meta_size()).unwrap();
         assert!(Pod::from_bytes(&meta).is_some());
+    }
+
+    /// A frame whose size in bytes doesn't fit the param's `i32` has no
+    /// param (the stream isn't offered), not a wrapped or panicking size.
+    #[test]
+    fn a_frame_too_large_for_the_buffers_param_has_none() {
+        assert!(buffers_param(32768, 32768, Kind::Shm).is_none());
+        assert!(buffers_param(u32::MAX, 1, Kind::Shm).is_none());
+        assert!(buffers_param(16384, 16384, Kind::Shm).is_some());
     }
 }

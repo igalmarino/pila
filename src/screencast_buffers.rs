@@ -213,7 +213,16 @@ impl Buffers {
         allocator: Option<&mut Allocator>,
     ) {
         let (width, height) = self.size;
-        let stride = width * 4;
+        // A frame's size in bytes fits `i32`, as PipeWire's params need
+        // (`capture::MAX_SIDE` keeps every capture's within it).
+        let Some((stride, len)) = width
+            .checked_mul(4)
+            .and_then(|stride| Some((stride, stride.checked_mul(height)?)))
+            .filter(|&(_, len)| i32::try_from(len).is_ok())
+        else {
+            warn!(width, height, "portal: a share too large for its buffers");
+            return;
+        };
         // SAFETY: per this function's contract.
         let spa_buffer = unsafe { (*buffer).buffer };
         // A slice is never made of a null pointer, even an empty one.
@@ -236,30 +245,45 @@ impl Buffers {
                     warn!(planes, "portal: a dma-buf of another shape than negotiated");
                     return;
                 }
-                for (((data, fd), offset), stride) in datas
+                let sizes: Option<Vec<(u32, u32)>> = dmabuf
+                    .strides()
+                    .zip(dmabuf.offsets())
+                    .map(|(stride, offset)| {
+                        let size = stride.checked_mul(height)?;
+                        Some((size, size.checked_add(offset)?))
+                    })
+                    .collect();
+                let Some(sizes) =
+                    sizes.filter(|sizes| sizes.iter().all(|&(_, max)| i32::try_from(max).is_ok()))
+                else {
+                    warn!("portal: a dma-buf too large for a share");
+                    return;
+                };
+                for ((((data, fd), offset), stride), (size, maxsize)) in datas
                     .iter_mut()
                     .zip(dmabuf.handles())
                     .zip(dmabuf.offsets())
                     .zip(dmabuf.strides())
+                    .zip(sizes)
                 {
                     data.type_ = spa::sys::SPA_DATA_DmaBuf;
                     data.flags = spa::sys::SPA_DATA_FLAG_READWRITE;
                     data.fd = i64::from(fd.as_fd().as_raw_fd());
                     data.mapoffset = 0;
-                    data.maxsize = stride * height + offset;
+                    data.maxsize = maxsize;
                     data.data = std::ptr::null_mut();
                     // SAFETY: PipeWire gives each data its chunk.
                     if let Some(chunk) = unsafe { data.chunk.as_mut() } {
                         chunk.offset = offset;
                         chunk.stride = stride as i32;
-                        chunk.size = stride * height;
+                        chunk.size = size;
                         chunk.flags = 0;
                     }
                 }
                 Memory::Dmabuf(dmabuf)
             }
             _ => {
-                let len = (stride * height) as usize;
+                let len = len as usize;
                 let Some((shm, fd)) = Shm::new(len) else {
                     warn!("portal: can't allocate shared memory for a share");
                     return;

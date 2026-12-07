@@ -256,6 +256,12 @@ pub(crate) struct Composited {
     damage: Vec<Rectangle<i32, Physical>>,
 }
 
+/// The longest side, in pixels, of a window's capture (16384: the largest
+/// texture GPUs commonly draw): a larger window is captured scaled down
+/// (`Pila::capture_geometry`). A frame then stays within 1 GiB, and its
+/// size within `i32` arithmetic.
+pub(crate) const MAX_SIDE: i32 = 16384;
+
 /// How many sizes of offscreen textures `Captures` keeps: an output and a
 /// window or two captured at once.
 const MAX_SHM_TEXTURES: usize = 4;
@@ -645,13 +651,18 @@ impl Pila {
             }
             Target::Toplevel(identifier) => {
                 let window = self.window_for_identifier(identifier)?;
-                let scale = self.window_capture_scale(&window, last.map(|(_, scale)| scale));
-                let size = window
-                    .geometry()
-                    .size
-                    .to_f64()
-                    .to_physical(scale)
-                    .to_i32_round();
+                let mut scale = self.window_capture_scale(&window, last.map(|(_, scale)| scale));
+                let logical = window.geometry().size.to_f64();
+                let mut size: Size<i32, Physical> = logical.to_physical(scale).to_i32_round();
+                // A window may be larger than a texture can be: scaled
+                // down to fit, its shape kept.
+                let longest = size.w.max(size.h);
+                if longest > MAX_SIDE {
+                    scale = Scale::from(scale.x * f64::from(MAX_SIDE) / f64::from(longest));
+                    size = logical.to_physical(scale).to_i32_round();
+                    size.w = size.w.clamp(1, MAX_SIDE);
+                    size.h = size.h.clamp(1, MAX_SIDE);
+                }
                 Some((size, scale))
             }
             Target::Gone => None,

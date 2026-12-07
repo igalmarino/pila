@@ -211,6 +211,26 @@ fn a_window_capture_has_only_the_window() {
     }
 }
 
+/// A window wider than any texture a GPU can draw (up to
+/// `surface_limits::MAX_EXTENT` a client may make) is captured scaled down
+/// to fit `capture::MAX_SIDE`, its shape kept, not at a size whose buffer
+/// overflows the arithmetic or the memory.
+#[test]
+fn a_window_too_large_to_capture_whole_is_captured_scaled_down() {
+    // 20000 by 200 pixels at scale 2, from a buffer a GPU can take.
+    let mut pila = TestPila::with_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
+    let client = pila.client();
+    client.window("wide").size(10000, 100).color(RED).create();
+    pila.wait_window("wide");
+    pila.settle();
+    let source = window_source(&client, "wide");
+    let (session, size) = session(&client, &source, "session");
+    assert_eq!(size, (16384, 164), "the buffer size offered");
+    let (_frame, file) = capture(&client, &session, size, "frame");
+    client.wait_logged("frame", "Ready");
+    assert_eq!(read_pixel(&file, size.0, 8000, 80), [255, 0, 0]);
+}
+
 #[test]
 fn a_later_frame_waits_for_damage() {
     let mut pila = TestPila::start();
