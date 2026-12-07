@@ -260,6 +260,12 @@ impl Pila {
             if switch.shown_minimized.as_ref() == Some(window) {
                 switch.shown_minimized = None;
             }
+            // None left to switch to: it ends there, not an empty switcher
+            // until Mod is released.
+            if switch.order.is_empty() {
+                self.end_switch();
+                return;
+            }
             self.switch_changed();
         }
     }

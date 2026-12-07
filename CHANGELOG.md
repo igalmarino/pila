@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** every window closing during Mod+Tab left an empty switcher shown until Mod was
+  released.
+
 - **Fixed:** a window that a rule draws without a title bar (`title-bar = false`), dragged out
   of maximized or fullscreen with Mod, came back with its top below the pointer, which then held
   it from outside.

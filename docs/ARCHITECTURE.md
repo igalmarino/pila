@@ -1072,7 +1072,8 @@ Key flows and invariants:
   urgency while switching (`end_switch` clears the pick's), and `end_switch` puts the stacking
   order the switch started from back (`Switch::stacking`) with the pick on top. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
-  and Shift+Tab. Unmapped windows are dropped with `forget_window`. Whenever the focus has
+  and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
+  switch (`forget_in_switch`). Whenever the focus has
   to go somewhere else (the focused window closed, unmapped, minimized or left the workspace, a
   launcher that held the keyboard went away, the session unlocked) it goes through
   `focus_recent_window`: the most recent window on screen in that history, the top one only if

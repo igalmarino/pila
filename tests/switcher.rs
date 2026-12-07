@@ -192,6 +192,25 @@ fn the_window_mod_tab_is_on_closing_leaves_the_focus_on_top() {
     assert_eq!(history(&state)[0], top, "and the most recent");
 }
 
+/// Every window going away during Mod+Tab ends the switch there: no empty
+/// switcher stays shown while Mod is held.
+#[test]
+fn every_window_closing_during_mod_tab_ends_it() {
+    let (mut pila, client, handles) = windows(&["a", "b"]);
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("a");
+    for handle in handles {
+        client.destroy(handle);
+    }
+    client.flush();
+    pila.wait("the windows gone", |s| {
+        s["windows"].as_array().unwrap().is_empty()
+    });
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+    pila.key_release("Super");
+}
+
 #[test]
 fn holding_mod_and_tapping_tab_goes_further_back() {
     let (mut pila, _client, _) = windows(&["a", "b", "c"]);
