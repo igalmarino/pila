@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window that asked to start minimized and that a rule (or its launch) opened on
+  another workspace appeared on that workspace instead of starting minimized.
+
 - **Fixed:** a window maximized, made fullscreen or restored without the focus (by its app, a
   taskbar or `pila msg`) was told it was the active window, and the focused one that it wasn't.
 

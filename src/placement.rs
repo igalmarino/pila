@@ -231,26 +231,31 @@ impl Pila {
             .transient_parent(&window)
             .map(|parent| self.workspace_of(&parent));
         let launch_workspace = self.launch_workspace(&window);
-        if let Some(index) = props
+        let elsewhere = props
             .open_on_workspace
             .or(parent_workspace)
             .or(launch_workspace)
             .filter(|index| *index != self.workspaces.active)
-            .filter(|_| !crate::stacking::is_on_all_workspaces(&window))
-        {
-            debug!(target: "pila::rules", app_id, workspace = index + 1, "opens on workspace");
-            self.park(&window, index);
-            self.refresh_pointer_focus();
-            return;
-        }
+            .filter(|_| !crate::stacking::is_on_all_workspaces(&window));
         // An X11 app that asked to start minimized (`WM_HINTS` IconicState,
         // which Smithay turns into hidden), or a Wayland one that asked
-        // before mapping: no focus, straight to minimized.
+        // before mapping: no focus, straight to minimized; on the
+        // workspace it opens on, where restoring it brings it.
         if window.x11_surface().is_some_and(|x11| x11.is_hidden())
             || crate::minimize::minimize_at_map(&window).take()
         {
             debug!(app_id, "starts minimized");
             self.minimize_window(&window);
+            if let Some(index) = elsewhere {
+                let at = crate::workspaces::space_location(&window);
+                crate::workspaces::leave_space(&window, index, at);
+            }
+            self.refresh_pointer_focus();
+            return;
+        }
+        if let Some(index) = elsewhere {
+            debug!(target: "pila::rules", app_id, workspace = index + 1, "opens on workspace");
+            self.park(&window, index);
             self.refresh_pointer_focus();
             return;
         }

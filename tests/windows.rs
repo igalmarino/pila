@@ -1026,6 +1026,41 @@ fn a_window_minimized_before_it_maps_opens_minimized() {
     );
 }
 
+/// One that asks to start minimized and that a rule opens on another
+/// workspace starts minimized too, there: restored, it's on that workspace.
+#[test]
+fn a_window_minimized_before_it_maps_on_another_workspace_opens_minimized() {
+    let mut pila =
+        TestPila::with_config("[[window-rule]]\napp-id = \"b\"\nopen-on-workspace = 2\n");
+    let client = pila.client();
+    client.window("a").create();
+    pila.wait_focus("a");
+    client
+        .window("b")
+        .before_commit(|t| t.set_minimized())
+        .create();
+    pila.wait("b mapped minimized", |s| {
+        window_in(s, "b").is_some_and(|w| w["minimized"] == true)
+    });
+    assert_eq!(pila.state()["workspace"], 1);
+    let id = {
+        let out = pila.msg(&["--json", "windows"]);
+        let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+        answer["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["app_id"] == "b")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert!(pila.msg(&["focus", &id]).status.success());
+    let state = pila.wait_focus("b");
+    assert_eq!(state["workspace"], 2);
+}
+
 #[test]
 fn a_closed_dialog_gives_the_focus_to_its_window() {
     let mut pila = TestPila::start();
