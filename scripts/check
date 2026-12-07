@@ -88,13 +88,15 @@ if [ "${1:-}" = "--workload" ]; then
     pila_pid() {
         local pid=$PPID
         while [ "$pid" -gt 1 ]; do
-            case "$(ps -o comm= -p "$pid")" in
+            # /proc rather than ps: BusyBox's has no -p.
+            case "$(cat "/proc/$pid/comm" 2>/dev/null)" in
                 pila | .pila-wrapped)
                     echo "$pid"
                     return
                     ;;
             esac
-            pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+            pid=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null) || return 1
+            [ -n "$pid" ] || return 1
         done
         return 1
     }
