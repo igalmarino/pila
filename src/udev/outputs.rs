@@ -1086,6 +1086,8 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
         return;
     }
     if !enable_output(state, id) {
+        // Its head is listed all the same, disabled.
+        state.refresh_output_heads();
         return;
     }
     // A lighter one if that one didn't come on.
