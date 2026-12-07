@@ -202,7 +202,9 @@ impl Pila {
         }
         let timeout = Timer::from_duration(EXPORT_TIMEOUT);
         let _ = self.loop_handle.insert_source(timeout, |_, _, state| {
-            if !state.pending_startup.is_empty() {
+            // Still waiting (for the export, or another step), with programs
+            // to start or not: systemd still has to hear the session's ready.
+            if state.startup_waits > 0 {
                 warn!("the session bus doesn't answer; starting the session anyway");
                 state.startup_waits = 0;
                 state.run_pending_startup();

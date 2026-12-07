@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** with an empty `autostart` and a session bus that didn't answer, Pila never told
+  systemd the session was ready (`graphical-session.target` waited); it does after the export's
+  timeout, as with startup programs.
+
 - **Fixed:** a `pila msg subscribe` naming an event kind more than once got its state and each
   of its changes once per name; it gets them once.
 
