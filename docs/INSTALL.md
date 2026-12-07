@@ -98,8 +98,9 @@ receive automatic updates.
 
 These packages install the same files as `scripts/install` under `/usr`. Every release package is
 tested on a clean system (installed, started headless, and re-verified after publishing with
-`pila-desktop`). A tester has confirmed a full login session on Debian with SDDM. Ubuntu and
-Fedora still need real-world testing—please [report](../README.md#help-test-pila) how they behave.
+`pila-desktop`). Testers have confirmed a full login session on Debian with SDDM, and Pila
+running on Fedora 45. Ubuntu still needs real-world testing—please
+[report](../README.md#help-test-pila) how it behaves.
 
 ## Nix and NixOS
 
