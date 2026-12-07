@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window maximized, made fullscreen or restored without the focus (by its app, a
+  taskbar or `pila msg`) was told it was the active window, and the focused one that it wasn't.
+
 - **Fixed:** an app locking the pointer while you dragged its window (Mod+drag) was told it
   had the pointer locked while the pointer moved the window.
 

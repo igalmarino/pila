@@ -166,6 +166,38 @@ fn fullscreen_on_a_named_output() {
     assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
 }
 
+/// A window without the focus that its app maximizes (a taskbar's maximize
+/// too) is raised but not made the active one: the focused window keeps
+/// its activated state and the keyboard.
+#[test]
+fn maximizing_a_window_without_the_focus_leaves_the_focused_one_active() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let b = client.window("b").size(400, 300).create();
+    pila.wait_focus("b");
+    // a gets the focus back: b is behind, unfocused.
+    let (x, y, ..) = pila.geometry("a");
+    pila.click_at((x + 5) as f64, (y + 5) as f64);
+    pila.wait_focus("a");
+    client.wait_configure(a, "a active", |c| c.has(states::ACTIVATED));
+    client.wait_configure(b, "b inactive", |c| !c.has(states::ACTIVATED));
+    client.request(b, |t| t.set_maximized());
+    client.wait_configure(b, "b maximized", |c| c.has(states::MAXIMIZED));
+    pila.settle();
+    client.roundtrip();
+    assert!(
+        !client.last_configure(b).has(states::ACTIVATED),
+        "b made active"
+    );
+    assert!(
+        client.last_configure(a).has(states::ACTIVATED),
+        "a made inactive"
+    );
+    assert_eq!(pila.state()["focused"], "a");
+}
+
 /// A window asking before it maps to be fullscreen on an output (mpv's
 /// `--fs-screen`, an SDL game) opens there, not on the pointer's output at
 /// that output's size.

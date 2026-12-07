@@ -24,7 +24,10 @@ impl Pila {
     pub(crate) fn place_window(&mut self, window: &Window, loc: Point<i32, Logical>, raise: bool) {
         if self.space.element_location(window).is_some() {
             if raise {
-                self.map_window(window.clone(), loc, true);
+                // Raised, not made the active window unless it's focused:
+                // Smithay's activation deactivates every other window.
+                let focused = self.focused_window().as_ref() == Some(window);
+                self.map_window(window.clone(), loc, focused);
                 self.keep_transients_above(window);
             } else {
                 self.move_window(window, loc);
