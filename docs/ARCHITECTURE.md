@@ -2307,7 +2307,9 @@ Key flows and invariants:
   that click runs nothing within `OPENING_CLICK` (the menu opens under the pointer); any other
   release over a row runs it. A press outside closes it, and a right one is then replayed
   (`pointer_button` from an idle callback: another title bar's menu, an app's own), with its
-  release if that came meanwhile (`InputState::menu_press_replay`). Opening a menu closes one
+  release if that came meanwhile (`InputState::menu_press_replay`); any other's release reaches
+  no window (it would get it without its press): the grab stays, `WindowMenuGrab::closed`,
+  until the next button event, and its `unset` then leaves alone a menu opened meanwhile. Opening a menu closes one
   already open first (`open_window_menu`). Inside
   the grab the pointer is locked, so the grab ends itself through its `handle` and runs an
   item from an idle callback (with the `wake` ping); `close_window_menu` (keys,

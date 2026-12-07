@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a click outside the window menu that closed it still sent its release, without the
+  press, to the window under the pointer.
+
 - **Fixed:** a resize whose button release got lost (nested, released over the host's own title
   bar) went on following the pointer after the button was pressed again; it ends there now, as a
   move does.

@@ -173,6 +173,53 @@ fn a_click_outside_the_window_menu_closes_it_and_reaches_nothing() {
     );
 }
 
+/// A press outside the window menu (on the menu's own window, which covers
+/// b here), its release coming after the pointer moved on: the release
+/// reaches no window either, which would get it without its press.
+#[test]
+fn a_press_outside_the_window_menu_released_after_a_motion_reaches_nothing() {
+    let (mut pila, client, _a, geometry) = one_window();
+    open_from_title_bar(&mut pila, geometry);
+    pila.settle();
+    client.roundtrip();
+    client.clear_events();
+    pila.move_to(geometry.0 as f64 + 300.0, geometry.1 as f64 + 250.0);
+    pila.press("left");
+    pila.wait("closed", |s| menu(s).is_null());
+    pila.move_by(-5.0, -5.0);
+    pila.settle();
+    pila.release("left");
+    pila.move_by(-5.0, -5.0);
+    pila.settle();
+    client.roundtrip();
+    assert!(
+        !client
+            .events()
+            .iter()
+            .any(|e| matches!(e, Ev::Button { .. })),
+        "the release went through: {:?}",
+        client.events()
+    );
+}
+
+/// While that press is held, a menu opened from the keyboard stays open:
+/// the closed menu's grab, which waits for the release, takes nothing with
+/// it.
+#[test]
+fn a_menu_opened_while_a_press_outside_the_last_one_is_held_stays_open() {
+    let (mut pila, _client, _a, geometry) = one_window();
+    open_from_title_bar(&mut pila, geometry);
+    pila.move_to(geometry.0 as f64 + 300.0, geometry.1 as f64 + 250.0);
+    pila.press("left");
+    pila.wait("closed", |s| menu(s).is_null());
+    assert!(pila.msg(&["action", "window-menu"]).status.success());
+    pila.wait("the new menu", |s| !menu(s).is_null());
+    pila.release("left");
+    pila.stays("still open", std::time::Duration::from_millis(200), |s| {
+        !menu(s).is_null()
+    });
+}
+
 #[test]
 fn an_app_can_open_its_window_menu() {
     let mut pila = TestPila::start();

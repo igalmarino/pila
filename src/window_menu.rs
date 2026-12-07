@@ -7,7 +7,7 @@
 //! close. While it's open a pointer grab (`WindowMenuGrab`) has the pointer:
 //! releasing a button over an item runs it (so press, drag to an item,
 //! release works too), a press outside closes the menu and goes nowhere else,
-//! except a right press, which still counts (another title bar's menu, an
+//! its release neither, except a right press, which still counts (another title bar's menu, an
 //! app's own).
 //! The keyboard path (`input.rs`) gives it Up, Down, Return and Escape. It
 //! closes with its window (`forget_window`), a lock or a workspace switch.
@@ -304,6 +304,7 @@ impl Pila {
             start_data,
             opened: std::time::Instant::now(),
             opening: serial,
+            closed: false,
         };
         pointer.set_grab(self, grab, serial, Focus::Clear);
         self.set_cursor(CursorImageStatus::default_named());
@@ -478,6 +479,9 @@ pub struct WindowMenuGrab {
     /// The press that opened it, which reaches the grab right after: not a
     /// click on the menu, nor one outside it.
     opening: Serial,
+    /// Closed by a press outside, the grab waiting for its release: a menu
+    /// open now is another's, which `unset` leaves alone.
+    closed: bool,
 }
 
 /// The release of the click that opened the menu is no choice before this:
@@ -494,6 +498,9 @@ impl PointerGrab<Pila> for WindowMenuGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        if self.closed {
+            return;
+        }
         let hover = data
             .window_menu
             .as_ref()
@@ -521,7 +528,7 @@ impl PointerGrab<Pila> for WindowMenuGrab {
             return;
         }
         let location = handle.current_location();
-        let Some(menu) = data.window_menu.as_ref() else {
+        let Some(menu) = data.window_menu.as_ref().filter(|_| !self.closed) else {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         };
@@ -543,30 +550,31 @@ impl PointerGrab<Pila> for WindowMenuGrab {
                     data.wake.ping();
                 }
             }
-            // Elsewhere: closed. A right press still counts (another title
-            // bar's menu, an app's own): replayed once the grab is gone and
-            // the pointer's focus is what's under it, with its release if
-            // that came meanwhile (`InputState::menu_press_replay`), or the
-            // press would stay held, the pointer in its grab.
+            // Elsewhere: closed. Its release reaches no window either (it
+            // would get it without its press): the grab stays until then,
+            // closed, and the branch with no menu above takes it.
+            ButtonState::Pressed if !inside && event.button != crate::input::BTN_RIGHT => {
+                self.unset(data);
+                self.closed = true;
+            }
+            // A right press still counts (another title bar's menu, an app's
+            // own): replayed once the grab is gone and the pointer's focus is
+            // what's under it, with its release if that came meanwhile
+            // (`InputState::menu_press_replay`), or the press would stay
+            // held, the pointer in its grab.
             ButtonState::Pressed if !inside => {
                 handle.unset_grab(self, data, event.serial, event.time, true);
-                if event.button == crate::input::BTN_RIGHT {
-                    data.input.menu_press_replay = Some(false);
-                    data.loop_handle.insert_idle(|state| {
-                        let released = state.input.menu_press_replay.take() == Some(true);
-                        state.refresh_pointer_focus();
-                        let time = smithay::backend::input::InputTime::now();
-                        state.pointer_button(crate::input::BTN_RIGHT, ButtonState::Pressed, time);
-                        if released {
-                            state.pointer_button(
-                                crate::input::BTN_RIGHT,
-                                ButtonState::Released,
-                                time,
-                            );
-                        }
-                    });
-                    data.wake.ping();
-                }
+                data.input.menu_press_replay = Some(false);
+                data.loop_handle.insert_idle(|state| {
+                    let released = state.input.menu_press_replay.take() == Some(true);
+                    state.refresh_pointer_focus();
+                    let time = smithay::backend::input::InputTime::now();
+                    state.pointer_button(crate::input::BTN_RIGHT, ButtonState::Pressed, time);
+                    if released {
+                        state.pointer_button(crate::input::BTN_RIGHT, ButtonState::Released, time);
+                    }
+                });
+                data.wake.ping();
             }
             ButtonState::Pressed => {}
         }
@@ -647,6 +655,9 @@ impl PointerGrab<Pila> for WindowMenuGrab {
     }
 
     fn unset(&mut self, data: &mut Pila) {
+        if self.closed {
+            return;
+        }
         data.redraw_window_menu();
         data.window_menu = None;
         data.set_cursor(CursorImageStatus::default_named());
