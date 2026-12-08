@@ -91,10 +91,6 @@ there wait for a reported problem or a session set aside for testing them. Four 
 Behaviors and features that could reasonably go either way. Each remains as it is unless users ask
 for a change.
 
-- **Virtual keyboards on the lock screen:** Programs using `virtual-keyboard-unstable-v1`
-  (`wtype`, on-screen keyboards, remote input) can type into the lock screen. Sandboxed apps
-  cannot see this protocol, and blocking it would prevent on-screen keyboards from entering the
-  password.
 - **Screen sharing while locked:** An approved monitor share keeps streaming while the session is
   locked, showing the lock screen and pointer. Pausing it instead would be a small change if users
   prefer the other side to see nothing.

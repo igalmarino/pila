@@ -185,7 +185,11 @@ Key flows and invariants:
   one is shown (a held Ctrl would make its Escape not plain, or go into a shortcut being
   recorded), and an input method hands back no new press while one, the window menu or the
   overview takes the keys (it would go past them to the window behind); a release whose press
-  it didn't hand back goes nowhere. The pointer still answers them.
+  it didn't hand back goes nowhere. The pointer still answers them. While locked, no virtual
+  keyboard or input method presses a key (`process_virtual_keyboard_event`: none reaches the
+  lock surface, runs an `allow-when-locked` binding, wakes the monitors or switches VT), and
+  its `modifiers` only let go of what the keyboard holds (`only_lets_go`): the release of a key
+  or a modifier it held before the lock still goes, else it would stay held.
 - **Input methods** (`input_method.rs`, text-input-v3 and input-method-v2, both Smithay's):
   text-input is for every client, input-method only for privileged ones (it reads everything
   typed). Smithay follows the keyboard focus: `KeyboardTarget` of a `WlSurface` (which

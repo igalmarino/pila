@@ -13,6 +13,7 @@ use serde_json::Value;
 const IME_COLOR: [u8; 4] = [255, 40, 200, 90];
 const IME_RGBA: [u8; 4] = [40, 200, 90, 255];
 const LOCK_COLOR: [u8; 4] = [255, 10, 20, 30];
+const KEY_W: u32 = 17;
 
 /// A window "a" focused, with an enabled text input whose text cursor is at
 /// `cursor`; an input method that has seen it activate.
@@ -527,6 +528,45 @@ fn a_menu_binding_doesnt_end_the_input_methods_grab() {
     pila.wait_focus("b");
     let state = pila.settle();
     assert_eq!(state["keyboard_grab"], "input_method");
+}
+
+/// While locked, an input method that held the keyboard can't type into
+/// the lock screen: a key it hands back reaches nothing.
+#[test]
+fn the_input_method_types_nothing_into_the_lock_screen() {
+    let (mut pila, app, _text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
+    let _grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
+    ime.roundtrip();
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    let surf = locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+    locker.wait_surface_configured(surf);
+    locker.wait_logged("lock", "Locked");
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["keyboard_focus"] == "lock"
+    });
+    keyboard.key(1, KEY_W, 1);
+    keyboard.key(2, KEY_W, 0);
+    ime.roundtrip();
+    pila.key("q");
+    locker.wait("the user's q", |s| {
+        s.events.contains(&Ev::Key {
+            key: KEY_Q,
+            pressed: false,
+        })
+    });
+    assert!(
+        !locker
+            .events()
+            .iter()
+            .any(|e| matches!(e, Ev::Key { key: KEY_W, .. })),
+        "the program's w reached the lock screen: {:?}",
+        locker.events()
+    );
 }
 
 #[test]

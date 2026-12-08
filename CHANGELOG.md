@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Changed:** while the screen is locked, keys from programs (`wtype`, on-screen keyboards, an
+  input method) are ignored: they could type into the lock screen's password field, run the
+  bindings allowed there or wake the monitors. Only your own keyboard types on the lock screen; an
+  on-screen keyboard can't unlock it.
+
 - **Fixed:** a Pila killed while saving a state file (remembered shares, app shortcuts, sessions,
   monitor settings) left a temporary file in `~/.local/state/pila` for good, as did an older
   Pila's failed save (`.json.tmp`); Pila removes them at startup.

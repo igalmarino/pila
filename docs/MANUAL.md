@@ -1209,7 +1209,10 @@ locker). `Mod+L` locks the screen with `swaylock` by default; bind it to another
 `[bindings]` if you use one. While locked, only the lock screen receives keyboard and pointer
 input and Pila's bindings are disabled, but for `switch-layout`, `power-off-monitors`,
 `power-on-monitors` and `spawn` bindings with `allow-when-locked = true` (the default volume,
-brightness and media keys; `Ctrl+Alt+F1..F12` VT switching still works too).
+brightness and media keys; `Ctrl+Alt+F1..F12` VT switching still works too). Only your own
+keyboard types there: keys from programs (`wtype`, on-screen keyboards, an input method) are
+ignored while locked, so no program can type into the password field, run a binding or wake the
+monitors. An on-screen keyboard can't unlock the screen for that reason.
 
 Idle timeouts are handled by `swayidle`, which the default `autostart` runs to lock the screen with
 `swaylock` after 15 minutes of inactivity and before system sleep, and to power off monitors after

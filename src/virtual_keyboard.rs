@@ -100,6 +100,13 @@ impl VirtualKeyboardHandler for Pila {
                 let key = (device.clone(), event.key_code());
                 let handed_back = self.input.handed_back_keys.iter().position(|k| *k == key);
                 let input_method = self.is_input_method_keyboard(&device);
+                // While locked, a program types nothing (the password field,
+                // a binding allowed there, waking the monitors, a VT
+                // switch): only the user's own keyboard does. The release of
+                // a key it pressed before still goes, or it would be held.
+                if self.is_locked() && event.state() == KeyState::Pressed {
+                    return;
+                }
                 // While a modal panel, the window menu or the overview takes
                 // the keys, an input method hands back no new press: it
                 // would go past them to the window behind (its release still
@@ -153,8 +160,14 @@ impl VirtualKeyboardHandler for Pila {
             }) => {
                 // A modal panel reads the user's own modifiers (a held Ctrl
                 // would make its Escape not plain, or go into a shortcut
-                // being recorded): no program sets them meanwhile.
+                // being recorded): no program sets them meanwhile. Nor on
+                // the lock screen, but to let go of those it held before.
                 if self.modal_panel_open() {
+                    return;
+                }
+                if self.is_locked()
+                    && !self.only_lets_go(mods_depressed, mods_latched, mods_locked, group)
+                {
                     return;
                 }
                 // The masks are relative to the device's keymap.
@@ -213,7 +226,24 @@ impl Pila {
     /// Pila's own panels take the keys typed: a modal one, the window menu
     /// or the overview.
     fn keys_taken_by_pila(&self) -> bool {
-        self.modal_panel_open() || self.window_menu.is_some() || self.overview_open()
+        self.is_locked()
+            || self.modal_panel_open()
+            || self.window_menu.is_some()
+            || self.overview_open()
+    }
+
+    /// Whether a program's modifiers only let go of some the keyboard holds
+    /// now: none pressed or latched that isn't, the same locked ones and
+    /// layout (on the lock screen, `process_virtual_keyboard_event`).
+    fn only_lets_go(&self, depressed: u32, latched: u32, locked: u32, group: u32) -> bool {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return false;
+        };
+        let now = keyboard.modifier_state().serialized;
+        depressed & !now.depressed == 0
+            && latched & !now.latched == 0
+            && locked == now.locked
+            && group == now.layout_effective
     }
 
     /// Whether `device` is the input method's that holds the keyboard: the

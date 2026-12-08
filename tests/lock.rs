@@ -3,6 +3,8 @@
 
 mod common;
 
+use common::client::Ev;
+use common::protocols::{keymap_of, virtual_keyboard};
 use common::*;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1;
 
@@ -874,5 +876,152 @@ fn each_output_shows_its_own_lock_surface() {
     assert_eq!(pila.state()["keyboard_focus"], "lock");
     locker.wait("the keyboard on B's lock surface", |s| {
         s.keyboard_name.as_deref() == Some("lock B")
+    });
+}
+
+// --- Programs' keyboards while locked ------------------------------------------
+
+const KEY_Q: u32 = 16;
+const KEY_W: u32 = 17;
+const KEY_F6: u32 = 64;
+
+/// A program's virtual keyboard (`wtype`, an on-screen keyboard), made
+/// while locked, all its events seen by Pila.
+fn program_typing(
+    pila: &TestPila,
+    apps: &Client,
+) -> (
+    Client,
+    wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
+){
+    let typist = pila.client();
+    let keyboard = virtual_keyboard(&typist, &keymap_of(apps));
+    typist.roundtrip();
+    (typist, keyboard)
+}
+
+/// While locked, a program's keys type nothing into the lock screen (a
+/// password field): only the user's own keyboard does.
+#[test]
+fn a_programs_virtual_keyboard_types_nothing_into_the_lock_screen() {
+    let (mut pila, apps, locker, _lock) = locked();
+    let (typist, keyboard) = program_typing(&pila, &apps);
+    keyboard.key(1, KEY_W, 1);
+    keyboard.key(2, KEY_W, 0);
+    typist.roundtrip();
+    pila.key("q");
+    locker.wait("the user's q", |s| {
+        s.events.contains(&Ev::Key {
+            key: KEY_Q,
+            pressed: false,
+        })
+    });
+    assert!(
+        !locker
+            .events()
+            .iter()
+            .any(|e| matches!(e, Ev::Key { key: KEY_W, .. })),
+        "the program's w reached the lock screen: {:?}",
+        locker.events()
+    );
+}
+
+/// Nor does it wake the monitors turned off while locked.
+#[test]
+fn a_programs_virtual_keyboard_doesnt_wake_the_monitors_while_locked() {
+    let (mut pila, apps, _locker, _lock) = locked();
+    let (typist, keyboard) = program_typing(&pila, &apps);
+    assert!(pila.msg(&["action", "power-off-monitors"]).status.success());
+    pila.wait("off", |s| s["outputs"][0]["power"] == false);
+    keyboard.key(1, KEY_Q, 1);
+    keyboard.key(2, KEY_Q, 0);
+    typist.roundtrip();
+    pila.stays("off", std::time::Duration::from_millis(300), |s| {
+        s["outputs"][0]["power"] == false
+    });
+    pila.key("q");
+    pila.wait("on, at the user's key", |s| {
+        s["outputs"][0]["power"] == true
+    });
+}
+
+/// Nor does it run a binding allowed while locked: only the user does.
+#[test]
+fn a_programs_virtual_keyboard_runs_no_binding_while_locked() {
+    let (mut pila, apps, _locker, _lock) = locked_with(
+        "[bindings]\n\
+         \"F6\" = { action = \"spawn echo ran >> $XDG_RUNTIME_DIR/allowed\", allow-when-locked = true }\n",
+    );
+    let (typist, keyboard) = program_typing(&pila, &apps);
+    keyboard.key(1, KEY_F6, 1);
+    keyboard.key(2, KEY_F6, 0);
+    typist.roundtrip();
+    pila.key("F6");
+    assert_eq!(pila.wait_file("allowed"), "ran\n");
+    pila.stays("one run", std::time::Duration::from_millis(300), |_| true);
+    assert_eq!(
+        std::fs::read_to_string(pila.dir.join("allowed")).unwrap(),
+        "ran\n"
+    );
+}
+
+/// Nor does it hold modifiers down on the lock screen (Ctrl for the user's
+/// keys there).
+#[test]
+fn a_programs_virtual_keyboard_holds_no_modifier_while_locked() {
+    const CONTROL: u32 = 4;
+    let (mut pila, apps, locker, _lock) = locked();
+    let (typist, keyboard) = program_typing(&pila, &apps);
+    keyboard.modifiers(CONTROL, 0, 0, 0);
+    typist.roundtrip();
+    pila.key("q");
+    locker.wait("the user's q", |s| {
+        s.events.contains(&Ev::Key {
+            key: KEY_Q,
+            pressed: false,
+        })
+    });
+    assert!(
+        !locker
+            .events()
+            .iter()
+            .any(|e| matches!(e, Ev::Modifiers { depressed, .. } if depressed & CONTROL != 0)),
+        "{:?}",
+        locker.events()
+    );
+}
+
+/// A modifier a program held before the lock (an on-screen keyboard's Ctrl)
+/// is let go of while locked: only what would add one is refused, or it
+/// would stay held for the user's keys.
+#[test]
+fn a_programs_modifier_held_before_the_lock_is_let_go_of_while_locked() {
+    const CONTROL: u32 = 4;
+    let mut pila = TestPila::start();
+    let apps = pila.client();
+    apps.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (typist, keyboard) = program_typing(&pila, &apps);
+    keyboard.modifiers(CONTROL, 0, 0, 0);
+    typist.roundtrip();
+    apps.wait("Control held", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, Ev::Modifiers { depressed, .. } if depressed & CONTROL != 0))
+    });
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+    locker.wait_logged("lock", "Locked");
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["keyboard_focus"] == "lock"
+    });
+    keyboard.modifiers(0, 0, 0, 0);
+    typist.roundtrip();
+    locker.wait("Control let go of", |s| {
+        s.events.iter().rev().find_map(|e| match e {
+            Ev::Modifiers { depressed, .. } => Some(*depressed),
+            _ => None,
+        }) == Some(0)
     });
 }
