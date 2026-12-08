@@ -66,7 +66,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   out of date fails there, not locally), does a staged install, builds the AUR package, runs
   `scripts/apps` and `shellcheck --severity=warning --external-sources` on the scripts (and
   parses the Python ones): run that after editing one. The other workflows are in
-  `.github/workflows/` (fuzz, vkms, compat weekly; the package ones in the `release` skill);
+  `.github/workflows/` (fuzz, compat weekly; vkms weekly and on `src/udev/` changes; the package ones in the `release` skill);
   `aur.yml` publishes only once approved: a release's `pkgver` commit by Claude, any other
   change by the user.
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)

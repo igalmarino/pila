@@ -1,4 +1,5 @@
-# Every week, and by hand: pila's DRM/KMS backend (`udev/`), which the
+# Every week, by hand, and on a push or pull request that changes the backend
+# (`src/udev/`): pila's DRM/KMS backend (`udev/`), which the
 # test suite can't run, on vkms, the kernel's virtual KMS driver, loaded into
 # the runner's own kernel (a VM): a session from seatd, the device opened,
 # modesetting, vblank-paced frames and their statistics, a client drawing,
@@ -16,6 +17,11 @@
 name: KMS on vkms
 
 on:
+  push:
+    branches: [main]
+    paths: ["src/udev/**"]
+  pull_request:
+    paths: ["src/udev/**"]
   workflow_dispatch:
     inputs:
       env:

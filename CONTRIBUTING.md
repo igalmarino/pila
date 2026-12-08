@@ -23,8 +23,9 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   `--locked`, so `Cargo.lock` and `fuzz/Cargo.lock` must be up to date), checks the fuzz targets build,
   `scripts/apps` (real apps driven with real input), an AUR package build, the `.deb` and `.rpm`
   packages, and `shellcheck` on all scripts. Weekly, CI also runs the fuzz targets, mutation testing,
-  the screen sharing and capture tests under AddressSanitizer, and the DRM/KMS backend on `vkms`
-  (atomic and legacy); distro/Nix/MSRV builds and `cargo audit` run weekly and whenever
+  the unit tests and the screen sharing, capture, X11, surface protocol, rendering, config reload
+  and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms` (atomic and legacy; also
+  on every change to `src/udev/`); distro/Nix/MSRV builds and `cargo audit` run weekly and whenever
   dependencies, Nix files, `scripts/install`, or `resources/` change.
 - **Testing:** Every new feature needs integration tests (`tests/*.rs` on a headless Pila; add new
   tests to `tests/FEATURES.md`), plus unit tests for pure logic. Visual behavior is checked nested
