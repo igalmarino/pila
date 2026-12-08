@@ -315,10 +315,15 @@ pub(crate) fn program_name(executable: &str) -> &str {
 
 /// The executable a `/proc/<pid>/exe` link names: without the ` (deleted)`
 /// the kernel adds once the file is gone, as when a package update replaced
-/// a program still running, so its rules and grants still match.
-fn executable_path(target: &Path) -> String {
+/// a program still running, so its rules and grants still match. `None` for
+/// a program run from memory (`/memfd:<any name it chose>`), or anything
+/// else but a path: no rule or grant can name it, so it's always asked.
+fn executable_path(target: &Path) -> Option<String> {
     let path = target.to_string_lossy();
-    path.strip_suffix(" (deleted)").unwrap_or(&path).to_string()
+    if !path.starts_with('/') || path.starts_with("/memfd:") {
+        return None;
+    }
+    Some(path.strip_suffix(" (deleted)").unwrap_or(&path).to_string())
 }
 
 /// Read `/proc/<pid>/exe` off the event loop: the executable's canonical
@@ -326,7 +331,17 @@ fn executable_path(target: &Path) -> String {
 pub(crate) fn read_executable(pid: i32) -> Option<String> {
     let path = format!("/proc/{pid}/exe");
     match std::fs::read_link(&path) {
-        Ok(target) => Some(executable_path(&target)),
+        Ok(target) => {
+            let path = executable_path(&target);
+            if path.is_none() {
+                info!(
+                    pid,
+                    ?target,
+                    "permissions: a client run from memory, no executable"
+                );
+            }
+            path
+        }
         Err(err) => {
             debug!(pid, ?err, "permissions: couldn't read client executable");
             None
@@ -1179,10 +1194,23 @@ mod tests {
     #[test]
     fn a_replaced_executable_keeps_its_path() {
         assert_eq!(
-            executable_path(Path::new("/usr/bin/wf-recorder (deleted)")),
-            "/usr/bin/wf-recorder"
+            executable_path(Path::new("/usr/bin/wf-recorder (deleted)")).as_deref(),
+            Some("/usr/bin/wf-recorder")
         );
-        assert_eq!(executable_path(Path::new("/usr/bin/grim")), "/usr/bin/grim");
+        assert_eq!(
+            executable_path(Path::new("/usr/bin/grim")).as_deref(),
+            Some("/usr/bin/grim")
+        );
+    }
+
+    /// A program run from memory (`memfd_create` and `execveat`) has no
+    /// file: its name is anything it chose, `*/grim` included, so it's no
+    /// one a rule or grant could name.
+    #[test]
+    fn a_program_run_from_memory_has_no_executable() {
+        assert_eq!(executable_path(Path::new("/memfd:/grim (deleted)")), None);
+        assert_eq!(executable_path(Path::new("/memfd:grim (deleted)")), None);
+        assert_eq!(executable_path(Path::new("grim")), None);
     }
 
     #[test]

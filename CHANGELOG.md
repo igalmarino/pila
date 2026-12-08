@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a program run from memory (`memfd_create`) could pick a name matching a
+  `[[permission]]` rule such as `executable = "*/grim"` and capture the screen unasked; it's now
+  an unknown program, always asked.
+
 - **Fixed:** a script sending thousands of `pila msg` requests at once held Pila for a frame or
   more while it answered them all; Pila now answers a few at a time between frames. The IPC socket
   also turns away a client of another user.

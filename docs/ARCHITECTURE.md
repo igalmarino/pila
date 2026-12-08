@@ -2452,7 +2452,9 @@ Key flows and invariants:
   `wlr-screencopy` at `Copy`/`CopyWithDamage`; portal sharing/screenshots keep using
   `share_picker.rs` and `screen_grants.rs`). When `enforce` is off, `Pila::authorize_capture`
   approves immediately with no I/O. When on, each client's `/proc/<pid>/exe` is read once off-loop
-  (stripping the kernel's ` (deleted)` suffix via `executable_path`), cached in
+  (stripping the kernel's ` (deleted)` suffix via `executable_path`; a program run from memory,
+  `/memfd:` with any name it chose, or a target that isn't a path, has none, so it's always
+  asked as an unknown program and never restarts a locker), cached in
   `ClientState::executable` (`OnceLock`), and evaluated via `permissions::evaluate` against
   `[[permission]]` rules (`rules::wildcard_match`, last match wins: `allow`, `ask`, `deny`); only
   when no rule matches or the match is `ask` do the in-memory session grants count (config is
