@@ -971,6 +971,8 @@ fn shadows_are_on_by_default_and_bounded() {
     assert!(Config::from_toml("[shadow]\nsize = 65", &no_env).is_err());
     assert!(Config::from_toml("[shadow]\nsize = -1", &no_env).is_err());
     assert!(Config::from_toml("[shadow]\noffset = [0, 65]", &no_env).is_err());
+    // Whose absolute value doesn't fit: an error too, not a crash.
+    assert!(Config::from_toml("[shadow]\noffset = [-2147483648, 0]", &no_env).is_err());
 }
 
 #[test]

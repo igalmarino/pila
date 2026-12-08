@@ -467,7 +467,10 @@ impl ShadowFile {
         )?;
         let [x, y] = need(self.offset, "shadow.offset")?;
         let offset = (x, y);
-        if [offset.0, offset.1].iter().any(|v| v.abs() > MAX_SHADOW) {
+        if [offset.0, offset.1]
+            .iter()
+            .any(|v| !(-MAX_SHADOW..=MAX_SHADOW).contains(v))
+        {
             return Err(format!(
                 "shadow.offset = [{}, {}]: must be -{MAX_SHADOW} to {MAX_SHADOW}",
                 offset.0, offset.1
