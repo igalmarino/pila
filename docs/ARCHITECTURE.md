@@ -1582,7 +1582,10 @@ Key flows and invariants:
   the copies waiting on it due too), but a client's next copy of it comes a second after its
   last (`frame::HIDDEN_FRAME_THROTTLE`, woken by `schedule_hidden_frames`), as surfaces shown
   nowhere get their frames: a client copying in a loop would have Pila render as fast as it asks. `copy_with_damage` queues in `Pila::capture.screencopies` gated by per-manager
-  `Captures::screencopy_trackers` (dropped on copy failure like `Session::start_over`). A mode or scale
+  `Captures::screencopy_trackers` (dropped on copy failure like `Session::start_over`). Those and
+  `screencopy_presented` keep at most `MAX_REGIONS` regions per manager (`make_room`: a new one past
+  them drops the manager's others, which start over), or a color picker copying a pixel under the
+  pointer would add one per place. A mode or scale
   change fails a pending frame when it's next copied (its size checked again), a removed output's
   at once (`fail_screencopies_of`, from `output_removed`). One frame
   of a client's per output waits in the queue at a time (`enqueue_screencopy`): each region keeps

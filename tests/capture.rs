@@ -1075,6 +1075,39 @@ fn a_shadow_is_in_a_capture_of_the_screen_but_not_of_the_window() {
     assert_eq!(size, (200, 200));
 }
 
+/// A client copying region after region with one manager (a color picker
+/// following the pointer) leaves at most a few of what's kept for each
+/// region (a damage tracker, when it was last copied), not one per region
+/// for as long as the manager lives.
+#[test]
+fn screencopy_keeps_a_few_regions_per_manager() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("HEADLESS-1");
+    for i in 0..40 {
+        let tag = format!("copy{i}");
+        let frame =
+            manager.capture_output_region(0, &output, i * 10, 10, 1, 1, &client.qh, tag.clone());
+        client.flush();
+        client.wait_logged(&tag, "BufferDone");
+        let (buffer, _file) = client.capture_buffer((1, 1), Format::Xrgb8888);
+        frame.copy_with_damage(&buffer);
+        client.flush();
+        client.wait_logged(&tag, "Ready");
+    }
+    let state = pila.settle();
+    let capture = &state["capture"];
+    assert!(
+        capture["screencopy_trackers"].as_u64().unwrap() <= 16,
+        "{capture}"
+    );
+    assert!(
+        capture["screencopy_presented"].as_u64().unwrap() <= 16,
+        "{capture}"
+    );
+}
+
 #[test]
 fn screencopy_with_damage_starts_over_when_the_scale_changes() {
     let mut pila = TestPila::start();

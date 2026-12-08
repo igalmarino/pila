@@ -441,6 +441,9 @@ impl Pila {
             "capture": {
                 "textures": self.capture.texture_count(),
                 "dmabuf": self.capture.dmabuf.is_some(),
+                // What wlr-screencopy keeps for each region copied.
+                "screencopy_trackers": self.capture.screencopy_trackers.len(),
+                "screencopy_presented": self.capture.screencopy_presented.len(),
             },
             // When a window or layer surface last appeared or a window drew
             // at a new size, in monotonic microseconds (`Pila::start_settling`).

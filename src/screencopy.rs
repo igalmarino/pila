@@ -14,7 +14,7 @@
 //! coordinates, copied at the output's scale.
 
 use crate::sync::Locked;
-use std::{sync::Mutex, time::Instant};
+use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use smithay::{
     backend::renderer::{buffer_type, damage::OutputDamageTracker, BufferType},
@@ -92,6 +92,29 @@ pub type TrackerKey = (ObjectId, String, (i32, i32, i32, i32), u64);
 /// What a frame's presentation time is kept by, the next frame waiting for a
 /// later refresh: the manager, the output and the region (x, y, w, h).
 pub type PresentedKey = (ObjectId, String, (i32, i32, i32, i32));
+
+/// What's kept for the regions a manager copies, at most: a client copying
+/// region after region (a color picker following the pointer) would
+/// otherwise add one for each, for as long as the manager lives.
+const MAX_REGIONS: usize = 16;
+
+/// Room for `key` in `map`, whose keys start with their manager: a new one
+/// past `MAX_REGIONS` of its manager drops the others (a region copied again
+/// starts over: all damaged, not held for the next refresh).
+fn make_room<K: Eq + std::hash::Hash, V>(
+    map: &mut HashMap<K, V>,
+    key: &K,
+    manager: impl Fn(&K) -> &ObjectId,
+) {
+    if map.contains_key(key) {
+        return;
+    }
+    let id = manager(key).clone();
+    let of_manager = map.keys().filter(|&k| *manager(k) == id).count();
+    if of_manager >= MAX_REGIONS {
+        map.retain(|k, _| *manager(k) != id);
+    }
+}
 
 /// Create the global. Called once from `Pila::new`.
 pub fn init_global(dh: &DisplayHandle) {
@@ -338,6 +361,7 @@ impl Pila {
             scale.x.to_bits(),
         );
         if with_damage {
+            make_room(&mut capture.screencopy_trackers, &key, |k| &k.0);
             let tracker = capture
                 .screencopy_trackers
                 .entry(key.clone())
@@ -367,6 +391,11 @@ impl Pila {
                 return true;
             }
         };
+        make_room(
+            &mut self.capture.screencopy_presented,
+            &presented_key,
+            |k| &k.0,
+        );
         self.capture
             .screencopy_presented
             .insert(presented_key, shown);
