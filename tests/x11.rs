@@ -4136,6 +4136,49 @@ fn the_clipboard_goes_from_x11_to_a_wayland_client() {
     assert_eq!(text, "from X");
 }
 
+/// While locked, an X11 app (nothing of it focused, none can be) can't take
+/// the clipboard: a Wayland app pasting after the unlock doesn't get what
+/// it put there.
+#[test]
+fn an_x11_app_cant_take_the_clipboard_while_locked() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    let surf = locker.lock_surface(&lock, "HEADLESS-1", [0, 0, 255, 255]);
+    locker.wait_surface_configured(surf);
+    locker.wait_logged("lock", "Locked");
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["lock_pending"] == false
+    });
+    let answering = X11Selection::own(x, id, "CLIPBOARD", "from X");
+    // Its TARGETS asked and answered, or refused.
+    pila.stays("locked", Duration::from_millis(300), |s| {
+        s["locked"] == true
+    });
+    lock.unlock_and_destroy();
+    locker.roundtrip();
+    pila.wait("unlocked", |s| s["locked"] == false);
+
+    let reader = pila.client();
+    let manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
+    let _device = manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    reader.window("reader").create();
+    pila.wait_focus("reader");
+    reader.roundtrip();
+    pila.settle();
+    reader.roundtrip();
+    drop(answering);
+    assert!(
+        reader.lock().data_offer.is_none(),
+        "the X11 app's clipboard reached the app"
+    );
+}
+
 /// An X11 app slow to answer what its clipboard holds (TARGETS) while the
 /// focus goes to a Wayland window meanwhile: that window still gets the
 /// clipboard, once the app answers.

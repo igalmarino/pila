@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an X11 app could take the clipboard while the screen was locked, and a Wayland app
+  pasting after the unlock got what it put there; it can't while locked.
+
 - **Changed:** while the screen is locked, keys from programs (`wtype`, on-screen keyboards, an
   input method) are ignored: they could type into the lock screen's password field, run the
   bindings allowed there or wake the monitors. Only your own keyboard types on the lock screen; an

@@ -2294,7 +2294,8 @@ Key flows and invariants:
     client's; before mapping only the flags are set, for `map_window_request`), which ends in
     `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
-    `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read).
+    `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read, and none may take a
+    selection while locked: `new_selection` refuses it).
 - **Snapping and keyboard moves** (`snap.rs`): a snapped window fills half of its output's
   usable area (less `gaps`, from the edges and between halves: `snap::side_rect`; a maximized
   window fills `snap::gapped`, the area less `gaps` all around, through `set_fill_state_on`,

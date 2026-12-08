@@ -1572,6 +1572,12 @@ impl XwmHandler for Pila {
     }
 
     fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
+        // While locked, no X11 app is focused nor can be: none takes the
+        // clipboard (a Wayland app would paste it after the unlock).
+        if self.is_locked() {
+            debug!(?selection, "an X11 selection refused while locked");
+            return;
+        }
         // X's own now: nothing of Wayland's to offer a later X.
         match selection {
             SelectionTarget::Clipboard => self.xwayland.clipboard = None,
