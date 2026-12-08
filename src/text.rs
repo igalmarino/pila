@@ -450,7 +450,8 @@ pub fn add_widths(measure: u64, widths: Widths) -> bool {
         return false;
     }
     let mut current = WIDTHS.locked();
-    let mut all: Widths = current.as_deref().cloned().unwrap_or_default();
+    // Copied only if a reader still holds the widths before (`width`).
+    let all = Arc::make_mut(current.get_or_insert_with(Default::default));
     let mut missing = MISSING.locked();
     for (font, texts) in widths {
         for (text, width) in texts {
@@ -459,7 +460,6 @@ pub fn add_widths(measure: u64, widths: Widths) -> bool {
             all.entry(font).or_default().insert(text, width);
         }
     }
-    *current = Some(Arc::new(all));
     true
 }
 
