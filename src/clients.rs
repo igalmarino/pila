@@ -154,7 +154,8 @@ pub fn is_privileged(client: &Client) -> bool {
 }
 
 /// The app a sandboxed `client` is, as its sandbox named it (`""` if it
-/// named none); `None` for one that isn't sandboxed.
+/// named none: all those are one app, for the limits kept per app); `None`
+/// for one that isn't sandboxed.
 pub fn sandboxed_app(client: &Client) -> Option<String> {
     let state = client.get_data::<ClientState>()?;
     let context = state.security_context.as_ref()?;

@@ -2054,7 +2054,10 @@ Key flows and invariants:
   `finish_sessions`), at most `MAX_SESSIONS`, empty ones going first (with all in use, a new
   one is inert). A sandboxed app's sessions carry its app id (`clients::sandboxed_app`): it
   keeps at most `MAX_APP_SESSIONS`, and its own go before anyone else's, so one making session
-  after session can't push the others' out; nested, and in a second
+  after session can't push the others' out. Sandboxed apps whose sandbox names none share the
+  app id `""`, and so its `MAX_APP_SESSIONS` (one of them can push another's out, but not a
+  named app's): they can't be told apart, and a limit per client would be one per connection,
+  which an app can open again and again; nested, and in a second
   Pila on the same state (`take_sessions_lock`, a `scripts/tty` next to the login session),
   only in memory (`load_and_persist`). What a client can leave there is bounded
   (`MAX_TOPLEVELS`, `MAX_NAME_BYTES`, `MAX_CLIENT_SESSIONS`).

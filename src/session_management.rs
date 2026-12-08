@@ -101,7 +101,9 @@ pub struct Session {
     #[serde(skip)]
     owner: Option<XdgSessionV1>,
     /// The sandboxed app that made it (`clients::sandboxed_app`), which
-    /// keeps at most `MAX_APP_SESSIONS`.
+    /// keeps at most `MAX_APP_SESSIONS`. Those whose sandbox names none are
+    /// all `""`, and share them: one can push another's out (not a named
+    /// app's), as nothing tells them apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     app: Option<String>,
 }
