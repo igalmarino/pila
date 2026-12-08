@@ -7,10 +7,12 @@
 # the uploaded regressions file, to commit with the fix (tests/CLAUDE.md).
 # And mutation testing (cargo-mutants, each file of .cargo/mutants/): every
 # change it makes to what it examines must fail a test; what survived is
-# uploaded. And the screen sharing and capture tests under AddressSanitizer
-# (nightly's -Zsanitizer=address): the unsafe code of screencast.rs and
-# screencast_buffers.rs (PipeWire's buffers, mapped memory) and the captures'
-# copies, where a bad pointer would only crash sometimes.
+# uploaded. And tests under AddressSanitizer (nightly's -Zsanitizer=address):
+# the unit tests, screen sharing and captures (the unsafe code of
+# screencast.rs and screencast_buffers.rs: PipeWire's buffers, mapped memory;
+# the captures' copies), X11 (Xwayland's sockets and the window manager),
+# the surface protocols, rendering, config reloads and IPC, where a bad
+# pointer would only crash sometimes.
 name: Fuzz
 
 on:
@@ -39,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [ipc_request, config, edid, gamma_ramp, app_shortcuts, sessions, protocol]
+        target: [ipc_request, config, edid, gamma_ramp, app_shortcuts, sessions, screen_grants, programs, pod_modifiers, protocol]
     steps:
       - name: Packages
         run: |
@@ -147,7 +149,7 @@ jobs:
           path: mutants.out/
 
   asan:
-    name: AddressSanitizer (screen sharing, captures)
+    name: AddressSanitizer
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 120
@@ -166,10 +168,16 @@ jobs:
       # The sanitizer needs an explicit target (proc macros stay
       # uninstrumented). Pila stops at the first error it finds, which fails
       # its test with the report in Pila's log; leaks aren't looked for (the
-      # GPU stack's own would drown them).
+      # GPU stack's own would drown them). The IPC flood test measures how
+      # long the loop is held, which the sanitizer's slower code says
+      # nothing about: skipped.
       - name: Tests
         env:
           PILA_HEADLESS_DEVICE: software
           RUSTFLAGS: -Zsanitizer=address
           ASAN_OPTIONS: detect_leaks=0
-        run: cargo test --locked --target x86_64-unknown-linux-gnu --test portal --test capture
+        run: >-
+          cargo test --locked --no-fail-fast --target x86_64-unknown-linux-gnu
+          --lib --test portal --test capture --test x11 --test surface_protocols
+          --test render --test config_reload --test ipc
+          -- --skip a_client_flooding_requests_doesnt_hold_the_loop

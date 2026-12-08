@@ -97,6 +97,9 @@ directly.
 | `gamma_ramp` | A client gamma ramp from a file or open pipe (`gamma_control::read_ramp`) |
 | `app_shortcuts` | Saved `app-shortcuts.json` files and their shortcut triggers, app-requested preferred triggers (parsed, serialized, and round-tripped), and desktop-entry app IDs (ensuring no path traversal) |
 | `sessions` | Saved `sessions.json` files (`session_management::parse_sessions`) and fitting restored window geometries to an output |
+| `screen_grants` | Saved `screen-shares.json` files (`screen_grants::parse_store`), saved and read back the same |
+| `programs` | Binding and `autostart` command lines (`missing_program::programs`), with no word the shell would expand |
+| `pod_modifiers` | A screen share's negotiated format as SPA pod bytes (`screencast_buffers::format_modifiers`, `unsafe` libspa parsing, under AddressSanitizer) |
 | `protocol` | Wayland request sequences (surfaces, buffers, scales, offsets, subsurfaces, viewports, windows, popups, regions, blur regions, window menus after a click) against a running headless Pila |
 
 ```sh

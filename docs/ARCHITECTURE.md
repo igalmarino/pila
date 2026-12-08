@@ -1669,7 +1669,7 @@ Key flows and invariants:
     renderer dmabuf modifiers (`DmabufTarget::modifiers`, `DONT_FIXATE`) plus shm fallback; the negotiated
     format's modifiers are read alone (`format_modifiers`: the property found by libspa's bounded walk,
     its header checked, `modifier_shaped`, as libspa's deserializer panics on a choice of values of no
-    size); modifier sets are
+    size; the `pod_modifiers` fuzz target); modifier sets are
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
     renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire

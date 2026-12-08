@@ -1362,6 +1362,8 @@ dependencies = [
  "libc",
  "libfuzzer-sys",
  "pila",
+ "pipewire",
+ "serde_json",
  "wayland-client",
  "wayland-protocols",
 ]
