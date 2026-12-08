@@ -1005,6 +1005,29 @@ fn the_desktop_shown_again_doesnt_focus_a_window_unmapped_meanwhile() {
     pila.wait("the keyboard on a", |s| s["keyboard_focus"] == "a");
 }
 
+/// A window set on one minimized already (a dialog given its parent
+/// late) is shown on its own: showing the desktop minimizes it too, as its
+/// parent isn't there to take it along.
+#[test]
+fn showing_the_desktop_takes_a_window_whose_parent_is_minimized() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(300, 200).create();
+    pila.wait_focus("a");
+    let b = client.window("b").size(300, 200).create();
+    pila.wait_focus("b");
+    client.request(a, |t| t.set_minimized());
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    let parent = client.toplevel(a);
+    client.request(b, |t| t.set_parent(Some(&parent)));
+    pila.settle();
+    client.roundtrip();
+    pila.combo("Super+h");
+    pila.wait("nothing shown", |s| stacking(s).is_empty());
+}
+
 #[test]
 fn showing_the_desktop_leaves_what_was_minimized_already() {
     let mut pila = TestPila::start();

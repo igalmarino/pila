@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** showing the desktop left on screen a dialog whose window was minimized, and X11
+  windows each transient for the other.
+
 - **Fixed:** an X11 window on another workspace asking to be on all of them now shows on the
   workspace shown, rather than only once its own was shown again.
 

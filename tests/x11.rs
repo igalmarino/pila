@@ -1002,6 +1002,46 @@ fn a_parked_x11_window_set_sticky_shows_on_the_workspace_shown() {
     wait_x_stacking_agrees(&mut pila, &x);
 }
 
+/// Two X11 windows each `WM_TRANSIENT_FOR` the other (any app may say so):
+/// showing the desktop still takes them (each has a parent, neither a root),
+/// and brings them back.
+#[test]
+fn showing_the_desktop_takes_x11_windows_transient_for_each_other() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let a = x.window("XA", (200, 200), 0xff0000);
+    pila.wait_focus("XA");
+    let b = x.window("XB", (200, 200), 0x00ff00);
+    pila.wait_focus("XB");
+    for (window, parent) in [(a, b), (b, a)] {
+        x.conn
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                AtomEnum::WM_TRANSIENT_FOR,
+                AtomEnum::WINDOW,
+                &[parent],
+            )
+            .unwrap();
+    }
+    x.conn.flush().unwrap();
+    pila.settle();
+    pila.combo("Super+h");
+    pila.wait("nothing shown", |s| {
+        ["XA", "XB"]
+            .iter()
+            .all(|name| x11_window(s, name).unwrap()["minimized"] == true)
+    });
+    pila.combo("Super+h");
+    pila.wait("both back", |s| {
+        ["XA", "XB"]
+            .iter()
+            .all(|name| x11_window(s, name).unwrap()["mapped"] == true)
+    });
+}
+
 /// Wait until X has `state` in a window's `_NET_WM_STATE`, or hasn't.
 #[track_caller]
 fn wait_net_wm_state(x: &X11, id: u32, state: &str, has: bool) {

@@ -76,22 +76,29 @@ impl Pila {
             return;
         }
         let focused = self.focused_window();
-        // Their children go with them.
-        let windows: Vec<Window> = self
+        let candidates: Vec<Window> = self
             .space
             .elements()
-            .filter(|w| {
-                !crate::workspaces::is_override_redirect(w) && self.transient_parent(w).is_none()
-            })
+            .filter(|w| !crate::workspaces::is_override_redirect(w))
             .cloned()
             .collect();
+        // Those with no parent on the `Space` first, their children going
+        // with them; then what's left: a window set on one off it (taken
+        // above), or X11 windows transient for each other (none a root).
+        let (roots, rest): (Vec<Window>, Vec<Window>) = candidates.into_iter().partition(|w| {
+            self.transient_parent(w)
+                .is_none_or(|p| self.space.element_location(&p).is_none())
+        });
+        let mut windows = Vec::new();
+        for window in roots.into_iter().chain(rest) {
+            if self.hide_window(&window) {
+                windows.push(window);
+            }
+        }
         if windows.is_empty() {
             return;
         }
         debug!(count = windows.len(), "showing the desktop");
-        for window in &windows {
-            self.hide_window(window);
-        }
         self.windows.desktop_shown = Some(DesktopShown {
             workspace: active,
             windows,

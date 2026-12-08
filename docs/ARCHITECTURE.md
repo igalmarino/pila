@@ -2463,7 +2463,8 @@ Key flows and invariants:
   there that takes input and isn't kept on top above the others (as `lower_family`; one that is if
   only those are there; else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
-  a transient parent and remembers them (`Windows::desktop_shown`); again, `show_window` in their
+  a transient parent on the `Space` (their children go with them), then any left (X11 windows
+  transient for each other, none a root), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
   order, the focus back on the one that had it if it's still on the space (else the most recent).
   `show_window` and `place_new_window` forget them, so the next press starts over.
 - **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)
