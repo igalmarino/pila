@@ -703,8 +703,9 @@ fn sandboxed_client(pila: &TestPila, app_id: &str) -> Client {
 }
 
 /// A sandboxed app keeps at most 32 sessions: past them its own oldest
-/// goes, never another app's, so an app making session after session can't
-/// push every other app's out of the file.
+/// goes, never another app's (one outside a sandbox, or another sandboxed
+/// app's, older than all of them), so an app making session after session
+/// can't push every other app's out of the file.
 #[test]
 fn a_sandboxed_app_cant_push_other_apps_sessions_out() {
     let state = StateDir::new("sandboxed-churn");
@@ -728,6 +729,13 @@ fn a_sandboxed_app_cant_push_other_apps_sessions_out() {
     .unwrap();
     let mut pila = state.start_pila();
     pila.wait_log("sessions loaded");
+    // Another sandboxed app's, with no window: the first to go if it were
+    // taken for the churning app's own.
+    let other = sandboxed_client(&pila, "org.example.Other");
+    let session = other.session(None, "kept");
+    let kept = other.session_id("kept");
+    session.destroy();
+    other.flush();
     let app = sandboxed_client(&pila, "org.example.Churn");
     for i in 0..40 {
         let tag = format!("s{i}");
@@ -752,6 +760,10 @@ fn a_sandboxed_app_cant_push_other_apps_sessions_out() {
         std::thread::sleep(Duration::from_millis(20));
     };
     assert!(saved.get("victim").is_some(), "the victim was pushed out");
+    assert!(
+        saved.get(&kept).is_some(),
+        "another sandboxed app's session was pushed out"
+    );
     drop(pila);
 }
 

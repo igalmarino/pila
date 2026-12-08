@@ -13,6 +13,9 @@ additional_cargo_test_args = [
     "--test", "permissions",
     "--test", "outputs",
     "--test", "smoke",
+    # Sessions a sandboxed app makes count against its own limit
+    # (`sandboxed_app`).
+    "--test", "session_management",
 ]
 minimum_test_timeout = 300
 
