@@ -5,7 +5,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use pila_settings_model::schema::{self, Table};
 
-use crate::{i18n::tr, rows, store::Store};
+use crate::{i18n::tr, keyboard_page, rows, store::Store};
 
 /// A page of the window: its name in the sidebar, its icon and how it's
 /// made.
@@ -17,12 +17,20 @@ pub struct Page {
     pub build: fn(&Rc<Store>) -> adw::PreferencesPage,
 }
 
-pub const PAGES: &[Page] = &[Page {
-    id: "looks",
-    title: "Looks",
-    icon: "applications-graphics-symbolic",
-    build: looks,
-}];
+pub const PAGES: &[Page] = &[
+    Page {
+        id: "looks",
+        title: "Looks",
+        icon: "applications-graphics-symbolic",
+        build: looks,
+    },
+    Page {
+        id: "input",
+        title: "Keyboard and mouse",
+        icon: "input-keyboard-symbolic",
+        build: input,
+    },
+];
 
 /// A group of rows: its title and the keys of `table` it shows.
 fn group(store: &Rc<Store>, title: &str, table: &Table, keys: &[&str]) -> adw::PreferencesGroup {
@@ -61,5 +69,57 @@ fn looks(store: &Rc<Store>) -> adw::PreferencesPage {
     page.add(&whole(store, "Animations", &schema::ANIMATIONS));
     page.add(&whole(store, "Pointer", &schema::CURSOR));
     page.add(&whole(store, "Overview", &schema::OVERVIEW));
+    page
+}
+
+fn input(store: &Rc<Store>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    page.add(&keyboard_page::layouts_group(store));
+    page.add(&keyboard_page::options_group(store));
+    page.add(&group(
+        store,
+        "Typing",
+        &schema::KEYBOARD,
+        &["repeat-delay", "repeat-rate", "numlock"],
+    ));
+    let touchpad = group(
+        store,
+        "Touchpad",
+        &schema::TOUCHPAD,
+        &[
+            "tap",
+            "natural-scroll",
+            "accel-speed",
+            "accel-profile",
+            "scroll-method",
+            "scroll-factor",
+            "click-method",
+            "middle-emulation",
+            "disable-while-typing",
+            "disable-while-trackpointing",
+            "disable-on-external-mouse",
+            "left-handed",
+        ],
+    );
+    touchpad.set_description(Some(&tr(
+        "An option at \u{201c}The device's default\u{201d} is left to libinput.",
+    )));
+    page.add(&touchpad);
+    let pointer = [
+        "natural-scroll",
+        "accel-speed",
+        "accel-profile",
+        "scroll-method",
+        "scroll-button",
+        "scroll-factor",
+        "middle-emulation",
+        "left-handed",
+    ];
+    let mouse = group(store, "Mouse and trackball", &schema::MOUSE, &pointer);
+    if let Some(key) = schema::INPUT.key("wheel-binding-cooldown") {
+        mouse.add(&rows::key_row(store, &schema::INPUT, key));
+    }
+    page.add(&mouse);
+    page.add(&group(store, "Trackpoint", &schema::TRACKPOINT, &pointer));
     page
 }

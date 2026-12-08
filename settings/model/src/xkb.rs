@@ -1,7 +1,7 @@
 //! The keyboard layouts, their variants and the options xkeyboard-config
 //! offers, from its `evdev.xml` (the rules Pila's keymap is built with).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use quick_xml::events::Event;
 
@@ -43,23 +43,44 @@ impl Registry {
     pub fn layout(&self, name: &str) -> Option<&Layout> {
         self.layouts.iter().find(|l| l.name == name)
     }
+
+    /// The group of the options written `prefix:…` (the group's own name
+    /// may be another: "Compose key" for `compose:`).
+    pub fn option_group(&self, prefix: &str) -> Option<&OptionGroup> {
+        self.option_groups.iter().find(|g| {
+            g.options
+                .first()
+                .and_then(|o| o.name.split_once(':'))
+                .is_some_and(|(p, _)| p == prefix)
+        })
+    }
+
+    /// Only the layouts whose symbols are in `root` (evdev.xml lists
+    /// `custom`, whose file is the user's to make).
+    pub fn installed(mut self, root: &Path) -> Registry {
+        self.layouts
+            .retain(|l| root.join("symbols").join(&l.name).is_file());
+        self
+    }
 }
 
-/// Where `evdev.xml` is: `$XKB_CONFIG_ROOT`'s, else the usual place.
-pub fn rules_path() -> PathBuf {
-    let root = std::env::var_os("XKB_CONFIG_ROOT")
+/// xkeyboard-config's directory: `$XKB_CONFIG_ROOT`, else the usual place.
+pub fn root() -> PathBuf {
+    std::env::var_os("XKB_CONFIG_ROOT")
         .filter(|r| !r.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/usr/share/X11/xkb"));
-    root.join("rules/evdev.xml")
+        .unwrap_or_else(|| PathBuf::from("/usr/share/X11/xkb"))
 }
 
-/// The system's registry, or an error saying why there's none.
+/// The system's registry, its installed layouts only, or an error saying
+/// why there's none.
 pub fn registry() -> Result<Registry, String> {
-    let path = rules_path();
+    let root = root();
+    let path = root.join("rules/evdev.xml");
     let text =
         std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
-    parse(&text).map_err(|err| format!("{}: {err}", path.display()))
+    let registry = parse(&text).map_err(|err| format!("{}: {err}", path.display()))?;
+    Ok(registry.installed(&root))
 }
 
 /// What's in a `configItem` being read.
@@ -226,6 +247,13 @@ mod tests {
             return;
         };
         assert!(registry.layout("us").is_some());
+        assert!(registry.layout("custom").is_none());
+        assert_eq!(
+            registry
+                .option_group("compose")
+                .map(|g| g.description.as_str()),
+            Some("Position of Compose key")
+        );
         assert!(registry.layouts.iter().all(|l| !l.name.is_empty()));
         assert!(registry.option_groups.iter().any(|g| g.name == "grp"));
     }

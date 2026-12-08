@@ -5,6 +5,7 @@
 //! crate's; this is the window.
 
 mod i18n;
+mod keyboard_page;
 mod pages;
 mod rows;
 mod store;

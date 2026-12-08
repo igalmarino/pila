@@ -7,6 +7,7 @@ pub mod actions;
 pub mod cursors;
 pub mod document;
 pub mod ipc;
+pub mod keyboard;
 pub mod save;
 pub mod schema;
 pub mod xkb;

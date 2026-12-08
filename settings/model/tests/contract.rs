@@ -381,3 +381,54 @@ fn a_saved_config_is_checked_with_its_includes() {
     assert!(!path.exists());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Every layout and variant the app offers (the system's evdev.xml), and
+/// every option of the groups it offers a choice in, makes a keymap Pila
+/// takes: in fours, as a keymap holds four layouts.
+#[test]
+fn pila_takes_every_layout_variant_and_option_offered() {
+    use pila_settings_model::{keyboard, xkb};
+    let Ok(registry) = xkb::registry() else {
+        eprintln!("no evdev.xml here: skipped");
+        return;
+    };
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for layout in &registry.layouts {
+        pairs.push((layout.name.clone(), String::new()));
+        for variant in &layout.variants {
+            pairs.push((layout.name.clone(), variant.name.clone()));
+        }
+    }
+    let mut refused = Vec::new();
+    for chunk in pairs.chunks(keyboard::MAX_LAYOUTS) {
+        let layouts: Vec<keyboard::Layout> = chunk
+            .iter()
+            .map(|(layout, variant)| keyboard::Layout {
+                layout: layout.clone(),
+                variant: variant.clone(),
+            })
+            .collect();
+        let (layout, variant) = keyboard::join(&layouts);
+        let mut text = format!("[keyboard]\nlayout = \"{}\"\n", layout.unwrap_or_default());
+        if let Some(variant) = variant {
+            text.push_str(&format!("variant = \"{variant}\"\n"));
+        }
+        let (passed, said) = check(&text);
+        if !passed {
+            refused.push(format!("{chunk:?}: {said}"));
+        }
+    }
+    for group in keyboard::SHOWN_OPTION_GROUPS {
+        let Some(group) = registry.option_group(group) else {
+            refused.push(format!("evdev.xml has no option group {group}"));
+            continue;
+        };
+        for option in &group.options {
+            let (passed, said) = check(&format!("[keyboard]\noptions = \"{}\"\n", option.name));
+            if !passed {
+                refused.push(format!("{}: {said}", option.name));
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}

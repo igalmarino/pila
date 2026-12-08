@@ -5,8 +5,12 @@
 //! default), writes a change to the store, and has a button to take the
 //! file's value out again, shown while the file sets one. A value an
 //! included file sets says which file.
+//!
+//! A key the defaults leave unset (libinput's options, the cursor's size)
+//! means "the device's or the system's own": its row offers that as a
+//! choice of its own, rather than show a value nobody set.
 
-use std::{cell::Cell, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::gdk;
@@ -24,30 +28,37 @@ use crate::{
 
 /// Shows a value in a row's widgets.
 type Show = Box<dyn Fn(Option<&Value>)>;
-/// Writes a value, or takes it out of the file.
-type Set = Rc<dyn Fn(Value)>;
-type Unset = Rc<dyn Fn()>;
+/// Writes a value.
+pub type Set = Rc<dyn Fn(Value)>;
+/// Takes the value out of the file.
+pub type Unset = Rc<dyn Fn()>;
 
 /// What a row needs to show a value, and to say when it's changed.
 struct Editor {
     row: adw::ActionRow,
     show: Show,
-    /// Connects the widgets' signals to `Set`.
-    on_change: Box<dyn FnOnce(Set)>,
-    /// A row whose choice can mean "nothing set" (the system's cursor
-    /// theme): it resets rather than sets.
-    on_unset: Option<Box<dyn FnOnce(Unset)>>,
+    /// Connects the widgets' signals to `Set` and `Unset`.
+    connect: Box<dyn FnOnce(Set, Unset)>,
 }
 
 /// The row for `key` of `table`.
 pub fn key_row(store: &Rc<Store>, table: &Table, key: &'static Key) -> adw::ActionRow {
     let mut path = table.path();
     path.push(key.name);
-    let path: Rc<Vec<&'static str>> = Rc::new(path);
     let editor = editor(store, &path, key);
+    bind(store, Rc::new(path), &tr(key.label), editor)
+}
+
+/// `editor`'s row titled `title`, showing and changing the value at `path`.
+fn bind(
+    store: &Rc<Store>,
+    path: Rc<Vec<&'static str>>,
+    title: &str,
+    editor: Editor,
+) -> adw::ActionRow {
     let row = editor.row.clone();
-    row.set_title(&tr(key.label));
-    let updating = Rc::new(Cell::new(false));
+    row.set_title(title);
+    let updating = Rc::new(std::cell::Cell::new(false));
 
     let reset = gtk::Button::from_icon_name("edit-undo-symbolic");
     reset.set_tooltip_text(Some(&tr("Back to the default")));
@@ -88,7 +99,7 @@ pub fn key_row(store: &Rc<Store>, table: &Table, key: &'static Key) -> adw::Acti
         })
     };
     let set: Set = {
-        let (store, path, updating, meta) = (store.clone(), path.clone(), updating.clone(), meta);
+        let (store, path, updating) = (store.clone(), path.clone(), updating.clone());
         Rc::new(move |value| {
             if !updating.get() {
                 store.set(&path, value);
@@ -96,14 +107,8 @@ pub fn key_row(store: &Rc<Store>, table: &Table, key: &'static Key) -> adw::Acti
             }
         })
     };
-    (editor.on_change)(set);
-    let unset = {
-        let (store, path, updating, refresh) = (
-            store.clone(),
-            path.clone(),
-            updating.clone(),
-            refresh.clone(),
-        );
+    let unset: Unset = {
+        let (store, path, refresh) = (store.clone(), path.clone(), refresh.clone());
         Rc::new(move || {
             if !updating.get() {
                 store.reset(&path);
@@ -111,9 +116,7 @@ pub fn key_row(store: &Rc<Store>, table: &Table, key: &'static Key) -> adw::Acti
             }
         })
     };
-    if let Some(on_unset) = editor.on_unset {
-        on_unset(unset.clone());
-    }
+    (editor.connect)(set, unset.clone());
     reset.connect_clicked(move |_| unset());
     refresh();
     row
@@ -136,10 +139,40 @@ fn subtitle(source: &Source) -> String {
     }
 }
 
+/// What an unset optional number starts from when it's set: the device's
+/// usual value where it has one.
+fn neutral(path: &[&str], min: f64, max: f64) -> f64 {
+    let usual = match path.last().copied() {
+        Some("accel-speed") => 0.0,
+        Some("scroll-factor") => 1.0,
+        // The middle button.
+        Some("scroll-button") => 274.0,
+        Some("size") => 24.0,
+        _ => min,
+    };
+    usual.clamp(min, max)
+}
+
 fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor {
+    // Nothing set by default: the device's or the system's own.
+    let optional = Config::default_value(path).is_none();
     match key.kind {
+        Kind::Bool if optional => choice_editor(
+            vec![
+                (Value::from(true), tr("On")),
+                (Value::from(false), tr("Off")),
+            ],
+            Some(tr("The device's default")),
+        ),
         Kind::Bool => switch_editor(),
-        Kind::Int { min, max } => spin_editor(min as f64, max as f64, 1.0, 0),
+        Kind::Int { min, max } => {
+            let range = Range::new(min as f64, max as f64, 1.0, 0);
+            if optional {
+                optional_spin_editor(range, neutral(path, min as f64, max as f64))
+            } else {
+                spin_editor(range)
+            }
+        }
         Kind::Float {
             min,
             max,
@@ -147,7 +180,12 @@ fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor
         } => {
             let step = if max - min > 2.0 { 0.05 } else { 0.01 };
             let lower = if above_min { min + 0.01 } else { min };
-            spin_editor(lower, max, step, 2)
+            let range = Range::new(lower, max, step, 2);
+            if optional {
+                optional_spin_editor(range, neutral(path, lower, max))
+            } else {
+                spin_editor(range)
+            }
         }
         Kind::Workspace => {
             let workspaces = store
@@ -155,15 +193,16 @@ fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor
                 .0
                 .and_then(|v| v.as_integer())
                 .unwrap_or(1);
-            spin_editor(1.0, workspaces as f64, 1.0, 0)
+            spin_editor(Range::new(1.0, workspaces as f64, 1.0, 0))
         }
         Kind::Choice(words) => choice_editor(
             words
                 .iter()
-                .map(|w| (w.to_string(), word_label(w)))
+                .map(|w| (Value::from(*w), word_label(w)))
                 .collect(),
+            optional.then(|| tr("The device's default")),
         ),
-        Kind::ButtonLayout => choice_editor(button_layouts(store, path)),
+        Kind::ButtonLayout => choice_editor(button_layouts(store, path), None),
         Kind::Color { alpha } => color_editor(alpha),
         Kind::Pair { min, max } => pair_editor(min as f64, max as f64),
         Kind::Animation => {
@@ -185,6 +224,33 @@ pub fn word_label(word: &str) -> String {
     tr(&label)
 }
 
+/// A row choosing one of `labels`; a long list can be searched.
+pub fn combo_row(labels: &[&str]) -> adw::ComboRow {
+    let row = adw::ComboRow::new();
+    row.set_model(Some(&gtk::StringList::new(labels)));
+    // What the search matches: each item's text.
+    row.set_expression(Some(&gtk::PropertyExpression::new(
+        gtk::StringObject::static_type(),
+        None::<gtk::Expression>,
+        "string",
+    )));
+    if labels.len() > 12 {
+        row.set_enable_search(true);
+    }
+    row
+}
+
+/// Whether two values are the same, whatever their spelling in the file.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(a), Value::String(b)) => a.value() == b.value(),
+        (Value::Boolean(a), Value::Boolean(b)) => a.value() == b.value(),
+        (Value::Integer(a), Value::Integer(b)) => a.value() == b.value(),
+        (Value::Float(a), Value::Float(b)) => a.value() == b.value(),
+        _ => false,
+    }
+}
+
 fn switch_editor() -> Editor {
     let row = adw::SwitchRow::new();
     Editor {
@@ -193,10 +259,9 @@ fn switch_editor() -> Editor {
             let row = row.clone();
             move |value| row.set_active(value.and_then(Value::as_bool).unwrap_or(false))
         }),
-        on_change: Box::new(move |set| {
+        connect: Box::new(move |set, _| {
             row.connect_active_notify(move |row| set(Value::from(row.is_active())));
         }),
-        on_unset: None,
     }
 }
 
@@ -219,9 +284,29 @@ fn number_value(number: f64, digits: u32) -> Value {
     }
 }
 
-fn spin_editor(min: f64, max: f64, step: f64, digits: u32) -> Editor {
-    let row = adw::SpinRow::with_range(min, max, step);
-    row.set_digits(digits);
+/// A number's range, step and decimals.
+#[derive(Clone, Copy)]
+struct Range {
+    min: f64,
+    max: f64,
+    step: f64,
+    digits: u32,
+}
+
+impl Range {
+    fn new(min: f64, max: f64, step: f64, digits: u32) -> Range {
+        Range {
+            min,
+            max,
+            step,
+            digits,
+        }
+    }
+}
+
+fn spin_editor(range: Range) -> Editor {
+    let row = adw::SpinRow::with_range(range.min, range.max, range.step);
+    row.set_digits(range.digits);
     Editor {
         row: row.clone().upcast(),
         show: Box::new({
@@ -232,44 +317,96 @@ fn spin_editor(min: f64, max: f64, step: f64, digits: u32) -> Editor {
                 }
             }
         }),
-        on_change: Box::new(move |set| {
-            row.connect_value_notify(move |row| set(number_value(row.value(), digits)));
+        connect: Box::new(move |set, _| {
+            row.connect_value_notify(move |row| set(number_value(row.value(), range.digits)));
         }),
-        on_unset: None,
     }
 }
 
-/// A row choosing one of `choices`: (the word written, its label).
-fn choice_editor(choices: Vec<(String, String)>) -> Editor {
-    let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();
-    let row = adw::ComboRow::new();
-    row.set_model(Some(&gtk::StringList::new(&labels)));
-    let words: Rc<Vec<String>> = Rc::new(choices.into_iter().map(|(word, _)| word).collect());
+/// A number nothing sets by default: a switch to set one ("Custom"), and
+/// the number.
+fn optional_spin_editor(range: Range, neutral: f64) -> Editor {
+    let row = adw::ActionRow::new();
+    let spin = gtk::SpinButton::with_range(range.min, range.max, range.step);
+    spin.set_digits(range.digits);
+    spin.set_valign(gtk::Align::Center);
+    let switch = gtk::Switch::new();
+    switch.set_valign(gtk::Align::Center);
+    switch.set_tooltip_text(Some(&tr("Set a value of your own")));
+    row.add_suffix(&spin);
+    row.add_suffix(&switch);
     Editor {
-        row: row.clone().upcast(),
+        row,
         show: Box::new({
-            let (row, words) = (row.clone(), words.clone());
+            let (spin, switch) = (spin.clone(), switch.clone());
             move |value| {
-                let word = value.and_then(Value::as_str).unwrap_or_default();
-                if let Some(index) = words.iter().position(|w| w == word) {
-                    row.set_selected(index as u32);
-                }
+                let set = number(value);
+                switch.set_active(set.is_some());
+                spin.set_sensitive(set.is_some());
+                spin.set_value(set.unwrap_or(neutral));
             }
         }),
-        on_change: Box::new(move |set| {
-            row.connect_selected_notify(move |row| {
-                if let Some(word) = words.get(row.selected() as usize) {
-                    set(Value::from(word.as_str()));
+        connect: Box::new(move |set, unset| {
+            let digits = range.digits;
+            let (spin_on, set_on) = (spin.clone(), set.clone());
+            switch.connect_active_notify(move |switch| {
+                spin_on.set_sensitive(switch.is_active());
+                if switch.is_active() {
+                    set_on(number_value(spin_on.value(), digits));
+                } else {
+                    unset();
+                }
+            });
+            spin.connect_value_changed(move |spin| {
+                if switch.is_active() {
+                    set(number_value(spin.value(), digits));
                 }
             });
         }),
-        on_unset: None,
+    }
+}
+
+/// A row choosing one of `choices` (the value written, its label); with
+/// `unset_label`, a first choice that takes the value out of the file.
+fn choice_editor(choices: Vec<(Value, String)>, unset_label: Option<String>) -> Editor {
+    let optional = unset_label.is_some();
+    let labels: Vec<String> = unset_label
+        .into_iter()
+        .chain(choices.iter().map(|(_, label)| label.clone()))
+        .collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let row = combo_row(&labels);
+    let offset = u32::from(optional);
+    let values: Rc<Vec<Value>> = Rc::new(choices.into_iter().map(|(value, _)| value).collect());
+    Editor {
+        row: row.clone().upcast(),
+        show: Box::new({
+            let (row, values) = (row.clone(), values.clone());
+            move |value| {
+                let index = value.and_then(|value| values.iter().position(|v| same(v, value)));
+                match index {
+                    Some(index) => row.set_selected(index as u32 + offset),
+                    None if optional => row.set_selected(0),
+                    None => {}
+                }
+            }
+        }),
+        connect: Box::new(move |set, unset| {
+            row.connect_selected_notify(move |row| {
+                let selected = row.selected();
+                if optional && selected == 0 {
+                    unset();
+                } else if let Some(value) = values.get((selected - offset) as usize) {
+                    set(value.clone());
+                }
+            });
+        }),
     }
 }
 
 /// The title bar layouts offered, and the one in use if it's another.
-fn button_layouts(store: &Store, path: &[&str]) -> Vec<(String, String)> {
-    let mut layouts: Vec<(String, String)> = [
+fn button_layouts(store: &Store, path: &[&str]) -> Vec<(Value, String)> {
+    let mut layouts: Vec<(Value, String)> = [
         (
             ":minimize,maximize,close",
             "Right: minimize, maximize, close",
@@ -287,11 +424,12 @@ fn button_layouts(store: &Store, path: &[&str]) -> Vec<(String, String)> {
         ("close:", "Left: close"),
     ]
     .into_iter()
-    .map(|(word, label)| (word.to_string(), tr(label)))
+    .map(|(word, label)| (Value::from(word), tr(label)))
     .collect();
-    if let Some(current) = store.get(path).0.as_ref().and_then(Value::as_str) {
-        if !layouts.iter().any(|(word, _)| word == current) {
-            layouts.push((current.to_string(), current.to_string()));
+    if let Some(current) = store.get(path).0 {
+        if !layouts.iter().any(|(value, _)| same(value, &current)) {
+            let label = current.as_str().unwrap_or_default().to_string();
+            layouts.push((current, label));
         }
     }
     layouts
@@ -300,11 +438,11 @@ fn button_layouts(store: &Store, path: &[&str]) -> Vec<(String, String)> {
 /// `#rrggbb` (or `#rrggbbaa`) as GTK's color.
 fn rgba(value: Option<&Value>) -> Option<gdk::RGBA> {
     let hex = value?.as_str()?.strip_prefix('#')?;
-    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
-    let alpha = if hex.len() == 8 { byte(6)? } else { 255 };
     if hex.len() != 6 && hex.len() != 8 {
         return None;
     }
+    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    let alpha = if hex.len() == 8 { byte(6)? } else { 255 };
     Some(gdk::RGBA::new(
         byte(0)? as f32 / 255.0,
         byte(2)? as f32 / 255.0,
@@ -348,10 +486,9 @@ fn color_editor(alpha: bool) -> Editor {
                 }
             }
         }),
-        on_change: Box::new(move |set| {
+        connect: Box::new(move |set, _| {
             button.connect_rgba_notify(move |button| set(Value::from(hex(&button.rgba(), alpha))));
         }),
-        on_unset: None,
     }
 }
 
@@ -381,7 +518,7 @@ fn pair_editor(min: f64, max: f64) -> Editor {
                 }
             }
         }),
-        on_change: Box::new(move |set| {
+        connect: Box::new(move |set, _| {
             for spin in spins.iter() {
                 let (spins, set) = (spins.clone(), set.clone());
                 spin.connect_value_changed(move |_| {
@@ -393,7 +530,6 @@ fn pair_editor(min: f64, max: f64) -> Editor {
                 });
             }
         }),
-        on_unset: None,
     }
 }
 
@@ -423,7 +559,7 @@ fn animation_editor(default_ms: Option<i64>) -> Editor {
                 spin.set_sensitive(on);
             }
         }),
-        on_change: Box::new(move |set| {
+        connect: Box::new(move |set, _| {
             let value = {
                 let (spin, switch) = (spin.clone(), switch.clone());
                 move || {
@@ -439,7 +575,6 @@ fn animation_editor(default_ms: Option<i64>) -> Editor {
             switch.connect_active_notify(move |_| set_a(value_a()));
             spin.connect_value_changed(move |_| set(value()));
         }),
-        on_unset: None,
     }
 }
 
@@ -456,42 +591,13 @@ fn cursor_theme_editor(store: &Store) -> Editor {
             themes.push(current.to_string());
         }
     }
-    let system = tr("The system's");
-    let labels: Vec<&str> = std::iter::once(system.as_str())
-        .chain(themes.iter().map(String::as_str))
-        .collect();
-    let row = adw::ComboRow::new();
-    row.set_model(Some(&gtk::StringList::new(&labels)));
-    let themes = Rc::new(themes);
-    let changed = Rc::new(Cell::new(None::<Set>));
-    Editor {
-        row: row.clone().upcast(),
-        show: Box::new({
-            let (row, themes) = (row.clone(), themes.clone());
-            move |value| {
-                let index = value
-                    .and_then(Value::as_str)
-                    .and_then(|theme| themes.iter().position(|t| t == theme))
-                    .map_or(0, |i| i + 1);
-                row.set_selected(index as u32);
-            }
-        }),
-        on_change: Box::new({
-            let changed = changed.clone();
-            move |set| changed.set(Some(set))
-        }),
-        on_unset: Some(Box::new(move |unset| {
-            let set = changed.take();
-            row.connect_selected_notify(move |row| match row.selected() {
-                0 => unset(),
-                index => {
-                    if let (Some(set), Some(theme)) = (&set, themes.get(index as usize - 1)) {
-                        set(Value::from(theme.as_str()));
-                    }
-                }
-            });
-        })),
-    }
+    choice_editor(
+        themes
+            .into_iter()
+            .map(|t| (Value::from(t.as_str()), t))
+            .collect(),
+        Some(tr("The system's")),
+    )
 }
 
 /// Any other string: typed, applied with Enter or when the entry is left.
@@ -501,7 +607,7 @@ fn text_editor() -> Editor {
     entry.set_valign(gtk::Align::Center);
     row.add_suffix(&entry);
     // The text shown: leaving the entry unchanged writes nothing.
-    let shown = Rc::new(std::cell::RefCell::new(String::new()));
+    let shown = Rc::new(RefCell::new(String::new()));
     Editor {
         row,
         show: Box::new({
@@ -512,7 +618,7 @@ fn text_editor() -> Editor {
                 entry.set_text(text);
             }
         }),
-        on_change: Box::new(move |set| {
+        connect: Box::new(move |set, _| {
             let apply = {
                 let entry = entry.clone();
                 move || {
@@ -529,7 +635,6 @@ fn text_editor() -> Editor {
             focus.connect_leave(move |_| apply_on_leave());
             entry.add_controller(focus);
         }),
-        on_unset: None,
     }
 }
 
@@ -553,5 +658,15 @@ mod tests {
     fn numbers_are_written_as_the_config_takes_them() {
         assert_eq!(number_value(12.0, 0).as_integer(), Some(12));
         assert_eq!(number_value(1.2500001, 2).as_float(), Some(1.25));
+    }
+
+    #[test]
+    fn values_are_the_same_whatever_their_spelling() {
+        let parsed: toml_edit::DocumentMut = "a = 'x'\nb = 0x10\n".parse().unwrap();
+        let a = parsed["a"].as_value().unwrap();
+        let b = parsed["b"].as_value().unwrap();
+        assert!(same(a, &Value::from("x")));
+        assert!(same(b, &Value::from(16)));
+        assert!(!same(a, &Value::from(true)));
     }
 }
