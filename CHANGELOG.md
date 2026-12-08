@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an X11 window on another workspace asking to be on all of them now shows on the
+  workspace shown, rather than only once its own was shown again.
+
 - **Fixed:** resizing a window from its top or left edge could leave it grown from the wrong
   corner when the app drew a frame at its old size before taking the last one.
 

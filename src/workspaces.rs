@@ -310,6 +310,26 @@ impl Pila {
         self.workspaces.parked.push(window.clone());
     }
 
+    /// Map the parked windows now on all workspaces back where they were:
+    /// a window on all of them is never parked.
+    pub(crate) fn unpark_all_workspaces_windows(&mut self) {
+        let (back, parked): (Vec<Window>, Vec<Window>) =
+            std::mem::take(&mut self.workspaces.parked)
+                .into_iter()
+                .partition(is_on_all_workspaces);
+        self.workspaces.parked = parked;
+        if back.is_empty() {
+            return;
+        }
+        for window in back {
+            self.map_window(window.clone(), space_location(&window), false);
+            self.x11_window_shown(&window);
+        }
+        self.fixup_windows();
+        self.keep_on_top();
+        self.refresh_workspaces();
+    }
+
     /// Map the active workspace's parked windows back where they were, on
     /// top in their old order, and fit them to the outputs as they are now
     /// (one may have gone, or a panel changed).

@@ -152,6 +152,11 @@ impl Pila {
         for member in self.transient_family(window) {
             set_all_workspaces(&member, on);
         }
+        // Parked on another workspace (an X11 app asking from there): on
+        // all of them now, it shows on this one.
+        if on {
+            self.unpark_all_workspaces_windows();
+        }
     }
 
     /// Put the always-on-top windows above the others, in their order (but

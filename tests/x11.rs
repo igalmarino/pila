@@ -980,6 +980,28 @@ fn x11_state_requests_set_on_top_all_workspaces_and_urgency() {
     });
 }
 
+/// An X11 window on another workspace asking to be on all of them
+/// (`_NET_WM_STATE_STICKY`) shows on the one shown, as it does on all.
+#[test]
+fn a_parked_x11_window_set_sticky_shows_on_the_workspace_shown() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (200, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    pila.combo("Super+2");
+    pila.wait("parked", |s| {
+        s["workspace"] == 2 && x11_window(s, "XApp").unwrap()["mapped"] == false
+    });
+    x.net_wm_state(id, true, &["_NET_WM_STATE_STICKY"]);
+    pila.wait("shown on workspace 2", |s| {
+        let w = x11_window(s, "XApp").unwrap();
+        w["all_workspaces"] == true && w["mapped"] == true
+    });
+    wait_x_stacking_agrees(&mut pila, &x);
+}
+
 /// Wait until X has `state` in a window's `_NET_WM_STATE`, or hasn't.
 #[track_caller]
 fn wait_net_wm_state(x: &X11, id: u32, state: &str, has: bool) {
