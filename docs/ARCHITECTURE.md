@@ -355,7 +355,8 @@ Key flows and invariants:
   leaving the window, so a drawn cursor lingers at the edge. Keys held when the host takes
   focus away (e.g. GNOME's Alt+Tab) never get a release (Smithay's winit backend drops
   winit's synthetic ones), so `WinitEvent::Focus(false)` calls `Pila::release_all_keys`.
-  The dmabuf global is created in `winit::init_dmabuf`. Input is absolute motion only,
+  A resize to no width or height (the host collapsing the window) is ignored: the output keeps
+  its size (and `input::clamp_into` keeps the pointer on one of none anyway). The dmabuf global is created in `winit::init_dmabuf`. Input is absolute motion only,
   mapped onto the single output; relative motion is derived from it. When the host's
   connection fails (the host session ended or crashed), winit ends its loop and Smithay's
   source removes itself without an event; `winit::HostWindow` wraps it and turns that end into

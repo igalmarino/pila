@@ -215,6 +215,11 @@ pub fn init_winit(
             // redrawn in full: the damage tracker sees the new size.
             let mut queue_redraw = true;
             match event {
+                // Collapsed by the host (minimized, on some): the output
+                // keeps its last size, as none is no output to show.
+                WinitEvent::Resized { size, .. } if size.w <= 0 || size.h <= 0 => {
+                    queue_redraw = false;
+                }
                 WinitEvent::Resized { size, .. } => {
                     output.change_current_state(
                         Some(Mode {

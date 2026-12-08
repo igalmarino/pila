@@ -829,11 +829,7 @@ impl Pila {
         let Some(geo) = self.output_geometry_at(from) else {
             return from;
         };
-        let max = (geo.loc + geo.size.to_point()).to_f64() - Point::from((1.0, 1.0));
-        Point::from((
-            to.x.clamp(geo.loc.x as f64, max.x),
-            to.y.clamp(geo.loc.y as f64, max.y),
-        ))
+        clamp_into(to, geo)
     }
 
     /// Move the pointer to `location` (after relative motion of `delta`,
@@ -1483,5 +1479,47 @@ impl Pila {
             self.run_action(action, SERIAL_COUNTER.next_serial());
         }
         bound
+    }
+}
+
+/// `to` kept on the output of `geo`, up to its last pixel; at its corner if
+/// it has no size (a nested window the host collapsed), where `f64::clamp`
+/// would panic.
+fn clamp_into(
+    to: Point<f64, Logical>,
+    geo: smithay::utils::Rectangle<i32, Logical>,
+) -> Point<f64, Logical> {
+    let min = geo.loc.to_f64();
+    let max = (geo.loc + geo.size.to_point()).to_f64() - Point::from((1.0, 1.0));
+    Point::from((
+        to.x.clamp(min.x, max.x.max(min.x)),
+        to.y.clamp(min.y, max.y.max(min.y)),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_into;
+    use smithay::utils::{Point, Rectangle, Size};
+
+    /// The pointer kept on an output: inside it, up to its last pixel; on
+    /// one with no size (a nested window collapsed by the host), at its
+    /// corner, not a crash.
+    #[test]
+    fn the_pointer_is_kept_on_an_output_even_one_of_no_size() {
+        let geo = Rectangle::new(Point::from((100, 50)), Size::from((640, 480)));
+        assert_eq!(
+            clamp_into(Point::from((-5.0, 900.0)), geo),
+            Point::from((100.0, 529.0))
+        );
+        assert_eq!(
+            clamp_into(Point::from((300.0, 60.0)), geo),
+            Point::from((300.0, 60.0))
+        );
+        let none = Rectangle::new(Point::from((100, 50)), Size::from((0, 0)));
+        assert_eq!(
+            clamp_into(Point::from((300.0, 60.0)), none),
+            Point::from((100.0, 50.0))
+        );
     }
 }
