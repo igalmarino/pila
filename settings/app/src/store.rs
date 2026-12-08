@@ -1,0 +1,486 @@
+//! The config the window shows and edits, and its saving.
+//!
+//! A change shows at once and goes into the file shortly after the last one
+//! (`SAVE_AFTER`: a slider dragged is one save, not sixty), on a thread:
+//! the file is read again there, the changes not saved yet are applied to
+//! it, Pila checks the result (`save::save`) and it's renamed into place,
+//! where Pila's watch reloads it. A file changed meanwhile by someone else
+//! (an editor) keeps their change with ours on top, and the window shows
+//! it; a file changed while nothing is waiting is shown as it is now.
+
+use std::{
+    cell::{Cell, RefCell},
+    path::{Path, PathBuf},
+    rc::{Rc, Weak},
+    time::Duration,
+};
+
+use gtk::{gio, glib, prelude::*};
+use pila_settings_model::{
+    document::{Config, OpenError, Source},
+    save::{self, Checked, SaveError},
+};
+use toml_edit::Value;
+
+/// How long after the last change to save.
+const SAVE_AFTER: Duration = Duration::from_millis(400);
+
+/// A change to the config, kept until it's in the file.
+#[derive(Debug, Clone)]
+pub enum Change {
+    Set(Vec<String>, Value),
+    Reset(Vec<String>),
+}
+
+impl Change {
+    fn apply(&self, config: &mut Config) {
+        match self {
+            Change::Set(path, value) => config.set(&strs(path), value.clone()),
+            Change::Reset(path) => config.reset(&strs(path)),
+        }
+    }
+}
+
+fn strs(path: &[String]) -> Vec<&str> {
+    path.iter().map(String::as_str).collect()
+}
+
+/// How the last save went.
+#[derive(Debug, Clone)]
+pub enum Status {
+    /// In the file; Pila may have warnings about it.
+    Saved(Checked),
+    /// Pila refuses the changes: why. They stay waiting until another
+    /// change fixes them, or they're dropped (`Store::discard`).
+    Refused(String),
+    /// The file couldn't be read or written.
+    Failed(String),
+}
+
+type Listener<T> = RefCell<Vec<Box<dyn Fn(&T)>>>;
+
+/// The config, its changes not saved yet and who to tell about saves.
+pub struct Store {
+    path: PathBuf,
+    pila: PathBuf,
+    config: RefCell<Config>,
+    /// The file's text as last read or written.
+    disk: RefCell<String>,
+    pending: RefCell<Vec<Change>>,
+    /// Counts the saves scheduled: one that finds it moved on was put off.
+    scheduled: Cell<u64>,
+    saving: Cell<bool>,
+    monitor: RefCell<Option<gio::FileMonitor>>,
+    on_status: Listener<Status>,
+    /// Told when the config shown changed under the window (read again).
+    on_reloaded: Listener<()>,
+}
+
+impl Store {
+    /// The config at `path`, checked with `pila` when saved.
+    pub fn open(path: &Path, pila: PathBuf) -> Result<Rc<Store>, OpenError> {
+        let text = read(path).map_err(|err| OpenError::Io(path.to_path_buf(), err))?;
+        let config = Config::from_text(path, &text)?;
+        let store = Rc::new(Store {
+            path: path.to_path_buf(),
+            pila,
+            config: RefCell::new(config),
+            disk: RefCell::new(text),
+            pending: RefCell::new(Vec::new()),
+            scheduled: Cell::new(0),
+            saving: Cell::new(false),
+            monitor: RefCell::new(None),
+            on_status: RefCell::new(Vec::new()),
+            on_reloaded: RefCell::new(Vec::new()),
+        });
+        store.watch();
+        Ok(store)
+    }
+
+    /// The value at `path`, as shown (unsaved changes in), and its source.
+    pub fn get(&self, path: &[&str]) -> (Option<Value>, Source) {
+        let config = self.config.borrow();
+        let (value, source) = config.value(path);
+        (value.cloned(), source)
+    }
+
+    /// Set the value at `path`.
+    pub fn set(self: &Rc<Self>, path: &[&str], value: Value) {
+        self.change(Change::Set(owned(path), value));
+    }
+
+    /// Take the value at `path` out of the file: the default again.
+    pub fn reset(self: &Rc<Self>, path: &[&str]) {
+        self.change(Change::Reset(owned(path)));
+    }
+
+    fn change(self: &Rc<Self>, change: Change) {
+        change.apply(&mut self.config.borrow_mut());
+        self.pending.borrow_mut().push(change);
+        self.schedule();
+    }
+
+    /// Drop the changes not saved yet, and show the file as it is.
+    pub fn discard(&self) {
+        self.pending.borrow_mut().clear();
+        self.scheduled.set(self.scheduled.get() + 1);
+        self.reload();
+    }
+
+    /// Call `listener` after each save.
+    pub fn connect_status(&self, listener: impl Fn(&Status) + 'static) {
+        self.on_status.borrow_mut().push(Box::new(listener));
+    }
+
+    /// Call `listener` when the config shown is read again.
+    pub fn connect_reloaded(&self, listener: impl Fn() + 'static) {
+        self.on_reloaded
+            .borrow_mut()
+            .push(Box::new(move |()| listener()));
+    }
+
+    fn tell<T>(listeners: &Listener<T>, what: &T) {
+        for listener in listeners.borrow().iter() {
+            listener(what);
+        }
+    }
+
+    /// Save `SAVE_AFTER` from now, and not before (on the thread's own
+    /// main context).
+    fn schedule(self: &Rc<Self>) {
+        let scheduled = self.scheduled.get() + 1;
+        self.scheduled.set(scheduled);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            glib::timeout_future(SAVE_AFTER).await;
+            if let Some(store) = weak.upgrade().filter(|s| s.scheduled.get() == scheduled) {
+                store.save();
+            }
+        });
+    }
+
+    /// Save the changes waiting, on a thread.
+    fn save(self: &Rc<Self>) {
+        if self.saving.get() {
+            // After the save under way.
+            self.schedule();
+            return;
+        }
+        let changes = self.pending.borrow().clone();
+        if changes.is_empty() {
+            return;
+        }
+        self.saving.set(true);
+        let (path, pila) = (self.path.clone(), self.pila.clone());
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let saved = gio::spawn_blocking(move || save_changes(&path, &pila, &changes)).await;
+            let Some(store) = weak.upgrade() else {
+                return;
+            };
+            store.saving.set(false);
+            let status = match saved {
+                Ok(Ok(saved)) => {
+                    let checked = saved.checked.clone();
+                    store.saved(saved);
+                    Status::Saved(checked)
+                }
+                Ok(Err(status)) => status,
+                Err(_) => Status::Failed("the save stopped halfway".into()),
+            };
+            Store::tell(&store.on_status, &status);
+            if matches!(status, Status::Saved(_)) && !store.pending.borrow().is_empty() {
+                store.schedule();
+            }
+        });
+    }
+
+    /// A save done: its changes are in the file; the window shows the file
+    /// again if someone else had changed it.
+    fn saved(&self, saved: Saved) {
+        let count = saved.changes;
+        {
+            let mut pending = self.pending.borrow_mut();
+            let count = count.min(pending.len());
+            pending.drain(..count);
+        }
+        let changed_elsewhere = saved.before != *self.disk.borrow();
+        *self.disk.borrow_mut() = saved.text;
+        if changed_elsewhere {
+            let mut config = saved.config;
+            for change in self.pending.borrow().iter() {
+                change.apply(&mut config);
+            }
+            *self.config.borrow_mut() = config;
+            Store::tell(&self.on_reloaded, &());
+        }
+    }
+
+    /// Read the file again, as it is now.
+    fn reload(&self) {
+        let Ok(text) = read(&self.path) else {
+            return;
+        };
+        let Ok(config) = Config::from_text(&self.path, &text) else {
+            return;
+        };
+        *self.disk.borrow_mut() = text;
+        *self.config.borrow_mut() = config;
+        Store::tell(&self.on_reloaded, &());
+    }
+
+    /// Follow the file: a change by someone else, with nothing waiting
+    /// here, is shown.
+    fn watch(self: &Rc<Self>) {
+        let file = gio::File::for_path(&self.path);
+        let Ok(monitor) =
+            file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        else {
+            return;
+        };
+        let weak: Weak<Store> = Rc::downgrade(self);
+        monitor.connect_changed(move |_, _, _, event| {
+            use gio::FileMonitorEvent as E;
+            if !matches!(
+                event,
+                E::ChangesDoneHint | E::Created | E::MovedIn | E::Renamed | E::Deleted
+            ) {
+                return;
+            }
+            let Some(store) = weak.upgrade() else {
+                return;
+            };
+            if store.saving.get() || !store.pending.borrow().is_empty() {
+                return;
+            }
+            let Ok(text) = read(&store.path) else {
+                return;
+            };
+            if text != *store.disk.borrow() {
+                store.reload();
+            }
+        });
+        *self.monitor.borrow_mut() = Some(monitor);
+    }
+}
+
+fn owned(path: &[&str]) -> Vec<String> {
+    path.iter().map(|p| p.to_string()).collect()
+}
+
+/// The file's text; a file not there yet is empty.
+fn read(path: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
+/// What a save on the thread did.
+struct Saved {
+    /// How many of the changes waiting it saved.
+    changes: usize,
+    /// The file's text before, and after.
+    before: String,
+    text: String,
+    /// The file after, as a config.
+    config: Config,
+    checked: Checked,
+}
+
+/// The file at `path` read again, `changes` applied, checked and written.
+fn save_changes(path: &Path, pila: &Path, changes: &[Change]) -> Result<Saved, Status> {
+    let before = read(path).map_err(|err| Status::Failed(format!("{}: {err}", path.display())))?;
+    let mut config =
+        Config::from_text(path, &before).map_err(|err| Status::Failed(err.to_string()))?;
+    for change in changes {
+        change.apply(&mut config);
+    }
+    let text = config.text();
+    let checked = if text == before {
+        // Back to what the file has: nothing to write.
+        Checked::default()
+    } else {
+        save::save(path, &text, pila).map_err(|err| match err {
+            SaveError::Invalid(why) => Status::Refused(why),
+            err => Status::Failed(err.to_string()),
+        })?
+    };
+    Ok(Saved {
+        changes: changes.len(),
+        before,
+        text,
+        config,
+        checked,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn pila() -> PathBuf {
+        if let Some(bin) = std::env::var_os("PILA_BIN") {
+            return bin.into();
+        }
+        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pila");
+        assert!(
+            built.is_file(),
+            "no {}: run `cargo build` at the repository's root",
+            built.display()
+        );
+        built
+    }
+
+    fn dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-store-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Run `test` with a main context of its own, as the app's.
+    fn with_loop(test: impl FnOnce(&glib::MainContext)) {
+        let context = glib::MainContext::new();
+        context.with_thread_default(|| test(&context)).unwrap();
+    }
+
+    /// Iterate `context` until `done`, or fail after 10 s.
+    fn until(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(10), "no {what}");
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The statuses `store` told, as they come.
+    fn statuses(store: &Store) -> Rc<RefCell<Vec<Status>>> {
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let sink = told.clone();
+        store.connect_status(move |status| sink.borrow_mut().push(status.clone()));
+        told
+    }
+
+    #[test]
+    fn a_burst_of_changes_is_one_save_that_keeps_the_rest() {
+        with_loop(|context| {
+            let dir = dir("burst");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "# Mine.\ngaps = 1  # air\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let told = statuses(&store);
+            for gaps in 2..=6 {
+                store.set(&["gaps"], Value::from(gaps));
+            }
+            store.set(&["colors", "bar"], Value::from("#102030"));
+            until(context, "save", || !told.borrow().is_empty());
+            assert!(matches!(told.borrow()[0], Status::Saved(_)), "{told:?}");
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "# Mine.\ngaps = 6  # air\n\n[colors]\nbar = \"#102030\"\n"
+            );
+            let settle = Instant::now();
+            until(context, "a while", || settle.elapsed() > SAVE_AFTER * 2);
+            assert_eq!(told.borrow().len(), 1, "{told:?}");
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_keeps_that_change_with_ours() {
+        with_loop(|context| {
+            let dir = dir("elsewhere");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let told = statuses(&store);
+            let reloaded = Rc::new(Cell::new(false));
+            let flag = reloaded.clone();
+            store.connect_reloaded(move || flag.set(true));
+            store.set(&["gaps"], Value::from(5));
+            // An editor's save, before ours.
+            std::fs::write(&path, "workspaces = 3\ngaps = 1\n").unwrap();
+            until(context, "save", || !told.borrow().is_empty());
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "workspaces = 3\ngaps = 5\n"
+            );
+            assert!(reloaded.get());
+            assert_eq!(
+                store.get(&["workspaces"]).0.and_then(|v| v.as_integer()),
+                Some(3)
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_with_nothing_waiting_is_shown() {
+        with_loop(|context| {
+            let dir = dir("watched");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let reloaded = Rc::new(Cell::new(false));
+            let flag = reloaded.clone();
+            store.connect_reloaded(move || flag.set(true));
+            let tmp = dir.join("config.toml.tmp");
+            std::fs::write(&tmp, "gaps = 9\n").unwrap();
+            std::fs::rename(&tmp, &path).unwrap();
+            until(context, "reload", || reloaded.get());
+            assert_eq!(store.get(&["gaps"]).0.and_then(|v| v.as_integer()), Some(9));
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    #[test]
+    fn a_change_pila_refuses_isnt_written_and_can_be_undone() {
+        with_loop(|context| {
+            let dir = dir("refused");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let told = statuses(&store);
+            store.set(&["keyboard", "layout"], Value::from("no-such-layout"));
+            until(context, "save", || !told.borrow().is_empty());
+            let first = told.borrow()[0].clone();
+            let Status::Refused(why) = &first else {
+                panic!("{first:?}");
+            };
+            assert!(why.contains("layout"), "{why}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "gaps = 1\n");
+            store.discard();
+            assert_eq!(store.get(&["keyboard", "layout"]).1, Source::Unset);
+            // A later change saves alone.
+            store.set(&["gaps"], Value::from(2));
+            until(context, "second save", || told.borrow().len() == 2);
+            assert!(matches!(told.borrow()[1], Status::Saved(_)), "{told:?}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "gaps = 2\n");
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    #[test]
+    fn a_change_back_to_the_file_writes_nothing() {
+        with_loop(|context| {
+            let dir = dir("back");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let told = statuses(&store);
+            store.set(&["gaps"], Value::from(4));
+            store.set(&["gaps"], Value::from(1));
+            until(context, "save", || !told.borrow().is_empty());
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().modified().unwrap(),
+                modified
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+}

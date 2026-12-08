@@ -3,7 +3,7 @@
 # compositor's build: `model` (pure Rust, everything that can be tested
 # without a display) and `app` (the GTK window).
 [workspace]
-members = ["model"]
+members = ["model", "app"]
 resolver = "2"
 
 [workspace.package]
