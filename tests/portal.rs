@@ -2665,6 +2665,28 @@ fn a_share_remembered_is_shared_again_without_asking() {
     consumer.wait_frame("of the output", |f| f.rgba(x, y) == expected);
 }
 
+/// A remembered share starts with no one asked: an app can't start more
+/// than `MAX_CASTS_PER_APP` at a time that way (each a stream Pila draws),
+/// and one let go makes room again.
+#[test]
+fn an_app_cant_start_remembered_shares_without_end() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let results = share_remembered(&mut pila, &mut portal, "first");
+    let data = results["restore_data"].try_clone().unwrap();
+    for n in 1..4 {
+        let again = portal.request_remembered(&format!("again{n}"), RECORDER, 1, 2, Some(&data));
+        assert_eq!(again.answer_results().0, 0, "share {n} started");
+    }
+    let past = portal.request_remembered("past", RECORDER, 1, 2, Some(&data));
+    let state = answered_or_picker(&mut pila, &past);
+    assert_eq!(state["share_picker"]["shown"], false, "asked");
+    assert_ne!(past.answer().0, 0, "a fifth share at once started");
+    portal.close("again1");
+    let room = portal.request_remembered("room", RECORDER, 1, 2, Some(&data));
+    assert_eq!(room.answer_results().0, 0, "no room after one let go");
+}
+
 /// Remember is offered only to an app that asks for it, turns on and off
 /// with a click too, and left off gives the app nothing to restore; asked
 /// for while the app runs, the grant isn't kept on disk.

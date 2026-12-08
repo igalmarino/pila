@@ -64,6 +64,12 @@ use crate::{
 /// queued, and a spare.
 const BUFFERS: i32 = 4;
 
+/// The most shares an app may have at a time, and all apps together: a
+/// remembered one starts with no one asked, and each is a stream Pila draws
+/// (`start_cast`).
+const MAX_CASTS_PER_APP: usize = 4;
+const MAX_CASTS: usize = 16;
+
 /// Screen sharing state (`Pila::screencast`).
 #[derive(Default)]
 pub struct ScreenCasts {
@@ -192,6 +198,9 @@ struct Cast {
     id: u64,
     /// Who shares: the app as the portal names it (`capture_indicator.rs`).
     app: String,
+    /// Its app id, which `MAX_CASTS_PER_APP` counts by (empty for an app
+    /// outside a sandbox: those share one count).
+    app_id: String,
     /// The portal session, by its object path.
     session: String,
     /// What's shared: an output or a window.
@@ -371,12 +380,23 @@ impl Pila {
         } = share;
         let app = app
             .filter(|app| !app.is_empty())
-            .or_else(|| (!app_id.is_empty()).then_some(app_id))
+            .or_else(|| (!app_id.is_empty()).then(|| app_id.clone()))
             .unwrap_or_else(|| "an app".to_string());
         // Only the user's pick (now, or remembered) starts a share, and
         // never while locked.
         if self.is_locked() {
             return reply.send(Err(Refused::Cancelled));
+        }
+        let casts = &self.screencast.casts;
+        let of_app = casts.iter().filter(|cast| cast.app_id == app_id).count();
+        if of_app >= MAX_CASTS_PER_APP || casts.len() >= MAX_CASTS {
+            warn!(
+                app_id,
+                of_app,
+                all = casts.len(),
+                "portal: too many shares at once; this one refused"
+            );
+            return reply.send(Err(Refused::Failed));
         }
         let Some((size, scale)) = self.capture_geometry(&target, None) else {
             return reply.send(Err(Refused::Cancelled));
@@ -454,6 +474,7 @@ impl Pila {
         self.screencast.casts.push(Cast {
             id,
             app,
+            app_id,
             session,
             target,
             cursor,

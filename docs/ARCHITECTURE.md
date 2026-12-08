@@ -1790,7 +1790,10 @@ Key flows and invariants:
   id of 128 random bits (`state_file::random_id`: a secret only xdg-desktop-portal, which keeps it
   for the app behind a token of its own, and Pila see) for an app id and what it shares
   (`screen_grants::Shared`: an output by name, a region of one, local, logical; a window by app id
-  and title). On `Start`, `restored_share` (never while locked) looks the id up among the app's
+  and title). Any share, restored or picked, fails in `start_cast` past `MAX_CASTS_PER_APP`
+  of the app (by app id; unsandboxed apps' empty one shared) or `MAX_CASTS` in all: a restored
+  one starts with no one asked, and each is a stream drawn. On `Start`, `restored_share` (never
+  while locked) looks the id up among the app's
   grants, of a kind the request's `sources` offer (an output or a region for monitors, a window
   for windows), and what it shares now (`grant_target`; a region off its output isn't there) and
   starts the cast at once (`start_cast`'s `remembered`; a mode 2 grant restored for mode 1 is

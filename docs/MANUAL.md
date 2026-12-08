@@ -1047,7 +1047,8 @@ click it). When enabled, future share requests from that app automatically reuse
 region, or window (matched by app ID and title) without showing the picker again. If the remembered
 target is no longer available (for example, a monitor was unplugged or the window was closed), the
 picker reopens with **Remember** enabled; turning it off forgets the saved grant. Remembered shares
-never start while the screen is locked. Persistent grants are saved in
+never start while the screen is locked. An app shares at most 4 things at a time (16 for all apps
+together); a share past that fails, until one of its others ends. Persistent grants are saved in
 `~/.local/state/pila/screen-shares.json`, while per-run grants stay in memory. List saved grants
 with `pila msg screen-shares`, and revoke them with `pila msg forget-screen-share <id>` (or `all`).
 

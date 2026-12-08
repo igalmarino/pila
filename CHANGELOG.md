@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an app with a remembered screen share could start it again and again, with no one
+  asked, each one a stream Pila drew; an app now shares at most 4 things at a time, all apps 16.
+
 - **Fixed:** Pila put its X11 socket in `/tmp/.X11-unix` even when that was a symlink, or
   writable by others without the sticky bit, where another user could replace the socket; it now
   starts no X11 display then and logs why. Only a warning was logged when the directory belonged to
