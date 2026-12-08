@@ -410,6 +410,34 @@ fn the_drag_object_can_go_once_its_drag_ends() {
     assert!(client.error().is_none(), "{:?}", client.error());
 }
 
+/// A window attached to the drag object once its drag has ended isn't
+/// carried or placed by it: the drag is over, and the client would place
+/// its next window under the pointer whenever it liked.
+#[test]
+fn a_window_attached_after_the_drag_ends_opens_where_windows_do() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("app").size(300, 200).create();
+    let state = pila.wait_focus("app");
+    let (x, y, ..) = rect(&window_in(&state, "app").unwrap()["geometry"]);
+    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
+    start(&client, &drag, window);
+    pila.release("left");
+    client.wait_logged("drag", "Cancelled");
+    pila.move_to(900.0, 600.0);
+    pila.settle();
+    let late = drag.drag.clone();
+    client
+        .window("late")
+        .size(200, 150)
+        .before_commit(move |toplevel| late.attach(toplevel, 10, 10))
+        .create();
+    let late = pila.wait_window("late");
+    let (lx, ly, ..) = rect(&late["geometry"]);
+    assert_ne!((lx, ly), (890, 590), "placed by a drag that had ended");
+    assert!(client.error().is_none(), "{:?}", client.error());
+}
+
 /// Pila answers a drag's start at once, before the client's next roundtrip
 /// and with the pointer still: the pointer leaves the window it started
 /// from and the drag enters the surface under it. kitty waits for that

@@ -265,7 +265,10 @@ Key flows and invariants:
   (`toplevel_drag_started`, the `Source` downcast to its `WlDataSource`); a window mapped then
   is picked up (`pick_up`: out of a fill state or snap with `restore_for_drag`, raised with its
   dialogs above it by `keep_transients_above`, which ends in `keep_on_top`), and one attached
-  before its first commit is placed under the pointer by `place_new_window` (`toplevel_drag_place`, no open animation). Each pointer motion moves it
+  before its first commit is placed under the pointer by `place_new_window` (`toplevel_drag_place`, no open animation)
+  while the drag is ongoing (mapped before it starts, it opens where windows do and the start
+  picks it up). Once its drag has ended the object is inert (`Drag`'s `ended`): an attach is
+  ignored, or the client could open a window under the pointer whenever it liked. Each pointer motion moves it
   after the grab's (`toplevel_drag_motion`, `move_window`: in place in the stack), its title bar
   kept reachable as a move keeps it (`reachable_location`, shared with the move grab), and
   `end_dnd` leaves it where it is (`toplevel_drag_ended`), with no snapping. Always under the

@@ -42,6 +42,9 @@ struct Drag {
     source: WlDataSource,
     /// Its drag started (`wl_data_device.start_drag`) and hasn't ended.
     ongoing: bool,
+    /// Its drag ended: the object is inert, an attach after it ignored
+    /// (else a window attached later would open under the pointer).
+    ended: bool,
     attached: Option<Attached>,
 }
 
@@ -91,6 +94,7 @@ impl Pila {
         for drag in &mut self.toplevel_drags.drags {
             if drag.ongoing {
                 drag.ongoing = false;
+                drag.ended = true;
                 drag.attached = None;
             }
         }
@@ -124,13 +128,22 @@ impl Pila {
     }
 
     /// Where a new window goes if it's attached to a drag: under the
-    /// pointer at its offset. From here on the drag moves it.
+    /// pointer at its offset, if the drag is ongoing (one not started yet
+    /// picks it up as it starts). From here on the drag moves it.
     pub fn toplevel_drag_place(&mut self, window: &Window) -> Option<Point<i32, Logical>> {
         let surface = window.wl_surface()?;
-        let attached = (self.toplevel_drags.drags.iter_mut())
-            .filter_map(|drag| drag.attached.as_mut())
-            .find(|a| a.window.is_none() && *a.toplevel.wl_surface() == *surface)?;
-        attached.window = Some(window.clone());
+        let drag = (self.toplevel_drags.drags.iter_mut()).find(|drag| {
+            drag.attached
+                .as_ref()
+                .is_some_and(|a| a.window.is_none() && *a.toplevel.wl_surface() == *surface)
+        })?;
+        let ongoing = drag.ongoing;
+        if let Some(attached) = drag.attached.as_mut() {
+            attached.window = Some(window.clone());
+        }
+        if !ongoing {
+            return None;
+        }
         self.toplevel_drag_location(window, self.pointer_location())
     }
 
@@ -218,6 +231,7 @@ impl Dispatch<XdgToplevelDragManagerV1, ()> for Pila {
             object,
             source: data_source,
             ongoing: false,
+            ended: false,
             attached: None,
         });
     }
@@ -259,6 +273,10 @@ impl Dispatch<XdgToplevelDragV1, ()> for Pila {
                 let Some(drag) = state.toplevel_drags.get_mut(object) else {
                     return;
                 };
+                if drag.ended {
+                    debug!("toplevel drag: attach after the drag ended, ignored");
+                    return;
+                }
                 let previous = drag.attached.take();
                 let ongoing = drag.ongoing;
                 if let Some(previous) = previous {
