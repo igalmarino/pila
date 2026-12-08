@@ -517,7 +517,7 @@ tray = true
 # title = "*Picture-in-Picture*"
 # animations = { open = false }
 # size = [480, 270]                # logical pixels (1 to 16384); app may adjust
-# position = [20, 20]              # top-left (including title bar) relative to output's usable area
+# position = [20, 20]              # top-left (including title bar) relative to output's usable area, within -1000000..1000000
 #
 # [[window-rule]]
 # app-id = "kitty"

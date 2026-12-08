@@ -296,6 +296,15 @@ impl WindowRuleFile {
                 ));
             }
         }
+        // As far as an output may be placed (`[[output]] position`).
+        if let Some([x, y]) = self.position {
+            let max = crate::config::MAX_OUTPUT_POSITION;
+            if !(-max..=max).contains(&x) || !(-max..=max).contains(&y) {
+                return Err(format!(
+                    "window-rule {index}: position = [{x}, {y}]: each must be -{max} to {max}"
+                ));
+            }
+        }
         let animations = match self.animations {
             None => WindowAnimations::default(),
             Some(AnimationsFile::All(on)) => WindowAnimations {
@@ -706,6 +715,9 @@ mod tests {
         assert!(invalid("[[window-rule]]\nopen-on-workspace = 5").contains("1 to 4"));
         assert!(invalid("[[window-rule]]\nopen-on-workspace = 0").contains("1 to 4"));
         assert!(invalid("[[window-rule]]\nsize = [0, 300]").contains("size"));
+        // As far as an output may be placed.
+        assert!(invalid("[[window-rule]]\nposition = [0, 2147483647]").contains("position"));
+        assert!(invalid("[[window-rule]]\nposition = [-1000001, 0]").contains("position"));
         assert!(invalid("[[window-rule]]\nopen-on-output = \" \"").contains("open-on-output"));
         assert!(invalid("[[window-rule]]\nopacity = 0").contains("opacity"));
         assert!(invalid("[[window-rule]]\nopacity = 1.5").contains("opacity"));
