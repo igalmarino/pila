@@ -1,0 +1,478 @@
+//! The user's config file, edited in place: a change touches only its key,
+//! and comments, order and spacing stay as the user left them.
+//!
+//! A value is looked up as Pila merges the files (`with_includes` in the
+//! compositor's `src/config/mod.rs`): the config file's own, else the last
+//! included file's that sets it, else `config.example.toml`'s, the defaults.
+//! Tables merge key by key; any other value, an array of tables too, comes
+//! whole from one file.
+
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
+
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
+
+/// Pila's defaults: the example config, as Pila embeds it.
+pub const EXAMPLE: &str = include_str!("../../../config.example.toml");
+
+static EXAMPLE_DOCUMENT: LazyLock<Option<DocumentMut>> = LazyLock::new(|| EXAMPLE.parse().ok());
+
+/// Where a value comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The config file sets it.
+    File,
+    /// An included file sets it and the config file doesn't.
+    Include(PathBuf),
+    /// Neither does: the example's default.
+    Default,
+    /// Nothing sets it: Pila's own choice (the keymap's, the backend's).
+    Unset,
+}
+
+/// A file that couldn't be read as TOML: what to fix, where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseError {
+    pub path: PathBuf,
+    pub message: String,
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.path.display(), self.message)
+    }
+}
+
+/// Why a config couldn't be opened.
+#[derive(Debug)]
+pub enum OpenError {
+    Io(PathBuf, io::Error),
+    Parse(ParseError),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OpenError::Io(path, err) => write!(f, "{}: {err}", path.display()),
+            OpenError::Parse(err) => err.fmt(f),
+        }
+    }
+}
+
+/// The config file, the files it includes and the defaults.
+#[derive(Debug, Clone)]
+pub struct Config {
+    path: PathBuf,
+    doc: DocumentMut,
+    /// The included files that are there, in `include`'s order.
+    includes: Vec<(PathBuf, DocumentMut)>,
+}
+
+impl Config {
+    /// The config at `path` and what it includes; a file not there yet is
+    /// an empty one (Pila's defaults).
+    pub fn open(path: &Path) -> Result<Config, OpenError> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(OpenError::Io(path.to_path_buf(), err)),
+        };
+        Config::from_text(path, &text)
+    }
+
+    /// The config `text`, as if read from `path` (whose directory relative
+    /// includes are in).
+    pub fn from_text(path: &Path, text: &str) -> Result<Config, OpenError> {
+        let doc = parse(path, text).map_err(OpenError::Parse)?;
+        let mut config = Config {
+            path: path.to_path_buf(),
+            doc,
+            includes: Vec::new(),
+        };
+        config.read_includes()?;
+        Ok(config)
+    }
+
+    /// Read again the files `include` names.
+    pub fn read_includes(&mut self) -> Result<(), OpenError> {
+        let mut includes = Vec::new();
+        for path in self.include_paths() {
+            let text = match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                // Pila skips one that isn't there (yet) too.
+                Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+                Err(err) => return Err(OpenError::Io(path, err)),
+            };
+            let doc = parse(&path, &text).map_err(OpenError::Parse)?;
+            includes.push((path, doc));
+        }
+        self.includes = includes;
+        Ok(())
+    }
+
+    /// The file this config is.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The config file's text, as it would be written.
+    pub fn text(&self) -> String {
+        self.doc.to_string()
+    }
+
+    /// The files `include` names, as Pila finds them: `~/` is the home
+    /// directory, a relative path is in the config's directory.
+    pub fn include_paths(&self) -> Vec<PathBuf> {
+        let dir = self
+            .path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let Some(names) = self.doc.get("include").and_then(Item::as_array) else {
+            return Vec::new();
+        };
+        names
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|name| match name.strip_prefix("~/") {
+                Some(rest) => match std::env::var_os("HOME") {
+                    Some(home) => PathBuf::from(home).join(rest),
+                    None => dir.join(name),
+                },
+                None => dir.join(name),
+            })
+            .collect()
+    }
+
+    /// The value at `path` (`["colors", "bar"]`) and where it comes from.
+    pub fn get(&self, path: &[&str]) -> (Option<&Item>, Source) {
+        if let Some(item) = lookup(self.doc.as_table(), path) {
+            return (Some(item), Source::File);
+        }
+        for (file, doc) in self.includes.iter().rev() {
+            if let Some(item) = lookup(doc.as_table(), path) {
+                return (Some(item), Source::Include(file.clone()));
+            }
+        }
+        match EXAMPLE_DOCUMENT
+            .as_ref()
+            .and_then(|example| lookup(example.as_table(), path))
+        {
+            Some(item) => (Some(item), Source::Default),
+            None => (None, Source::Unset),
+        }
+    }
+
+    /// The value at `path` as a `Value` (an inline one, not a table).
+    pub fn value(&self, path: &[&str]) -> (Option<&Value>, Source) {
+        let (item, source) = self.get(path);
+        (item.and_then(Item::as_value), source)
+    }
+
+    /// The default at `path`, the example's.
+    pub fn default_value(path: &[&str]) -> Option<&'static Value> {
+        EXAMPLE_DOCUMENT
+            .as_ref()
+            .and_then(|example| lookup(example.as_table(), path))
+            .and_then(Item::as_value)
+    }
+
+    /// Set the value at `path` in the config file, keeping the comment
+    /// beside an old value; the tables on the way are made as needed.
+    pub fn set(&mut self, path: &[&str], value: impl Into<Value>) {
+        let Some((name, tables)) = path.split_last() else {
+            return;
+        };
+        let Some(table) = table_mut(self.doc.as_table_mut(), tables) else {
+            return;
+        };
+        let mut value = value.into();
+        match table.get_mut(name) {
+            Some(Item::Value(old)) => {
+                *value.decor_mut() = old.decor().clone();
+                *old = value;
+            }
+            Some(item) => *item = Item::Value(value),
+            None => {
+                table.insert(name, Item::Value(value));
+            }
+        }
+    }
+
+    /// Take the value at `path` out of the config file, so the included
+    /// file's or the default applies again; a table left empty goes too,
+    /// unless a comment is in it.
+    pub fn reset(&mut self, path: &[&str]) {
+        remove(self.doc.as_table_mut() as &mut dyn TableLike, path);
+    }
+
+    /// The tables of the array `name` (`output`, `window-rule`) and where
+    /// they come from: one file's, whole.
+    pub fn array(&self, name: &str) -> (Vec<&Table>, Source) {
+        let (item, source) = self.get(&[name]);
+        let tables = match item {
+            Some(Item::ArrayOfTables(array)) => array.iter().collect(),
+            _ => Vec::new(),
+        };
+        (tables, source)
+    }
+
+    /// The array `name` in the config file, to change: made from where it
+    /// comes from now (an included file, the example) when the file has
+    /// none, as setting it there replaces that one whole. `None` only if
+    /// the file has `name` as something else than an array of tables,
+    /// which Pila wouldn't take either.
+    pub fn array_mut(&mut self, name: &str) -> Option<&mut toml_edit::ArrayOfTables> {
+        if self.doc.get(name).is_none() {
+            let (current, _) = self.array(name);
+            let mut array = toml_edit::ArrayOfTables::new();
+            for table in current {
+                let mut table = table.clone();
+                table.decor_mut().clear();
+                array.push(table);
+            }
+            self.doc.insert(name, Item::ArrayOfTables(array));
+        }
+        self.doc
+            .get_mut(name)
+            .and_then(Item::as_array_of_tables_mut)
+    }
+
+    /// Take the array `name` out of the config file: the included file's or
+    /// the default applies again.
+    pub fn reset_array(&mut self, name: &str) {
+        self.doc.remove(name);
+    }
+
+    /// The keys of the table at `path` that any of the files set (the
+    /// bindings, the gestures), in the defaults' order, then the
+    /// included files', then the config file's.
+    pub fn keys(&self, path: &[&str]) -> Vec<String> {
+        let mut keys: Vec<String> = Vec::new();
+        let example = EXAMPLE_DOCUMENT.as_ref().map(DocumentMut::as_table);
+        let files = example
+            .into_iter()
+            .chain(self.includes.iter().map(|(_, doc)| doc.as_table()))
+            .chain([self.doc.as_table()]);
+        for file in files {
+            if let Some(table) = lookup(file, path).and_then(Item::as_table_like) {
+                for (key, _) in table.iter() {
+                    if !keys.iter().any(|k| k == key) {
+                        keys.push(key.to_string());
+                    }
+                }
+            }
+        }
+        keys
+    }
+}
+
+fn parse(path: &Path, text: &str) -> Result<DocumentMut, ParseError> {
+    text.parse()
+        .map_err(|err: toml_edit::TomlError| ParseError {
+            path: path.to_path_buf(),
+            message: err.to_string(),
+        })
+}
+
+/// The item at `path` in `table`, through tables, inline ones and dotted
+/// keys alike.
+fn lookup<'a>(table: &'a Table, path: &[&str]) -> Option<&'a Item> {
+    let (first, rest) = path.split_first()?;
+    let mut item = table.get(first)?;
+    for part in rest {
+        item = item.as_table_like()?.get(part)?;
+    }
+    Some(item)
+}
+
+/// The table at `path` in `table`, made (implicit: no header of its own
+/// until it has keys) where it's missing or isn't a table.
+fn table_mut<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut dyn TableLike> {
+    let mut current: &mut dyn TableLike = table;
+    for part in path {
+        let is_table = current.get(part).is_some_and(Item::is_table_like);
+        if !is_table {
+            let mut new = Table::new();
+            new.set_implicit(true);
+            current.insert(part, Item::Table(new));
+        }
+        current = current.get_mut(part).and_then(Item::as_table_like_mut)?;
+    }
+    Some(current)
+}
+
+/// Remove `path` from `table`; true if `table` is left empty with nothing
+/// worth keeping in it.
+fn remove(table: &mut dyn TableLike, path: &[&str]) -> bool {
+    let Some((first, rest)) = path.split_first() else {
+        return false;
+    };
+    if rest.is_empty() {
+        table.remove(first);
+    } else {
+        let emptied = match table.get_mut(first).and_then(Item::as_table_like_mut) {
+            Some(inner) => remove(inner, rest),
+            None => false,
+        };
+        let commented = match table.get(first) {
+            Some(Item::Table(inner)) => has_comment(inner.decor()),
+            Some(Item::Value(Value::InlineTable(inner))) => has_comment(inner.decor()),
+            _ => false,
+        };
+        if emptied && !commented {
+            table.remove(first);
+        }
+    }
+    table.is_empty()
+}
+
+fn has_comment(decor: &toml_edit::Decor) -> bool {
+    [decor.prefix(), decor.suffix()]
+        .into_iter()
+        .flatten()
+        .any(|raw| raw.as_str().is_some_and(|s| s.contains('#')))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(text: &str) -> Config {
+        Config::from_text(Path::new("/nonexistent/config.toml"), text).unwrap()
+    }
+
+    #[test]
+    fn a_change_keeps_everything_else_as_it_was() {
+        let text = "# My config.\n\
+                    gaps = 12  # wide\n\
+                    \n\
+                    [colors]\n\
+                    # Dark.\n\
+                    bar = \"#000000\"\n";
+        let mut config = config(text);
+        config.set(&["gaps"], 16);
+        config.set(&["colors", "bar"], "#102030");
+        assert_eq!(
+            config.text(),
+            "# My config.\n\
+             gaps = 16  # wide\n\
+             \n\
+             [colors]\n\
+             # Dark.\n\
+             bar = \"#102030\"\n"
+        );
+    }
+
+    #[test]
+    fn a_new_key_goes_in_its_table_made_as_needed() {
+        let mut config = config("gaps = 4\n");
+        config.set(&["input", "touchpad", "tap"], true);
+        config.set(&["workspaces"], 6);
+        assert_eq!(
+            config.text(),
+            "gaps = 4\nworkspaces = 6\n\n[input.touchpad]\ntap = true\n"
+        );
+    }
+
+    #[test]
+    fn a_reset_key_takes_its_table_along_unless_commented() {
+        let mut config = config("[shadow]\nsize = 3\n\n# Mine.\n[colors]\nbar = \"#000000\"\n");
+        config.reset(&["shadow", "size"]);
+        config.reset(&["colors", "bar"]);
+        assert_eq!(config.text(), "\n# Mine.\n[colors]\n");
+        let mut config = config_nested();
+        config.reset(&["input", "touchpad", "tap"]);
+        assert_eq!(config.text(), "");
+    }
+
+    fn config_nested() -> Config {
+        config("[input.touchpad]\ntap = true\n")
+    }
+
+    #[test]
+    fn values_come_from_the_file_else_the_example() {
+        let config = config("gaps = 7\n");
+        let (gaps, source) = config.value(&["gaps"]);
+        assert_eq!(
+            (gaps.and_then(Value::as_integer), source),
+            (Some(7), Source::File)
+        );
+        let (workspaces, source) = config.value(&["workspaces"]);
+        assert!(workspaces.and_then(Value::as_integer).is_some());
+        assert_eq!(source, Source::Default);
+        let (_, source) = config.value(&["keyboard", "layout"]);
+        assert_eq!(source, Source::Unset);
+    }
+
+    #[test]
+    fn dotted_keys_and_inline_tables_are_read_and_changed() {
+        let mut config = config("colors.bar = \"#000000\"\nshadow = { size = 3 }\n");
+        let (size, _) = config.value(&["shadow", "size"]);
+        assert_eq!(size.and_then(Value::as_integer), Some(3));
+        config.set(&["colors", "bar"], "#111111");
+        config.set(&["shadow", "size"], 4);
+        assert_eq!(
+            config.text(),
+            "colors.bar = \"#111111\"\nshadow = { size = 4 }\n"
+        );
+    }
+
+    #[test]
+    fn included_files_come_between_the_file_and_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("pila-settings-doc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.toml"),
+            "gaps = 1\n[colors]\nbar = \"#010101\"\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("b.toml"), "gaps = 2\n").unwrap();
+        let path = dir.join("config.toml");
+        let config = Config::from_text(
+            &path,
+            "include = [\"a.toml\", \"b.toml\", \"missing.toml\"]\n[colors]\nicon = \"#020202\"\n",
+        )
+        .unwrap();
+        let (gaps, source) = config.value(&["gaps"]);
+        assert_eq!(gaps.and_then(Value::as_integer), Some(2));
+        assert_eq!(source, Source::Include(dir.join("b.toml")));
+        // Tables merge key by key.
+        let (_, source) = config.value(&["colors", "bar"]);
+        assert_eq!(source, Source::Include(dir.join("a.toml")));
+        let (_, source) = config.value(&["colors", "icon"]);
+        assert_eq!(source, Source::File);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_array_changed_is_the_files_whole() {
+        let mut config = config("");
+        assert!(config.array("window-rule").0.is_empty());
+        let mut rule = Table::new();
+        rule.insert("app-id", toml_edit::value("kitty"));
+        config.array_mut("window-rule").unwrap().push(rule);
+        assert_eq!(config.text(), "[[window-rule]]\napp-id = \"kitty\"\n");
+        let (rules, source) = config.array("window-rule");
+        assert_eq!((rules.len(), source), (1, Source::File));
+        config.reset_array("window-rule");
+        assert_eq!(config.text(), "");
+    }
+
+    #[test]
+    fn bindings_list_the_defaults_then_the_files() {
+        let config = config("[bindings]\n\"Mod+F9\" = \"spawn foot\"\n");
+        let keys = config.keys(&["bindings"]);
+        assert!(keys.len() > 10, "{keys:?}");
+        assert_eq!(keys.last().map(String::as_str), Some("Mod+F9"));
+    }
+
+    #[test]
+    fn a_file_that_isnt_toml_says_where() {
+        let err = Config::from_text(Path::new("/x/config.toml"), "gaps = = 1\n").unwrap_err();
+        assert!(err.to_string().starts_with("/x/config.toml: "), "{err}");
+    }
+}

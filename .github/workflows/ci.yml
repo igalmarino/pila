@@ -106,6 +106,31 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: cargo nextest run --locked --no-fail-fast --partition count:${{ matrix.partition }}/2
 
+  # pila-settings (settings/, a workspace of its own with its own lock):
+  # lint, then its tests, which hold it to Pila's own `--check-config` (a
+  # debug build of the compositor, built first: settings/model/tests).
+  settings:
+    name: pila-settings (fmt, clippy, tests)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Packages
+        run: |
+          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
+            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland \
+            pipewire gtk4 libadwaita xkeyboard-config
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            . -> target
+            settings -> target
+      - run: cargo build --locked
+      - run: cargo fmt --check --manifest-path settings/Cargo.toml
+      - run: cargo clippy --all-targets --locked --manifest-path settings/Cargo.toml -- -D warnings
+      - run: cargo test --locked --manifest-path settings/Cargo.toml
+      - run: cargo build --release --locked --manifest-path settings/Cargo.toml
+
   # The AUR package built as its users build it, with makepkg's defaults
   # (its LTO flags too), from this commit rather than GitHub's main. A job of
   # its own: makepkg compiles everything again, which took as long as the

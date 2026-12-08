@@ -1,0 +1,22 @@
+# pila-settings: the app that edits Pila's config file. A workspace of its
+# own, with its own Cargo.lock, so GTK and libadwaita stay out of the
+# compositor's build: `model` (pure Rust, everything that can be tested
+# without a display) and `app` (the GTK window).
+[workspace]
+members = ["model"]
+resolver = "2"
+
+[workspace.package]
+version = "0.12.1"
+edition = "2021"
+# gtk4-rs 0.11's, for the app (Pila itself builds with 1.89).
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/igalmarino/pila"
+publish = false
+
+[workspace.lints.clippy]
+# As the compositor's (clippy.toml there): a settings app that panics loses
+# what the user was doing.
+unwrap_used = "deny"
+expect_used = "deny"

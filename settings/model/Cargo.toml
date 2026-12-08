@@ -1,0 +1,20 @@
+[package]
+name = "pila-settings-model"
+description = "What pila-settings knows of Pila's config, without a display"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The user's config edited in place: comments, order and spacing kept.
+toml_edit = "0.25"
+# xkeyboard-config's list of layouts, variants and options (evdev.xml).
+quick-xml = "0.42"
+# `pila msg`'s socket.
+serde_json = "1"
+
+[lints]
+workspace = true
