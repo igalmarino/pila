@@ -15,7 +15,7 @@ use smithay::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{IsAlive, Logical, Point, Rectangle, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor,
         shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
@@ -375,7 +375,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             state.states.unset(xdg_toplevel::State::Resizing);
             state.size = Some(self.last_window_size);
         });
-        xdg.send_pending_configure();
+        let last = xdg.send_pending_configure();
 
         let placed_at = data.space.element_location(&self.window);
         ResizeSurfaceState::with(xdg.wl_surface(), |state| {
@@ -383,6 +383,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
                 edges: self.edges,
                 initial_rect: self.initial_rect,
                 placed_at,
+                last,
             };
         });
     }
@@ -406,10 +407,15 @@ enum ResizeSurfaceState {
         edges: ResizeEdge,
         /// The initial window size and location.
         initial_rect: Rectangle<i32, Logical>,
-        /// Where the window was as the resize ended: placed elsewhere by then
-        /// (maximized, snapped, moved by a key), its last commit is that
-        /// place's, and the move is skipped.
+        /// Where the window was as the resize ended (then where each commit
+        /// since put it): placed elsewhere by then (maximized, snapped,
+        /// moved by a key), its last commit is that place's, and the move
+        /// is skipped.
         placed_at: Option<Point<i32, Logical>>,
+        /// The configure the resize ended with: until a commit has acked it
+        /// (a frame at the size before, an app animating), each commit is
+        /// moved, not only the first (`None`: none was sent, the first).
+        last: Option<Serial>,
     },
 }
 
@@ -427,9 +433,12 @@ impl ResizeSurfaceState {
 
     /// A commit of the window, now at `loc`: the resize's edges and start if
     /// it's to be moved for them.
+    /// A commit with the window at `loc`, which acked the configure of
+    /// `acked`: the edges and initial rect to move it by, if any.
     fn commit(
         &mut self,
         loc: Point<i32, Logical>,
+        acked: Option<Serial>,
     ) -> Option<(ResizeEdge, Rectangle<i32, Logical>)> {
         match *self {
             Self::Resizing {
@@ -440,13 +449,27 @@ impl ResizeSurfaceState {
                 edges,
                 initial_rect,
                 placed_at,
+                last,
             } => {
-                // The resize is done, let's go back to idle
-                *self = Self::Idle;
-
+                // The resize is done once the last configure is in.
+                let done = match (last, acked) {
+                    (Some(last), Some(acked)) => acked.is_no_older_than(&last),
+                    _ => true,
+                };
+                if done {
+                    *self = Self::Idle;
+                }
                 (placed_at == Some(loc)).then_some((edges, initial_rect))
             }
             Self::Idle => None,
+        }
+    }
+
+    /// The window was moved to `loc` by a commit: the next one is moved
+    /// from there.
+    fn moved(&mut self, loc: Point<i32, Logical>) {
+        if let Self::WaitingForLastCommit { placed_at, .. } = self {
+            *placed_at = Some(loc);
         }
     }
 }
@@ -497,10 +520,13 @@ impl Pila {
             return;
         };
         let geometry = window.geometry();
+        let acked = window
+            .toplevel()
+            .and_then(|t| t.with_cached_state(|s| s.last_acked.as_ref().map(|c| c.serial)));
 
         let new_loc: Point<Option<i32>, Logical> = ResizeSurfaceState::with(surface, |state| {
             state
-                .commit(window_loc)
+                .commit(window_loc, acked)
                 .and_then(|(edges, initial_rect)| {
                     // If the window is being resized by top or left, its location must be adjusted
                     // accordingly.
@@ -528,6 +554,7 @@ impl Pila {
         if let Some(new_y) = new_loc.y {
             window_loc.y = new_y;
         }
+        ResizeSurfaceState::with(surface, |state| state.moved(window_loc));
         // Mapping it again raised it: its transients go back above it.
         self.map_window(window.clone(), window_loc, false);
         self.keep_transients_above(&window);

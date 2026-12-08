@@ -2651,4 +2651,8 @@ Key flows and invariants:
   `Pila::finish_resize_commit` (called from `CompositorHandler::commit`) repositions the
   window when resizing from the top/left edges once the client commits the new size, and only
   while the window is still where the grab left it (`placed_at`): a fill or a move in between
-  placed it on its own, and the adjustment would shift it off that place.
+  placed it on its own, and the adjustment would shift it off that place. After the grab ends,
+  every commit is adjusted (`placed_at` following it) until one has acked the configure the
+  resize ended with (`WaitingForLastCommit`'s `last`, against the commit's `last_acked`): a
+  frame at the size before (an app animating) would otherwise take the adjustment, and the last
+  size would grow from the top left.

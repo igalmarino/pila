@@ -284,6 +284,43 @@ fn resizing_from_the_top_left_moves_the_window_once_it_commits() {
     );
 }
 
+/// After a resize from the top left, the client commits a frame at the
+/// size it had before it acks the last configure (an app animating): the
+/// window keeps its bottom right corner through both commits, not only the
+/// first one after the resize.
+#[test]
+fn a_frame_before_the_last_resize_ack_doesnt_move_the_corner() {
+    let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
+    pila.move_to((x + 50) as f64, (y + 50) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.settle();
+    client.roundtrip();
+    client.set_auto_ack(window, false);
+    pila.move_by(-40.0, -30.0);
+    client.wait_configure(window, "bigger", |c| c.size == (440, 330));
+    client.ack(window);
+    pila.wait("resized up and left", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 40, y - 30, w + 40, h + 30)
+    });
+    pila.move_by(-20.0, -15.0);
+    client.wait_configure(window, "bigger still", |c| c.size == (460, 345));
+    pila.release("right");
+    pila.key_release("Super");
+    client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
+    // A frame at the size it acked last, then the last configure acked.
+    client.draw(window, Some((440, 330)));
+    client.roundtrip();
+    pila.settle();
+    client.ack(window);
+    client.roundtrip();
+    pila.wait("the corner where it was", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 60, y - 45, w + 60, h + 45)
+    });
+    client.set_auto_ack(window, true);
+}
+
 #[test]
 fn a_resize_respects_the_maximum_size() {
     let mut pila = TestPila::start();

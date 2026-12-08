@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** resizing a window from its top or left edge could leave it grown from the wrong
+  corner when the app drew a frame at its old size before taking the last one.
+
 - **Fixed:** showing the windows again after show-desktop gave the keyboard to the window focused
   before even if it had unmapped itself meanwhile.
 
