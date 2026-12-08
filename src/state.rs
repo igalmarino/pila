@@ -176,9 +176,9 @@ pub struct Pila {
     /// Commits held back for a refresh (wp-fifo barriers) or a timestamp
     /// (wp-commit-timing) (`commit_pacing.rs`).
     pub commit_pacing: crate::commit_pacing::CommitPacing,
-    /// Screen capture: ext-image-copy-capture and wlr-screencopy. Before
-    /// `backend`: dropped first, it waits for the copy thread, whose jobs
-    /// read the renderer's GL mappings (`copy_thread.rs`).
+    /// Screen capture: ext-image-copy-capture and wlr-screencopy. Its copy
+    /// thread's jobs read the renderer's GL mappings: `Pila`'s `Drop` waits
+    /// for it before the backend goes (`copy_thread.rs`).
     pub capture: crate::capture::Captures,
     /// What's capturing the screen, and the monitors' lights
     /// (`capture_indicator.rs`).
@@ -436,6 +436,14 @@ pub fn xkb_config(kb: &crate::config::KeyboardConfig) -> XkbConfig<'_> {
         layout: &kb.layout,
         variant: &kb.variant,
         options: kb.options.clone(),
+    }
+}
+
+impl Drop for Pila {
+    /// Before any field goes, whatever their order: the copy thread's jobs
+    /// read GL mappings of the renderer, which goes with the backend.
+    fn drop(&mut self) {
+        self.capture.copy_thread.finish();
     }
 }
 

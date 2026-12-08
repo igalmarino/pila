@@ -1558,8 +1558,9 @@ Key flows and invariants:
     buffers whose frame was already destroyed). Shm writes (`capture::Write::OffLoop`) go to a
     dedicated ordered `copy_thread.rs` (`copies_off_loop` in state; fallback `then_later` on-loop)
     to avoid ~9 ms page-fault stalls on first client shm writes; portal screenshots use this thread
-    too, while reused portal-share buffers and color-picker pixels stay `Write::OnLoop`. `Captures`
-    drops (joining the thread) before `backend` in `Pila` so the renderer outlives it.
+    too, while reused portal-share buffers and color-picker pixels stay `Write::OnLoop`. `Pila`'s
+    `Drop` joins the thread (`CopyThread::finish`) before any field goes, so the renderer (the
+    backend's) outlives it whatever the fields' order.
   - *Bare-metal blit and presentation timestamps:* On primary-GPU outputs, `Captures::take_composited`
     + `Pila::finish_composited` blit the freshly composited DRM frame
     (`RenderFrameResult::blit_frame_result` in `udev/draw.rs`, `capture::Source`) whenever output

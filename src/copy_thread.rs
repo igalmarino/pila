@@ -10,9 +10,9 @@
 //! continuation runs (`Pila::when_copied`).
 //!
 //! A job reads the read-back through its GL mapping, which stays mapped as
-//! long as the job holds it; the renderer outlives the thread: `Captures`,
-//! which owns it and joins it when dropped, is a field of `Pila` declared
-//! before `backend`, so dropped before it.
+//! long as the job holds it; the renderer outlives the thread: `Pila`'s
+//! `Drop` joins it (`CopyThread::finish`) before any of its fields, the
+//! backend with the renderer among them, is dropped.
 
 use std::{collections::VecDeque, sync::mpsc, thread::JoinHandle};
 
@@ -45,14 +45,21 @@ pub struct CopyThread {
     pub written: u64,
 }
 
-impl Drop for CopyThread {
+impl CopyThread {
     /// Let the thread finish the jobs it has, and wait for it: they read
-    /// GL mappings, which must not outlive the renderer.
-    fn drop(&mut self) {
+    /// GL mappings, which must not outlive the renderer. A job after it
+    /// starts the thread again.
+    pub(crate) fn finish(&mut self) {
         self.jobs = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl Drop for CopyThread {
+    fn drop(&mut self) {
+        self.finish();
     }
 }
 
