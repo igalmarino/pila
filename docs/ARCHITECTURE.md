@@ -2200,7 +2200,10 @@ Key flows and invariants:
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`). Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
-    (`may_restart`), after which `stop_xwayland` releases the display.
+    (`may_restart`), after which `stop_xwayland` releases the display. Either way
+    `forget_xwayland` unmaps the X11 windows and moves the pointer focus off them (a Wayland drag
+    over one leaves it) before the window manager goes: Smithay's `xwm_state` has nothing to
+    return without one.
   - *Idle shutdown:* When `[xwayland] idle-timeout` is set, closing the last X11 window
     (`unmapped_window`) arms `arm_xwayland_idle_check` (housekeeping timer, not frame pacing). When
     it fires, a background thread queries XRes (`only_pilas_x11_clients`, authenticating via

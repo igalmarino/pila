@@ -6244,6 +6244,57 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
 }
 
+/// Xwayland dies while a Wayland app's drag is over an X11 window: the
+/// drag leaves it (with no window manager to tell X any more) and goes on
+/// over what's under the pointer then; Pila goes on, released it ends.
+#[test]
+fn xwayland_dying_under_a_wayland_drag_leaves_pila_running() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XTarget", (400, 300), 0x00ff00);
+    pila.wait_focus("XTarget");
+    let target = XdndApp::target(x, id);
+    let source_client = pila.client();
+    let source_window = source_client.window("source").size(300, 200).create();
+    pila.wait_focus("source");
+    let source_rect = pila.geometry("source");
+    let over = uncovered_corner(pila.geometry("XTarget"), source_rect);
+
+    let (sx, sy, sw, sh) = source_rect;
+    pila.move_to((sx + sw / 2) as f64, (sy + sh / 2) as f64);
+    pila.press("left");
+    source_client.wait_pressed();
+    let source = source_client.data_source("drag", "dragged to X");
+    source.offer("text/plain;charset=utf-8".into());
+    source.set_actions(DndAction::Copy);
+    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
+    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
+    device.start_drag(
+        Some(&source),
+        &source_client.surface(source_window),
+        None,
+        source_client.last_serial(),
+    );
+    source_client.flush();
+    source_client.roundtrip();
+    pila.move_to(over.0, over.1);
+    target.log.wait("enter");
+
+    // SAFETY: only a signal, to a process of this test's.
+    assert_eq!(
+        unsafe { libc::kill(xwayland_pid(&pila) as i32, libc::SIGKILL) },
+        0
+    );
+    pila.wait("the X11 window gone", |s| {
+        x11_window(s, "XTarget").is_none()
+    });
+    pila.move_by(5.0, 4.0);
+    pila.release("left");
+    pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
+}
+
 /// The X11 app dragging dies halfway (its connection gone, its windows
 /// with it): the drag ends, the Wayland window it was over told it left,
 /// Pila goes on, and clicks reach windows again once the button is up.

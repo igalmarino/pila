@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** Pila crashed, ending the session, when Xwayland died while a Wayland app's drag was
+  over an X11 window.
+
 - **Fixed:** `pila-report` run in a directory someone else filled could put a file a
   `pila-tty.log` link there pointed to in the report, or write through a link in its file's
   place; it takes only your own `pila-tty.log`, and writes its file anew.

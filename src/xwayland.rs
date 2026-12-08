@@ -653,11 +653,13 @@ impl Pila {
         }
         self.x11_cleared_selection(SelectionTarget::Clipboard);
         self.x11_cleared_selection(SelectionTarget::Primary);
+        // Off the X11 windows while there's still a window manager: a drag
+        // over one leaves it through it (`xwm_state`, which can't do without).
+        self.refresh_pointer_focus();
         self.kill_xwayland();
         if was_focused {
             self.focus_recent_window();
         }
-        self.refresh_pointer_focus();
         self.queue_redraw();
     }
 
@@ -1167,10 +1169,12 @@ impl XwmHandler for Pila {
         }
     }
 
-    // Smithay asks only from the window manager's own event sources, which
-    // `stop_xwayland`/`xwayland_gone` end with it; and it takes a reference,
-    // so it can't be told there's none. (A clipboard transfer's source that
-    // fired after the window manager went away would still get here.)
+    // Smithay asks from the window manager's own event sources, which
+    // `stop_xwayland`/`xwayland_gone` end with it (a clipboard transfer's
+    // too: they're removed as the window manager is dropped), and from a
+    // drag over an X11 window, which `forget_xwayland` moves off them before
+    // it lets the window manager go. It takes a reference, so it can't be
+    // told there's none.
     #[expect(
         clippy::expect_used,
         reason = "it returns a reference: no fallback to give (see above)"
