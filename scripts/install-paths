@@ -23,6 +23,14 @@ DESTDIR="${DESTDIR:-}"
 # directory it's in.
 CHECKDIR="$(dirname "$BINDIR")/share/pila/check"
 
+# `file` (the session entry, pila.service) with `@BINDIR@` as $BINDIR, written
+# in as it is (sed would take a `|`, `&` or `\` in it for its own).
+fill_bindir() {
+    local text
+    text="$(<"$1")"
+    printf '%s\n' "${text//@BINDIR@/"$BINDIR"}"
+}
+
 # source in the repository : installed path (before DESTDIR) : mode
 install_files=(
     "target/release/pila:$BINDIR/pila:755"

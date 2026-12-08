@@ -149,7 +149,7 @@ fi
 filled="$(mktemp -d)"
 trap 'rm -rf "$filled"' EXIT
 for file in pila.desktop pila.service; do
-    sed "s|@BINDIR@|$BINDIR|g" "resources/session/$file" >"$filled/$file"
+    fill_bindir "resources/session/$file" >"$filled/$file"
 done
 
 for entry in "${install_files[@]}"; do

@@ -1435,6 +1435,29 @@ fn the_system_log_gets_each_lines_level() {
     }
 }
 
+/// The session entry and pila.service name the wrapper by its installed
+/// path, `BINDIR` written in as it is: a `|`, `&` or `\\` in it (special to
+/// sed) stays itself.
+#[test]
+fn the_session_files_name_the_bindir_as_it_is() {
+    let bindir = r"/opt/a|b&c\d/bin";
+    for file in ["pila.desktop", "pila.service"] {
+        let out = Command::new("bash")
+            .arg("-c")
+            .arg(format!(
+                "set -e; source scripts/install-paths; fill_bindir resources/session/{file}"
+            ))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("BINDIR", bindir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains(&format!("{bindir}/")), "{file}: {text}");
+        assert!(!text.contains("@BINDIR@"), "{file}: {text}");
+    }
+}
+
 /// Run scripts/install as a source build on a system whose `pkg-config`
 /// knows every library but `lacking`, with libclang only where
 /// `LIBCLANG_PATH` says (`libclang`: whether it's there), and a fake `cargo`
