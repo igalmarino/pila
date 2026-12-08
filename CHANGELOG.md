@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** showing the windows again after show-desktop gave the keyboard to the window focused
+  before even if it had unmapped itself meanwhile.
+
 - **Fixed:** a window that minimized itself while Mod+Tab was on it kept the keyboard when Mod was
   let go, typing into a window not shown.
 

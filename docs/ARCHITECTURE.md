@@ -2454,7 +2454,8 @@ Key flows and invariants:
   only those are there; else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent and remembers them (`Windows::desktop_shown`); again, `show_window` in their
-  order. `show_window` and `place_new_window` forget them, so the next press starts over.
+  order, the focus back on the one that had it if it's still on the space (else the most recent).
+  `show_window` and `place_new_window` forget them, so the next press starts over.
 - **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)
   gating of direct Wayland capture protocols (`ext-image-copy-capture` at `CreateSession`,
   `wlr-screencopy` at `Copy`/`CopyWithDamage`; portal sharing/screenshots keep using

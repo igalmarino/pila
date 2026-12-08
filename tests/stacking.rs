@@ -983,6 +983,28 @@ fn showing_the_desktop_minimizes_the_windows_and_again_brings_them_back() {
     assert_eq!(stacking(&state), order);
 }
 
+/// The window focused when the desktop was shown unmaps itself meanwhile
+/// (its client still there): showing the windows again gives the keyboard
+/// to one of those shown, not to it.
+#[test]
+fn the_desktop_shown_again_doesnt_focus_a_window_unmapped_meanwhile() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(300, 200).create();
+    pila.wait_focus("a");
+    let b = client.window("b").size(300, 200).create();
+    pila.wait_focus("b");
+    pila.combo("Super+h");
+    pila.wait("nothing shown", |s| stacking(s).is_empty());
+    client.unmap(b);
+    pila.wait("b unmapped", |s| {
+        window_in(s, "b").is_none_or(|w| w["mapped"] == false)
+    });
+    pila.combo("Super+h");
+    pila.wait("a shown", |s| stacking(s) == ["a"]);
+    pila.wait("the keyboard on a", |s| s["keyboard_focus"] == "a");
+}
+
 #[test]
 fn showing_the_desktop_leaves_what_was_minimized_already() {
     let mut pila = TestPila::start();

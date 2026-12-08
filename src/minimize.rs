@@ -63,7 +63,12 @@ impl Pila {
             for window in &shown.windows {
                 self.show_window(window);
             }
-            match shown.focused.filter(IsAlive::alive) {
+            // Not one that went off the space meanwhile (unmapped itself,
+            // still alive): the keys would go to a window not shown.
+            match shown
+                .focused
+                .filter(|w| w.alive() && self.space.element_location(w).is_some())
+            {
                 Some(window) => self.focus_window(Some(window), SERIAL_COUNTER.next_serial()),
                 None => self.focus_recent_window(),
             }
