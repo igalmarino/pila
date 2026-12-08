@@ -150,20 +150,22 @@ fn button_slots(
     layout: &ButtonLayout,
     width: i32,
     maximize: bool,
-) -> impl Iterator<Item = (TitleBarPart, i32)> {
-    let shown = move |part: &&TitleBarPart| maximize || **part != TitleBarPart::Maximize;
-    let left: Vec<TitleBarPart> = layout.left().iter().filter(shown).copied().collect();
-    let right: Vec<TitleBarPart> = layout.right().iter().filter(shown).copied().collect();
-    let right_x = width - right.len() as i32 * BUTTON_WIDTH;
-    let left = left
-        .into_iter()
-        .enumerate()
-        .map(|(i, part)| (part, i as i32 * BUTTON_WIDTH));
-    let right = right
-        .into_iter()
-        .enumerate()
-        .map(move |(i, part)| (part, right_x + i as i32 * BUTTON_WIDTH));
-    left.chain(right)
+) -> impl Iterator<Item = (TitleBarPart, i32)> + '_ {
+    // Nothing allocated: a hit test runs on every pointer motion.
+    fn at(
+        parts: &[TitleBarPart],
+        start: i32,
+        maximize: bool,
+    ) -> impl Iterator<Item = (TitleBarPart, i32)> + '_ {
+        parts
+            .iter()
+            .copied()
+            .filter(move |part| maximize || *part != TitleBarPart::Maximize)
+            .enumerate()
+            .map(move |(i, part)| (part, start + i as i32 * BUTTON_WIDTH))
+    }
+    let (_, right_width) = button_widths(layout, maximize);
+    at(layout.left(), 0, maximize).chain(at(layout.right(), width - right_width, maximize))
 }
 
 /// How wide the buttons at each end of a bar are: left, right.
