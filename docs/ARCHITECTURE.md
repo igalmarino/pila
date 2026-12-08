@@ -1666,7 +1666,10 @@ Key flows and invariants:
     `SPA_META_Header` (`write_header`, `pts` on `CLOCK_MONOTONIC`) so GStreamer (`pipewiresrc` /
     Kooha) doesn't record 0-second files.
   - *Buffer negotiation and lifecycle:* `screencast.rs` (`ALLOC_BUFFERS`, `format_params`) offers
-    renderer dmabuf modifiers (`DmabufTarget::modifiers`, `DONT_FIXATE`) plus shm fallback; modifier sets are
+    renderer dmabuf modifiers (`DmabufTarget::modifiers`, `DONT_FIXATE`) plus shm fallback; the negotiated
+    format's modifiers are read alone (`format_modifiers`: the property found by libspa's bounded walk,
+    its header checked, `modifier_shaped`, as libspa's deserializer panics on a choice of values of no
+    size); modifier sets are
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
     renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire

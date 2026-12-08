@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** a screen share whose negotiated format held a malformed choice could crash Pila.
+
 - **Fixed:** showing the desktop left on screen a dialog whose window was minimized, and X11
   windows each transient for the other.
 

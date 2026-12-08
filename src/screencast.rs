@@ -1822,6 +1822,42 @@ mod tests {
         assert!(Pod::from_bytes(&meta).is_some());
     }
 
+    /// A format whose choices have values of no size (a consumer's pod, or
+    /// one PipeWire passes on): libspa's deserializer divides by that size,
+    /// a panic that would end Pila. The modifiers are read, or none, but no
+    /// crash: not for the modifiers' choice, not for another property's,
+    /// not for a pod that's only such a choice (found by fuzzing).
+    #[test]
+    fn a_format_with_choices_of_no_size_reads_without_a_crash() {
+        // The Choice value of the property `key`: its child's size to 0.
+        fn emptied(format: &[u8], key: u32) -> Vec<u8> {
+            let mut bytes = format.to_vec();
+            let word = |b: &[u8], i: usize| u32::from_ne_bytes(b[i..i + 4].try_into().unwrap());
+            let at = (0..bytes.len() - 28)
+                .step_by(4)
+                .find(|&i| {
+                    word(&bytes, i) == key && word(&bytes, i + 12) == spa::sys::SPA_TYPE_Choice
+                })
+                .expect("the property's choice");
+            bytes[at + 24..at + 28].copy_from_slice(&0u32.to_ne_bytes());
+            bytes
+        }
+        let format = format_param((1920, 1080).into(), 60, Modifiers::Offer(&[0, 1, 2])).unwrap();
+        let modifier = emptied(&format, FormatProperties::VideoModifier.as_raw());
+        assert_eq!(format_modifiers(Pod::from_bytes(&modifier).unwrap()), None);
+        let other = emptied(&format, FormatProperties::VideoMaxFramerate.as_raw());
+        assert_eq!(
+            format_modifiers(Pod::from_bytes(&other).unwrap()),
+            Some(Negotiated::Choice(vec![0, 1, 2]))
+        );
+        // A pod that's only a choice, of no size: its size and type, then
+        // the choice's type, flags, child size and type.
+        let words: [u32; 6] = [16, spa::sys::SPA_TYPE_Choice, 0, 0, 0, 0];
+        // SAFETY: u32s are plain bytes, borrowed for as long as the slice.
+        let bytes = unsafe { std::slice::from_raw_parts(words.as_ptr().cast::<u8>(), 24) };
+        assert_eq!(format_modifiers(Pod::from_bytes(bytes).unwrap()), None);
+    }
+
     /// A frame whose size in bytes doesn't fit the param's `i32` has no
     /// param (the stream isn't offered), not a wrapped or panicking size.
     #[test]

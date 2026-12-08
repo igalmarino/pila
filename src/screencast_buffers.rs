@@ -326,18 +326,24 @@ pub enum Negotiated {
 }
 
 /// The modifiers a negotiated format offers, if it has any.
+///
+/// The format comes from PipeWire's negotiation with the share's consumer.
+/// libspa's deserializer panics on some malformed pods (a choice whose
+/// values have no size: it divides by it), so only the modifier's value is
+/// deserialized, found by libspa's bounded walk of the object, and only once
+/// its header is what a modifier's is.
 pub fn format_modifiers(format: &spa::pod::Pod) -> Option<Negotiated> {
     use spa::pod::{deserialize::PodDeserializer, ChoiceValue, Value};
     use spa::utils::ChoiceEnum;
-    let (_, value) = PodDeserializer::deserialize_any_from(format.as_bytes()).ok()?;
-    let Value::Object(object) = value else {
+    let object = format.as_object().ok()?;
+    let value = object
+        .find_prop(spa::utils::Id(spa::sys::SPA_FORMAT_VIDEO_modifier))?
+        .value();
+    if !modifier_shaped(value.as_bytes()) {
         return None;
-    };
-    let property = object
-        .properties
-        .iter()
-        .find(|p| p.key == spa::sys::SPA_FORMAT_VIDEO_modifier)?;
-    match &property.value {
+    }
+    let (_, value) = PodDeserializer::deserialize_any_from(value.as_bytes()).ok()?;
+    match &value {
         Value::Long(modifier) => Some(Negotiated::Fixed(*modifier as u64)),
         Value::Choice(ChoiceValue::Long(choice)) => match &choice.1 {
             ChoiceEnum::None(modifier) => Some(Negotiated::Fixed(*modifier as u64)),
@@ -358,6 +364,25 @@ pub fn format_modifiers(format: &spa::pod::Pod) -> Option<Negotiated> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// Whether `pod` (its header, then its body) is a long, or a choice of
+/// longs with at least its choice header: what libspa's deserializer reads
+/// without dividing by a value's size of 0.
+fn modifier_shaped(pod: &[u8]) -> bool {
+    let word =
+        |i: usize| -> Option<u32> { Some(u32::from_ne_bytes(pod.get(i..i + 4)?.try_into().ok()?)) };
+    let (Some(size), Some(type_)) = (word(0), word(4)) else {
+        return false;
+    };
+    let long = std::mem::size_of::<i64>() as u32;
+    match type_ {
+        spa::sys::SPA_TYPE_Long => size == long,
+        spa::sys::SPA_TYPE_Choice => {
+            size >= 16 && word(16) == Some(long) && word(20) == Some(spa::sys::SPA_TYPE_Long)
+        }
+        _ => false,
     }
 }
 
