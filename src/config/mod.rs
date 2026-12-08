@@ -264,11 +264,17 @@ fn need<T>(value: Option<T>, key: &str) -> Result<T, String> {
 }
 
 /// `render-gpu`: `"auto"` (`None`), or a DRM device's path under
-/// `/dev/dri` (a card, a render node, or a `by-path` link).
+/// `/dev/dri` (a card, a render node, or a `by-path` link): not out of it
+/// by `..`, as it's opened through the seat.
 fn parse_render_gpu(value: &str) -> Result<Option<std::path::PathBuf>, String> {
+    let climbs = |path: &str| {
+        std::path::Path::new(path)
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+    };
     match value.trim() {
         "auto" => Ok(None),
-        path if path.starts_with("/dev/dri/") => Ok(Some(path.into())),
+        path if path.starts_with("/dev/dri/") && !climbs(path) => Ok(Some(path.into())),
         other => Err(format!(
             "render-gpu = {other:?}: \"auto\", or a device under /dev/dri \
              (such as \"/dev/dri/by-path/pci-0000:01:00.0-card\")"

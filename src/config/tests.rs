@@ -1158,6 +1158,10 @@ fn the_render_gpu_is_picked_unless_one_is_named() {
     let err = Config::from_toml("render-gpu = \"card1\"", &no_env).unwrap_err();
     assert!(err.contains("/dev/dri"), "{err}");
     assert!(Config::from_toml("render-gpu = 1", &no_env).is_err());
+    // Out of /dev/dri by `..`: opened through the seat (as root, with some
+    // seat daemons), it would be anything.
+    let err = Config::from_toml("render-gpu = \"/dev/dri/../../etc/shadow\"", &no_env).unwrap_err();
+    assert!(err.contains("/dev/dri"), "{err}");
 }
 
 #[test]
