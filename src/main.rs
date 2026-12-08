@@ -320,7 +320,9 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
             // Then again at their sizes for the language's texts, if it isn't English.
             state.measure_panel_texts();
         })?;
-    text::init(move || fonts_ready.ping());
+    text::init(matches!(backend, Some(BackendKind::Headless)), move || {
+        fonts_ready.ping()
+    });
 
     // Nested if there's a host session to be a window in.
     let backend = backend.unwrap_or_else(|| {

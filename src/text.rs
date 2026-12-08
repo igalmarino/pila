@@ -71,9 +71,15 @@ pub fn release_held() {
     HELD.1.notify_all();
 }
 
+/// Whether the tests set `var` to 1 (`init`'s `tests`: on the headless
+/// backend alone, so a variable left in a session's environment does nothing).
+fn tests_ask(tests: bool, var: &str) -> bool {
+    tests && std::env::var_os(var).is_some_and(|v| v == "1")
+}
+
 /// Wait for `release_held` if the tests asked to hold the fonts back.
-fn wait_if_held() {
-    if !std::env::var_os("PILA_HEADLESS_HOLD_FONTS").is_some_and(|v| v == "1") {
+fn wait_if_held(tests: bool) {
+    if !tests_ask(tests, "PILA_HEADLESS_HOLD_FONTS") {
         return;
     }
     debug!("fonts held until the tests release them");
@@ -85,8 +91,9 @@ fn wait_if_held() {
 
 /// Start loading the system fonts in the background. Call once at startup.
 /// `ready` runs on that thread once they're in place (to redraw title bars),
-/// or once it's known there are none (`unavailable`).
-pub fn init(ready: impl FnOnce() + Send + 'static) {
+/// or once it's known there are none (`unavailable`). `tests`: on the
+/// headless backend, where the tests may hold the fonts back or have none.
+pub fn init(tests: bool, ready: impl FnOnce() + Send + 'static) {
     let spawned = std::thread::Builder::new()
         .name("pila-fonts".into())
         .spawn(move || {
@@ -96,7 +103,7 @@ pub fn init(ready: impl FnOnce() + Send + 'static) {
                 warn!("no fonts found; title bars will have no text");
             };
             // The tests' way to a system with no fonts (CI's has none).
-            if std::env::var_os("PILA_HEADLESS_NO_FONTS").is_some_and(|v| v == "1") {
+            if tests_ask(tests, "PILA_HEADLESS_NO_FONTS") {
                 none();
                 ready();
                 return;
@@ -109,7 +116,7 @@ pub fn init(ready: impl FnOnce() + Send + 'static) {
                 ready();
                 return;
             };
-            wait_if_held();
+            wait_if_held(tests);
             let _ = FONTS.set(Mutex::new(fonts));
             info!(
                 elapsed = ?loaded,

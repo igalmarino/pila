@@ -2596,7 +2596,8 @@ Key flows and invariants:
   their text (`Pila::draw_panels_text`). The tests hold the loaded fonts back with
   `PILA_HEADLESS_HOLD_FONTS=1` until the control socket's `fonts_release`
   (`text::release_held`), to open panels before them. With no fonts at all (CI's system,
-  or `PILA_HEADLESS_NO_FONTS=1` for the tests) `text::unavailable` is set and the ping asks for
+  or `PILA_HEADLESS_NO_FONTS=1` for the tests; both variables read on the headless backend
+  alone, `init`'s `tests`) `text::unavailable` is set and the ping asks for
   nothing but to hide a shortcuts panel shown meanwhile, which isn't shown then: it's all text.
   The title texture is at most `MAX_TITLE_WIDTH` (8192 px) wide, however wide
   the window, and `render_with` returns `None` on sizes that overflow.
