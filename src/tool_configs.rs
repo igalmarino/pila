@@ -128,16 +128,28 @@ fn rgb_hex(color: [f32; 4]) -> String {
 /// `args` name it).
 const WALLPAPER: &str = "swaybg/wallpaper.png";
 
-/// Write `contents` to `relative` in `dir`: to a file of its own, renamed
-/// into place.
+/// Write `contents` to `relative` in `dir`: to a file of its own, new (not
+/// one in its place, nor where a link points), renamed into place. A write
+/// that fails takes its file away.
 fn write_into(dir: &Path, relative: &str, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     let path = dir.join(relative);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let partial = partial_path(&path);
-    std::fs::write(&partial, contents)?;
-    std::fs::rename(&partial, &path)
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&partial)
+        .and_then(|mut file| file.write_all(contents))
+        .and_then(|()| std::fs::rename(&partial, &path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
 }
 
 /// Where `path` is written before it's renamed into place: a file of its
@@ -635,5 +647,22 @@ mod tests {
         }
         assert!(partial.is_empty(), "{partial:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A write that fails leaves no partial file behind: written again and
+    /// again, they'd pile up in the runtime directory (memory).
+    #[test]
+    fn a_failed_write_leaves_no_partial_file() {
+        let dir = std::env::temp_dir().join(format!("pila-tool-partial-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A directory with something in it where the file goes: the rename fails.
+        std::fs::create_dir_all(dir.join("style.css/in")).unwrap();
+        assert!(write_into(&dir, "style.css", b"x").is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["style.css"], "left behind");
     }
 }

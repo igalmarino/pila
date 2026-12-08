@@ -36,7 +36,8 @@ Key flows and invariants:
   - *Tool configs and wallpaper:* When `tool-configs` is enabled, `tool_configs::prepare_for_session`
     writes `waybar`, `fuzzel`, `mako`, and `swaylock` configs from `resources/tools/` into
     `$XDG_RUNTIME_DIR/pila-tools` (`Pila::tool_configs_dir`), atomically renaming from per-write
-    temp files (`partial_path`) so concurrent readers never see half-written files. `@key@`
+    temp files (`partial_path`; made new, 0600, and removed if the write fails) so concurrent
+    readers never see half-written files. `@key@`
     placeholders are filled from `[colors]` (`tool_configs::fill`), and reloads that change colors
     rewrite them sequentially on a background thread (`tool_configs::rewrite_in_background`) for the
     next tool start. Text matches the title bar's sans-serif font at `text::FONT_SIZE` px, and
