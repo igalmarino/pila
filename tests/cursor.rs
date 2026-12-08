@@ -168,7 +168,10 @@ fn a_destroyed_cursor_surface_falls_back_to_the_default_arrow() {
     let (px, py) = ((x + 300) as f64, (y + 150) as f64);
     pila.move_to(px, py);
     client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
-    let window = pila.pixel(px + 30.0, py + 30.0);
+    // The window drawn there first: its first frame may come after the
+    // pointer's enter.
+    let window = rgba([255, 200, 50, 50]);
+    pila.wait_pixel(px + 30.0, py + 30.0, window);
     let serial = client.lock().pointer_enter_serial;
     let surface = {
         let compositor = client.lock().compositor.clone().unwrap();
