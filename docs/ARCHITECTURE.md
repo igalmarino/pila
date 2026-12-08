@@ -2172,7 +2172,9 @@ Key flows and invariants:
 - **X11** (`xwayland.rs`, `focus.rs`): On-demand Xwayland.
   - *Display reservation and lifecycle:* At launch, unless Xwayland is missing or
     `[xwayland] enabled = false`, Pila reserves a display (`reserve_xwayland` via Smithay's
-    `XWaylandDisplay`: socket file only, never an abstract socket) and writes a random
+    `XWaylandDisplay`: socket file only, never an abstract socket; none if `/tmp/.X11-unix` is
+    a symlink, someone else's than root's or the user's, or writable by others and not sticky:
+    `ensure_x11_socket_dir`, `trusted_socket_dir`) and writes a random
     `MIT-MAGIC-COOKIE-1` `FamilyWild` entry (`xauth::Xauthority`) to
     `$XDG_RUNTIME_DIR/pila-xauthority-<N>` (mode `0600`, cleaned up in `stop_xwayland`). Spawned
     clients receive `DISPLAY` (`Pila::x11_display`) and `XAUTHORITY` (`Pila::x11_authority`)

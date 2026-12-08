@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** Pila put its X11 socket in `/tmp/.X11-unix` even when that was a symlink, or
+  writable by others without the sticky bit, where another user could replace the socket; it now
+  starts no X11 display then and logs why. Only a warning was logged when the directory belonged to
+  another user; that also means no X11 display now.
+
 - **Fixed:** an X11 app could take the clipboard while the screen was locked, and a Wayland app
   pasting after the unlock got what it put there; it can't while locked.
 

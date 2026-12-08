@@ -68,39 +68,54 @@ use crate::{focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, Pila};
 /// the sticky bit.
 const X11_SOCKET_DIR: &str = "/tmp/.X11-unix";
 
-/// Whether a directory of `owner` is safe for this user's X sockets: it should
-/// be root's, or this user's own. Anyone else's could listen in.
-fn trusted_owner(owner: u32, me: u32) -> bool {
-    owner == 0 || owner == me
+/// Whether a directory is safe for this user's X sockets: a directory, not a
+/// symlink to one; root's or this user's own (anyone else's could listen in);
+/// and, if others may write in it, sticky (or they could replace a socket).
+fn trusted_socket_dir(is_dir: bool, owner: u32, mode: u32, me: u32) -> bool {
+    let others_write = mode & 0o022 != 0;
+    let sticky = mode & 0o1000 != 0;
+    is_dir && (owner == 0 || owner == me) && (!others_write || sticky)
 }
 
-fn ensure_x11_socket_dir() {
+/// Make the X11 socket directory if it's missing; whether it's safe to put
+/// this user's X sockets in (`trusted_socket_dir`).
+fn ensure_x11_socket_dir() -> bool {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let dir = std::path::Path::new(X11_SOCKET_DIR);
-    if let Ok(metadata) = std::fs::symlink_metadata(dir) {
-        // SAFETY: getuid has no failure modes or preconditions.
-        let me = unsafe { libc::getuid() };
-        if !trusted_owner(metadata.uid(), me) {
-            warn!(
-                dir = X11_SOCKET_DIR,
-                owner = metadata.uid(),
-                "the X11 socket directory belongs to another user, who can reach X11 apps"
-            );
+    if std::fs::symlink_metadata(dir).is_err() {
+        let created = std::fs::create_dir(dir)
+            .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o1777)));
+        match created {
+            Ok(()) => info!(dir = X11_SOCKET_DIR, "created the X11 socket directory"),
+            // Another X server may have just made it: checked below.
+            Err(_) if dir.exists() => {}
+            Err(err) => {
+                warn!(
+                    ?err,
+                    dir = X11_SOCKET_DIR,
+                    "can't create the X11 socket directory"
+                );
+                return false;
+            }
         }
-        return;
     }
-    let created = std::fs::create_dir(dir)
-        .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o1777)));
-    match created {
-        Ok(()) => info!(dir = X11_SOCKET_DIR, "created the X11 socket directory"),
-        // Another X server may have just made it.
-        Err(_) if dir.exists() => {}
-        Err(err) => warn!(
-            ?err,
+    let Ok(metadata) = std::fs::symlink_metadata(dir) else {
+        return false;
+    };
+    // SAFETY: geteuid has no failure modes or preconditions.
+    let me = unsafe { libc::geteuid() };
+    let trusted = trusted_socket_dir(metadata.is_dir(), metadata.uid(), metadata.mode(), me);
+    if !trusted {
+        tracing::error!(
             dir = X11_SOCKET_DIR,
-            "can't create the X11 socket directory"
-        ),
+            owner = metadata.uid(),
+            mode = format_args!("{:o}", metadata.mode() & 0o7777),
+            symlink = metadata.is_symlink(),
+            "the X11 socket directory isn't root's or yours, or others may replace its \
+             sockets: no X11 display, X11 apps won't run"
+        );
     }
+    trusted
 }
 
 /// How many times Xwayland may fail (die, or not start) within
@@ -382,7 +397,9 @@ impl Pila {
             info!("Xwayland isn't installed; X11 apps won't run");
             return;
         }
-        ensure_x11_socket_dir();
+        if !ensure_x11_socket_dir() {
+            return;
+        }
         // Only the socket file, no abstract socket: an abstract socket has no
         // permissions, so any process in the network namespace (a Flatpak
         // with network access but no X11 permission, another user) could
@@ -1874,8 +1891,16 @@ mod tests {
 
     #[test]
     fn x11_sockets_are_only_trusted_in_a_directory_of_root_or_the_user() {
-        assert!(trusted_owner(0, 1000));
-        assert!(trusted_owner(1000, 1000));
-        assert!(!trusted_owner(1001, 1000));
+        assert!(trusted_socket_dir(true, 0, 0o1777, 1000));
+        assert!(trusted_socket_dir(true, 1000, 0o1777, 1000));
+        assert!(trusted_socket_dir(true, 1000, 0o755, 1000));
+        assert!(!trusted_socket_dir(true, 1001, 0o1777, 1000));
+        // A symlink (to a directory of anyone's) isn't the directory.
+        assert!(!trusted_socket_dir(false, 0, 0o1777, 1000));
+        // Writable by all but not sticky: anyone may replace the socket.
+        assert!(!trusted_socket_dir(true, 0, 0o777, 1000));
+        // Writable by the group, not sticky either.
+        assert!(!trusted_socket_dir(true, 0, 0o775, 1000));
+        assert!(trusted_socket_dir(true, 0, 0o1775, 1000));
     }
 }
