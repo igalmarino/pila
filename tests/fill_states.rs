@@ -526,6 +526,27 @@ fn unfilling_a_window_that_isnt_filled_leaves_it_where_it_is() {
     });
 }
 
+/// Asking to go fullscreen when it is already is still answered with a
+/// configure, as the protocol says (the client waits for one).
+#[test]
+fn going_fullscreen_again_is_answered_with_a_configure() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    client.request(a, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| {
+        window_in(s, "a").unwrap()["fullscreen"] == true
+    });
+    pila.settle();
+    client.roundtrip();
+    let configures = client.configures(a).len();
+    client.request(a, |t| t.set_fullscreen(None));
+    client.wait("a configure", |s| {
+        s.windows[a.0].configures.len() > configures
+    });
+}
+
 /// A client asking twice to maximize or go fullscreen, then undoing it,
 /// gets its window back where it was: the second request doesn't take the
 /// filled rect for the one to come back to.

@@ -225,8 +225,14 @@ impl XdgShellHandler for Pila {
         let output = output.as_ref().and_then(|o| self.live_output(o));
         match self.window_for_surface(surface.wl_surface()) {
             Some(window) => {
-                let (maximized, _) = fill_state(&window);
+                let (maximized, was_fullscreen) = fill_state(&window);
                 self.set_fill_state_on(&window, maximized, true, output.as_ref());
+                // Asked for the state it's in: maybe nothing changes (the
+                // same output), but the protocol still answers with a
+                // configure, as `update_fill` does.
+                if was_fullscreen && surface.is_initial_configure_sent() {
+                    surface.send_configure();
+                }
             }
             None => self.update_fill(&surface, |maximized, _| (maximized, true)),
         }
