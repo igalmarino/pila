@@ -1078,7 +1078,8 @@ Key flows and invariants:
   `Pila::windows.focus_history` (most recent first) unless a Mod+Tab is in progress (`Pila::windows.switch`,
   a snapshot of that order, `switch_order`: a modal dialog is its `modal_root`'s entry, in the
   place of whichever of the two had the focus last). `cycle-focus`/`cycle-focus-back` step through the snapshot;
-  the switch ends (`end_switch`, which records the choice) when Ctrl/Alt/Super are all
+  the switch ends (`end_switch`, which records the choice, and focuses it only if it's still on
+  the space: one that minimized itself meanwhile isn't) when Ctrl/Alt/Super are all
   released (checked after every key in `on_keyboard`), on a click, when a switching swipe
   lifts, on a workspace switch or move, on any activation (`activate_window`: xdg-activation, a taskbar,
   IPC, the overview, an X11 request), when the session locks, the overview opens or a modal panel

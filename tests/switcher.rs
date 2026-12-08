@@ -738,3 +738,22 @@ fn the_switcher_has_the_windows_corners() {
         pila.key_release("Super");
     }
 }
+
+/// The window Mod+Tab is on minimizes itself before Mod is let go: the
+/// switch ends with it minimized and not focused (keys typed then would go
+/// to a window that isn't shown), the focus on the one left.
+#[test]
+fn a_window_minimizing_itself_during_mod_tab_isnt_focused_at_the_end() {
+    let (mut pila, client, handles) = windows(&["a", "b"]);
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("a");
+    client.request(handles[0], |t| t.set_minimized());
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    pila.key_release("Super");
+    let state = pila.wait("the switch to end", |s| s["switch"].is_null());
+    assert_eq!(window_in(&state, "a").unwrap()["minimized"], true);
+    assert_eq!(state["focused"], "b", "{state:#}");
+}

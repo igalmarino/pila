@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window that minimized itself while Mod+Tab was on it kept the keyboard when Mod was
+  let go, typing into a window not shown.
+
 - **Fixed:** Pila crashed, ending the session, when Xwayland died while a Wayland app's drag was
   over an X11 window.
 

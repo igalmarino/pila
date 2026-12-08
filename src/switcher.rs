@@ -183,31 +183,35 @@ impl Pila {
             return;
         };
         self.switch_changed();
+        // Not one that went off the space meanwhile (minimized itself,
+        // moved to another workspace): the keys would go to a window that
+        // isn't shown.
         let pick = switch
             .order
             .get(switch.index)
-            .filter(|w| w.alive())
+            .filter(|w| w.alive() && self.space.element_location(w).is_some())
             .cloned();
         self.restore_stacking(&switch.stacking, pick.as_ref());
-        if let Some(window) = pick {
-            // The focus can have gone elsewhere meanwhile (the window the
-            // switch was on closed, another opened): it goes with the window
-            // put on top, or keys would go to one under it.
-            let root = self.modal_root(&window);
-            let focused_root = self.focused_window().map(|w| self.modal_root(&w));
-            if focused_root.as_ref() != Some(&root) {
-                self.focus_window(
-                    Some(window.clone()),
-                    smithay::utils::SERIAL_COUNTER.next_serial(),
-                );
-            }
-            self.touch_focus_history(&window);
-            // Stopping there is looking at it (`urgency.rs`), and at the
-            // modal dialog focused in its place.
-            self.set_urgent(&window, false);
-            if let Some(focused) = self.focused_window() {
-                self.set_urgent(&focused, false);
-            }
+        let Some(window) = pick else {
+            return;
+        };
+        // The focus can have gone elsewhere meanwhile (the window the
+        // switch was on closed, another opened): it goes with the window
+        // put on top, or keys would go to one under it.
+        let root = self.modal_root(&window);
+        let focused_root = self.focused_window().map(|w| self.modal_root(&w));
+        if focused_root.as_ref() != Some(&root) {
+            self.focus_window(
+                Some(window.clone()),
+                smithay::utils::SERIAL_COUNTER.next_serial(),
+            );
+        }
+        self.touch_focus_history(&window);
+        // Stopping there is looking at it (`urgency.rs`), and at the
+        // modal dialog focused in its place.
+        self.set_urgent(&window, false);
+        if let Some(focused) = self.focused_window() {
+            self.set_urgent(&focused, false);
         }
     }
 
