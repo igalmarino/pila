@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** apps outside a sandbox could open global shortcuts sessions without end; together
+  they may hold 64 now.
+
 - **Fixed:** a program run from memory (`memfd_create`) could pick a name matching a
   `[[permission]]` rule such as `executable = "*/grim"` and capture the screen unasked; it's now
   an unknown program, always asked.

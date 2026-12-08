@@ -74,10 +74,13 @@ pub const MAX_SHORTCUTS: usize = 64;
 pub const MAX_ID: usize = 256;
 /// The most sessions one app (by the app id xdg-desktop-portal gives it)
 /// holds at once: past it, a new one is refused until one closes. Each may
-/// hold its shortcuts, and every key press is matched against them. Apps
-/// outside a sandbox may come with no app id: uncounted, as they share none,
-/// and could reach Pila's backend on the bus with any id anyway.
+/// hold its shortcuts, and every key press is matched against them.
 pub const MAX_SESSIONS: usize = 16;
+/// The most sessions apps with no app id (outside a sandbox) hold, all
+/// together: more than one app's, as they share it. Such an app could reach
+/// Pila's backend on the bus with any id, but one looping through the portal
+/// would grow Pila's memory without end.
+pub const MAX_UNNAMED_SESSIONS: usize = 64;
 /// The longest description or preferred trigger kept, in characters: the
 /// rest is cut (the panel shows one line of it).
 pub const MAX_TEXT: usize = 200;
@@ -318,8 +321,9 @@ impl Pila {
     }
 
     /// An app's session began: kept, unless the app holds `MAX_SESSIONS`
-    /// already (false: refused), counted by the app id it's created with
-    /// (binding from a window gives a session without one an app later).
+    /// already (`MAX_UNNAMED_SESSIONS` for all apps with no id; false:
+    /// refused), counted by the app id it's created with (binding from a
+    /// window gives a session without one an app later).
     pub(crate) fn app_shortcuts_session(&mut self, session: String, app_id: String) -> bool {
         let held = self
             .app_shortcuts
@@ -327,7 +331,12 @@ impl Pila {
             .iter()
             .filter(|s| s.created_as == app_id)
             .count();
-        if !app_id.is_empty() && held >= MAX_SESSIONS {
+        let most = if app_id.is_empty() {
+            MAX_UNNAMED_SESSIONS
+        } else {
+            MAX_SESSIONS
+        };
+        if held >= most {
             warn!(app_id, held, "portal: too many shortcuts sessions; refused");
             return false;
         }

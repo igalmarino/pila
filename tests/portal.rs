@@ -2051,7 +2051,9 @@ fn an_apps_shortcuts_are_bounded() {
 /// An app holds a bounded number of shortcuts sessions at once: past
 /// `app_shortcuts::MAX_SESSIONS` a new one is refused (each may hold its
 /// shortcuts, and every key press is matched against them), until one
-/// closes; other apps aren't counted with it, nor apps with no app id.
+/// closes; other apps aren't counted with it. Apps with no app id (outside
+/// a sandbox) share a larger bound, `MAX_UNNAMED_SESSIONS`: one looping
+/// would grow Pila's memory without end.
 #[test]
 fn an_apps_shortcuts_sessions_are_bounded() {
     let (_pila, bus, _pipewire) = start();
@@ -2063,11 +2065,12 @@ fn an_apps_shortcuts_sessions_are_bounded() {
     portal.shortcuts_session("other", "org.example.Other");
     portal.close("s0");
     portal.shortcuts_session("s17", "org.example.Many");
-    // Apps outside a sandbox come with no app id: they share none, so
-    // they're not counted together.
-    for i in 0..20 {
+    for i in 0..64 {
         portal.shortcuts_session(&format!("host{i}"), "");
     }
+    assert_eq!(portal.try_shortcuts_session("host64", ""), 2);
+    portal.close("host0");
+    portal.shortcuts_session("host65", "");
 }
 
 /// The next shortcut signal within the timeout.
