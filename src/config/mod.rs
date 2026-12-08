@@ -320,6 +320,7 @@ struct ConfigFile {
     workspaces: Option<usize>,
     corner_radius: Option<u32>,
     rounded_corners: Option<crate::rounded::Corners>,
+    button_layout: Option<String>,
     gaps: Option<u32>,
     other_gpus: Option<bool>,
     render_gpu: Option<String>,
@@ -679,6 +680,8 @@ pub struct Config {
     /// Which of a window's corners it rounds: the top ones (as GTK's own
     /// windows) or all four.
     pub rounded_corners: crate::rounded::Corners,
+    /// Which title bar buttons are at which end (`button-layout`).
+    pub button_layout: crate::decoration::ButtonLayout,
     /// Room around maximized windows, and around and between snapped ones,
     /// in logical pixels (`snap::side_rect`, `snap::gapped`).
     pub gaps: u32,
@@ -1108,6 +1111,10 @@ impl Config {
             file.rounded_corners.or(example.rounded_corners),
             "rounded-corners",
         )?;
+        let button_layout = crate::decoration::ButtonLayout::parse(&need(
+            file.button_layout.or(example.button_layout),
+            "button-layout",
+        )?)?;
         let flag = |user: Option<bool>, example: Option<bool>, key| need(user.or(example), key);
         let other_gpus = flag(file.other_gpus, example.other_gpus, "other-gpus")?;
         let render_gpu =
@@ -1318,6 +1325,7 @@ impl Config {
             workspaces,
             corner_radius,
             rounded_corners,
+            button_layout,
             gaps,
             other_gpus,
             render_gpu,

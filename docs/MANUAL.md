@@ -303,6 +303,15 @@ alpha as `#rrggbbaa`). Client-side decorated apps keep their own colors. Pila's 
 overview, and portal panels automatically inherit `[colors]`, and external tools can read them via
 `pila msg colors`.
 
+**Title bar buttons.** `button-layout` sets which buttons Pila's title bars have and at which end,
+in the format of GNOME's own `button-layout` setting: the names at the left end, a colon, the names
+at the right end. The default, `":minimize,maximize,close"`, puts all three at the right;
+`"close,minimize,maximize:"` puts them at the left, as on macOS, and `":close"` keeps only close.
+The buttons are `minimize`, `maximize` and `close`, each at most once; GNOME's `appmenu`, `icon`,
+`menu` and `spacer` are left out, so a value copied from GNOME works. The title stays centered,
+clear of the buttons at either end. This only places Pila's own buttons: apps that draw their own
+title bars (GTK) follow their toolkit's setting.
+
 **Wallpaper.** Pila delegates wallpaper rendering to `swaybg` (or your desktop shell). By default,
 `autostart` runs bare `swaybg` and Pila passes it a generated minimalist wallpaper matching your
 `[colors]`: solid `background` with a small pile of three bars in the bottom-right corner, the top

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Added:** `button-layout` places the title bar buttons: at the left end, the right end or
+  both, in any order, or fewer of them (`"close,minimize,maximize:"`, `":close"`), in the
+  format of GNOME's `button-layout`.
+
 - **Fixed:** a monitor turned off and on again by a display tool (`wlr-randr --output eDP-1
   --off`, then `--on`) came back on top of the monitor right of it, showing the same part of
   the desktop; it comes back where it was.

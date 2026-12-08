@@ -2535,6 +2535,11 @@ Key flows and invariants:
   `layout_offset`) is resized no narrower than the bar's buttons and the title's padding, nor
   lower than the bar (`decoration::min_size`, in `fill::within_limits`, which every resize goes
   through): the buttons would be drawn left of it, and minimize couldn't be clicked.
+  Which buttons a bar has, and at which end, is `button-layout` (`decoration::ButtonLayout`,
+  `Copy`, given to the scene's `SceneTitleBar` and to `title_bar_part`): `button_slots` places
+  them for drawing and hit testing alike (a window that can't change size has no maximize, and
+  the others at its end close up), the title is centered clear of both ends (`title_x`), and a
+  button at either end is cut by the bar's rounded corner there (`Corner`).
   Hit testing goes through `Pila::under` (`scene.rs`), which for a window returns a `Hit` (client
   surface or `Decoration`) front to back; `surface_under` (pointer focus) ignores
   decorations. Layout (placement, maximize) uses the *pending* decoration mode via

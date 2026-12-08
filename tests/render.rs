@@ -78,6 +78,30 @@ fn hovering_the_close_button_highlights_it() {
     );
 }
 
+/// A close button `button-layout` puts at the left end lights up there when
+/// hovered, cut by the bar's rounded top-left corner, not the top-right.
+#[test]
+fn a_close_button_at_the_left_end_is_lit_there_with_the_corner_cut() {
+    let mut pila =
+        TestPila::with_config("corner-radius = 8\nbutton-layout = \"close:minimize,maximize\"\n");
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let (x, y, w, _) = pila.geometry("a");
+    pila.move_to((x + BUTTON / 2) as f64, (y - BAR / 2) as f64);
+    pila.settle();
+    // Lit across its cell, below the corner's curve.
+    let lit = pila.pixel((x + BUTTON - 3) as f64, (y - BAR + 3) as f64);
+    assert!(near(lit, [196, 43, 28, 255], 3), "{lit:?}");
+    let lit = pila.pixel((x + 3) as f64, (y - 3) as f64);
+    assert!(near(lit, [196, 43, 28, 255], 3), "{lit:?}");
+    // The corner itself shows what's behind.
+    assert_eq!(pila.pixel(x as f64, (y - BAR) as f64), BACKGROUND);
+    // The right end has maximize, unlit.
+    let right = pila.pixel((x + w - 3) as f64, (y - 3) as f64);
+    assert!(near(right, BAR_FOCUSED, 2), "{right:?}");
+}
+
 /// A title bar button held down sinks (a darker background) while the
 /// pointer is on it, and no other button lights up meanwhile.
 #[test]

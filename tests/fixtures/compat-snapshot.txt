@@ -59,6 +59,7 @@ config animations.window-close
 config animations.window-open
 config animations.workspace
 config autostart
+config button-layout
 config colors.background
 config colors.bar
 config colors.bar-inactive

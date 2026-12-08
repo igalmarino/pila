@@ -215,7 +215,12 @@ impl Pila {
             }
             if let Some(bar) = decoration::title_bar_rect(window, loc) {
                 if bar.to_f64().contains(pos) {
-                    let part = decoration::title_bar_part(bar, pos, crate::fill::resizable(window));
+                    let part = decoration::title_bar_part(
+                        bar,
+                        pos,
+                        crate::fill::resizable(window),
+                        &self.config.button_layout,
+                    );
                     return Some((window.clone(), Hit::Decoration(Decoration::TitleBar(part))));
                 }
             }
@@ -481,6 +486,7 @@ impl Pila {
                 .as_ref()
                 .is_some_and(|(w, part)| w == window && hover == Some(*part)),
             colors: self.config.colors,
+            buttons: self.config.button_layout,
         });
         let render_location = loc - window.geometry().loc;
         let frame = bar_rect.map_or(Rectangle::new(loc, window.geometry().size), |bar| {

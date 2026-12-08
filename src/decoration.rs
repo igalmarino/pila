@@ -41,10 +41,10 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: i32 = 28;
-/// Width of each button cell (clickable and hover-highlighted), at the right
-/// end of the bar. Cells are the full bar height.
+/// Width of each button cell (clickable and hover-highlighted), at either
+/// end of the bar (`ButtonLayout`). Cells are the full bar height.
 const BUTTON_WIDTH: i32 = 36;
-/// Minimize, maximize and close, from left to right at the bar's right end.
+/// The most buttons a bar has: minimize, maximize and close.
 const BUTTONS: i32 = 3;
 /// Space between the bar's left end and the title, and between the title and
 /// the buttons.
@@ -66,6 +66,118 @@ pub enum TitleBarPart {
     Minimize,
     Maximize,
     Close,
+}
+
+/// Which buttons a title bar has at each end, in order from left to right
+/// (`button-layout`, in GNOME's `button-layout` format: the left end's
+/// names, a colon, the right end's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ButtonLayout {
+    /// The buttons, the left end's first; `Drag` past `len`.
+    parts: [TitleBarPart; BUTTONS as usize],
+    /// How many there are.
+    len: u8,
+    /// How many of them are at the left end.
+    left: u8,
+}
+
+/// GNOME's names for what Pila's bar has no button for, which a layout
+/// copied from GNOME may hold: left out.
+const GNOME_ONLY_BUTTONS: [&str; 4] = ["appmenu", "icon", "menu", "spacer"];
+
+impl ButtonLayout {
+    /// `button-layout` as written: names separated by commas, the left
+    /// end's before the colon and the right end's after it (no colon: all
+    /// at the left end, as in GNOME). `minimize`, `maximize` and `close`,
+    /// each once at most; GNOME's names for buttons Pila doesn't draw are
+    /// left out.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        let (left, right) = value.split_once(':').unwrap_or((value, ""));
+        let mut layout = ButtonLayout {
+            parts: [TitleBarPart::Drag; BUTTONS as usize],
+            len: 0,
+            left: 0,
+        };
+        for (end, names) in [(0, left), (1, right)] {
+            for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                let part = match name {
+                    "minimize" => TitleBarPart::Minimize,
+                    "maximize" => TitleBarPart::Maximize,
+                    "close" => TitleBarPart::Close,
+                    _ if GNOME_ONLY_BUTTONS.contains(&name) => continue,
+                    _ => {
+                        return Err(format!(
+                            "button-layout = {value:?}: {name:?} isn't a button; \
+                             the buttons are \"minimize\", \"maximize\" and \"close\", \
+                             like \":minimize,maximize,close\""
+                        ))
+                    }
+                };
+                if layout.all().contains(&part) {
+                    return Err(format!(
+                        "button-layout = {value:?}: {name:?} is there twice"
+                    ));
+                }
+                layout.parts[usize::from(layout.len)] = part;
+                layout.len += 1;
+                if end == 0 {
+                    layout.left += 1;
+                }
+            }
+        }
+        Ok(layout)
+    }
+
+    fn all(&self) -> &[TitleBarPart] {
+        &self.parts[..usize::from(self.len)]
+    }
+
+    /// The buttons at the left end, from left to right.
+    fn left(&self) -> &[TitleBarPart] {
+        &self.parts[..usize::from(self.left)]
+    }
+
+    /// The buttons at the right end, from left to right.
+    fn right(&self) -> &[TitleBarPart] {
+        &self.parts[usize::from(self.left)..usize::from(self.len)]
+    }
+}
+
+/// A bar's buttons, each with its x from the bar's left end, for a bar
+/// `width` wide; without maximize for a window that can't change size
+/// (`fill::resizable`), the others at that end closing up.
+fn button_slots(
+    layout: &ButtonLayout,
+    width: i32,
+    maximize: bool,
+) -> impl Iterator<Item = (TitleBarPart, i32)> {
+    let shown = move |part: &&TitleBarPart| maximize || **part != TitleBarPart::Maximize;
+    let left: Vec<TitleBarPart> = layout.left().iter().filter(shown).copied().collect();
+    let right: Vec<TitleBarPart> = layout.right().iter().filter(shown).copied().collect();
+    let right_x = width - right.len() as i32 * BUTTON_WIDTH;
+    let left = left
+        .into_iter()
+        .enumerate()
+        .map(|(i, part)| (part, i as i32 * BUTTON_WIDTH));
+    let right = right
+        .into_iter()
+        .enumerate()
+        .map(move |(i, part)| (part, right_x + i as i32 * BUTTON_WIDTH));
+    left.chain(right)
+}
+
+/// How wide the buttons at each end of a bar are: left, right.
+fn button_widths(layout: &ButtonLayout, maximize: bool) -> (i32, i32) {
+    let count = |parts: &[TitleBarPart]| {
+        parts
+            .iter()
+            .filter(|part| maximize || **part != TitleBarPart::Maximize)
+            .count() as i32
+    };
+    (
+        count(layout.left()) * BUTTON_WIDTH,
+        count(layout.right()) * BUTTON_WIDTH,
+    )
 }
 
 /// A pila-drawn (or pila-handled) part of a window, as opposed to a client surface.
@@ -138,8 +250,8 @@ pub fn layout_offset(window: &Window, fullscreen: bool) -> i32 {
 }
 
 /// The smallest size a window laid out with Pila's title bar
-/// (`layout_offset`) is resized to: as wide as the bar's buttons and the
-/// title's padding (narrower, they'd be drawn left of the window, and
+/// (`layout_offset`) is resized to: as wide as the most buttons a bar has
+/// and the title's padding (narrower, they'd be drawn left of the window, and
 /// minimize couldn't be clicked), as tall as the bar. Nothing for one
 /// without.
 pub fn min_size(window: &Window) -> Size<i32, Logical> {
@@ -163,26 +275,20 @@ pub fn title_bar_rect(
     })
 }
 
-/// Which part of a title bar `pos` is on. `pos` must be inside `bar`.
-/// Without a `maximize` button (a window that can't change size,
-/// `fill::resizable`), minimize takes its place.
+/// Which part of a title bar `pos` is on. `pos` must be inside `bar`. The
+/// buttons are where `layout` puts them; without a `maximize` button (a
+/// window that can't change size, `fill::resizable`), the others at its end
+/// close up (`button_slots`).
 pub fn title_bar_part(
     bar: Rectangle<i32, Logical>,
     pos: Point<f64, Logical>,
     maximize: bool,
+    layout: &ButtonLayout,
 ) -> TitleBarPart {
-    let from_right = (bar.loc.x + bar.size.w) as f64 - pos.x;
-    let buttons: &[TitleBarPart] = if maximize {
-        &[
-            TitleBarPart::Close,
-            TitleBarPart::Maximize,
-            TitleBarPart::Minimize,
-        ]
-    } else {
-        &[TitleBarPart::Close, TitleBarPart::Minimize]
-    };
-    let slot = (from_right / BUTTON_WIDTH as f64).ceil().max(1.0) as usize - 1;
-    buttons.get(slot).copied().unwrap_or(TitleBarPart::Drag)
+    let x = pos.x - f64::from(bar.loc.x);
+    button_slots(layout, bar.size.w, maximize)
+        .find(|(_, start)| (f64::from(*start)..f64::from(start + BUTTON_WIDTH)).contains(&x))
+        .map_or(TitleBarPart::Drag, |(part, _)| part)
 }
 
 /// The resize edge(s) for `pos` if it's on the invisible border around a
@@ -257,9 +363,9 @@ enum Icon {
 /// (and re-uploaded) when the icon or its colors change.
 struct ButtonTexture {
     /// Icon, background, icon color, buffer scale, the rounded corner it's
-    /// cut by (in buffer pixels; the close button's, at the bar's top-right)
-    /// and whether it's drawn pressed.
-    key: (Icon, Option<[f32; 3]>, [f32; 3], i32, i32, bool),
+    /// cut by (in buffer pixels; a button at an end of the bar, the bar's
+    /// corner there) and whether it's drawn pressed.
+    key: (Icon, Option<[f32; 3]>, [f32; 3], i32, Corner, bool),
     buffer: MemoryRenderBuffer,
 }
 
@@ -344,12 +450,22 @@ impl TitleTexture {
 }
 
 /// Where a title `text_width` wide starts in a bar at `bar_x`, `bar_width`
-/// wide: centered on the bar, but slid left as needed to clear the buttons,
-/// and never left of the padding.
-fn title_x(bar_x: i32, bar_width: i32, text_width: i32) -> i32 {
+/// wide with buttons `buttons` wide at its left and right ends
+/// (`button_widths`): centered on the bar, but slid as needed to clear the
+/// buttons and their padding, and never left of the left end's.
+fn title_x(bar_x: i32, bar_width: i32, text_width: i32, (left, right): (i32, i32)) -> i32 {
     let centered = bar_x + (bar_width - text_width) / 2;
-    let rightmost = bar_x + bar_width - BUTTONS * BUTTON_WIDTH - TITLE_PADDING - text_width;
-    centered.min(rightmost).max(bar_x + TITLE_PADDING)
+    let rightmost = bar_x + bar_width - right - TITLE_PADDING - text_width;
+    centered.min(rightmost).max(bar_x + left + TITLE_PADDING)
+}
+
+/// The rounded corner a button is cut by, in buffer pixels: the bar's top
+/// left or top right, for a button at that end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Corner {
+    None,
+    TopLeft(i32),
+    TopRight(i32),
 }
 
 /// Whether the window is drawn maximized (its committed xdg state, or X11's
@@ -379,6 +495,7 @@ pub fn title_bar_elements(
     hover: Option<TitleBarPart>,
     pressed: bool,
     colors: &Colors,
+    layout: &ButtonLayout,
     radius: Option<f64>,
     alpha: f32,
     scale: Scale<f64>,
@@ -417,16 +534,10 @@ pub fn title_bar_elements(
         (true, _) => (Some(colors.hover), colors.hover_icon),
         (false, _) => (None, icon_color),
     };
-    let close_loc = Point::from((rect.loc.x + rect.size.w - BUTTON_WIDTH, rect.loc.y));
-    let maximize_loc = close_loc - Point::from((BUTTON_WIDTH, 0));
-    // No maximize button for a window that can't change size: minimize
-    // takes its place (`title_bar_part`).
+    // No maximize button for a window that can't change size: the others
+    // at its end close up (`title_bar_part`).
     let has_maximize = crate::fill::resizable(window);
-    let minimize_loc = if has_maximize {
-        maximize_loc - Point::from((BUTTON_WIDTH, 0))
-    } else {
-        maximize_loc
-    };
+    let buttons = button_widths(layout, has_maximize);
     let maximize_icon = if maximized {
         Icon::Restore
     } else {
@@ -461,7 +572,7 @@ pub fn title_bar_elements(
     // The title: at most the space between the left padding and the buttons,
     // centered on the bar where it fits (see `title_x`).
     let title_width =
-        (rect.size.w - BUTTONS * BUTTON_WIDTH - 2 * TITLE_PADDING).min(MAX_TITLE_WIDTH);
+        (rect.size.w - buttons.0 - buttons.1 - 2 * TITLE_PADDING).min(MAX_TITLE_WIDTH);
     let text = crate::not_responding::title(window, crate::foreign_toplevel::title(window));
     if title_width >= MIN_TITLE_WIDTH && !text.is_empty() {
         let key = (text, icon_color, buffer_scale);
@@ -484,7 +595,7 @@ pub fn title_bar_elements(
             })
         };
         if let Some(texture) = variant(title, fits, TITLE_LOOKS, make) {
-            let x = title_x(rect.loc.x, rect.size.w, texture.width);
+            let x = title_x(rect.loc.x, rect.size.w, texture.width, buttons);
             let loc = Point::from((x, rect.loc.y));
             elements.extend(upload(renderer, &texture.buffer, loc).map(Into::into));
         }
@@ -492,29 +603,19 @@ pub fn title_bar_elements(
         title.clear();
     }
 
-    for (slot, icon, part, loc) in [
-        (close, Icon::Close, TitleBarPart::Close, close_loc),
-        (
-            maximize,
-            maximize_icon,
-            TitleBarPart::Maximize,
-            maximize_loc,
-        ),
-        (
-            minimize,
-            Icon::Minimize,
-            TitleBarPart::Minimize,
-            minimize_loc,
-        ),
-    ] {
-        if part == TitleBarPart::Maximize && !has_maximize {
-            continue;
-        }
-        let corner = match (part, radius) {
-            (TitleBarPart::Close, Some(radius)) => {
-                (radius * f64::from(buffer_scale)).round() as i32
-            }
-            _ => 0,
+    for (part, x) in button_slots(layout, rect.size.w, has_maximize) {
+        let (slot, icon) = match part {
+            TitleBarPart::Close => (&mut *close, Icon::Close),
+            TitleBarPart::Maximize => (&mut *maximize, maximize_icon),
+            TitleBarPart::Minimize => (&mut *minimize, Icon::Minimize),
+            TitleBarPart::Drag => continue,
+        };
+        let loc = Point::from((rect.loc.x + x, rect.loc.y));
+        let radius = radius.map(|radius| (radius * f64::from(buffer_scale)).round() as i32);
+        let corner = match radius {
+            Some(radius) if x == 0 => Corner::TopLeft(radius),
+            Some(radius) if x + BUTTON_WIDTH == rect.size.w => Corner::TopRight(radius),
+            _ => Corner::None,
         };
         let (background, color) = button_colors(part);
         // The hovered one held down sinks (`sunken`), the icon a pixel lower.
@@ -577,7 +678,7 @@ fn button_buffer(
     background: Option<[f32; 3]>,
     color: [f32; 3],
     scale: i32,
-    corner: i32,
+    corner: Corner,
     sunk: bool,
 ) -> MemoryRenderBuffer {
     let pixels = rasterize_button(icon, background, color, scale, corner, sunk);
@@ -651,18 +752,23 @@ fn over_bgra((color, coverage): ([f32; 3], f32), (back, back_alpha): ([f32; 3], 
 }
 
 /// Premultiplied ARGB8888 pixels (little-endian: B, G, R, A) for a button,
-/// `scale` physical pixels per logical one, with the top-right corner
-/// rounded by `corner` physical pixels; `sunk`, the icon a logical pixel
-/// lower (pressed).
+/// `scale` physical pixels per logical one, with the `corner` it's cut by;
+/// `sunk`, the icon a logical pixel lower (pressed).
 fn rasterize_button(
     icon: Icon,
     background: Option<[f32; 3]>,
     color: [f32; 3],
     scale: i32,
-    corner: i32,
+    corner: Corner,
     sunk: bool,
 ) -> Vec<u8> {
-    let radius = f64::from(corner) / f64::from(scale);
+    // The top-left corner is the top-right one mirrored.
+    let (radius, mirrored) = match corner {
+        Corner::None => (0, false),
+        Corner::TopLeft(radius) => (radius, true),
+        Corner::TopRight(radius) => (radius, false),
+    };
+    let radius = f64::from(radius) / f64::from(scale);
     let (w, h) = (BUTTON_WIDTH * scale, TITLE_BAR_HEIGHT * scale);
     let s = scale as f64;
     // Glyph center, in logical pixels. At scale 1, outline edges land on
@@ -676,7 +782,13 @@ fn rasterize_button(
     for y in 0..h {
         for x in 0..w {
             let p = ((x as f64 + 0.5) / s, (y as f64 + 0.5) / s);
-            let shape = rounded::top_right_coverage(p, f64::from(BUTTON_WIDTH), radius, s) as f32;
+            let shape_p = if mirrored {
+                (f64::from(BUTTON_WIDTH) - p.0, p.1)
+            } else {
+                p
+            };
+            let shape =
+                rounded::top_right_coverage(shape_p, f64::from(BUTTON_WIDTH), radius, s) as f32;
             let coverage = glyph_coverage(icon, p, (cx, cy), s) as f32 * shape;
             let (bg, bg_alpha) = match background {
                 Some(bg) => (bg, shape),
@@ -822,15 +934,106 @@ mod tests {
         Rectangle::new((100, 50).into(), (300, TITLE_BAR_HEIGHT).into())
     }
 
+    /// The default layout, the buttons at the right end.
+    fn right_end() -> ButtonLayout {
+        ButtonLayout::parse(":minimize,maximize,close").unwrap()
+    }
+
     fn title_bar_part_3(bar: Rectangle<i32, Logical>, pos: Point<f64, Logical>) -> TitleBarPart {
-        title_bar_part(bar, pos, true)
+        title_bar_part(bar, pos, true, &right_end())
+    }
+
+    #[test]
+    fn a_button_layout_reads_like_gnomes() {
+        use TitleBarPart::*;
+        let layout = ButtonLayout::parse("close,minimize:maximize").unwrap();
+        assert_eq!(
+            (layout.left(), layout.right()),
+            (&[Close, Minimize][..], &[Maximize][..])
+        );
+        let layout = right_end();
+        assert_eq!(layout.left(), &[]);
+        assert_eq!(layout.right(), &[Minimize, Maximize, Close]);
+        // No colon: all at the left end; spaces and empty names don't count.
+        let layout = ButtonLayout::parse(" close , maximize ").unwrap();
+        assert_eq!(
+            (layout.left(), layout.right()),
+            (&[Close, Maximize][..], &[][..])
+        );
+        // GNOME's names for buttons Pila doesn't draw are left out.
+        let layout = ButtonLayout::parse("appmenu:minimize,spacer,close").unwrap();
+        assert_eq!(
+            (layout.left(), layout.right()),
+            (&[][..], &[Minimize, Close][..])
+        );
+        // No buttons at all.
+        assert_eq!(ButtonLayout::parse(":").unwrap().all(), &[]);
+        assert_eq!(ButtonLayout::parse("").unwrap().all(), &[]);
+        let err = ButtonLayout::parse(":minimise,close").unwrap_err();
+        assert!(err.contains("\"minimise\" isn't a button"), "{err}");
+        let err = ButtonLayout::parse("close:minimize,close").unwrap_err();
+        assert!(err.contains("\"close\" is there twice"), "{err}");
+    }
+
+    #[test]
+    fn buttons_go_to_the_end_the_layout_says() {
+        let y = 50.0 + TITLE_BAR_HEIGHT as f64 / 2.0;
+        let layout = ButtonLayout::parse("close,minimize:maximize").unwrap();
+        let part = |x: f64, maximize| title_bar_part(bar(), (x, y).into(), maximize, &layout);
+        let w = BUTTON_WIDTH as f64;
+        assert_eq!(part(100.0, true), TitleBarPart::Close);
+        assert_eq!(part(100.0 + w - 0.5, true), TitleBarPart::Close);
+        assert_eq!(part(100.0 + w, true), TitleBarPart::Minimize);
+        assert_eq!(part(100.0 + 2.0 * w, true), TitleBarPart::Drag);
+        assert_eq!(part(399.0, true), TitleBarPart::Maximize);
+        assert_eq!(part(400.0 - w - 1.0, true), TitleBarPart::Drag);
+        // Without maximize, its end has nothing; the other end is the same.
+        assert_eq!(part(399.0, false), TitleBarPart::Drag);
+        assert_eq!(part(100.0 + w, false), TitleBarPart::Minimize);
+        assert_eq!(
+            button_widths(&layout, true),
+            (2 * BUTTON_WIDTH, BUTTON_WIDTH)
+        );
+        assert_eq!(button_widths(&layout, false), (2 * BUTTON_WIDTH, 0));
+        // Without maximize between them, the others close up.
+        let layout = ButtonLayout::parse("minimize,maximize,close:").unwrap();
+        let part = |x: f64| title_bar_part(bar(), (x, y).into(), false, &layout);
+        assert_eq!(part(100.0 + w), TitleBarPart::Close);
+        assert_eq!(part(100.0 + 2.0 * w), TitleBarPart::Drag);
+        // No buttons: all of it drags.
+        let none = ButtonLayout::parse(":").unwrap();
+        assert_eq!(
+            title_bar_part(bar(), (399.0, y).into(), true, &none),
+            TitleBarPart::Drag
+        );
+    }
+
+    #[test]
+    fn a_button_at_the_left_end_is_cut_by_the_top_left_corner() {
+        let colors = crate::config::Config::default().colors;
+        let px = |corner| {
+            rasterize_button(
+                Icon::Close,
+                Some(colors.close_hover),
+                colors.close_hover_icon,
+                1,
+                corner,
+                false,
+            )
+        };
+        let left = px(Corner::TopLeft(8));
+        assert_eq!(alpha_at(&left, 0, 0), 0);
+        assert_eq!(alpha_at(&left, BUTTON_WIDTH - 1, 0), 255);
+        let right = px(Corner::TopRight(8));
+        assert_eq!(alpha_at(&right, 0, 0), 255);
+        assert_eq!(alpha_at(&right, BUTTON_WIDTH - 1, 0), 0);
     }
 
     #[test]
     fn without_maximize_minimize_takes_its_place() {
         let y = 50.0 + TITLE_BAR_HEIGHT as f64 / 2.0;
         let right = 400.0;
-        let part = |x: f64| title_bar_part(bar(), (x, y).into(), false);
+        let part = |x: f64| title_bar_part(bar(), (x, y).into(), false, &right_end());
         assert_eq!(part(right - 1.0), TitleBarPart::Close);
         assert_eq!(
             part(right - BUTTON_WIDTH as f64 - 1.0),
@@ -882,8 +1085,16 @@ mod tests {
     fn a_pressed_button_sinks() {
         let colors = crate::config::Config::default().colors;
         for scale in [1, 2] {
-            let up = rasterize_button(Icon::Maximize, None, colors.icon, scale, 0, false);
-            let down = rasterize_button(Icon::Maximize, None, colors.icon, scale, 0, true);
+            let up = rasterize_button(
+                Icon::Maximize,
+                None,
+                colors.icon,
+                scale,
+                Corner::None,
+                false,
+            );
+            let down =
+                rasterize_button(Icon::Maximize, None, colors.icon, scale, Corner::None, true);
             let row = (BUTTON_WIDTH * scale * 4) as usize;
             let lower = &down[row * scale as usize..];
             assert_eq!(&up[..lower.len()], lower, "scale {scale}");
@@ -902,7 +1113,7 @@ mod tests {
             None,
             crate::config::Config::default().colors.icon,
             1,
-            0,
+            Corner::None,
             false,
         );
         // The square's left edge (x = 13.5) lands on pixel column 13.
@@ -917,7 +1128,7 @@ mod tests {
             None,
             crate::config::Config::default().colors.icon,
             1,
-            0,
+            Corner::None,
             false,
         );
         assert!(alpha_at(&px, BUTTON_WIDTH / 2, TITLE_BAR_HEIGHT / 2) > 200); // the cross
@@ -930,7 +1141,7 @@ mod tests {
             Some(colors.close_hover),
             colors.close_hover_icon,
             1,
-            0,
+            Corner::None,
             false,
         );
         assert!(px.chunks(4).all(|p| p[3] == 255));
@@ -943,7 +1154,7 @@ mod tests {
             None,
             crate::config::Config::default().colors.icon,
             2,
-            0,
+            Corner::None,
             false,
         );
         assert_eq!(px.len() as i32, BUTTON_WIDTH * 2 * TITLE_BAR_HEIGHT * 2 * 4);
@@ -958,16 +1169,21 @@ mod tests {
     #[test]
     fn titles_center_on_the_bar_but_clear_the_buttons() {
         let buttons = BUTTONS * BUTTON_WIDTH;
+        let right = (0, buttons);
         // Short title on a wide bar: centered on the whole bar.
-        assert_eq!(title_x(100, 600, 80), 100 + (600 - 80) / 2);
+        assert_eq!(title_x(100, 600, 80, right), 100 + (600 - 80) / 2);
         // Wider title: centering would overlap the buttons, so it slides left
         // until it ends TITLE_PADDING before them.
-        let x = title_x(100, 300, 140);
+        let x = title_x(100, 300, 140, right);
         assert_eq!(x + 140, 100 + 300 - buttons - TITLE_PADDING);
         assert!(x < 100 + (300 - 140) / 2);
         // A title filling all the space starts at the left padding.
         let full = 300 - buttons - 2 * TITLE_PADDING;
-        assert_eq!(title_x(100, 300, full), 100 + TITLE_PADDING);
+        assert_eq!(title_x(100, 300, full, right), 100 + TITLE_PADDING);
+        // Buttons at the left end: it slides right, to clear them.
+        let left = (buttons, 0);
+        assert_eq!(title_x(100, 300, 140, left), 100 + buttons + TITLE_PADDING);
+        assert_eq!(title_x(100, 600, 80, left), 100 + (600 - 80) / 2);
     }
 
     #[test]

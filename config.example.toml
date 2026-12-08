@@ -98,6 +98,14 @@ workspaces = 4
 corner-radius = 8
 rounded-corners = "top"
 
+# Title bar buttons (Pila's own bars): the names at the left end, a colon, the
+# names at the right end, as GNOME's `button-layout`. The buttons are
+# minimize, maximize and close; GNOME's appmenu, icon, menu and spacer are
+# left out.
+# button-layout = "close,minimize,maximize:"  # e.g.: all at the left end
+# button-layout = ":close"                     # e.g.: only close
+button-layout = ":minimize,maximize,close"
+
 # Outer and inner gaps (logical pixels, 0 to 128) around maximized and snapped
 # windows. When non-zero, maximized windows keep their shadow and rounded
 # corners; fullscreen windows still cover the entire monitor.

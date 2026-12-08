@@ -449,6 +449,8 @@ pub struct SceneTitleBar {
     /// The `hover` button is held down (`InputState::held_title_button`).
     pub pressed: bool,
     pub colors: Colors,
+    /// Which buttons are at which end (`button-layout`).
+    pub buttons: decoration::ButtonLayout,
 }
 
 /// Elements for `scene` (front to back), relative to an output whose top-left
@@ -1108,6 +1110,7 @@ fn single_window_elements(
             bar.hover,
             bar.pressed,
             &bar.colors,
+            &bar.buttons,
             rounding.map(|r| r.radius),
             entry.alpha,
             scale,

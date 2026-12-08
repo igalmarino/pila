@@ -14,6 +14,7 @@ workspaces = 4
 gaps = 12
 corner-radius = 8
 rounded-corners = "top"
+button-layout = ":minimize,maximize,close"
 other-gpus = false
 render-gpu = "auto"
 direct-scanout = true

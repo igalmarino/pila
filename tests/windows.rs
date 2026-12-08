@@ -350,6 +350,59 @@ fn the_title_bar_minimize_button_minimizes() {
     });
 }
 
+/// `button-layout` puts the title bar buttons where it says, each doing its
+/// job there: close and minimize at the left end, maximize at the right; a
+/// reload moves them.
+#[test]
+fn the_title_bar_buttons_go_where_button_layout_says() {
+    let mut pila = TestPila::with_config("button-layout = \"close,minimize:maximize\"\n");
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    let w = pila.wait_window("a");
+    let (x, y, width, _) = rect(&w["geometry"]);
+    let bar_y = (y - BAR / 2) as f64;
+    // Maximize, where close is by default.
+    pila.click_at((x + width - BUTTON / 2) as f64, bar_y);
+    pila.wait("maximized", |s| {
+        let w = window_in(s, "a").unwrap();
+        w["maximized"] == true && w["geometry"]["w"] == 1280
+    });
+    pila.settle();
+    client.roundtrip();
+    pila.click_at((1280 - BUTTON / 2) as f64, (BAR / 2) as f64);
+    pila.wait("restored", |s| {
+        let w = window_in(s, "a").unwrap();
+        w["maximized"] == false && rect(&w["geometry"]) == (x, y, width, 300)
+    });
+    pila.settle();
+    client.roundtrip();
+    // Minimize, second from the left.
+    pila.click_at((x + BUTTON + BUTTON / 2) as f64, bar_y);
+    pila.wait("minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    // Close, at the left end.
+    let b = client.window("b").size(400, 300).create();
+    let w = pila.wait_window("b");
+    let (x, y, ..) = rect(&w["geometry"]);
+    pila.click_at((x + BUTTON / 2) as f64, (y - BAR / 2) as f64);
+    client.wait("close request", |s| s.windows[b.0].close_requested);
+
+    // Only close, at the right end.
+    pila.write_config("button-layout = \":close\"\n");
+    pila.wait_log("config reloaded");
+    let c = client.window("c").size(400, 300).create();
+    let w = pila.wait_window("c");
+    let (x, y, width, _) = rect(&w["geometry"]);
+    // The left end only drags now.
+    pila.click_at((x + BUTTON / 2) as f64, (y - BAR / 2) as f64);
+    pila.settle();
+    client.roundtrip();
+    assert!(!client.with_window(c, |w| w.close_requested));
+    pila.click_at((x + width - BUTTON / 2) as f64, (y - BAR / 2) as f64);
+    client.wait("close request", |s| s.windows[c.0].close_requested);
+}
+
 /// A title bar button acts when the left button is let go over it, not when
 /// it's pressed: the press only holds it.
 #[test]
