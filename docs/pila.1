@@ -105,7 +105,7 @@ list (which defaults to swaybg, waybar, mako, and swayidle).
 Quit when the
 .B \-c
 command exits, with its exit status (128 plus the signal number if a signal
-ended it): for a kiosk, or a greeter run as Pila's only program. Without it,
+ended it; 127 if it can't start): for a kiosk, or a greeter run as Pila's only program. Without it,
 Pila keeps running after the command ends.
 .TP
 .BR \-\-config " " \fIFILE\fR
