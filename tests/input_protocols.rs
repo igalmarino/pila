@@ -617,6 +617,48 @@ fn a_lock_only_activates_on_the_focused_window_under_the_pointer() {
     client.wait_logged("locked", "Locked");
 }
 
+/// A window confining the pointer puts a subsurface under it and confines
+/// the pointer to that: the subsurface's constraint activates, and the
+/// window's is deactivated, not left active with Pila no longer holding it.
+#[test]
+fn a_subsurface_constraint_taking_over_deactivates_the_one_before() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    let parent = client.surface(window);
+    let (x, y, ..) = pila.geometry("game");
+    pila.move_to((x + 20) as f64, (y + 20) as f64);
+    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
+    let _confined = constraints.confine_pointer(
+        &parent,
+        &client.pointer(),
+        None,
+        Lifetime::Persistent,
+        &client.qh,
+        "confined".into(),
+    );
+    client.flush();
+    client.wait_logged("confined", "Confined");
+    // A subsurface under the pointer, confining it in turn.
+    let (sub, _subsurface) =
+        client.subsurface(&parent, "sub", (0, 0), (100, 100), [255, 255, 0, 0]);
+    client.draw(window, None);
+    client.roundtrip();
+    pila.settle();
+    let _sub_confined = constraints.confine_pointer(
+        &client.wl_surface_of(sub),
+        &client.pointer(),
+        None,
+        Lifetime::Persistent,
+        &client.qh,
+        "sub_confined".into(),
+    );
+    client.flush();
+    client.wait_logged("sub_confined", "Confined");
+    client.wait_logged("confined", "Unconfined");
+}
+
 #[test]
 fn a_confined_pointer_stays_inside_the_surface() {
     let mut pila = TestPila::start();

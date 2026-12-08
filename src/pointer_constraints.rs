@@ -117,8 +117,19 @@ impl Pila {
             }
             _ => false,
         });
-        if activated {
-            self.input.constrained = Some(surface.clone());
+        if !activated {
+            return;
+        }
+        // One constraint is active at a time: the one before (the window's
+        // own, with a subsurface of it now under the pointer) is let go, not
+        // left active with Pila no longer holding the pointer to it.
+        let before = self.input.constrained.replace(surface.clone());
+        if let Some(before) = before.filter(|b| b != surface && b.is_alive()) {
+            with_pointer_constraint(&before, &pointer, |constraint| {
+                if let Some(constraint) = constraint.filter(|c| c.is_active()) {
+                    constraint.deactivate();
+                }
+            });
         }
     }
 

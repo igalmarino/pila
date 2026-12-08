@@ -2161,7 +2161,9 @@ Key flows and invariants:
 - **Pointer constraints** (`pointer_constraints.rs`): a lock/confine activates only while
   the pointer is over its surface (inside its region) and that window has keyboard focus;
   `SeatHandler::focus_changed` releases it (`release_constraint_for_focus`), which makes
-  Mod+Tab / clicking elsewhere / locking the escape. Not during one of Pila's pointer grabs (a
+  Mod+Tab / clicking elsewhere / locking the escape. One is active at a time
+  (`Pila::input`'s `constrained`): another activating (a subsurface's, put under the pointer)
+  deactivates the one before (`maybe_activate_constraint`). Not during one of Pila's pointer grabs (a
   move, a resize, a menu; a button held on the surface, Smithay's click grab, is none): a
   constraint asked for then activates with the first motion after it. The motion path checks the active
   constraint before moving the pointer: a confined pointer that would leave goes as far as the
