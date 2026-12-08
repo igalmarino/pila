@@ -92,3 +92,190 @@ pub const WITH_ARGUMENT: &[WithArgument] = &[
 
 /// What unbinds a default binding or gesture.
 pub const NONE: &str = "none";
+
+/// Where a binding shows on the Shortcuts page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    /// Terminal, launcher and commands.
+    Apps,
+    Windows,
+    /// Workspaces, monitors and the overview.
+    Workspaces,
+    /// Pila itself, the session and the hardware.
+    Pila,
+}
+
+/// The actions offered in a list, written as a binding has them, and what
+/// each does (English: the app translates it). An action with an argument
+/// is there with the arguments that make sense in a list; a workspace's
+/// number and `spawn`'s command are written in.
+pub const CHOICES: &[(&str, &str)] = &[
+    ("terminal", "Open a terminal"),
+    ("launcher", "Open the launcher"),
+    ("cycle-focus", "Switch windows"),
+    ("cycle-focus-back", "Switch windows, backwards"),
+    ("close", "Close the window"),
+    ("force-close", "End the window's app"),
+    ("window-menu", "The window's menu"),
+    ("minimize", "Minimize"),
+    ("maximize", "Maximize or restore"),
+    ("fullscreen", "Fullscreen"),
+    ("restore", "Restore the window's size"),
+    ("snap left", "Snap left: halves, then quarters"),
+    ("snap right", "Snap right: halves, then quarters"),
+    ("snap up", "Snap up: maximize"),
+    ("snap down", "Snap down: restore"),
+    ("snap-left", "Left half"),
+    ("snap-right", "Right half"),
+    ("snap-top", "Top half"),
+    ("snap-bottom", "Bottom half"),
+    ("snap-top-left", "Top left quarter"),
+    ("snap-top-right", "Top right quarter"),
+    ("snap-bottom-left", "Bottom left quarter"),
+    ("snap-bottom-right", "Bottom right quarter"),
+    ("move-left", "Move the window left"),
+    ("move-right", "Move the window right"),
+    ("move-up", "Move the window up"),
+    ("move-down", "Move the window down"),
+    ("grow-width", "Make the window wider"),
+    ("shrink-width", "Make the window narrower"),
+    ("grow-height", "Make the window taller"),
+    ("shrink-height", "Make the window shorter"),
+    ("center", "Center the window"),
+    ("toggle-always-on-top", "Always on top"),
+    ("toggle-all-workspaces", "On all workspaces"),
+    ("show-desktop", "Show the desktop"),
+    ("overview", "Overview"),
+    ("overview open", "Open the overview"),
+    ("overview close", "Close the overview"),
+    ("workspace next", "Next workspace"),
+    ("workspace prev", "Previous workspace"),
+    ("workspace back", "The workspace shown before"),
+    (
+        "move-to-workspace next",
+        "Move the window to the next workspace",
+    ),
+    (
+        "move-to-workspace prev",
+        "Move the window to the previous workspace",
+    ),
+    (
+        "move-to-workspace back",
+        "Move the window to the workspace shown before",
+    ),
+    ("focus-output next", "Next monitor"),
+    ("focus-output prev", "Previous monitor"),
+    ("move-to-output next", "Move the window to the next monitor"),
+    (
+        "move-to-output prev",
+        "Move the window to the previous monitor",
+    ),
+    ("switch-layout next", "Next keyboard layout"),
+    ("switch-layout prev", "Previous keyboard layout"),
+    ("power-off-monitors", "Turn the monitors off"),
+    ("power-on-monitors", "Turn the monitors on"),
+    ("show-shortcuts", "Show the shortcuts"),
+    ("reload-config", "Read the config again"),
+    (
+        "toggle-shortcuts-inhibit",
+        "Take the keys back from a window",
+    ),
+    ("confirm-quit", "Quit Pila, asking first"),
+    ("quit", "Quit Pila at once"),
+];
+
+/// The names Pila also takes for some actions with an argument.
+const ALIASES: &[(&str, &str)] = &[
+    ("workspace-next", "workspace next"),
+    ("workspace-prev", "workspace prev"),
+    ("move-to-workspace-next", "move-to-workspace next"),
+    ("move-to-workspace-prev", "move-to-workspace prev"),
+];
+
+/// `action` as `CHOICES` writes it: its words separated by one space, an
+/// alias by the name it stands for.
+pub fn normal(action: &str) -> String {
+    let words = action.split_whitespace().collect::<Vec<_>>().join(" ");
+    ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == words)
+        .map_or(words, |(_, name)| name.to_string())
+}
+
+/// What `action` does: an English sentence and the values to put in it
+/// (`{n}`, `{command}`). `None` for one the app doesn't know (Pila's
+/// check will say what's wrong with it).
+pub fn describe(action: &str) -> Option<(&'static str, Vec<(&'static str, String)>)> {
+    let action = normal(action);
+    if let Some((_, text)) = CHOICES.iter().find(|(a, _)| *a == action) {
+        return Some((text, Vec::new()));
+    }
+    let (name, argument) = action.split_once(' ')?;
+    let words: Vec<&str> = argument.split(' ').collect();
+    match (name, words.as_slice()) {
+        ("spawn", _) => Some(("Run {command}", vec![("command", argument.to_string())])),
+        ("workspace", [n]) => Some(("Workspace {n}", vec![("n", n.to_string())])),
+        ("move-to-workspace", [n]) => Some((
+            "Move the window to workspace {n}",
+            vec![("n", n.to_string())],
+        )),
+        ("move-to-workspace", [n, "follow"]) => Some((
+            "Move the window to workspace {n} and go along",
+            vec![("n", n.to_string())],
+        )),
+        ("switch-layout", [n]) => Some(("Keyboard layout {n}", vec![("n", n.to_string())])),
+        _ => None,
+    }
+}
+
+/// The group `action` shows in.
+pub fn group(action: &str) -> Group {
+    let action = normal(action);
+    let name = action.split(' ').next().unwrap_or_default();
+    match name {
+        "spawn" | "terminal" | "launcher" => Group::Apps,
+        "workspace" | "move-to-workspace" | "focus-output" | "move-to-output" | "overview"
+        | "show-desktop" => Group::Workspaces,
+        "switch-layout"
+        | "power-off-monitors"
+        | "power-on-monitors"
+        | "show-shortcuts"
+        | "reload-config"
+        | "toggle-shortcuts-inhibit"
+        | "confirm-quit"
+        | "quit" => Group::Pila,
+        _ => Group::Windows,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_action_has_a_choice_or_a_sentence() {
+        for name in NAMED {
+            assert!(describe(name).is_some(), "{name}");
+        }
+        for (action, _) in CHOICES {
+            assert_eq!(normal(action), *action);
+        }
+        assert_eq!(describe("workspace-next"), describe("workspace  next"));
+        assert_eq!(
+            describe("spawn grim -g \"$(slurp)\""),
+            Some((
+                "Run {command}",
+                vec![("command", "grim -g \"$(slurp)\"".to_string())]
+            ))
+        );
+        assert_eq!(
+            describe("move-to-workspace 2 follow").map(|d| d.0),
+            Some("Move the window to workspace {n} and go along")
+        );
+        assert_eq!(describe("teleport"), None);
+        assert_eq!(group("spawn kitty"), Group::Apps);
+        assert_eq!(group("workspace-next"), Group::Workspaces);
+        assert_eq!(group("snap left"), Group::Windows);
+        assert_eq!(group("quit"), Group::Pila);
+    }
+}

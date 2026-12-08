@@ -271,6 +271,22 @@ fn the_actions_are_pilas() {
     );
     let (passed, said) = check(&format!("[bindings]\n\"Mod+X\" = \"{}\"\n", actions::NONE));
     assert!(passed, "{said}");
+    // Every choice the lists offer, as a binding and as a gesture.
+    let mut text = String::from("default-bindings = false\n[bindings]\n");
+    for (i, (action, _)) in actions::CHOICES.iter().enumerate() {
+        text.push_str(&format!("\"Mod+F{}\" = \"{action}\"\n", i % 35 + 1));
+        if i % 35 == 34 {
+            let (passed, said) = check(&text);
+            assert!(passed, "{said}");
+            text = String::from("default-bindings = false\n[bindings]\n");
+        }
+    }
+    let (passed, said) = check(&text);
+    assert!(passed, "{said}");
+    for (action, _) in actions::CHOICES {
+        let (passed, said) = check(&format!("[gestures]\n\"swipe-3-up\" = \"{action}\"\n"));
+        assert!(passed, "{action}: {said}");
+    }
 }
 
 /// The example and its every key read back through the app's document and
@@ -431,4 +447,38 @@ fn pila_takes_every_layout_variant_and_option_offered() {
         }
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// Two spellings of a combo in the file, for different actions: Pila says
+/// they're the same keys exactly when the app takes them for the same
+/// (`bindings::same_keys`), which decides what a change replaces.
+#[test]
+fn the_app_takes_the_same_combos_for_the_same_keys_as_pila() {
+    use pila_settings_model::bindings::same_keys;
+    let pairs = [
+        ("Mod+Shift+Q", "shift+super+q"),
+        ("Mod", "Super"),
+        ("Mod+Q", "Alt+Q"),
+        ("Control+Q", "Ctrl+Q"),
+        ("Logo+Q", "Win+Q"),
+        ("Mod+Page_Down", "Mod+page_down"),
+        ("Mod+WheelScrollDown", "super+wheelscrolldown"),
+        ("Alt", "Alt+Alt_L"),
+        ("Ctrl+Shift+A", "Ctrl+A"),
+    ];
+    for mod_key in ["super", "alt"] {
+        for (a, b) in pairs {
+            let text = format!(
+                "mod = \"{mod_key}\"\n[bindings]\n\"{a}\" = \"close\"\n\"{b}\" = \"minimize\"\n"
+            );
+            let (passed, said) = check(&text);
+            assert!(passed, "{text}{said}");
+            let pila_says_same = said.contains("are the same keys");
+            assert_eq!(
+                same_keys(a, mod_key) == same_keys(b, mod_key),
+                pila_says_same,
+                "{a} and {b} with mod {mod_key}: {said}"
+            );
+        }
+    }
 }

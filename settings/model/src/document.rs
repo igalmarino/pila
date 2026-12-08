@@ -348,6 +348,28 @@ impl Config {
         self.doc.remove(name);
     }
 
+    /// The table at `path` in each file that has it, in the order Pila
+    /// merges them: the defaults', the included files', the config file's.
+    pub fn layers(&self, path: &[&str]) -> Vec<(Source, &dyn TableLike)> {
+        let example = EXAMPLE_DOCUMENT
+            .as_ref()
+            .map(|doc| (Source::Default, doc.as_table()));
+        let includes = self
+            .includes
+            .iter()
+            .map(|(path, doc)| (Source::Include(path.clone()), doc.as_table()));
+        example
+            .into_iter()
+            .chain(includes)
+            .chain([(Source::File, self.doc.as_table())])
+            .filter_map(|(source, file)| {
+                lookup(file, path)
+                    .and_then(Item::as_table_like)
+                    .map(|table| (source, table))
+            })
+            .collect()
+    }
+
     /// The keys of the table at `path` that any of the files set (the
     /// bindings, the gestures), in the defaults' order, then the
     /// included files', then the config file's.

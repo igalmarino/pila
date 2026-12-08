@@ -2,9 +2,11 @@
 //! keys and what they take (`schema`), the user's file edited in place
 //! (`document`), checked and written (`save`), Pila's socket (`ipc`), and
 //! the choices the system offers (`xkb`, `keyboard`, `cursors`,
-//! `actions`) and the monitors connected (`outputs`).
+//! `actions`), the bindings in effect (`bindings`) and the monitors
+//! connected (`outputs`).
 
 pub mod actions;
+pub mod bindings;
 pub mod cursors;
 pub mod document;
 pub mod ipc;

@@ -1,0 +1,367 @@
+//! `[bindings]` and `[gestures]`: the ones in effect, as Pila merges them
+//! (`Config::read` in the compositor: the defaults unless `default-bindings`
+//! is off, with `Mod+1..N` for the workspaces; then the files', a combo
+//! replacing the same keys however written, `none` taking one out), and
+//! the changes the app makes to them, in the config file alone.
+
+use toml_edit::{InlineTable, Item, TableLike, Value};
+
+use crate::{
+    actions,
+    document::{Config, Source},
+};
+
+pub const BINDINGS: &str = "bindings";
+pub const GESTURES: &str = "gestures";
+
+/// The modifiers a combo may name, as Pila reads them (any case).
+const MODIFIERS: &[&str] = &["super", "ctrl", "alt", "shift"];
+
+/// A binding or gesture in effect, or a default one the files take out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Binding {
+    /// As written: `"Mod+Shift+Q"`, `"swipe-3-up"`.
+    pub combo: String,
+    pub action: String,
+    pub repeat: bool,
+    pub allow_when_locked: bool,
+    /// Where it comes from (`Default` for the workspaces' digits too).
+    pub source: Source,
+}
+
+/// The bindings, or the gestures, as Pila has them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Effective {
+    pub bound: Vec<Binding>,
+    /// Default ones a file takes out (`"none"`): what they'd run.
+    pub off: Vec<Binding>,
+}
+
+/// The modifier `Mod` is: the config's `mod`, else Super (Pila's default on
+/// a TTY; nested, it's Alt).
+pub fn mod_key(config: &Config) -> String {
+    config
+        .value(&["mod"])
+        .0
+        .and_then(Value::as_str)
+        .unwrap_or("super")
+        .to_ascii_lowercase()
+}
+
+/// What makes two combos the same keys, whatever their spelling: their
+/// modifiers (`Mod` as `mod_key`) and their key, in lowercase. `None` for
+/// what isn't a combo. A gesture is its name.
+pub fn same_keys(combo: &str, mod_key: &str) -> Option<(Vec<String>, String)> {
+    let mut parts: Vec<String> = combo
+        .split('+')
+        .map(|p| p.trim().to_ascii_lowercase())
+        .collect();
+    let key = parts.pop().filter(|k| !k.is_empty())?;
+    let modifier = |part: &str| match part {
+        "mod" => Some(mod_key.to_string()),
+        "control" => Some("ctrl".into()),
+        "logo" | "win" => Some("super".into()),
+        name if MODIFIERS.contains(&name) => Some(name.to_string()),
+        _ => None,
+    };
+    let mut mods = parts
+        .iter()
+        .map(|p| modifier(p))
+        .collect::<Option<Vec<_>>>()?;
+    // A modifier alone is a tap of it: its left key, with it held.
+    let key = match (mods.is_empty(), modifier(&key)) {
+        (true, Some(tapped)) => {
+            let key = match tapped.as_str() {
+                "super" => "super_l",
+                "alt" => "alt_l",
+                _ => "control_l",
+            };
+            mods.push(tapped);
+            key.to_string()
+        }
+        _ => key,
+    };
+    mods.sort();
+    mods.dedup();
+    Some((mods, key))
+}
+
+/// A binding's value: its action alone, or a table with the rest.
+fn read(item: &Item) -> Option<(String, bool, bool)> {
+    if let Some(action) = item.as_str() {
+        return Some((action.to_string(), false, false));
+    }
+    let table = item.as_table_like()?;
+    let action = table.get("action")?.as_str()?.to_string();
+    let flag = |key: &str| table.get(key).and_then(Item::as_bool).unwrap_or(false);
+    Some((action, flag("repeat"), flag("allow-when-locked")))
+}
+
+/// What `table` (`BINDINGS`, `GESTURES`) has in effect.
+pub fn effective(config: &Config, table: &str) -> Effective {
+    let mod_key = mod_key(config);
+    let with_defaults = config
+        .value(&["default-bindings"])
+        .0
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let mut layers = config.layers(&[table]);
+    let mut entries: Vec<(String, Item, Source, bool)> = Vec::new();
+    if layers
+        .first()
+        .is_some_and(|(source, _)| *source == Source::Default)
+    {
+        let (_, defaults) = layers.remove(0);
+        if with_defaults {
+            for (combo, item) in defaults.iter() {
+                entries.push((combo.to_string(), item.clone(), Source::Default, false));
+            }
+            if table == BINDINGS {
+                let workspaces = config
+                    .value(&["workspaces"])
+                    .0
+                    .and_then(Value::as_integer)
+                    .unwrap_or(4)
+                    .clamp(0, 9);
+                for n in 1..=workspaces {
+                    for (combo, action) in [
+                        (format!("Mod+{n}"), format!("workspace {n}")),
+                        (format!("Mod+Shift+{n}"), format!("move-to-workspace {n}")),
+                    ] {
+                        entries.push((combo, toml_edit::value(action), Source::Default, false));
+                    }
+                }
+            }
+        }
+    }
+    // The files' tables merge key by key, the last file's winning.
+    let mut user: Vec<(String, Item, Source)> = Vec::new();
+    for (source, file) in layers {
+        for (combo, item) in file.iter() {
+            user.retain(|(c, _, _)| c != combo);
+            user.push((combo.to_string(), item.clone(), source.clone()));
+        }
+    }
+    entries.extend(user.into_iter().map(|(c, i, s)| (c, i, s, true)));
+
+    let mut effective = Effective::default();
+    for (combo, item, source, own) in entries {
+        let Some((action, repeat, allow_when_locked)) = read(&item) else {
+            continue;
+        };
+        let keys = same_keys(&combo, &mod_key);
+        let same = |b: &Binding| same_keys(&b.combo, &mod_key) == keys;
+        let replaced: Vec<Binding> = effective
+            .bound
+            .iter()
+            .filter(|b| same(b))
+            .cloned()
+            .collect();
+        effective.bound.retain(|b| !same(b));
+        if action == actions::NONE {
+            if own {
+                effective
+                    .off
+                    .extend(replaced.into_iter().filter(|b| b.source == Source::Default));
+            }
+            continue;
+        }
+        effective.off.retain(|b| !same(b));
+        effective.bound.push(Binding {
+            combo,
+            action,
+            repeat,
+            allow_when_locked,
+            source,
+        });
+    }
+    effective
+}
+
+/// A change to the bindings or the gestures, made in the config file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// Bind `combo`, in place of whatever has the same keys.
+    Set {
+        table: String,
+        combo: String,
+        action: String,
+        repeat: bool,
+        allow_when_locked: bool,
+    },
+    /// `combo` runs nothing: the file's entry goes, and `"none"` is
+    /// written if a default or an included file would still bind it.
+    Remove { table: String, combo: String },
+    /// A default taken out comes back: the file's entry goes.
+    Restore { table: String, combo: String },
+}
+
+impl Change {
+    pub fn apply(&self, config: &mut Config) {
+        match self {
+            Change::Set {
+                table,
+                combo,
+                action,
+                repeat,
+                allow_when_locked,
+            } => {
+                take_out(config, table, combo);
+                let value = if *repeat || *allow_when_locked {
+                    let mut inline = InlineTable::new();
+                    inline.insert("action", action.as_str().into());
+                    if *repeat {
+                        inline.insert("repeat", true.into());
+                    }
+                    if *allow_when_locked {
+                        inline.insert("allow-when-locked", true.into());
+                    }
+                    Value::InlineTable(inline)
+                } else {
+                    Value::from(action.as_str())
+                };
+                config.set(&[table, combo], value);
+            }
+            Change::Remove { table, combo } => {
+                take_out(config, table, combo);
+                if bound(config, table, combo) {
+                    config.set(&[table, combo], actions::NONE);
+                }
+            }
+            Change::Restore { table, combo } => take_out(config, table, combo),
+        }
+    }
+}
+
+/// Whether `combo`'s keys run something.
+fn bound(config: &Config, table: &str, combo: &str) -> bool {
+    let mod_key = mod_key(config);
+    let keys = same_keys(combo, &mod_key);
+    effective(config, table)
+        .bound
+        .iter()
+        .any(|b| same_keys(&b.combo, &mod_key) == keys)
+}
+
+/// Take the config file's entries for `combo`'s keys out, however written.
+fn take_out(config: &mut Config, table: &str, combo: &str) {
+    let mod_key = mod_key(config);
+    let keys = same_keys(combo, &mod_key);
+    let own: Vec<String> = config
+        .layers(&[table])
+        .into_iter()
+        .filter(|(source, _)| *source == Source::File)
+        .flat_map(|(_, file): (Source, &dyn TableLike)| {
+            file.iter().map(|(c, _)| c.to_string()).collect::<Vec<_>>()
+        })
+        .filter(|c| same_keys(c, &mod_key) == keys)
+        .collect();
+    for combo in own {
+        config.reset(&[table, &combo]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn config(text: &str) -> Config {
+        Config::from_text(Path::new("/nonexistent/config.toml"), text).unwrap()
+    }
+
+    fn find<'a>(e: &'a Effective, combo: &str) -> Option<&'a Binding> {
+        e.bound.iter().find(|b| b.combo == combo)
+    }
+
+    #[test]
+    fn the_same_keys_however_written() {
+        let keys = |c| same_keys(c, "super");
+        assert_eq!(keys("Mod+Shift+Q"), keys("shift+super+q"));
+        assert_eq!(keys("Mod"), keys("Super"));
+        assert_eq!(keys("Mod"), keys("Mod+Super_L"));
+        assert_ne!(keys("Mod+Q"), keys("Alt+Q"));
+        assert_eq!(same_keys("Mod+Q", "alt"), keys("Alt+Q"));
+        assert_eq!(keys("Hyper+Q"), None);
+        assert_eq!(keys("Mod+"), None);
+    }
+
+    #[test]
+    fn the_defaults_with_the_files_on_top() {
+        let c = config(
+            "[bindings]\n\"Super+Return\" = \"spawn foot\"\n\"Mod+J\" = \"none\"\n\
+             \"Mod+Shift+Return\" = { action = \"spawn kitty -e htop\", repeat = true }\n",
+        );
+        let e = effective(&c, BINDINGS);
+        // The default for the same keys gone, the file's in its place.
+        assert!(find(&e, "Mod+Return").is_none());
+        let terminal = find(&e, "Super+Return").unwrap();
+        assert_eq!(terminal.action, "spawn foot");
+        assert_eq!(terminal.source, Source::File);
+        assert!(find(&e, "Mod+Shift+Return").unwrap().repeat);
+        assert_eq!(find(&e, "Mod+D").unwrap().source, Source::Default);
+        assert_eq!(find(&e, "Mod+3").unwrap().action, "workspace 3");
+        assert!(find(&e, "Mod+5").is_none());
+        assert!(find(&e, "Mod+J").is_none());
+        assert_eq!(e.off.len(), 1);
+        assert_eq!(e.off[0].combo, "Mod+J");
+        assert_eq!(e.off[0].action, "cycle-focus");
+        let gestures = effective(&c, GESTURES);
+        assert_eq!(
+            gestures
+                .bound
+                .iter()
+                .find(|g| g.combo == "swipe-4-up")
+                .unwrap()
+                .action,
+            "overview open"
+        );
+
+        let none =
+            config("default-bindings = false\nworkspaces = 2\n[bindings]\n\"Mod+X\" = \"close\"\n");
+        let e = effective(&none, BINDINGS);
+        assert_eq!(e.bound.len(), 1);
+        assert!(effective(&none, GESTURES).bound.is_empty());
+    }
+
+    #[test]
+    fn changes_go_in_the_file_and_take_out_what_had_the_same_keys() {
+        let mut c = config("# Mine.\n\n[bindings]\n\"super+shift+return\" = \"spawn foot\"\n");
+        Change::Set {
+            table: BINDINGS.into(),
+            combo: "Mod+Shift+Return".into(),
+            action: "spawn kitty".into(),
+            repeat: false,
+            allow_when_locked: true,
+        }
+        .apply(&mut c);
+        assert_eq!(
+            c.text(),
+            "# Mine.\n\n[bindings]\n\"Mod+Shift+Return\" = { action = \"spawn kitty\", allow-when-locked = true }\n"
+        );
+        // A default: "none" keeps it out.
+        Change::Remove {
+            table: BINDINGS.into(),
+            combo: "Mod+D".into(),
+        }
+        .apply(&mut c);
+        assert!(c.text().ends_with("\"Mod+D\" = \"none\"\n"), "{}", c.text());
+        assert!(find(&effective(&c, BINDINGS), "Mod+D").is_none());
+        Change::Restore {
+            table: BINDINGS.into(),
+            combo: "Mod+D".into(),
+        }
+        .apply(&mut c);
+        assert_eq!(
+            find(&effective(&c, BINDINGS), "Mod+D").unwrap().action,
+            "launcher"
+        );
+        // The file's own: it just goes, and the table with it.
+        Change::Remove {
+            table: BINDINGS.into(),
+            combo: "Super+Shift+Return".into(),
+        }
+        .apply(&mut c);
+        assert_eq!(c.text(), "# Mine.\n");
+    }
+}

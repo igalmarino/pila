@@ -195,6 +195,13 @@ fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor
                 .unwrap_or(1);
             spin_editor(Range::new(1.0, workspaces as f64, 1.0, 0))
         }
+        Kind::Choice(words) if path == ["mod"] => choice_editor(
+            words
+                .iter()
+                .map(|w| (Value::from(*w), word_label(w)))
+                .collect(),
+            Some(tr("Super (Alt in a nested Pila)")),
+        ),
         Kind::Choice(words) => choice_editor(
             words
                 .iter()

@@ -17,6 +17,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use pila_settings_model::{
+    bindings,
     document::{Config, OpenError, Source},
     outputs::{self, Monitor},
     save::{self, Checked, SaveError},
@@ -33,6 +34,8 @@ pub enum Change {
     Reset(Vec<String>),
     /// A key of a monitor's `[[output]]` section (`outputs::set`).
     Output(Monitor, String, Option<Value>),
+    /// A binding or a gesture (`bindings::Change`).
+    Binding(bindings::Change),
 }
 
 impl Change {
@@ -43,6 +46,7 @@ impl Change {
             Change::Output(monitor, key, value) => {
                 outputs::set(config, monitor, key, value.clone());
             }
+            Change::Binding(change) => change.apply(config),
         }
     }
 }
@@ -80,6 +84,8 @@ pub struct Store {
     on_status: Listener<Status>,
     /// Told when the config shown changed under the window (read again).
     on_reloaded: Listener<()>,
+    /// Told after each change made here; one returning false is dropped.
+    on_changed: RefCell<Vec<Box<dyn Fn() -> bool>>>,
 }
 
 impl Store {
@@ -98,6 +104,7 @@ impl Store {
             monitor: RefCell::new(None),
             on_status: RefCell::new(Vec::new()),
             on_reloaded: RefCell::new(Vec::new()),
+            on_changed: RefCell::new(Vec::new()),
         });
         store.watch();
         Ok(store)
@@ -120,6 +127,16 @@ impl Store {
         self.change(Change::Output(monitor.clone(), key.to_string(), value));
     }
 
+    /// Change a binding or a gesture.
+    pub fn change_binding(self: &Rc<Self>, change: bindings::Change) {
+        self.change(Change::Binding(change));
+    }
+
+    /// Call `listener` after each change made here, until it returns false.
+    pub fn connect_changed(&self, listener: impl Fn() -> bool + 'static) {
+        self.on_changed.borrow_mut().push(Box::new(listener));
+    }
+
     /// Set the value at `path`.
     pub fn set(self: &Rc<Self>, path: &[&str], value: Value) {
         self.change(Change::Set(owned(path), value));
@@ -134,6 +151,15 @@ impl Store {
         change.apply(&mut self.config.borrow_mut());
         self.pending.borrow_mut().push(change);
         self.schedule();
+        // Taken out while they run: one may change the config again.
+        let listeners = std::mem::take(&mut *self.on_changed.borrow_mut());
+        let mut kept: Vec<Box<dyn Fn() -> bool>> = listeners
+            .into_iter()
+            .filter(|listener| listener())
+            .collect();
+        let mut on_changed = self.on_changed.borrow_mut();
+        kept.append(&mut on_changed);
+        *on_changed = kept;
     }
 
     /// Drop the changes not saved yet, and show the file as it is.

@@ -9,6 +9,7 @@ mod i18n;
 mod keyboard_page;
 mod pages;
 mod rows;
+mod shortcuts_page;
 mod store;
 mod window;
 
@@ -89,10 +90,37 @@ fn activate(app: &adw::Application, path: &std::path::Path) {
         window.present();
         return;
     }
+    load_style();
     match store::Store::open(path, save::pila_command()) {
         Ok(store) => window::build(app, store).present(),
         Err(err) => unreadable(app, path, &err.to_string()),
     }
+}
+
+/// The app's own style: keycaps, as the shortcuts show them.
+const STYLE: &str = "
+.keycap {
+  min-width: 1.4em;
+  padding: 1px 7px 2px;
+  border-radius: 6px;
+  border: 1px solid alpha(currentColor, 0.15);
+  box-shadow: inset 0 -2px alpha(currentColor, 0.12);
+  background: alpha(currentColor, 0.04);
+  font-size: 0.9em;
+}
+";
+
+fn load_style() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(STYLE);
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
 }
 
 /// A config file that isn't TOML (or can't be read): said, with a way to
