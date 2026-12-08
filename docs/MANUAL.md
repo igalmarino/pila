@@ -652,7 +652,10 @@ binding in `[bindings]` (none of an included file's `repeat` or `allow-when-lock
 writes on first start sets every default, `[colors]` included: delete or comment out the keys you
 want an included file to set, or yours stay (Pila warns when your file sets everything an included
 file sets in a table or key, which then changes nothing). A missing file is
-skipped, and an included file can't include others. Saving an included file reloads too, without
+skipped, and an included file can't include others. An included file is trusted like your own
+config (it can bind commands and set `autostart`), so Pila reads it only if it's a regular file of
+yours (or root's) that no one else can write to (your own group may); otherwise the config fails
+to load, naming the file. Saving an included file reloads too, without
 the "Config reloaded" notification (errors and warnings are still shown), so a tool
 can rewrite it as often as it likes. `pila --check-config` checks included files as well.
 

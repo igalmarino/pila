@@ -880,7 +880,7 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
     for name in &names {
         let included = resolve_include(&dir, name);
         let shown = included.display().to_string();
-        let text = match std::fs::read_to_string(&included) {
+        let text = match read_include(&included) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 info!(path = %shown, "included config file not there (yet); skipped");
@@ -911,6 +911,55 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
         .try_into::<ConfigFile>()
         .map_err(|err| format!("with what it includes: {}", err.message().trim()))?;
     Ok(WithIncludes { file, warnings })
+}
+
+/// An included file's text, if it's one to trust as the config file is (it
+/// may name commands to run): a regular file (a FIFO would block on read),
+/// root's or the user's, that others may not write in (`trusted_include`).
+fn read_include(path: &Path) -> std::io::Result<String> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    // SAFETY: geteuid and getegid have no failure modes or preconditions.
+    let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+    if let Err(why) = trusted_include(
+        metadata.is_file(),
+        metadata.uid(),
+        metadata.gid(),
+        metadata.mode(),
+        (uid, gid),
+    ) {
+        return Err(std::io::Error::other(why));
+    }
+    let mut text = String::new();
+    file.read_to_string(&mut text)?;
+    Ok(text)
+}
+
+/// Whether an included file of `owner` and `group`, with `mode`, may be
+/// read by the user `me` (uid, gid), else why not. Writable by the group
+/// only if that's the user's own group (a umask of 002 makes it so).
+fn trusted_include(
+    is_file: bool,
+    owner: u32,
+    group: u32,
+    mode: u32,
+    me: (u32, u32),
+) -> Result<(), &'static str> {
+    if !is_file {
+        return Err("it isn't a regular file");
+    }
+    if owner != 0 && owner != me.0 {
+        return Err("it belongs to another user");
+    }
+    if mode & 0o002 != 0 || (mode & 0o020 != 0 && group != me.1) {
+        return Err("others may write in it; make it yours alone (chmod go-w)");
+    }
+    Ok(())
 }
 
 /// The top-level entries of an included file (`[colors]`, `terminal`) that

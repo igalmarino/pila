@@ -134,6 +134,74 @@ fn check_config_shows_the_line_of_a_mistake() {
     assert!(text.contains("  2 | bar = 12\n    |       ^"), "{text}");
 }
 
+/// An included file is trusted as the config file is (its commands run):
+/// one anyone may write in is refused, naming it; the user's own, writable
+/// by the user's own group too (a umask of 002), is read.
+#[test]
+fn check_config_refuses_an_include_others_may_write() {
+    use std::os::unix::fs::PermissionsExt;
+    let included = temp_config("include-mode", "[colors]\nbar = \"#112233\"\n");
+    let path = temp_config(
+        "include-mode-main",
+        &format!("include = [{:?}]\n", included.to_str().unwrap()),
+    );
+    let check = |mode: u32| {
+        std::fs::set_permissions(&included, std::fs::Permissions::from_mode(mode)).unwrap();
+        pila(&["--check-config", "--config", path.to_str().unwrap()])
+    };
+    let out = check(0o666);
+    assert_eq!(out.status.code(), Some(1), "0666 read");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains(included.to_str().unwrap()) && text.contains("others may write"),
+        "{text}"
+    );
+    for mode in [0o644, 0o664, 0o600] {
+        let out = check(mode);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{mode:o} refused: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+}
+
+/// A FIFO named as an included file isn't waited on (reading it would
+/// block until something wrote in it): only a regular file is read.
+#[test]
+fn check_config_refuses_an_include_that_isnt_a_file() {
+    let dir = temp_config("include-fifo", "")
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let fifo = dir.join("fifo.toml");
+    let _ = std::fs::remove_file(&fifo);
+    let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let path = temp_config(
+        "include-fifo-main",
+        &format!("include = [{:?}]\n", fifo.to_str().unwrap()),
+    );
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_pila"))
+        .args(["--check-config", "--config", path.to_str().unwrap()])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > std::time::Duration::from_secs(10) {
+            child.kill().unwrap();
+            panic!("waiting on the FIFO");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(status.code(), Some(1));
+}
+
 /// Two `[[output]]` sections for one monitor: only the first is used, so
 /// the file is valid but the second one's settings would be lost silently.
 #[test]

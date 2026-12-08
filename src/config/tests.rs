@@ -2295,3 +2295,19 @@ fn an_output_section_written_reads_back_the_same() {
         assert_eq!(parse_transform(transform_name(transform)), Ok(transform));
     }
 }
+
+/// An included file is read only if it's a regular file, root's or the
+/// user's, and no one else may write in it: the user's own group may, a
+/// umask of 002 makes it so.
+#[test]
+fn an_include_is_trusted_only_as_the_users_own() {
+    let me = (1000, 1000);
+    assert!(trusted_include(true, 1000, 1000, 0o644, me).is_ok());
+    assert!(trusted_include(true, 0, 0, 0o644, me).is_ok());
+    assert!(trusted_include(true, 1000, 1000, 0o664, me).is_ok());
+    assert!(trusted_include(false, 1000, 1000, 0o644, me).is_err());
+    assert!(trusted_include(true, 1001, 1000, 0o644, me).is_err());
+    assert!(trusted_include(true, 1000, 1000, 0o646, me).is_err());
+    assert!(trusted_include(true, 1000, 100, 0o664, me).is_err());
+    assert!(trusted_include(true, 0, 0, 0o664, me).is_err());
+}

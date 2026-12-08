@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Changed:** an included config file is read only if it's a regular file of yours (or root's)
+  that no one else can write to (your own group may): it can bind commands and set `autostart` as
+  your config does. Otherwise the config fails to load and names the file; a FIFO no longer hangs
+  the reload.
+
 - **Fixed:** an app with a remembered screen share could start it again and again, with no one
   asked, each one a stream Pila drew; an app now shares at most 4 things at a time, all apps 16.
 
