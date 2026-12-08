@@ -26,8 +26,9 @@ type Save = (
 );
 
 /// The thread that writes the state files, one save after another
-/// (`save`); started at the first.
-static WRITER: Mutex<Option<mpsc::Sender<Save>>> = Mutex::new(None);
+/// (`save`); started at the first, and its handle, to wait for it at exit
+/// (`flush`).
+static WRITER: Mutex<Option<(mpsc::Sender<Save>, std::thread::JoinHandle<()>)>> = Mutex::new(None);
 
 /// Write what `text` makes to `path`, whole or not at all, on the state
 /// files' thread: in the order the saves were asked for, so one asked for
@@ -40,7 +41,7 @@ pub fn save(
 ) {
     let mut writer = WRITER.locked();
     let mut save: Save = (path, what, Box::new(text));
-    if let Some(sender) = writer.as_ref() {
+    if let Some((sender, _)) = writer.as_ref() {
         match sender.send(save) {
             Ok(()) => return,
             // The thread went (it panicked): started again.
@@ -57,13 +58,28 @@ pub fn save(
                 }
             }
         });
-    if let Err(err) = spawned {
-        warn!(?err, "can't save {}", save.1);
-        return;
-    }
+    let thread = match spawned {
+        Ok(thread) => thread,
+        Err(err) => {
+            warn!(?err, "can't save {}", save.1);
+            return;
+        }
+    };
     // Received: the thread holds the other end.
     let _ = sender.send(save);
-    *writer = Some(sender);
+    *writer = Some((sender, thread));
+}
+
+/// Wait until the saves asked for are written, as Pila exits: the process
+/// ending would stop the thread in the middle of one, and the last change
+/// (a permission revoked, a monitor set's layout) would be lost.
+pub fn flush() {
+    let Some((sender, thread)) = WRITER.locked().take() else {
+        return;
+    };
+    // Its last save done, the thread's loop ends.
+    drop(sender);
+    let _ = thread.join();
 }
 
 /// What `key` holds in a state file's `text` (`{"<key>": ...}`), which

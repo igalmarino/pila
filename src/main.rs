@@ -495,6 +495,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     if let Some(backend) = &mut state.backend {
         backend.reset_gamma();
     }
+    // The last saves written before the process ends.
+    pila::state_file::flush();
 
     ended?;
     if winit::host_lost() {

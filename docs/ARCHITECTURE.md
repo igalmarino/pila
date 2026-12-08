@@ -1818,7 +1818,8 @@ Key flows and invariants:
   `handle_cast_events`), so a share that never started leaves none. `persist_mode` 2 grants are
   saved to `$XDG_STATE_HOME/pila/screen-shares.json` (`save_store`, whole or not at all, mode
   0600, `state_file::save`: one thread writes these state files, a save after another in the order
-  asked, so a revoked grant never comes back; each through a temporary file of its own,
+  asked, so a revoked grant never comes back, and `main` waits for it to finish them as Pila
+  exits, `state_file::flush`; each through a temporary file of its own,
   `state_file::write`, removed if the write fails, as another Pila may share the directory; those
   a Pila killed mid-save left, their process gone and a minute old, go at startup on a thread,
   `state_file::remove_orphans`; the app shortcuts save the same way), read by the portal's thread at startup
