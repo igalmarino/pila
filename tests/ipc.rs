@@ -1305,3 +1305,56 @@ fn pila_msg_switch_says_when_there_is_none() {
     let pila = TestPila::start();
     assert_eq!(text(&msg(&pila, &["switch"])), "no window switch\n");
 }
+
+/// A client sending requests nonstop (one write of thousands) doesn't hold
+/// the loop: Pila answers a few at a time, every one in order, and another
+/// client is answered meanwhile, soon. The worst wait of each of three
+/// floods, the shortest of them: a slow runner's hiccup in one isn't Pila's
+/// (debug build: 0.7 ms alone, 5 under the whole suite; 15 and 40 when all
+/// of a write was answered at once).
+#[test]
+fn a_client_flooding_requests_doesnt_hold_the_loop() {
+    let pila = TestPila::start();
+    let best = (0..3)
+        .map(|_| worst_wait_during_a_flood(&pila))
+        .min()
+        .unwrap();
+    assert!(best < Duration::from_millis(12), "waited {best:?}");
+}
+
+/// The longest another client waits for an answer while one sends 20,000
+/// requests in one write, each answered, in order.
+fn worst_wait_during_a_flood(pila: &TestPila) -> Duration {
+    const REQUESTS: usize = 20_000;
+    let mut flood = UnixStream::connect(pila.ipc_socket()).unwrap();
+    flood
+        .set_read_timeout(Some(Duration::from_secs(60)))
+        .unwrap();
+    let reader = BufReader::new(flood.try_clone().unwrap());
+    let answers = std::thread::spawn(move || {
+        let mut lines = reader.lines();
+        for n in 0..REQUESTS {
+            let line = lines.next().expect("an answer").unwrap();
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(answer["ok"], true, "answer {n}: {line}");
+        }
+    });
+    let mut other = UnixStream::connect(pila.ipc_socket()).unwrap();
+    other
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let mut other_reader = BufReader::new(other.try_clone().unwrap());
+    let requests = "{\"request\":\"windows\"}\n".repeat(REQUESTS);
+    let writer = std::thread::spawn(move || flood.write_all(requests.as_bytes()).unwrap());
+    let mut worst = Duration::ZERO;
+    while !answers.is_finished() {
+        let asked = Instant::now();
+        writeln!(other, "{{\"request\":\"version\"}}").unwrap();
+        let mut line = String::new();
+        other_reader.read_line(&mut line).unwrap();
+        worst = worst.max(asked.elapsed());
+    }
+    writer.join().unwrap();
+    answers.join().unwrap();
+    worst
+}

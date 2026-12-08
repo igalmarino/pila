@@ -2505,8 +2505,12 @@ Key flows and invariants:
   sessions stopped, screencopies failed, and their connection added to
   `CapturePermissions::stopped` so they cannot immediately restart until reconnecting.
 - **IPC** (`ipc.rs`, `ipc_client.rs`; public schema in `docs/IPC.md`): Non-blocking Unix stream
-  socket on the event loop, active on all backends and unlinked on exit. Each wake does at most
-  `READS_PER_WAKE` reads (4 KiB each) per client, answering every complete request in them; unread replies buffer in `Client::unread` on a write source
+  socket on the event loop, active on all backends and unlinked on exit. A client of another user
+  than root or Pila's (`SO_PEERCRED`, `peer_uid`) is turned away. Each wake does at most
+  `READS_PER_WAKE` reads (4 KiB each) per client, none while requests read wait, and answers at
+  most `REQUESTS_PER_WAKE` (`answer_some`, by a cursor, `pending` drained once): thousands in
+  one write would hold the loop for a frame. The rest go from an idle callback with a
+  `Pila::wake` ping (`continue_later`), after the loop's other sources; unread replies buffer in `Client::unread` on a write source
   and disconnect past `MAX_UNREAD` or `MAX_REQUEST` (slots capped at `MAX_CLIENTS`; a client's slot frees when its last source goes). Replies build
   dedicated public JSON on demand (separate from test `state_json`). While locked, `action`,
   `focus`, `close`, and `minimize` are refused except `Action::runs_while_locked` (monitor power

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a script sending thousands of `pila msg` requests at once held Pila for a frame or
+  more while it answered them all; Pila now answers a few at a time between frames. The IPC socket
+  also turns away a client of another user.
+
 - **Changed:** an included config file is read only if it's a regular file of yours (or root's)
   that no one else can write to (your own group may): it can bind commands and set `autostart` as
   your config does. Otherwise the config fails to load and names the file; a FIFO no longer hangs

@@ -62,6 +62,10 @@ const MAX_CLIENTS: usize = 32;
 /// Reads per wake, so that a client sending nonstop can't hold the loop (the
 /// source stays ready, and the rest comes next time round).
 const READS_PER_WAKE: usize = 16;
+/// Requests answered per wake: thousands in one write would hold the loop
+/// for a frame or more. The rest are answered from an idle callback, after
+/// the loop's other sources (`answer_some`).
+const REQUESTS_PER_WAKE: usize = 64;
 
 /// One client's state, shared by its read source and, while it's behind, its
 /// write source. Dropped with the last of them, which frees its place.
@@ -75,6 +79,8 @@ struct Client {
     /// events.
     after_answer: Vec<u8>,
     writing: bool,
+    /// An idle callback is queued to answer the rest of `pending`.
+    continuing: bool,
     clients: Rc<Cell<usize>>,
 }
 
@@ -85,6 +91,11 @@ impl Drop for Client {
 }
 
 impl Client {
+    /// Whether `pending` holds a whole request.
+    fn has_request(&self) -> bool {
+        self.pending.contains(&b'\n')
+    }
+
     /// Write what fits. An error means the client is gone.
     fn flush(&mut self) -> std::io::Result<()> {
         let mut written = 0;
@@ -178,6 +189,20 @@ fn add_client(
         warn!(?err, "IPC: client setup failed");
         return;
     }
+    // The socket is in the user's runtime directory, which only the user
+    // may enter; root aside, anyone else is turned away all the same.
+    match peer_uid(&stream) {
+        // SAFETY: geteuid has no failure modes or preconditions.
+        Ok(uid) if uid == 0 || uid == unsafe { libc::geteuid() } => {}
+        Ok(uid) => {
+            warn!(uid, "IPC: a client of another user turned away");
+            return;
+        }
+        Err(err) => {
+            warn!(?err, "IPC: can't tell who a client is; turned away");
+            return;
+        }
+    }
     // Taken with the last free descriptor, there's none left for the copy
     // its source reads: turned away as if `accept` had failed.
     let source = match stream.try_clone() {
@@ -194,6 +219,7 @@ fn add_client(
         unread: Vec::new(),
         after_answer: Vec::new(),
         writing: false,
+        continuing: false,
         clients: clients.clone(),
     }));
     let result = state.loop_handle.insert_source(
@@ -205,35 +231,83 @@ fn add_client(
     }
 }
 
+/// The user id of the process at the other end of `stream`.
+fn peer_uid(stream: &UnixStream) -> std::io::Result<u32> {
+    use std::os::fd::AsRawFd;
+    let mut credentials = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `credentials` is a `ucred` and `len` its size, as SO_PEERCRED
+    // fills; the descriptor is `stream`'s, open while it's borrowed.
+    let result = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut credentials).cast(),
+            &raw mut len,
+        )
+    };
+    if result != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(credentials.uid)
+}
+
 fn client_readable(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction {
+    // Requests already read and not answered yet go first: read no more
+    // until they are, so what's held stays bounded.
+    let at_end = !client.borrow().has_request() && read_some(client);
+    if answer_some(state, client).is_err() {
+        return disconnect(client);
+    }
+    if at_end {
+        // The write source, if any, keeps the client until it's all written,
+        // and a queued `continue_later` until its requests are answered.
+        PostAction::Remove
+    } else {
+        PostAction::Continue
+    }
+}
+
+/// Read up to `READS_PER_WAKE` chunks into `pending`; whether the client
+/// is done sending.
+fn read_some(client: &Rc<RefCell<Client>>) -> bool {
     let mut chunk = [0u8; 4096];
-    let mut at_end = false;
     for _ in 0..READS_PER_WAKE {
         // Bound first: reading doesn't borrow the client while it's filled.
         let read = (&client.borrow().stream).read(&mut chunk);
         match read {
-            Ok(0) => {
-                at_end = true;
-                break;
-            }
+            Ok(0) => return true,
             Ok(n) => client.borrow_mut().pending.extend_from_slice(&chunk[..n]),
-            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
-            Err(_) => {
-                at_end = true;
-                break;
-            }
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => return false,
+            Err(_) => return true,
         }
     }
-    loop {
+    false
+}
+
+/// Answer up to `REQUESTS_PER_WAKE` of the requests read, in order, the
+/// rest later (`continue_later`). An error means the client is to go.
+fn answer_some(state: &mut Pila, client: &Rc<RefCell<Client>>) -> Result<(), ()> {
+    // Where the next request starts: `pending` is drained once, at the end
+    // (each request drained apart would move the rest each time).
+    let mut start = 0;
+    for _ in 0..REQUESTS_PER_WAKE {
         let line = {
-            let mut client = client.borrow_mut();
-            let Some(end) = client.pending.iter().position(|b| *b == b'\n') else {
+            let client = client.borrow();
+            let Some(len) = client.pending[start..].iter().position(|b| *b == b'\n') else {
                 break;
             };
-            client.pending.drain(..=end).collect::<Vec<u8>>()
+            let line = client.pending[start..start + len].to_vec();
+            start += len + 1;
+            line
         };
-        if line.len() > MAX_REQUEST {
-            return disconnect(client);
+        if line.len() >= MAX_REQUEST {
+            return Err(());
         }
         let mut text = respond(state, client, &line).to_string();
         text.push('\n');
@@ -248,29 +322,51 @@ fn client_readable(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction
             let flushed = client.borrow_mut().flush();
             if flushed.is_err() || client.borrow().unread.len() > MAX_UNREAD {
                 debug!("IPC: a client isn't reading");
-                return disconnect(client);
+                return Err(());
             }
         }
     }
-    if client.borrow().pending.len() > MAX_REQUEST {
+    let more = {
+        let mut client = client.borrow_mut();
+        client.pending.drain(..start);
+        client.has_request()
+    };
+    if !more && client.borrow().pending.len() > MAX_REQUEST {
         debug!("IPC: a request is too long");
-        return disconnect(client);
+        return Err(());
     }
     if client.borrow_mut().flush().is_err() {
-        return disconnect(client);
+        return Err(());
     }
     write_the_rest(state, client);
-    if at_end {
-        // The write source, if any, keeps the client until it's all written.
-        PostAction::Remove
-    } else {
-        PostAction::Continue
+    if more {
+        continue_later(state, client);
     }
+    Ok(())
+}
+
+/// Answer more of the client's requests after the loop's other sources: its
+/// socket may have nothing new to wake its read source.
+fn continue_later(state: &mut Pila, client: &Rc<RefCell<Client>>) {
+    if std::mem::replace(&mut client.borrow_mut().continuing, true) {
+        return;
+    }
+    let client = client.clone();
+    state.loop_handle.insert_idle(move |state| {
+        client.borrow_mut().continuing = false;
+        if answer_some(state, &client).is_err() {
+            disconnect(&client);
+        }
+    });
+    state.wake.ping();
 }
 
 /// End a client: its other source, if any, finds out through the socket.
 fn disconnect(client: &Rc<RefCell<Client>>) -> PostAction {
-    let _ = client.borrow().stream.shutdown(Shutdown::Both);
+    let mut client = client.borrow_mut();
+    // Nothing more answered: a queued `continue_later` finds no request.
+    client.pending.clear();
+    let _ = client.stream.shutdown(Shutdown::Both);
     PostAction::Remove
 }
 
