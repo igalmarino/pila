@@ -73,7 +73,8 @@ Key flows and invariants:
     `[bindings]` entry whole, its flags with its action) and the
     result goes through `Config::from_file` like a single file. Paths are relative to the config's
     directory or `~/` (`config::resolve_include`); a missing one is skipped, but its
-    directory watched (`Config::include_paths`); an included file with `include` is an error, as
+    directory watched (`Config::include_paths`; a link's target's too, `watch_includes`, so a
+    theme tool's output linked in applies as it's written); an included file with `include` is an error, as
     is one that isn't a regular file, is another user's than root's, or others may write in
     (`config::read_include`, opened without blocking and checked by `fstat`: a FIFO would hang the
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an

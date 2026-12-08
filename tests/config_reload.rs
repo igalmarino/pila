@@ -668,6 +668,42 @@ fn reload_notices(pila: &TestPila) -> usize {
     pila.log().matches("summary=\"Config reloaded\"").count()
 }
 
+/// An included file that's a link (to a theme tool's output elsewhere)
+/// applies as the file it points to is written: that file's directory is
+/// watched too.
+#[test]
+fn a_symlinked_included_file_applies_as_its_target_is_written() {
+    let mut pila = TestPila::with_config("include = [\"colors.toml\"]\n");
+    pila.wait_log("watching the config for changes");
+    let client = pila.client();
+    client
+        .window("a")
+        .size(400, 300)
+        .decorations(Decorations::Server)
+        .create();
+    pila.wait_focus("a");
+    pila.settle();
+    let (x, y, _, _) = pila.geometry("a");
+    let (bar_x, bar_y) = ((x + 4) as f64, (y - BAR / 2) as f64);
+    let bar_is = |pila: &mut TestPila, rgb: [u8; 3], what: &str| {
+        pila.wait_pixel_is(bar_x, bar_y, what, |px| {
+            px[..3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1)
+        });
+    };
+    let theme = pila.dir.join("theme");
+    std::fs::create_dir_all(&theme).unwrap();
+    let target = theme.join("pila.toml");
+    std::fs::write(&target, "[colors]\nbar = \"#102030\"\n").unwrap();
+    let config_dir = pila.config_path.parent().unwrap().to_path_buf();
+    std::os::unix::fs::symlink(&target, config_dir.join("colors.toml")).unwrap();
+    bar_is(&mut pila, [16, 32, 48], "the linked file's bar color");
+    // Rewritten where it is, as the tool does.
+    let tmp = theme.join("pila.toml.tmp");
+    std::fs::write(&tmp, "[colors]\nbar = \"#304050\"\n").unwrap();
+    std::fs::rename(&tmp, &target).unwrap();
+    bar_is(&mut pila, [48, 64, 80], "the rewritten target's bar color");
+}
+
 /// A file the config includes (a theme tool's colors, Noctalia's): written
 /// after Pila started, rewritten, then another one named instead, in a
 /// directory of its own. Each is applied and drawn as it's written, without a

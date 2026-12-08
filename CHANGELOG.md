@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an included config file that's a symlink didn't apply when the file it points to
+  changed, only when the link did.
+
 - **Fixed:** a screenshot of every output failed when the outputs were laid out far apart; it's
   taken scaled down to fit, as a window larger than the screen is.
 

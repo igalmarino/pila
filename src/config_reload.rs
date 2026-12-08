@@ -472,12 +472,24 @@ impl ConfigWatch {
     }
 
     /// Watch the directories of the files the config includes now (as far as
-    /// it can be read: `Config::include_paths`), and stop watching those only
-    /// the ones it no longer includes were in.
+    /// it can be read: `Config::include_paths`; a link's and its target's),
+    /// and stop watching those only the ones it no longer includes were in.
     pub(crate) fn watch_includes(&mut self) {
         let fd = self.fd.as_fd();
         let mut includes = Vec::new();
-        for path in Config::include_paths(&self.path) {
+        // An included link (to a theme tool's output) is followed to its
+        // file too: that one's directory sees it written. A link changed
+        // reloads, and this runs again.
+        let paths = Config::include_paths(&self.path)
+            .into_iter()
+            .flat_map(|path| {
+                let target = path
+                    .is_symlink()
+                    .then(|| std::fs::canonicalize(&path).ok())
+                    .flatten();
+                std::iter::once(path).chain(target)
+            });
+        for path in paths {
             let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
                 continue;
             };
