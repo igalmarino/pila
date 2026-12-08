@@ -1800,7 +1800,9 @@ Key flows and invariants:
   saved to `$XDG_STATE_HOME/pila/screen-shares.json` (`save_store`, whole or not at all, mode
   0600, `state_file::save`: one thread writes these state files, a save after another in the order
   asked, so a revoked grant never comes back; each through a temporary file of its own,
-  `state_file::write`, removed if the write fails, as another Pila may share the directory; the app shortcuts save the same way), read by the portal's thread at startup
+  `state_file::write`, removed if the write fails, as another Pila may share the directory; those
+  a Pila killed mid-save left, their process gone and a minute old, go at startup on a thread,
+  `state_file::remove_orphans`; the app shortcuts save the same way), read by the portal's thread at startup
   (`Request::ScreenGrants`, merged with any made meanwhile); mode 1 grants stay in memory.
   `pila msg screen-shares` lists them, `forget-screen-share` forgets one or all (allowed while
   locked: it only takes access away; refused until the file is read).

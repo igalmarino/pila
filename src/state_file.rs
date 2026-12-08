@@ -151,6 +151,80 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
     written
 }
 
+/// Remove the temporary files a Pila that's gone left in the state
+/// directory (`remove_orphans_in`), on a thread of its own: at startup.
+pub fn remove_orphans() {
+    let Some(dir) = path("") else {
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("pila-state-sweep".into())
+        .spawn(move || remove_orphans_in(&dir));
+    if let Err(err) = spawned {
+        warn!(?err, "can't look for state files left behind");
+    }
+}
+
+/// In `dir`, the temporary files `write` makes (`<file>.json.<pid>.<n>.tmp`)
+/// whose process is gone, and the `<file>.json.tmp` older Pilas wrote: what
+/// a Pila killed between a write and its rename left, which nothing would
+/// remove. Only those a minute old: one just written may be another Pila's
+/// write under way, in a PID namespace of its own (where its id means
+/// nothing here).
+fn remove_orphans_in(dir: &Path) {
+    const AGE: std::time::Duration = std::time::Duration::from_secs(60);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !left_by_a_pila_gone(name) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= AGE);
+        if old {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => tracing::debug!(name, "removed a state file left behind"),
+                Err(err) => warn!(%err, name, "can't remove a state file left behind"),
+            }
+        }
+    }
+}
+
+/// Whether `name` is a temporary state file of a Pila that isn't running
+/// (`remove_orphans_in`).
+fn left_by_a_pila_gone(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".tmp") else {
+        return false;
+    };
+    if stem.ends_with(".json") {
+        // An older Pila's, of a fixed name.
+        return true;
+    }
+    let mut parts = stem.rsplitn(3, '.');
+    let (Some(write), Some(pid), Some(file)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let Ok(pid) = pid.parse::<libc::pid_t>() else {
+        return false;
+    };
+    if !file.ends_with(".json") || write.parse::<u64>().is_err() || pid <= 0 {
+        return false;
+    }
+    // SAFETY: signal 0 sends nothing; it asks whether the process exists.
+    let exists = unsafe { libc::kill(pid, 0) } == 0
+        || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
+    !exists
+}
+
 /// 128 random bits, in hex: an id that is a secret (`None`, logged, if
 /// there's no randomness to be had).
 pub fn random_id() -> Option<String> {
@@ -220,5 +294,51 @@ mod tests {
         let kept = std::fs::read_to_string(&path).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(texts.contains(&kept), "a mix of writes");
+    }
+
+    /// The temporary files of a Pila that died between a write and its
+    /// rename (a SIGKILL, the power cut) go at startup: those of a process
+    /// that's gone, and the fixed `.json.tmp` older Pilas wrote, once a
+    /// minute old. A running Pila's, or one just written (another Pila's
+    /// write under way, maybe in another PID namespace), stay, as do the
+    /// files themselves.
+    #[test]
+    fn temporary_files_of_a_pila_gone_are_removed() {
+        let dir = std::env::temp_dir().join(format!("pila-state-orphans-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        gone.wait().unwrap();
+        let gone = gone.id();
+        let alive = std::process::id();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+        let file = |name: &str, modified: std::time::SystemTime| {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            file.set_modified(modified).unwrap();
+        };
+        let now = std::time::SystemTime::now();
+        file("grants.json", old);
+        file(&format!("grants.json.{gone}.0.tmp"), old);
+        file(&format!("sessions.json.{gone}.3.tmp"), now);
+        file(&format!("sessions.json.{alive}.1.tmp"), old);
+        file("outputs.json.tmp", old);
+        file("shortcuts.json.tmp", now);
+        file("notes.tmp", old);
+        remove_orphans_in(&dir);
+        let mut left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut expected = vec![
+            "grants.json".to_string(),
+            "notes.tmp".into(),
+            format!("sessions.json.{gone}.3.tmp"),
+            format!("sessions.json.{alive}.1.tmp"),
+            "shortcuts.json.tmp".into(),
+        ];
+        expected.sort();
+        assert_eq!(left, expected);
     }
 }

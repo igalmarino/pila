@@ -422,6 +422,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         );
     }
     // Nested, a pila on the side mustn't touch the login session's file.
+    // What a Pila killed mid-save left in the state directory.
+    pila::state_file::remove_orphans();
     if backend != BackendKind::Winit {
         state.session_management.load_and_persist();
         // Before the outputs are set up.

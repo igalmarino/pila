@@ -266,3 +266,57 @@ fn quit_with_command_that_cannot_start() {
     );
     assert_eq!(status.code(), Some(127));
 }
+
+/// At startup, pila removes the temporary state files a Pila killed between
+/// a save and its rename left (its process gone, a minute old), and leaves a
+/// fresh one (another Pila's save under way) and the files themselves.
+#[test]
+fn startup_removes_the_temporary_state_files_a_pila_gone_left() {
+    let state = std::env::temp_dir().join(format!("pila-orphans-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::create_dir_all(state.join("pila")).unwrap();
+    let mut gone = std::process::Command::new("true").spawn().unwrap();
+    gone.wait().unwrap();
+    let gone = gone.id();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+    let file = |name: &str, modified: Option<std::time::SystemTime>| {
+        let file = std::fs::File::create(state.join("pila").join(name)).unwrap();
+        if let Some(modified) = modified {
+            file.set_modified(modified).unwrap();
+        }
+    };
+    let orphan = format!("grants.json.{gone}.0.tmp");
+    file(&orphan, Some(old));
+    file("outputs.json.tmp", Some(old));
+    file(&format!("sessions.json.{gone}.1.tmp"), None);
+    file("shortcuts.json", Some(old));
+    let _pila = TestPila::start_with(Options {
+        env: vec![("XDG_STATE_HOME".into(), state.display().to_string())],
+        ..Options::default()
+    });
+    let started = std::time::Instant::now();
+    let left = || {
+        let mut names: Vec<String> = std::fs::read_dir(state.join("pila"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.ends_with(".lock"))
+            .collect();
+        names.sort();
+        names
+    };
+    let swept = |left: Vec<String>| {
+        !left.contains(&orphan) && !left.iter().any(|n| n == "outputs.json.tmp")
+    };
+    while !swept(left()) && started.elapsed() < TIMEOUT {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let left = left();
+    let _ = std::fs::remove_dir_all(&state);
+    assert_eq!(
+        left,
+        [
+            format!("sessions.json.{gone}.1.tmp"),
+            "shortcuts.json".into()
+        ]
+    );
+}

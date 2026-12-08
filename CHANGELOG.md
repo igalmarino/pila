@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** a Pila killed while saving a state file (remembered shares, app shortcuts, sessions,
+  monitor settings) left a temporary file in `~/.local/state/pila` for good, as did an older
+  Pila's failed save (`.json.tmp`); Pila removes them at startup.
+
 ## 0.12.1 (2026-12-07)
 
 - **Added:** `pila -c CMD --quit-with-command` quits when `CMD` exits, with its exit status:
