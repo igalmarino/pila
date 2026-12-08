@@ -134,8 +134,8 @@ impl Pila {
     }
 
     /// Send title and app id changes, of windows on the screen or off it
-    /// (minimized, on another workspace). Called on every commit and as
-    /// either is set.
+    /// (minimized, on another workspace). Called as either is set (not at
+    /// commits: they apply as they're set).
     pub fn update_foreign_toplevel(&self, surface: &WlSurface) {
         if let Some(window) = self.window_for_surface(surface) {
             update(&window);

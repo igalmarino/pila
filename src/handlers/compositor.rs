@@ -78,7 +78,6 @@ impl CompositorHandler for Pila {
 
         self.handle_xdg_commit(surface);
         self.handle_layer_commit(surface);
-        self.update_foreign_toplevel(surface);
         self.handle_lock_commit(surface);
         self.finish_resize_commit(surface);
         crate::cursor::handle_commit(&self.cursor_status, surface);
