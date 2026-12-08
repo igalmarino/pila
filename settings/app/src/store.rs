@@ -18,6 +18,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use pila_settings_model::{
     document::{Config, OpenError, Source},
+    outputs::{self, Monitor},
     save::{self, Checked, SaveError},
 };
 use toml_edit::Value;
@@ -30,6 +31,8 @@ const SAVE_AFTER: Duration = Duration::from_millis(400);
 pub enum Change {
     Set(Vec<String>, Value),
     Reset(Vec<String>),
+    /// A key of a monitor's `[[output]]` section (`outputs::set`).
+    Output(Monitor, String, Option<Value>),
 }
 
 impl Change {
@@ -37,6 +40,9 @@ impl Change {
         match self {
             Change::Set(path, value) => config.set(&strs(path), value.clone()),
             Change::Reset(path) => config.reset(&strs(path)),
+            Change::Output(monitor, key, value) => {
+                outputs::set(config, monitor, key, value.clone());
+            }
         }
     }
 }
@@ -102,6 +108,16 @@ impl Store {
         let config = self.config.borrow();
         let (value, source) = config.value(path);
         (value.cloned(), source)
+    }
+
+    /// Read the config as shown (unsaved changes in).
+    pub fn read<R>(&self, f: impl FnOnce(&Config) -> R) -> R {
+        f(&self.config.borrow())
+    }
+
+    /// Set `key` of `monitor`'s section, or take it out (`None`).
+    pub fn set_output(self: &Rc<Self>, monitor: &Monitor, key: &str, value: Option<Value>) {
+        self.change(Change::Output(monitor.clone(), key.to_string(), value));
     }
 
     /// Set the value at `path`.

@@ -241,7 +241,7 @@ pub fn combo_row(labels: &[&str]) -> adw::ComboRow {
 }
 
 /// Whether two values are the same, whatever their spelling in the file.
-fn same(a: &Value, b: &Value) -> bool {
+pub fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::String(a), Value::String(b)) => a.value() == b.value(),
         (Value::Boolean(a), Value::Boolean(b)) => a.value() == b.value(),

@@ -4,6 +4,7 @@
 //! is saved. The keys, the file and the checks are the `pila-settings-model`
 //! crate's; this is the window.
 
+mod displays_page;
 mod i18n;
 mod keyboard_page;
 mod pages;

@@ -16,6 +16,10 @@ pila-settings-model = { path = "../model" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
 toml_edit = "0.25"
+# The monitors' names drawn in the Displays page's arrangement.
+pangocairo = "0.22"
+# The monitors as Pila tells of them, from their thread to the window.
+async-channel = "2"
 # The translations of the app's text, `po/pila-settings/*.po`, embedded as
 # Pila embeds its own (`src/i18n.rs` there).
 polib = "0.3"

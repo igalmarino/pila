@@ -67,6 +67,9 @@ impl std::fmt::Display for OpenError {
 pub struct Config {
     path: PathBuf,
     doc: DocumentMut,
+    /// A file of comments alone: its text, kept above whatever is added
+    /// (`toml_edit` would write it after, as the text past the last table).
+    header: String,
     /// The included files that are there, in `include`'s order.
     includes: Vec<(PathBuf, DocumentMut)>,
 }
@@ -86,10 +89,19 @@ impl Config {
     /// The config `text`, as if read from `path` (whose directory relative
     /// includes are in).
     pub fn from_text(path: &Path, text: &str) -> Result<Config, OpenError> {
-        let doc = parse(path, text).map_err(OpenError::Parse)?;
+        let mut doc = parse(path, text).map_err(OpenError::Parse)?;
+        let header = match doc.is_empty() {
+            false => String::new(),
+            true => {
+                let header = doc.trailing().as_str().unwrap_or_default().to_string();
+                doc.set_trailing("");
+                header
+            }
+        };
         let mut config = Config {
             path: path.to_path_buf(),
             doc,
+            header,
             includes: Vec::new(),
         };
         config.read_includes()?;
@@ -120,7 +132,15 @@ impl Config {
 
     /// The config file's text, as it would be written.
     pub fn text(&self) -> String {
-        self.doc.to_string()
+        let body = self.doc.to_string();
+        let gap = if self.header.is_empty() || body.is_empty() || self.header.ends_with("\n\n") {
+            ""
+        } else if self.header.ends_with('\n') {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        format!("{}{gap}{body}", self.header)
     }
 
     /// The files `include` names, as Pila finds them: `~/` is the home
@@ -204,9 +224,90 @@ impl Config {
 
     /// Take the value at `path` out of the config file, so the included
     /// file's or the default applies again; a table left empty goes too,
-    /// unless a comment is in it.
+    /// unless it has a comment of its own (`own_comment`). The comments
+    /// above a table that goes stay, above what came next.
     pub fn reset(&mut self, path: &[&str]) {
-        remove(self.doc.as_table_mut() as &mut dyn TableLike, path);
+        let mut gone = Vec::new();
+        remove(
+            self.doc.as_table_mut() as &mut dyn TableLike,
+            path,
+            &mut gone,
+        );
+        for table in gone {
+            self.keep_comments(&table);
+        }
+    }
+
+    /// Take the table at `index` out of the array `name` (the array too if
+    /// it's left empty), keeping the comments above it.
+    pub fn remove_from_array(&mut self, name: &str, index: usize) {
+        let Some(array) = self
+            .doc
+            .get_mut(name)
+            .and_then(Item::as_array_of_tables_mut)
+        else {
+            return;
+        };
+        if index >= array.len() {
+            return;
+        }
+        let gone = array.get(index).cloned();
+        array.remove(index);
+        if array.is_empty() {
+            self.doc.remove(name);
+        }
+        if let Some(gone) = gone {
+            self.keep_comments(&gone);
+        }
+    }
+
+    /// The comment lines above `gone`, a table taken out, put above the
+    /// table that came after it, else at the end (above all, in a file
+    /// left with nothing else).
+    fn keep_comments(&mut self, gone: &Table) {
+        let Some(text) = gone
+            .decor()
+            .prefix()
+            .and_then(|p| p.as_str())
+            .filter(|p| p.contains('#'))
+            .map(str::to_string)
+        else {
+            return;
+        };
+        let Some(after) = gone.position() else {
+            return;
+        };
+        let mut next = None;
+        visit_tables(self.doc.as_table_mut(), &mut |table| {
+            if let Some(p) = table.position().filter(|p| *p > after) {
+                if next.is_none_or(|n| p < n) {
+                    next = Some(p);
+                }
+            }
+        });
+        if let Some(next) = next {
+            let mut done = false;
+            visit_tables(self.doc.as_table_mut(), &mut |table| {
+                if !done && table.position() == Some(next) {
+                    let old = table
+                        .decor()
+                        .prefix()
+                        .and_then(|p| p.as_str())
+                        .unwrap_or("");
+                    let joined = format!("{text}{}", old.trim_start_matches('\n'));
+                    table.decor_mut().set_prefix(joined);
+                    done = true;
+                }
+            });
+            return;
+        }
+        if self.doc.is_empty() {
+            self.header.push_str(text.trim_end_matches('\n'));
+            self.header.push('\n');
+        } else {
+            let old = self.doc.trailing().as_str().unwrap_or("").to_string();
+            self.doc.set_trailing(format!("{old}{text}"));
+        }
     }
 
     /// The tables of the array `name` (`output`, `window-rule`) and where
@@ -305,36 +406,68 @@ fn table_mut<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut dyn Tabl
     Some(current)
 }
 
-/// Remove `path` from `table`; true if `table` is left empty with nothing
-/// worth keeping in it.
-fn remove(table: &mut dyn TableLike, path: &[&str]) -> bool {
+/// Remove `path` from `table`, and the tables left empty on the way
+/// (`gone` gets them); true if `table` is left empty.
+fn remove(table: &mut dyn TableLike, path: &[&str], gone: &mut Vec<Table>) -> bool {
     let Some((first, rest)) = path.split_first() else {
         return false;
     };
     if rest.is_empty() {
-        table.remove(first);
+        if let Some(Item::Table(removed)) = table.remove(first) {
+            gone.push(removed);
+        }
     } else {
         let emptied = match table.get_mut(first).and_then(Item::as_table_like_mut) {
-            Some(inner) => remove(inner, rest),
+            Some(inner) => remove(inner, rest, gone),
             None => false,
         };
         let commented = match table.get(first) {
-            Some(Item::Table(inner)) => has_comment(inner.decor()),
-            Some(Item::Value(Value::InlineTable(inner))) => has_comment(inner.decor()),
+            Some(Item::Table(inner)) => own_comment(inner.decor()),
+            Some(Item::Value(Value::InlineTable(inner))) => own_comment(inner.decor()),
             _ => false,
         };
         if emptied && !commented {
-            table.remove(first);
+            if let Some(Item::Table(removed)) = table.remove(first) {
+                gone.push(removed);
+            }
         }
     }
     table.is_empty()
 }
 
-fn has_comment(decor: &toml_edit::Decor) -> bool {
-    [decor.prefix(), decor.suffix()]
-        .into_iter()
-        .flatten()
-        .any(|raw| raw.as_str().is_some_and(|s| s.contains('#')))
+/// Whether a table has a comment of its own: on its header's line, or
+/// right above it. One set apart by a blank line is about the file, or
+/// what's above.
+pub fn own_comment(decor: &toml_edit::Decor) -> bool {
+    let text =
+        |raw: Option<&toml_edit::RawString>| raw.and_then(|r| r.as_str()).unwrap_or("").to_string();
+    let above = text(decor.prefix());
+    let last = above
+        .trim_end_matches([' ', '\t'])
+        .lines()
+        .last()
+        .unwrap_or("");
+    last.trim_start().starts_with('#') || text(decor.suffix()).contains('#')
+}
+
+/// Call `f` on every table with a header in `table`, deep, and the
+/// tables of its arrays.
+fn visit_tables(table: &mut Table, f: &mut dyn FnMut(&mut Table)) {
+    for (_, item) in table.iter_mut() {
+        match item {
+            Item::Table(inner) => {
+                f(inner);
+                visit_tables(inner, f);
+            }
+            Item::ArrayOfTables(array) => {
+                for inner in array.iter_mut() {
+                    f(inner);
+                    visit_tables(inner, f);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -343,6 +476,39 @@ mod tests {
 
     fn config(text: &str) -> Config {
         Config::from_text(Path::new("/nonexistent/config.toml"), text).unwrap()
+    }
+
+    #[test]
+    fn a_table_that_goes_leaves_the_comments_above_it() {
+        // The file's own, set apart by a blank line.
+        let mut c = config("# Mine.\n\n[colors]\nbar = \"#000000\"\n");
+        c.reset(&["colors", "bar"]);
+        assert_eq!(c.text(), "# Mine.\n");
+        let mut c =
+            config("# Mine.\n\n[colors]\nbar = \"#000000\"\n\n[keyboard]\nlayout = \"us\"\n");
+        c.reset(&["colors", "bar"]);
+        assert_eq!(c.text(), "# Mine.\n\n[keyboard]\nlayout = \"us\"\n");
+        // The table's own, right above it: it stays, empty.
+        let text = "gaps = 4\n\n# Dark.\n[colors]\nbar = \"#000000\"\n";
+        let mut c = config(text);
+        c.reset(&["colors", "bar"]);
+        assert_eq!(c.text(), "gaps = 4\n\n# Dark.\n[colors]\n");
+    }
+
+    #[test]
+    fn a_file_of_comments_alone_stays_above_what_is_added() {
+        let mut c = config("# Mine.\n# Really.\n");
+        assert_eq!(c.text(), "# Mine.\n# Really.\n");
+        c.set(&["gaps"], 4);
+        assert_eq!(c.text(), "# Mine.\n# Really.\n\ngaps = 4\n");
+        c.set(&["colors", "bar"], "#000000");
+        assert_eq!(
+            c.text(),
+            "# Mine.\n# Really.\n\ngaps = 4\n\n[colors]\nbar = \"#000000\"\n"
+        );
+        c.reset(&["gaps"]);
+        c.reset(&["colors", "bar"]);
+        assert_eq!(c.text(), "# Mine.\n# Really.\n");
     }
 
     #[test]

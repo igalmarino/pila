@@ -5,7 +5,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use pila_settings_model::schema::{self, Table};
 
-use crate::{i18n::tr, keyboard_page, rows, store::Store};
+use crate::{displays_page, i18n::tr, keyboard_page, rows, store::Store};
 
 /// A page of the window: its name in the sidebar, its icon and how it's
 /// made.
@@ -29,6 +29,12 @@ pub const PAGES: &[Page] = &[
         title: "Keyboard and mouse",
         icon: "input-keyboard-symbolic",
         build: input,
+    },
+    Page {
+        id: "displays",
+        title: "Displays",
+        icon: "video-display-symbolic",
+        build: displays_page::page,
     },
 ];
 
