@@ -833,6 +833,10 @@ fn retrain_bad_links(state: &mut Pila) {
             (value == LINK_STATUS_BAD).then(|| (*id, s.output.clone(), prop))
         })
         .collect();
+    // Nothing to set up again (every hotplug scan comes here): no redraw.
+    if bad.is_empty() {
+        return;
+    }
     let mut refit = false;
     let mut stayed_off = Vec::new();
     for (id, output, prop) in bad {
