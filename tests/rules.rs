@@ -54,6 +54,29 @@ fn a_rule_opens_a_window_maximized_or_fullscreen() {
     });
 }
 
+/// `app-id = ""` matches a window that sets no app id (as some toolkits'
+/// apps, a Slint greeter among them), and only such a window.
+#[test]
+fn an_empty_app_id_matches_only_a_window_that_sets_none() {
+    let mut pila = TestPila::with_config(
+        "[[window-rule]]\napp-id = \"\"\nopen-maximized = true\ntitle-bar = false\n",
+    );
+    let client = pila.client();
+    client.window("named").create();
+    let named = pila.wait_window("named");
+    assert_eq!(named["maximized"], false);
+    assert_eq!(named["title_bar"], true);
+    client.window("").title("greeter").create();
+    pila.wait("the window with no app id maximized, no title bar", |s| {
+        window_in(s, "").is_some_and(|w| {
+            w["title"] == "greeter"
+                && w["maximized"] == true
+                && w["title_bar"] == false
+                && rect(&w["geometry"]) == (0, 0, 1280, 800)
+        })
+    });
+}
+
 #[test]
 fn a_rule_opens_a_window_on_another_workspace_unfocused() {
     let mut pila =

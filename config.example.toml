@@ -489,6 +489,7 @@ tray = true
 # `tag` (xdg-toplevel-tag). `[[layer-rule]]` matches bars, launchers, and
 # notifications by `namespace`. Wildcards (`*`) match any characters; all
 # specified matchers must match (a rule with no matchers matches everything).
+# `app-id = ""` matches only windows that set no app-id (some toolkits' apps).
 # Matching rules apply in order, with later rules overriding earlier fields.
 #
 # Find IDs with `pila msg windows` or `RUST_LOG=pila=debug` (logs "mapping

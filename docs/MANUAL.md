@@ -1342,7 +1342,9 @@ Rules customize individual windows or layer surfaces. A `[[window-rule]]` matche
 `title`, or `tag` (supporting `*` wildcards) and can override: `animations`, `open-on-workspace`,
 `open-on-output`, `open-focused`, `size`, `position`, `open-maximized`, `open-fullscreen`,
 `always-on-top`, `all-workspaces`, `title-bar`, `corner-radius`, `opacity`, `blur`, `popup-blur`,
-`popup-corner-radius`, `shadow`, and `block-out-from`. Rules re-evaluate whenever a window's title or app ID changes
+`popup-corner-radius`, `shadow`, and `block-out-from`. An app that sets no app ID (some toolkits leave
+it to the app, and not every app sets one: `pila msg windows` shows it empty) is matched by
+`app-id = ""`, which matches only such windows. Rules re-evaluate whenever a window's title or app ID changes
 (such as a browser switching tabs) and when the config is reloaded, except for open-time properties (`open-*`, `size`, `position`,
 `always-on-top`, `all-workspaces`). A `[[layer-rule]]` matches bars, launchers, and notifications
 by `namespace` and controls `animations`, `blur`, and `block-out-from`.

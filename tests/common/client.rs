@@ -464,7 +464,9 @@ impl<'a> WindowBuilder<'a> {
             .expect("xdg_wm_base")
             .get_xdg_surface(&surface, &c.qh, index);
         let toplevel = xdg_surface.get_toplevel(&c.qh, index);
-        toplevel.set_app_id(self.app_id.clone());
+        if !self.app_id.is_empty() {
+            toplevel.set_app_id(self.app_id.clone());
+        }
         toplevel.set_title(self.title.clone());
         if let Some((w, h)) = self.min_size {
             toplevel.set_min_size(w, h);
@@ -600,7 +602,8 @@ impl Client {
         self.lock().expecting_error = true;
     }
 
-    /// A new window builder; `app_id` is also its title unless set.
+    /// A new window builder; `app_id` is also its title unless set. An
+    /// empty one is never set, as by an app that sets none.
     pub fn window(&self, app_id: &str) -> WindowBuilder<'_> {
         WindowBuilder {
             client: self,
@@ -873,7 +876,7 @@ impl Client {
     pub fn remap(&self, window: Window) {
         self.with_window(window, |w| {
             w.auto_draw = true;
-            if let Some(toplevel) = &w.toplevel {
+            if let Some(toplevel) = w.toplevel.as_ref().filter(|_| !w.app_id.is_empty()) {
                 toplevel.set_app_id(w.app_id.clone());
             }
             w.surface.commit();
