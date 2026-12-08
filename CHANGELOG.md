@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.12.1 (2026-12-07)
+
 - **Added:** `pila -c CMD --quit-with-command` quits when `CMD` exits, with its exit status:
   for a kiosk, or a greeter run as Pila's only program.
 
