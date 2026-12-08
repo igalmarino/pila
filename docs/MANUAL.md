@@ -59,6 +59,12 @@ dismisses it, and if you press a bound shortcut like `Mod+Return`, the shortcut 
 **Mod+Shift+/** (`Mod+?`) at any time to open the full shortcuts cheatsheet, reflecting your
 current bindings.
 
+**One program only (a kiosk, a greeter):** `pila -c CMD` runs `CMD` instead of `autostart`; add
+`--quit-with-command` and Pila quits when `CMD` exits, with its exit status (128 plus the signal
+number if a signal ended it), as a login manager's greeter session or a kiosk script expects.
+Without it, Pila keeps running after `CMD` ends. A `[[window-rule]]` can open it maximized or
+fullscreen and without a title bar; an app that sets no app ID is matched with `app-id = ""`.
+
 **Under systemd:** `pila-session` starts Pila as the user service `pila.service`, tied to
 `graphical-session.target` just like GNOME and KDE. Once Pila is ready, systemd starts your enabled
 graphical user services (`WantedBy=graphical-session.target`) along with XDG autostart entries from

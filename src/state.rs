@@ -101,6 +101,8 @@ pub struct Pila {
     /// Programs pila started, reaped on SIGCHLD (`reap_children`), with
     /// the shell command of those `spawn` started.
     pub children: Vec<(std::process::Child, Option<String>)>,
+    /// `--quit-with-command`: where `-c`'s command is (`spawn::QuitWith`).
+    pub quit_with: crate::spawn::QuitWith,
     /// Programs that commands needed and weren't installed, each told once
     /// (`missing_program.rs`).
     pub missing_programs: std::collections::HashSet<String>,
@@ -608,6 +610,7 @@ impl Pila {
             pending_startup: Vec::new(),
             startup_waits: 0,
             children: Vec::new(),
+            quit_with: crate::spawn::QuitWith::Nothing,
             missing_programs: Default::default(),
             tool_configs_dir: Default::default(),
             notifier: Default::default(),

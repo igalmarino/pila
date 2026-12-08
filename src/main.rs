@@ -22,14 +22,17 @@ use pila::{
 const MAX_CLIENT_BUFFER: usize = 1024 * 1024;
 
 const USAGE: &str = "\
-Usage: pila [-c|--command <CMD>] [--config <FILE>] [--backend winit|udev|headless]
-            [--headless-outputs <OUTPUTS>]
+Usage: pila [-c|--command <CMD> [--quit-with-command]] [--config <FILE>]
+            [--backend winit|udev|headless] [--headless-outputs <OUTPUTS>]
        pila --check-config [--config <FILE>]
        pila msg [--json] <request>    (pila msg --help)
 
 Options:
   -c, --command <CMD>   Shell command to run at startup, instead of the
                         config's autostart
+  --quit-with-command   Quit when that command exits, with its exit status
+                        (128 and the signal's number if a signal ended it):
+                        for a kiosk or a greeter
   --config <FILE>       Config file (default: $XDG_CONFIG_HOME/pila/config.toml
                         or ~/.config/pila/config.toml, written from
                         config.example.toml the first time it's missing)
@@ -173,13 +176,14 @@ fn missing_library(name: &str) -> Option<String> {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     // Talks to a running pila: nothing below applies.
     let all_args: Vec<String> = std::env::args().skip(1).collect();
     if all_args.first().is_some_and(|arg| arg == "msg") {
         std::process::exit(ipc_client::run(&all_args[1..]));
     }
     let mut startup_command = None;
+    let mut quit_with_command = false;
     let mut check_config = false;
     let mut config_path = None;
     let mut backend = None;
@@ -221,20 +225,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(2);
                 }
             },
+            "--quit-with-command" => quit_with_command = true,
             "--check-config" => check_config = true,
             "-V" | "--version" => {
                 println!("pila {}", version());
-                return Ok(());
+                return Ok(std::process::ExitCode::SUCCESS);
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
-                return Ok(());
+                return Ok(std::process::ExitCode::SUCCESS);
             }
             other => {
                 eprintln!("unknown argument: {other}\n\n{USAGE}");
                 std::process::exit(2);
             }
         }
+    }
+
+    if quit_with_command && startup_command.is_none() {
+        eprintln!("--quit-with-command needs -c, the command to quit with\n\n{USAGE}");
+        std::process::exit(2);
     }
 
     // A check says only what's wrong, unless RUST_LOG asks for more.
@@ -439,6 +449,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(command) => vec![command],
         None => state.autostart_installed(),
     };
+    if quit_with_command {
+        state.quit_with = spawn::QuitWith::Waiting;
+    }
     state.reserve_xwayland();
     state.start_session(startup);
 
@@ -469,7 +482,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if winit::host_lost() {
         return Err("lost the host compositor".into());
     }
-    Ok(())
+    // `--quit-with-command`: the command's status.
+    Ok(match state.quit_with {
+        spawn::QuitWith::Exited(code) => std::process::ExitCode::from(code),
+        _ => std::process::ExitCode::SUCCESS,
+    })
 }
 
 #[cfg(test)]

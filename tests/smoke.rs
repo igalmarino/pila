@@ -127,3 +127,68 @@ fn tempfile_with(data: &[u8]) -> std::fs::File {
     file.rewind().unwrap();
     file
 }
+
+/// A file the test creates to let a command go on, made before pila starts:
+/// the command waits for it, so pila is up when it ends.
+fn go_file(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("pila-go-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+/// `pila -c` waiting for `go`, then running `then`; with
+/// `--quit-with-command` if `quits`.
+fn started_with_command(go: &std::path::Path, then: &str, quits: bool) -> TestPila {
+    TestPila::start_with(Options {
+        command: Some(format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; {then}",
+            go.display()
+        )),
+        args: if quits {
+            vec!["--quit-with-command".into()]
+        } else {
+            vec![]
+        },
+        ..Options::default()
+    })
+}
+
+/// `--quit-with-command`: pila quits when `-c`'s command exits, with its
+/// exit status (a kiosk, a greeter); not when another program it started
+/// does.
+#[test]
+fn quit_with_command_quits_with_the_commands_exit_status() {
+    let go = go_file("status");
+    let mut pila = started_with_command(&go, "exit 3", true);
+    // Another program pila starts, ending first, isn't the command.
+    assert!(pila.msg(&["action", "spawn", "true"]).status.success());
+    pila.stays("running", std::time::Duration::from_millis(300), |_| true);
+    assert!(pila.alive());
+    std::fs::write(&go, "").unwrap();
+    assert_eq!(pila.wait_exit().code(), Some(3));
+    pila.wait_log("the startup command exited; quitting");
+    let _ = std::fs::remove_file(&go);
+}
+
+/// A command killed by a signal: pila's status is 128 and the signal's
+/// number, as a shell's is.
+#[test]
+fn quit_with_command_of_a_command_killed_by_a_signal() {
+    let go = go_file("signal");
+    let mut pila = started_with_command(&go, "kill -TERM $$", true);
+    std::fs::write(&go, "").unwrap();
+    assert_eq!(pila.wait_exit().code(), Some(128 + libc::SIGTERM));
+    let _ = std::fs::remove_file(&go);
+}
+
+/// Without `--quit-with-command`, pila goes on after `-c`'s command ends.
+#[test]
+fn without_quit_with_command_pila_outlives_its_command() {
+    let go = go_file("outlives");
+    let mut pila = started_with_command(&go, "exit 0", false);
+    std::fs::write(&go, "").unwrap();
+    pila.wait_log("spawning");
+    pila.stays("running", std::time::Duration::from_millis(500), |_| true);
+    assert!(pila.alive());
+    let _ = std::fs::remove_file(&go);
+}

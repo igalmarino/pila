@@ -4,7 +4,8 @@ pila \- a stacking Wayland compositor
 .SH SYNOPSIS
 .B pila
 .RB [ \-c | \-\-command
-.IR CMD ]
+.IR CMD
+.RB [ \-\-quit\-with\-command ]]
 .RB [ \-\-config
 .IR FILE ]
 .RB [ \-\-backend
@@ -99,6 +100,13 @@ Run shell command
 at startup instead of the configured
 .B autostart
 list (which defaults to swaybg, waybar, mako, and swayidle).
+.TP
+.B \-\-quit\-with\-command
+Quit when the
+.B \-c
+command exits, with its exit status (128 plus the signal number if a signal
+ended it): for a kiosk, or a greeter run as Pila's only program. Without it,
+Pila keeps running after the command ends.
 .TP
 .BR \-\-config " " \fIFILE\fR
 Load configuration from

@@ -1993,7 +1993,10 @@ Key flows and invariants:
     `EXPORT_TIMEOUT`. A config reload that changes `[environment]` or the
     cursor's theme or size exports again.
   - *Reaping, missing tools, and limits:* Spawned children live in `Pila::children` and are reaped
-    on `SIGCHLD` (`reap_children`). Exit code 127 inspects command names (`missing_program::programs`)
+    on `SIGCHLD` (`reap_children`). Under `--quit-with-command`, `-c`'s command is known by its
+    process id from its spawn (`spawn::QuitWith`, set before the reap that may follow at once);
+    its exit, or a failure to start it (127), stops the loop, and `main` returns its status as
+    a shell gives it (`shell_status`) after the usual cleanup. Exit code 127 inspects command names (`missing_program::programs`)
     on child `PATH` and sends a one-time notification (`notify_missing_programs`,
     `Pila::missing_programs`). Unmodified default `autostart` entries (`config::example_autostart`)
     missing from `PATH` are skipped silently at startup (`Pila::autostart_installed`; `-c` is not

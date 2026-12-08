@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added:** `pila -c CMD --quit-with-command` quits when `CMD` exits, with its exit status:
+  for a kiosk, or a greeter run as Pila's only program.
+
 - **Added:** `button-layout` places the title bar buttons: at the left end, the right end or
   both, in any order, or fewer of them (`"close,minimize,maximize:"`, `":close"`), in the
   format of GNOME's `button-layout`.

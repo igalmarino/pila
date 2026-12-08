@@ -53,6 +53,8 @@ fn bad_arguments_exit_2() {
         &["--config"],
         &["--headless-outputs", "nonsense"],
         &["--headless-outputs"],
+        // It quits with `-c`'s command, so it needs one.
+        &["--quit-with-command"],
     ] {
         let out = pila(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");

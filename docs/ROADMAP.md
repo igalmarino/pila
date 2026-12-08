@@ -103,8 +103,6 @@ for a change.
 - **Push-to-talk keys for X11 apps:** forwarding chosen keys to X11 apps without focus (Discord or
   Mumble under Xwayland). It would be off by default and limited to apps the user names, since it
   lets an app see keys typed elsewhere.
-- **An option to quit when the `-c` command exits**, with the command's exit code, for kiosk
-  setups and scripts. Without it, `pila -c` would keep running after its command ends, as today.
 
 ## Waiting for other projects
 

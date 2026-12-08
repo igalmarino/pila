@@ -15,6 +15,30 @@ use tracing::{debug, info, warn};
 
 use crate::{backend::Backend, state::Pila};
 
+/// `--quit-with-command`: Pila quits when `-c`'s command exits, with its
+/// exit status (`Pila::reap_children`; `main.rs` returns it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuitWith {
+    /// Not asked for.
+    Nothing,
+    /// The command is still to start (`Pila::start_session`).
+    Waiting,
+    /// Running, as this process id.
+    Running(u32),
+    /// It exited with this status, and Pila quits.
+    Exited(u8),
+}
+
+/// A program's exit status as a shell gives it: its code, or 128 and the
+/// signal's number if a signal ended it.
+fn shell_status(status: std::process::ExitStatus) -> u8 {
+    use std::os::unix::process::ExitStatusExt;
+    let code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or_default());
+    (code & 0xff) as u8
+}
+
 /// How long after startup a problem found then is shown as a notification
 /// (the session's notification daemon starts with the autostart programs).
 const STARTUP_NOTICE_DELAY: std::time::Duration = std::time::Duration::from_secs(6);
@@ -153,7 +177,9 @@ impl Pila {
     fn run_pending_startup(&mut self) {
         crate::sd_notify::ready();
         for command in std::mem::take(&mut self.pending_startup) {
-            self.spawn(&command);
+            // `-c`'s, the only one then, under `--quit-with-command`.
+            let quits = self.quit_with == QuitWith::Waiting;
+            self.spawn_as(&command, quits);
         }
     }
 
@@ -342,6 +368,13 @@ impl Pila {
 
     /// Run a shell command as a client of this compositor.
     pub fn spawn(&mut self, command: &str) {
+        self.spawn_as(command, false);
+    }
+
+    /// `spawn`, of the command Pila quits with if `quits`
+    /// (`--quit-with-command`): it's known by its process id before it's
+    /// reaped, and one that can't start quits at once (as a shell's 127).
+    fn spawn_as(&mut self, command: &str, quits: bool) {
         info!(command, "spawning");
         let mut cmd = Command::new("/bin/sh");
         cmd.arg("-c").arg(self.with_tool_configs(command));
@@ -363,9 +396,21 @@ impl Pila {
             .env("DESKTOP_STARTUP_ID", &token);
         match cmd.spawn() {
             Ok(child) => {
+                if quits {
+                    self.quit_with = QuitWith::Running(child.id());
+                }
                 self.children.push((child, Some(command.to_string())));
                 // A SIGCHLD may have come before this one was listed.
                 self.reap_children();
+            }
+            Err(err) if quits => {
+                tracing::error!(
+                    command,
+                    ?err,
+                    "failed to start the startup command; quitting"
+                );
+                self.quit_with = QuitWith::Exited(127);
+                self.loop_signal.stop();
             }
             Err(err) => warn!(command, ?err, "failed to spawn"),
         }
@@ -403,6 +448,11 @@ impl Pila {
     /// (`notify_missing_programs`).
     pub fn reap_children(&mut self) {
         let mut not_found = Vec::new();
+        let quits_with = match self.quit_with {
+            QuitWith::Running(pid) => Some(pid),
+            _ => None,
+        };
+        let mut quit = None;
         self.children
             .retain_mut(|(child, command)| match child.try_wait() {
                 Ok(None) => true,
@@ -410,12 +460,20 @@ impl Pila {
                     if status.code() == Some(crate::missing_program::NOT_FOUND) {
                         not_found.extend(command.take());
                     }
+                    if quits_with == Some(child.id()) {
+                        quit = Some(shell_status(status));
+                    }
                     false
                 }
                 Err(_) => false,
             });
         for command in not_found {
             self.notify_missing_programs(&command);
+        }
+        if let Some(status) = quit {
+            info!(status, "the startup command exited; quitting");
+            self.quit_with = QuitWith::Exited(status);
+            self.loop_signal.stop();
         }
     }
 }

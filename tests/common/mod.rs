@@ -45,6 +45,8 @@ pub struct Options {
     pub outputs: Option<String>,
     /// `-c`.
     pub command: Option<String>,
+    /// More arguments, after the others.
+    pub args: Vec<String>,
     /// Extra environment.
     pub env: Vec<(String, String)>,
     /// The config path pila gets is a symlink to the file, kept elsewhere
@@ -190,6 +192,7 @@ impl TestPila {
         if let Some(command) = &options.command {
             cmd.arg("-c").arg(command);
         }
+        cmd.args(&options.args);
         for var in [
             "WAYLAND_DISPLAY",
             "WAYLAND_SOCKET",
