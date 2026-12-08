@@ -51,7 +51,17 @@ impl Pila {
         &self,
         pos: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let (surface, origin) = self.surface_under(pos)?;
+        self.constraint_surface_of(self.surface_under(pos), pos)
+    }
+
+    /// `constraint_surface_under` from what `surface_under(pos)` found
+    /// already (the motion path has it: one hit test fewer per motion).
+    pub fn constraint_surface_of(
+        &self,
+        found: Option<(WlSurface, Point<f64, Logical>)>,
+        pos: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let (surface, origin) = found?;
         let Some(root) = self.popup_root(&surface) else {
             return Some((surface, origin));
         };

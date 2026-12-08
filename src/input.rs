@@ -868,7 +868,7 @@ impl Pila {
         // pila's own move/resize grabs).
         let current = pointer.current_location();
         let under_current = self.surface_under(current);
-        let constrained = self.constraint_surface_under(current);
+        let constrained = self.constraint_surface_of(under_current.clone(), current);
         let constraint = match &constrained {
             Some((surface, origin)) if !pointer.is_grabbed() => {
                 self.active_constraint(surface, *origin, current)
