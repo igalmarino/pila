@@ -244,10 +244,13 @@ section_config() {
     fi
 }
 
-# The session's log, or that of a run by hand from here if that's newer.
+# The session's log, or that of a run by hand from here if that's newer: the
+# user's own file, not a link (run in a directory someone else filled, it
+# would put any file of the user's in the report).
 find_log() {
     local log="${XDG_STATE_HOME:-${HOME:-}/.local/state}/pila/pila.log"
-    if [ -f pila-tty.log ] && { [ ! -f "$log" ] || [ pila-tty.log -nt "$log" ]; }; then
+    if [ -f pila-tty.log ] && [ ! -L pila-tty.log ] && [ -O pila-tty.log ] &&
+        { [ ! -f "$log" ] || [ pila-tty.log -nt "$log" ]; }; then
         log="pila-tty.log"
     fi
     [ -f "$log" ] && echo "$log"
@@ -267,8 +270,16 @@ section_log() {
 
 pila="$(find_pila)"
 
-# Only for the user until they've read it.
+# Only for the user until they've read it: written to a new file of its own,
+# then put in place (not through a link there, nor into a file there
+# readable by others).
 umask 077
+dir="$(dirname -- "$output")"
+if ! partial="$(mktemp "$dir/.pila-report.XXXXXX")"; then
+    echo "report: can't write in $dir" >&2
+    exit 1
+fi
+trap 'rm -f -- "$partial"' EXIT
 if ! {
     echo "# Pila report"
     if [ -n "$pila" ]; then
@@ -286,10 +297,11 @@ if ! {
     section_config "$pila"
     echo
     section_log
-} 2>&1 | redact >"$output"; then
+} 2>&1 | redact >"$partial" || ! mv -f -- "$partial" "$output"; then
     echo "report: can't write $output" >&2
     exit 1
 fi
+trap - EXIT
 
 echo "Wrote $output."
 echo "Read it before posting it: logs can hold window titles, commands and file names."

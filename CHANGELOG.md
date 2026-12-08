@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** `pila-report` run in a directory someone else filled could put a file a
+  `pila-tty.log` link there pointed to in the report, or write through a link in its file's
+  place; it takes only your own `pila-tty.log`, and writes its file anew.
+
 - **Fixed:** an included config file that's a symlink didn't apply when the file it points to
   changed, only when the link did.
 

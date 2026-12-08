@@ -343,6 +343,40 @@ fn the_report_has_the_system_and_the_log_without_private_names() {
     );
 }
 
+/// Run where the user doesn't own what's there (an archive unpacked, /tmp),
+/// the report takes no `pila-tty.log` that's a link or someone else's into
+/// it, and writes its file anew, private: not through a link left in its
+/// place, nor keeping the mode of a file that was there.
+#[test]
+fn the_report_follows_no_link_in_the_directory_it_runs_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = report_home("links");
+    std::fs::write(home.join("state/pila/pila.log"), "the session's log\n").unwrap();
+    let secret = home.join("secret");
+    std::fs::write(&secret, "SECRET-LINE\n").unwrap();
+    std::os::unix::fs::symlink(&secret, home.join("pila-tty.log")).unwrap();
+    let elsewhere = home.join("elsewhere");
+    std::fs::write(&elsewhere, "kept\n").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, home.join("pila-report.txt")).unwrap();
+    let out = report(&home);
+    assert!(out.status.success(), "{out:?}");
+    let file = home.join("pila-report.txt");
+    assert!(!file.is_symlink(), "written through the link");
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), "kept\n");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("SECRET-LINE"), "{text}");
+    assert!(text.contains("the session's log"), "{text}");
+
+    // A file there before, readable by all: the report isn't.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(&file, "old\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let out = report(&home);
+    assert!(out.status.success(), "{out:?}");
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[test]
 fn the_report_says_which_gpu_pila_uses_however_long_the_log() {
     let home = report_home("gpu");

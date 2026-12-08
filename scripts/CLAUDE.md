@@ -188,5 +188,7 @@ where there's systemd, the user units). `scripts/uninstall` removes those files.
 or test report needs: Pila's version, the system, each GPU and its driver (from `/sys` and
 `pci.ids`, no `lspci`), the monitors, whether the config is valid (`pila --check-config`) and the
 end of the log. The home directory, user name and host name are taken out, and nothing is sent.
+A `pila-tty.log` where it runs counts only if it's the user's own file, not a link; the report is
+written to a new private file and moved into place.
 `tests/cli.rs` tests it (`PILA_REPORT_SYSFS` and `PILA_REPORT_PCI_IDS` stand in for `/sys` and
 `pci.ids`).
