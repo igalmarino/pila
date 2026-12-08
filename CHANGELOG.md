@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** the share picker didn't show when outputs were laid out far apart, their tiles too
+  small for their names.
+
 - **Fixed:** apps outside a sandbox could open global shortcuts sessions without end; together
   they may hold 64 now.
 

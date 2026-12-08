@@ -1046,6 +1046,11 @@ fn draw_items(key: &TextKey) -> Option<Vec<u8>> {
                 align,
                 color,
             } => {
+                // No room for it (a label on a tiny tile): nothing to draw,
+                // and the rest of the panel's text still is.
+                if *w <= 0 || *h <= 0 {
+                    continue;
+                }
                 let style = Style {
                     size: f32::from(font.size),
                     bold: font.bold,

@@ -1724,6 +1724,33 @@ fn a_screenshot_of_every_output_is_them_all_as_laid_out() {
     assert_eq!(png_pixel(&png, x, y), expected, "the window on B in it");
 }
 
+/// Outputs laid out far apart are tiny tiles in the picker, with no room
+/// for their names: the picker shows all the same (a label with no room
+/// isn't drawn, rather than failing the panel's text).
+#[test]
+fn the_picker_shows_outputs_laid_out_far_apart() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "A:1280x800,B:1280x800",
+        "[[output]]\nname = \"B\"\nposition = [40000, 0]\n",
+    );
+    pila.wait("B far away", |s| {
+        s["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["name"] == "B" && o["geometry"]["x"] == 40000)
+    });
+    let mut portal = Portal::connect(&bus.address);
+    let started = portal.request("far", "org.example.Recorder", 1);
+    let picker = wait_picker(&mut pila);
+    assert_eq!(
+        picker["kinds"],
+        serde_json::json!(["output", "output", "region"])
+    );
+    pila.key("Escape");
+    assert_eq!(started.answer().0, 1, "cancelled");
+}
+
 fn color_pick_open(state: &Value) -> bool {
     state["color_pick"]["open"] == true
 }
