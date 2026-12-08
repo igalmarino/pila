@@ -192,3 +192,77 @@ fn without_quit_with_command_pila_outlives_its_command() {
     assert!(pila.alive());
     let _ = std::fs::remove_file(&go);
 }
+
+/// A headless pila run to its end with `args`, with no wait for it to be up:
+/// its exit status, or a failure if it's still running after `TIMEOUT`
+/// (killed then), with its log. `TestPila` waits for the control socket,
+/// which a pila that quits at once may never get to.
+fn run_to_exit(args: &[&str], env: &[(&str, &str)]) -> std::process::ExitStatus {
+    use std::os::unix::fs::PermissionsExt;
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "pila-exit{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let log_path = dir.join("pila.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_pila"));
+    cmd.args(["--backend", "headless"]).args(args);
+    for var in [
+        "WAYLAND_DISPLAY",
+        "WAYLAND_SOCKET",
+        "DISPLAY",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "NOTIFY_SOCKET",
+    ] {
+        cmd.env_remove(var);
+    }
+    cmd.env("XDG_RUNTIME_DIR", &dir)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_STATE_HOME", dir.join("state"))
+        .env("RUST_LOG", "debug,smithay=info")
+        .envs(env.iter().copied())
+        .stdin(std::process::Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log);
+    let mut child = cmd.spawn().expect("start pila");
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+            panic!("pila didn't exit; its log:\n{log}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    status
+}
+
+/// A command that ends before pila's event loop runs (started at once, with
+/// no session bus to wait for) still quits pila: its exit isn't lost.
+#[test]
+fn quit_with_command_that_ends_at_once() {
+    let status = run_to_exit(&["-c", "exit 5", "--quit-with-command"], &[]);
+    assert_eq!(status.code(), Some(5));
+}
+
+/// A command that can't start at all quits pila at once, as a shell's 127,
+/// rather than leaving it running with nothing to wait for. The tests'
+/// `PILA_HEADLESS_SHELL` is a shell that isn't there.
+#[test]
+fn quit_with_command_that_cannot_start() {
+    let status = run_to_exit(
+        &["-c", "true", "--quit-with-command"],
+        &[("PILA_HEADLESS_SHELL", "/nonexistent/sh")],
+    );
+    assert_eq!(status.code(), Some(127));
+}

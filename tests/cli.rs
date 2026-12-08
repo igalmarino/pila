@@ -73,6 +73,21 @@ fn check_config_accepts_a_valid_file() {
     assert!(String::from_utf8_lossy(&out.stdout).contains(": OK"));
 }
 
+/// `--check-config` runs no command, so the session's own flags along with
+/// it (a greeter's `--quit-with-command`) change nothing.
+#[test]
+fn check_config_ignores_quit_with_command() {
+    let path = temp_config("quit-with", "workspaces = 3\n");
+    let out = pila(&[
+        "--check-config",
+        "--quit-with-command",
+        "--config",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains(": OK"));
+}
+
 /// The Noctalia preset installed next to config.example.toml is a valid
 /// config as it stands (the keymap checked too).
 #[test]

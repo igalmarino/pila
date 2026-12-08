@@ -376,7 +376,10 @@ impl Pila {
     /// reaped, and one that can't start quits at once (as a shell's 127).
     fn spawn_as(&mut self, command: &str, quits: bool) {
         info!(command, "spawning");
-        let mut cmd = Command::new("/bin/sh");
+        // The tests' `PILA_HEADLESS_SHELL`: one that isn't there, for a
+        // command that can't start.
+        let shell = std::env::var_os("PILA_HEADLESS_SHELL").unwrap_or_else(|| "/bin/sh".into());
+        let mut cmd = Command::new(shell);
         cmd.arg("-c").arg(self.with_tool_configs(command));
         self.session_env(&mut cmd);
         // The output under the pointer, for commands that act on "this
@@ -465,7 +468,15 @@ impl Pila {
                     }
                     false
                 }
-                Err(_) => false,
+                Err(err) => {
+                    // Gone, and its status with it: the command Pila quits
+                    // with can't be waited for any more, so Pila quits now.
+                    if quits_with == Some(child.id()) {
+                        tracing::error!(?err, "lost the startup command's exit status");
+                        quit = Some(1);
+                    }
+                    false
+                }
             });
         for command in not_found {
             self.notify_missing_programs(&command);

@@ -242,7 +242,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         }
     }
 
-    if quit_with_command && startup_command.is_none() {
+    // `--check-config` runs no command: the session's flags pass with it.
+    if quit_with_command && startup_command.is_none() && !check_config {
         eprintln!("--quit-with-command needs -c, the command to quit with\n\n{USAGE}");
         std::process::exit(2);
     }
@@ -460,10 +461,18 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     // redraw (timers, deferred callbacks) need too.
     // An error ends the loop (the seat lost: seatd or logind gone), but
     // what follows still runs: the windows' sessions are saved.
-    let ended = event_loop.run(None, &mut state, |state| {
-        state.after_frames();
-        let _ = state.display_handle.flush_clients();
-    });
+    //
+    // `--quit-with-command`'s command may have ended (or failed to start)
+    // already, in `start_session`: its `stop` came before the loop, which
+    // `run` forgets, so the loop doesn't run.
+    let ended = if matches!(state.quit_with, spawn::QuitWith::Exited(_)) {
+        Ok(())
+    } else {
+        event_loop.run(None, &mut state, |state| {
+            state.after_frames();
+            let _ = state.display_handle.flush_clients();
+        })
+    };
     if let Err(err) = &ended {
         tracing::error!(%err, "the event loop failed; exiting");
     }

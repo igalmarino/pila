@@ -1996,7 +1996,11 @@ Key flows and invariants:
     on `SIGCHLD` (`reap_children`). Under `--quit-with-command`, `-c`'s command is known by its
     process id from its spawn (`spawn::QuitWith`, set before the reap that may follow at once);
     its exit, or a failure to start it (127), stops the loop, and `main` returns its status as
-    a shell gives it (`shell_status`) after the usual cleanup. Exit code 127 inspects command names (`missing_program::programs`)
+    a shell gives it (`shell_status`) after the usual cleanup. Started before the loop runs (no
+    bus to wait for), it may end or fail before it too: `run` forgets a `stop` made before it, so
+    `main` doesn't run the loop then. A child whose `try_wait` fails is gone with its status: if
+    it's the command, Pila quits with 1. The tests' `PILA_HEADLESS_SHELL` replaces `/bin/sh`
+    with one that isn't there, for a command that can't start. Exit code 127 inspects command names (`missing_program::programs`)
     on child `PATH` and sends a one-time notification (`notify_missing_programs`,
     `Pila::missing_programs`). Unmodified default `autostart` entries (`config::example_autostart`)
     missing from `PATH` are skipped silently at startup (`Pila::autostart_installed`; `-c` is not
