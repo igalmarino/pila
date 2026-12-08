@@ -94,7 +94,9 @@ Key flows and invariants:
     `loud` false) sends no "Config reloaded" notification, only errors and warnings: a theming
     tool rewrites them on its own. Notifications (`send_notification`, also logged) go over D-Bus via `Notifier::send`
     (`notifications.rs`) on a dedicated thread using `[environment]`'s `DBUS_SESSION_BUS_ADDRESS`
-    (or Pila's), logging once if no bus/daemon is present and retrying on later notifications.
+    (or Pila's), logging once if no bus/daemon is present and retrying on later notifications. A
+    reload's notification, good or bad, replaces the last reload's on screen (`Replace::ConfigReload`,
+    the daemon's `replaces_id`): a settings app saving at each change leaves one, not a pile.
   - *Applying changes:* `apply_config` updates keyboard (`set_xkb_config`, re-enabling Num Lock via
     `state::lock_num_lock` since a new keymap resets locks; a change of key repeat alone,
     `KeyboardConfig::same_keymap`, keeps the keymap and its locks and only changes the repeat), rules (`refresh_rule_props`),

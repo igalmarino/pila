@@ -226,6 +226,42 @@ fn an_error_stays_on_screen_longer_than_a_success() {
     assert_eq!(shown[1].expire_timeout, 10000, "{shown:#?}");
 }
 
+/// Each reload's notification replaces the one before (a settings app saves
+/// at each change: one notification on screen, not a pile), an error's too,
+/// so a fixed config's error goes away; other notifications don't.
+#[test]
+fn a_reload_notification_replaces_the_one_before() {
+    let bindings = "[bindings]\n\"Mod+F9\" = \"spawn surely-not-installed-xyz\"\n";
+    let bus = notifications::Bus::start();
+    let daemon = bus.notification_daemon();
+    let mut pila = TestPila::start_with(Options {
+        config: bindings.into(),
+        env: vec![bus.env()],
+        ..Default::default()
+    });
+    pila.wait_log("watching the config for changes");
+    pila.write_config(&format!("workspaces = 3\n{bindings}"));
+    let shown = daemon.wait_for(1);
+    assert_eq!(shown[0].replaces_id, 0, "{shown:#?}");
+    pila.write_config(&format!("workspaces = = 6\n{bindings}"));
+    let shown = daemon.wait_for(2);
+    assert_eq!(shown[1].summary, "Config not reloaded");
+    assert_eq!(shown[1].replaces_id, shown[0].id, "{shown:#?}");
+    pila.write_config(&format!("workspaces = 5\n{bindings}"));
+    let shown = daemon.wait_for(3);
+    assert_eq!(shown[2].summary, "Config reloaded");
+    assert_eq!(shown[2].replaces_id, shown[1].id, "{shown:#?}");
+    pila.combo("Super+F9");
+    let shown = daemon.wait_for(4);
+    assert!(
+        shown[3]
+            .summary
+            .contains("surely-not-installed-xyz isn't installed"),
+        "{shown:#?}"
+    );
+    assert_eq!(shown[3].replaces_id, 0, "{shown:#?}");
+}
+
 #[test]
 fn a_syntax_error_keeps_the_running_config() {
     let mut pila = TestPila::with_config("workspaces = 2\n");

@@ -1139,6 +1139,19 @@ fn a_subscriber_hears_the_config_fail_and_come_back() {
     events.wait("config", "fixed", |e| e["config"]["error"].is_null());
 }
 
+/// `config` names the file Pila reads (`--config` here), so a settings app
+/// edits the one in use.
+#[test]
+fn the_config_reply_names_the_file_in_use() {
+    let pila = TestPila::with_config("workspaces = 2\n");
+    let config = query(&pila, &["config"]);
+    assert_eq!(
+        config["config"]["path"],
+        pila.config_path.to_str().unwrap(),
+        "{config}"
+    );
+}
+
 /// A config that can't be read at startup is told the same way: Pila runs
 /// on the defaults.
 #[test]

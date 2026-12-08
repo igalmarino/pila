@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Added:** `pila msg config` names the config file Pila reads (`path`), so a program can edit
+  the file in use.
+
+- **Changed:** each "Config reloaded" notification (or "not reloaded", or "with a warning")
+  replaces the one before on screen rather than piling up.
+
 - **Fixed:** a screen share whose negotiated format held a malformed choice could crash Pila.
 
 - **Fixed:** showing the desktop left on screen a dialog whose window was minimized, and X11

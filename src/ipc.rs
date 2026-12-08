@@ -740,10 +740,16 @@ impl Pila {
         self.send_events_of(&[Kind::Config]);
     }
 
-    /// Whether the config file is in use (`error`: why not, `null` if it
-    /// is) and the warnings of the one in use.
+    /// The config file Pila reads (`path`; `null` without one, or for a
+    /// path that isn't UTF-8, which JSON can't carry), whether it's
+    /// in use (`error`: why not, `null` if it is) and the warnings of the one
+    /// in use.
     fn ipc_config(&self) -> Value {
-        json!({ "error": self.config_error, "warnings": self.config.warnings })
+        json!({
+            "path": self.config_path.as_deref().and_then(std::path::Path::to_str),
+            "error": self.config_error,
+            "warnings": self.config.warnings,
+        })
     }
 
     /// What's capturing changed (`capture_indicator.rs`): to its

@@ -22,6 +22,10 @@ pub struct Shown {
     pub summary: String,
     pub body: String,
     pub expire_timeout: i32,
+    /// The notification this one replaces (0: none).
+    pub replaces_id: u32,
+    /// The id the daemon gave it.
+    pub id: u32,
 }
 
 /// A private session bus, gone when dropped.
@@ -123,7 +127,7 @@ impl FakeDaemon {
     fn notify(
         &self,
         app_name: String,
-        _replaces_id: u32,
+        replaces_id: u32,
         _app_icon: String,
         summary: String,
         body: String,
@@ -132,12 +136,15 @@ impl FakeDaemon {
         expire_timeout: i32,
     ) -> u32 {
         let mut shown = self.shown.lock().unwrap();
+        let id = shown.len() as u32 + 1;
         shown.push(Shown {
             app_name,
             summary,
             body,
             expire_timeout,
+            replaces_id,
+            id,
         });
-        shown.len() as u32
+        id
     }
 }

@@ -46,7 +46,7 @@ use smithay::{
 };
 use tracing::{info, warn};
 
-use crate::{config::Config, Pila};
+use crate::{config::Config, notifications::Replace, Pila};
 
 /// How long after the first change to reload: the changes that come
 /// meanwhile go with it.
@@ -164,16 +164,16 @@ impl Pila {
                 info!("config reloaded");
                 if warnings.is_empty() {
                     if loud {
-                        self.notify(tr("Config reloaded"), "");
+                        self.notify_reload(tr("Config reloaded"), "", NOTICE_MS);
                     }
                 } else {
                     warn!(%warnings, "config warning");
-                    self.notify_error(tr("Config reloaded with a warning"), &warnings);
+                    self.notify_reload(tr("Config reloaded with a warning"), &warnings, ERROR_MS);
                 }
             }
             Err(err) => {
                 warn!(%err, "config not reloaded; keeping the running one");
-                self.notify_error(tr("Config not reloaded"), &err);
+                self.notify_reload(tr("Config not reloaded"), &err, ERROR_MS);
                 self.config_error = Some(err);
             }
         }
@@ -362,14 +362,16 @@ impl Pila {
         }
     }
 
-    /// A desktop notification that something went well: a glance is enough.
-    fn notify(&mut self, summary: &str, body: &str) {
-        self.send_notification(summary, body, NOTICE_MS);
+    /// A reload's desktop notification, in place of the last reload's (a
+    /// settings app saves at each change): `NOTICE_MS` for one that went
+    /// well, `ERROR_MS` for a problem.
+    fn notify_reload(&mut self, summary: &str, body: &str, milliseconds: u32) {
+        self.send_notification(summary, body, milliseconds, Some(Replace::ConfigReload));
     }
 
     /// A desktop notification of a problem, with time to read what it says.
     pub(crate) fn notify_error(&mut self, summary: &str, body: &str) {
-        self.send_notification(summary, body, ERROR_MS);
+        self.send_notification(summary, body, ERROR_MS, None);
     }
 
     /// The output config would leave no output on (each turned off, or the
@@ -391,10 +393,17 @@ impl Pila {
     /// such as mako (`notifications.rs`: the log says once if there isn't);
     /// also in the log. On the session bus Pila's programs get: an
     /// `[environment]` one first.
-    fn send_notification(&mut self, summary: &str, body: &str, milliseconds: u32) {
+    fn send_notification(
+        &mut self,
+        summary: &str,
+        body: &str,
+        milliseconds: u32,
+        replace: Option<Replace>,
+    ) {
         info!(summary, body, "notification");
         let bus = self.session_bus_address();
-        self.notifier.send(bus, summary, body, milliseconds);
+        self.notifier
+            .send(bus, summary, body, milliseconds, replace);
     }
 
     /// The session bus Pila's programs get, where their notification daemon

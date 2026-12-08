@@ -153,8 +153,10 @@ translucent). Values reflect the active config, falling back to defaults for omi
 for bars or launchers that want to match Pila's theme.
 
 **Config (`config`):**
-Whether the config file is the one in use, for a bar to show a broken config without depending on
-a notification daemon:
+Which file Pila reads and whether it's the one in use, for a bar to show a broken config without
+depending on a notification daemon, and for a settings app to edit the file in use:
+- `path`: the config file Pila reads (`--config`'s, else the default one), or `null` when its path
+  isn't UTF-8.
 - `error`: why it isn't, or `null` if it is. A file that couldn't be read at startup leaves Pila on
   the defaults; one that couldn't be reloaded leaves the running config in use. Both stay until the
   file is read again successfully.
