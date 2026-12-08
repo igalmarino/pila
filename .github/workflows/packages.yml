@@ -5,7 +5,7 @@
 # the Smithay fork is a git dependency). By hand (gh workflow run
 # packages.yml) it stops before attaching, and the packages are the run's
 # artifacts. Once attached, repos.yml puts them in the APT and DNF repositories.
-# nfpm is pinned by checksum, the actions by commit.
+# rustup-init and nfpm are pinned by checksum, the actions by commit.
 name: Packages
 
 on:
@@ -15,6 +15,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  RUSTUP_VERSION: 1.29.3
+  RUSTUP_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
   NFPM_VERSION: 2.48.0
   NFPM_SHA256: 6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750
 
@@ -57,8 +59,12 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Rust (rustup, stable)
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            | sh -s -- -y --profile minimal
+          curl --proto '=https' --tlsv1.2 -sSf -o rustup-init \
+            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
+          echo "$RUSTUP_SHA256  rustup-init" | sha256sum --check
+          chmod +x rustup-init
+          ./rustup-init -y --profile minimal
+          rm rustup-init
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: nfpm
         run: |
