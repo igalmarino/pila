@@ -700,6 +700,43 @@ fn a_warp_off_the_surface_with_a_stale_serial_or_while_locked_does_nothing() {
     unmoved(&mut pila, "locked");
 }
 
+/// A move the client asked for on its press keeps the pointer on its window
+/// until the pointer moves: a warp then would be that motion, dragging the
+/// window to where the client warps it. Refused while one of Pila's grabs
+/// has the pointer (a move, a resize, a menu: the others take the pointer's
+/// focus, and the enter's serial with it). A button held on its own surface
+/// (an app dragging, Blender wrapping the pointer) is no such grab: a warp
+/// then still goes.
+#[test]
+fn a_warp_during_a_move_does_nothing_but_one_with_a_button_held_goes() {
+    let mut pila = TestPila::with_config(TWO_WINDOWS);
+    let client = pila.client();
+    let (warp, serial) = pointer_on_a(&mut pila, &client);
+    let surface = client.surface(common::client::Window(0));
+    pila.press("left");
+    pila.wait("a click grab", |s| s["pointer"]["grab"] == "click");
+    client.wait_pressed();
+    let press = client.last_serial();
+    let seat = client.seat();
+    client.request(common::client::Window(0), |t| t._move(&seat, press));
+    pila.wait("a move", |s| s["pointer"]["grab"] == "move");
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
+    client.flush();
+    pila.stays("unmoved", std::time::Duration::from_millis(300), |s| {
+        pointer_at(s) == (120.0, 120.0) && rect(&window_in(s, "a").unwrap()["geometry"]).0 == 100
+    });
+    pila.release("left");
+    pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
+    pila.press("left");
+    pila.wait("a click grab", |s| s["pointer"]["grab"] == "click");
+    warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
+    client.flush();
+    pila.wait("the pointer where the client put it", |s| {
+        pointer_at(s) == (400.0, 250.0)
+    });
+    pila.release("left");
+}
+
 // --- Cursors --------------------------------------------------------------------
 
 #[test]

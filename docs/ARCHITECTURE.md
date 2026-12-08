@@ -2179,7 +2179,9 @@ Key flows and invariants:
   clears `Pila::input.constrained`.
 - **Pointer warp** (`pointer_warp.rs`, wp-pointer-warp-v1): a client moves the pointer within
   its own surface. Refused while locked, with a serial other than the pointer's latest enter,
-  unless the pointer is on that surface or a surface of its tree, and unless the place it asks
+  while one of Pila's grabs has the pointer (`grabs::pilas_grab`: a move a client asked for on
+  its press keeps the pointer on its window until it moves, and a warp would drag the window; a
+  button held on the surface, Smithay's click grab, is none), unless the pointer is on that surface or a surface of its tree, and unless the place it asks
   for is on that tree too (`surface_under`: never onto another client's surface or nothing).
   The move is `Pila::warp_pointer`'s (a binding's too): a constraint holding the pointer keeps
   it, clients get it as motion, and it isn't activity.

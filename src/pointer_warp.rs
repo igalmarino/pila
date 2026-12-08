@@ -50,6 +50,13 @@ impl Pila {
         if pointer.last_enter() != Some(serial) {
             return None;
         }
+        // Not while one of Pila's grabs has the pointer: a move a client
+        // asked for on its press keeps the pointer on its window until it
+        // moves, and the warp would drag the window. A button held on its
+        // surface (an app dragging) is no such grab.
+        if crate::grabs::pilas_grab(&pointer) {
+            return None;
+        }
         // The pointer is on `focused`, at `origin`: `surface` or a surface of
         // its tree.
         let (focused, origin) = self.surface_under(pointer.current_location())?;

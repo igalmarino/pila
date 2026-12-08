@@ -281,13 +281,7 @@ impl PointerConstraintsHandler for Pila {
         // pointer: the next motion after it activates it, as motions do. A
         // button held on the surface (Smithay's click grab: a browser locking
         // the pointer on a press) is no such grab.
-        let pilas_grab = pointer
-            .with_grab(|_, grab| {
-                grab.downcast_ref::<smithay::input::pointer::ClickGrab<Pila>>()
-                    .is_none()
-            })
-            .unwrap_or(false);
-        if pilas_grab {
+        if crate::grabs::pilas_grab(pointer) {
             return;
         }
         // Activate right away if the pointer is already over the surface.
