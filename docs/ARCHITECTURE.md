@@ -1666,7 +1666,8 @@ Key flows and invariants:
   the request waits for the share picker as an `Ask::Screenshot` (`portal_screenshot`), and
   what's picked is taken (`take_screenshot`: an output, a region, a window alone as screen captures
   draw it, or, with more than one output, every output's layout at once, at the largest output
-  scale, `screenshot_geometry`, each output's elements drawn at its place; `Source::AllOutputs`,
+  scale, `screenshot_geometry`, scaled down to `capture::MAX_SIDE` if the layout is wider, as a
+  window's capture, `capture::fit_max_side`; each output's elements drawn at its place; `Source::AllOutputs`,
   a button under the outputs, edges them all in the accent when it's selected). Never while
   locked. No pointer. Drawn offscreen and read back as RGBA (`Captures::read_back`, finished by
   `when_copied`), then encoded as a PNG and written on a thread into

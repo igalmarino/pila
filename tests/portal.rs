@@ -1751,6 +1751,48 @@ fn the_picker_shows_outputs_laid_out_far_apart() {
     assert_eq!(started.answer().0, 1, "cancelled");
 }
 
+/// Outputs laid out far apart make a screenshot of every output larger
+/// than a texture may be (`capture::MAX_SIDE`): it's taken scaled down to
+/// fit, its shape kept, rather than failing.
+#[test]
+fn a_screenshot_of_outputs_far_apart_is_scaled_down_to_fit() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "A:1280x800,B:1280x800",
+        "[[output]]\nname = \"B\"\nposition = [40000, 0]\n",
+    );
+    pila.wait("B far away", |s| {
+        s["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["name"] == "B" && o["geometry"]["x"] == 40000)
+    });
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", false, true);
+    let picker = wait_picker(&mut pila);
+    let all = picker["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|k| k == "all")
+        .expect("every output offered");
+    let (cx, cy) = tile_of(&picker, all);
+    pila.click_at(cx, cy);
+    pila.wait("every output selected", |s| {
+        s["share_picker"]["selected"] == all
+    });
+    pila.key("Return");
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let ((w, h), _) = screenshot_png(&uri.expect("its URI"));
+    assert!(w <= 16384 && h <= 16384, "{w}x{h}");
+    // 41280 x 800 at the most it may be.
+    assert_eq!(
+        (w, h),
+        (16384, (800.0 * 16384.0 / 41280.0_f64).round() as u32)
+    );
+}
+
 fn color_pick_open(state: &Value) -> bool {
     state["color_pick"]["open"] == true
 }

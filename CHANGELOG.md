@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a screenshot of every output failed when the outputs were laid out far apart; it's
+  taken scaled down to fit, as a window larger than the screen is.
+
 - **Fixed:** the share picker didn't show when outputs were laid out far apart, their tiles too
   small for their names.
 

@@ -262,6 +262,24 @@ pub(crate) struct Composited {
 /// size within `i32` arithmetic.
 pub(crate) const MAX_SIDE: i32 = 16384;
 
+/// The size in pixels of `logical` at `scale`, and that scale, or both
+/// scaled down for its longest side to be `MAX_SIDE`, its shape kept: a
+/// capture larger than a texture may be.
+pub(crate) fn fit_max_side(
+    logical: Size<f64, Logical>,
+    mut scale: Scale<f64>,
+) -> (Size<i32, Physical>, Scale<f64>) {
+    let mut size: Size<i32, Physical> = logical.to_physical(scale).to_i32_round();
+    let longest = size.w.max(size.h);
+    if longest > MAX_SIDE {
+        scale = Scale::from(scale.x * f64::from(MAX_SIDE) / f64::from(longest));
+        size = logical.to_physical(scale).to_i32_round();
+        size.w = size.w.clamp(1, MAX_SIDE);
+        size.h = size.h.clamp(1, MAX_SIDE);
+    }
+    (size, scale)
+}
+
 /// How many sizes of offscreen textures `Captures` keeps: an output and a
 /// window or two captured at once.
 const MAX_SHM_TEXTURES: usize = 4;
@@ -651,19 +669,9 @@ impl Pila {
             }
             Target::Toplevel(identifier) => {
                 let window = self.window_for_identifier(identifier)?;
-                let mut scale = self.window_capture_scale(&window, last.map(|(_, scale)| scale));
-                let logical = window.geometry().size.to_f64();
-                let mut size: Size<i32, Physical> = logical.to_physical(scale).to_i32_round();
-                // A window may be larger than a texture can be: scaled
-                // down to fit, its shape kept.
-                let longest = size.w.max(size.h);
-                if longest > MAX_SIDE {
-                    scale = Scale::from(scale.x * f64::from(MAX_SIDE) / f64::from(longest));
-                    size = logical.to_physical(scale).to_i32_round();
-                    size.w = size.w.clamp(1, MAX_SIDE);
-                    size.h = size.h.clamp(1, MAX_SIDE);
-                }
-                Some((size, scale))
+                let scale = self.window_capture_scale(&window, last.map(|(_, scale)| scale));
+                // A window may be larger than a texture can be.
+                Some(fit_max_side(window.geometry().size.to_f64(), scale))
             }
             Target::Gone => None,
         }

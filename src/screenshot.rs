@@ -210,10 +210,11 @@ impl Pila {
             .map(|(geo, _)| *geo)
             .reduce(|a, b| a.merge(b))?;
         let scale = outputs.iter().map(|(_, scale)| scale.x).fold(1.0, f64::max);
-        let scale = Scale::from(scale);
-        Some((
-            bounds.size.to_f64().to_physical(scale).to_i32_round(),
-            scale,
+        // Outputs laid out far apart may make it larger than a texture can
+        // be.
+        Some(crate::capture::fit_max_side(
+            bounds.size.to_f64(),
+            Scale::from(scale),
         ))
     }
 }
