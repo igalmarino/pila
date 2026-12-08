@@ -442,6 +442,10 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
             });
             headless::init_headless(&mut state, &specs)?;
             test_control::init(&mut state)?;
+            // The tests' shell that can't start, for a command that can't.
+            if let Some(shell) = std::env::var_os("PILA_HEADLESS_SHELL") {
+                state.shell = shell;
+            }
         }
     }
 

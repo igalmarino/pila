@@ -376,10 +376,7 @@ impl Pila {
     /// reaped, and one that can't start quits at once (as a shell's 127).
     fn spawn_as(&mut self, command: &str, quits: bool) {
         info!(command, "spawning");
-        // The tests' `PILA_HEADLESS_SHELL`: one that isn't there, for a
-        // command that can't start.
-        let shell = std::env::var_os("PILA_HEADLESS_SHELL").unwrap_or_else(|| "/bin/sh".into());
-        let mut cmd = Command::new(shell);
+        let mut cmd = Command::new(&self.shell);
         cmd.arg("-c").arg(self.with_tool_configs(command));
         self.session_env(&mut cmd);
         // The output under the pointer, for commands that act on "this

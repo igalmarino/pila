@@ -103,6 +103,9 @@ pub struct Pila {
     pub children: Vec<(std::process::Child, Option<String>)>,
     /// `--quit-with-command`: where `-c`'s command is (`spawn::QuitWith`).
     pub quit_with: crate::spawn::QuitWith,
+    /// The shell commands run in: `/bin/sh`, but for the headless tests'
+    /// `PILA_HEADLESS_SHELL` (`main.rs`), one that isn't there.
+    pub shell: std::ffi::OsString,
     /// Programs that commands needed and weren't installed, each told once
     /// (`missing_program.rs`).
     pub missing_programs: std::collections::HashSet<String>,
@@ -611,6 +614,7 @@ impl Pila {
             startup_waits: 0,
             children: Vec::new(),
             quit_with: crate::spawn::QuitWith::Nothing,
+            shell: "/bin/sh".into(),
             missing_programs: Default::default(),
             tool_configs_dir: Default::default(),
             notifier: Default::default(),
