@@ -1709,6 +1709,31 @@ fn pages_rebuilt_only_for_their_own_changes() {
     assert!(switch.root().is_some(), "built again for its own switch");
 }
 
+/// A program's permission removed with a double click: it alone goes, not
+/// the next one too (the page is built again only after the click).
+fn rules_permission_removed_once() {
+    let page = Shown::page(
+        "rules",
+        "[[permission]]\nexecutable = \"/usr/bin/first\"\naccess = \"allow\"\n\n\
+         [[permission]]\nexecutable = \"/usr/bin/second\"\naccess = \"deny\"\n",
+    );
+    let root = page.root();
+    let first: adw::ActionRow = row(&root, "/usr/bin/first");
+    let trash = find_button(first.upcast_ref(), "Remove");
+    // A click as GTK gives it: none to an insensitive button.
+    for _ in 0..2 {
+        if trash.is_sensitive() {
+            trash.emit_clicked();
+        }
+    }
+    page.wait_file("the first gone", |d| {
+        d.get("permission")
+            .and_then(|p| p.as_array_of_tables())
+            .is_some_and(|p| p.len() == 1)
+    });
+    assert!(page.text().contains("/usr/bin/second"), "{}", page.text());
+}
+
 /// Whether `window` is closed: not among GTK's windows any more (it stays
 /// alive while the test holds it).
 fn closed(window: &adw::Window) -> bool {
@@ -2094,6 +2119,10 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "rules_permission_removed_once",
+        rules_permission_removed_once,
+    ),
     (
         "displays_countdown_after_a_quick_second_change",
         displays_countdown_after_a_quick_second_change,

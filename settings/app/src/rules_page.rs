@@ -347,7 +347,8 @@ impl View {
         content.add(&remove_group);
         {
             let (store, dialog) = (self.store.clone(), dialog.clone());
-            remove.connect_clicked(move |_| {
+            remove.connect_clicked(move |button| {
+                button.set_sensitive(false);
                 store.remove_from_array(name, index);
                 dialog.close();
             });
@@ -451,7 +452,12 @@ impl View {
             remove.add_css_class("flat");
             remove.set_valign(gtk::Align::Center);
             let store = self.store.clone();
-            remove.connect_clicked(move |_| store.remove_from_array(name, index));
+            // Once: the page is built again after, and a second click before
+            // it would take out the next one, now at `index`.
+            remove.connect_clicked(move |button| {
+                button.set_sensitive(false);
+                store.remove_from_array(name, index);
+            });
             row.add_suffix(&remove);
             group.add(&row);
         }
