@@ -1520,6 +1520,10 @@ fn rules_from_an_include() {
     page.wait_file("its app id", |d| {
         says(d, &["window-rule", "[1]", "app-id"], "\"mpv\"")
     });
+    // Cleared, it matches on the app id no longer: taken out, not "".
+    entry.set_text("");
+    entry.emit_activate();
+    page.wait_file("no app id", |d| lacks(d, &["window-rule", "[1]", "app-id"]));
     let monitor: adw::ComboRow = row(edit.upcast_ref(), "Open on monitor");
     pick(&monitor, "Not changed by the rule");
     page.wait_file("on no monitor", |d| {

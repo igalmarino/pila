@@ -244,7 +244,7 @@ fn editor(store: &Rc<Store>, path: &[&str], key: &'static Key) -> Editor {
             animation_editor(Config::default_value(path).and_then(Value::as_integer))
         }
         Kind::Text if path == ["cursor", "theme"] => cursor_theme_editor(store),
-        Kind::Text => text_editor(),
+        Kind::Text => text_editor(in_rule(path)),
     }
 }
 
@@ -685,7 +685,9 @@ fn cursor_theme_editor(store: &Store) -> Editor {
 }
 
 /// Any other string: typed, applied with Enter or when the entry is left.
-fn text_editor() -> Editor {
+/// With `empty_unsets` (a rule's), cleared takes the key out rather than
+/// setting "" (which a rule would match, or Pila refuse).
+fn text_editor(empty_unsets: bool) -> Editor {
     let row = adw::ActionRow::new();
     let entry = gtk::Entry::new();
     entry.set_valign(gtk::Align::Center);
@@ -702,14 +704,18 @@ fn text_editor() -> Editor {
                 entry.set_text(text);
             }
         }),
-        connect: Box::new(move |set, _| {
+        connect: Box::new(move |set, unset| {
             let apply = {
                 let entry = entry.clone();
                 move || {
                     let text = entry.text().to_string();
                     if *shown.borrow() != text {
                         *shown.borrow_mut() = text.clone();
-                        set(Value::from(text));
+                        if empty_unsets && text.is_empty() {
+                            unset();
+                        } else {
+                            set(Value::from(text));
+                        }
                     }
                 }
             };
