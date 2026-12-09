@@ -103,8 +103,15 @@ pub fn read_keyed<T: serde::de::DeserializeOwned + Default>(
     let Some(path) = path(name) else {
         return T::default();
     };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return T::default();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        // None saved yet.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return T::default(),
+        // Unreadable: started from nothing, and the next save replaces it.
+        Err(err) => {
+            warn!(%err, path = %path.display(), "can't read {what}");
+            return T::default();
+        }
     };
     parse_keyed(&text, key).unwrap_or_else(|err| {
         warn!(%err, path = %path.display(), "can't read {what}");
@@ -138,6 +145,16 @@ pub fn path(name: &str) -> Option<PathBuf> {
     Some(state.join("pila").join(name))
 }
 
+/// Make `dir` and what's missing above it, the user's alone (the names of
+/// the files in it say what was shared, and with whom).
+pub fn make_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+}
+
 /// Write `text` to `path` whole or not at all, readable by the user alone.
 /// Through a temporary file of its own (by process and write: two Pilas
 /// can share the state directory, a TTY run beside the login session),
@@ -145,7 +162,7 @@ pub fn path(name: &str) -> Option<PathBuf> {
 pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        make_dir(dir)?;
     }
     let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temporary = path.with_extension(format!("json.{}.{write}.tmp", std::process::id()));
@@ -314,6 +331,21 @@ mod tests {
         let kept = std::fs::read_to_string(&path).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(texts.contains(&kept), "a mix of writes");
+    }
+
+    /// The state directory, made by the first write, is the user's alone:
+    /// its files' names say what was shared and with whom.
+    #[test]
+    fn the_state_directory_is_the_users_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pila-state-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir.join("pila").join("grants.json"), "{}").unwrap();
+        for made in [dir.clone(), dir.join("pila")] {
+            let mode = std::fs::metadata(&made).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "{}", made.display());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The temporary files of a Pila that died between a write and its

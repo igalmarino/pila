@@ -179,7 +179,7 @@ fn take_sessions_lock(path: &Path) -> std::io::Result<Option<std::fs::File>> {
         io::Errno,
     };
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        crate::state_file::make_dir(dir)?;
     }
     let file = std::fs::OpenOptions::new()
         .write(true)
