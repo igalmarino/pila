@@ -32,8 +32,9 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
      Confirm it passes.
    - Its completion triggers `repos.yml`, which rebuilds and verifies the APT and DNF repositories
      (its `verify` jobs retry while GitHub Pages' cache refreshes). Confirm it passes too.
-4. **AUR `pkgver` bump (`pila-git: pkgver for vX`):** Update `PKGBUILD` and `.SRCINFO` of both
-   `pila-git` and `pila-settings-git` (the same `pkgver`). Compute
+4. **AUR `pkgver` bump (`pila-git: pkgver for vX`):** Update `PKGBUILD` and `.SRCINFO` of
+   `pila-git`, `pila-settings-git` and `pila-desktop` (the same `pkgver`, `pkgrel=1`;
+   `pila-desktop` keeps `epoch=1`: `packaging::the_aur_packages_have_one_version`). Compute
    `pkgver` as `X.r<commits>.g<7-char-hash>` using the commit (`vX^{commit}`), **not** the
    annotated tag object (`git rev-list --count <sha>`).
 5. **AUR publish approval:** Pushing the `pkgver` commit starts `aur.yml`, which pauses for manual
@@ -64,7 +65,8 @@ with `readelf -d settings/target/release/pila-settings`.
 programs the default bindings run: media, brightness, screenshots), keeping `pila` itself compositor-only. When a default tool changes, update all four places
 together:
 
-1. `packaging/aur/pila-desktop/PKGBUILD` (also bump its `pkgver`)
+1. `packaging/aur/pila-desktop/PKGBUILD` (its `pkgver` is the release's: between releases, bump
+   `pkgrel`)
 2. `packaging/nfpm-desktop.yaml` (built and install-tested by `packages.yml` using the release
    version)
 3. `flake.nix`'s `pila-desktop` package (built by `compat.yml`)

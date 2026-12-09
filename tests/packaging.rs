@@ -2,7 +2,7 @@
 //! the AUR's `PKGBUILD`, nfpm's `.deb` and `.rpm`, `flake.nix` and the
 //! commands of `docs/INSTALL.md` (the `release` skill: "update all four
 //! places together"); `pila-settings`' files are `scripts/install`'s in each
-//! of its packages, and its version is Pila's.
+//! of its packages, and its version is Pila's; the AUR packages share one.
 
 use std::collections::BTreeSet;
 
@@ -175,4 +175,32 @@ fn the_settings_app_has_pilas_version() {
             .to_string()
     };
     assert_eq!(version("settings/Cargo.toml"), version("Cargo.toml"));
+}
+
+/// The AUR packages carry one version, `pila-git`'s, set at each release:
+/// `pila-desktop` (epoch 1, as its versions were 1 to 3 before, which pacman
+/// takes as newer than 0.x) and `pila-settings-git` too, in the `PKGBUILD`
+/// and the `.SRCINFO` alike.
+#[test]
+fn the_aur_packages_have_one_version() {
+    let field = |text: &str, name: &str| {
+        text.lines()
+            .find_map(|line| {
+                let (key, value) = line.trim().split_once('=')?;
+                (key.trim() == name).then(|| value.trim().to_string())
+            })
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let version = |dir: &str| {
+        let pkgbuild = read(&format!("packaging/aur/{dir}/PKGBUILD"));
+        let srcinfo = read(&format!("packaging/aur/{dir}/.SRCINFO"));
+        let pkgver = field(&pkgbuild, "pkgver");
+        assert_eq!(field(&srcinfo, "pkgver"), pkgver, "{dir}: .SRCINFO");
+        pkgver
+    };
+    let pila = version("pila-git");
+    assert_eq!(version("pila-settings-git"), pila, "pila-settings-git");
+    assert_eq!(version("pila-desktop"), pila, "pila-desktop");
+    let desktop = read("packaging/aur/pila-desktop/PKGBUILD");
+    assert_eq!(field(&desktop, "epoch"), "1", "pila-desktop's epoch");
 }
