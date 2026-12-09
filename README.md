@@ -89,7 +89,7 @@ The people who have tested Pila so far, and what their reports changed, are list
 
 - [User manual](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md) (also `man pila`):
   using and configuring Pila, by hand or with its
-  [settings app](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md#the-settings-app).
+  [settings app](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md#the-settings-app) (a preview).
 - [`config.example.toml`](https://github.com/igalmarino/pila/blob/main/config.example.toml): every
   configuration option and the default keybindings.
 - [What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md): full

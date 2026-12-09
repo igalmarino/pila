@@ -764,6 +764,9 @@ libadwaita, in English, Spanish or Simplified Chinese as the locale asks. It com
 `pila-settings` package (`pila-settings-git` in the AUR), which `pila-desktop` pulls in;
 `scripts/install` builds and installs it where GTK 4 and libadwaita's development files are.
 
+It's a **preview** in 0.13.0: Pila checks everything it writes before it's saved, but some of its
+pages are tested less than Pila itself. Keep a copy of your config, and report what goes wrong.
+
 It edits the file Pila reads (`pila msg config` names it; `--config FILE` for another) in place:
 comments, the order of sections and `include` lines stay as they are. Each change is checked with
 `pila --check-config` before it's written, and Pila's live reload applies it; a change Pila refuses

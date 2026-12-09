@@ -19,7 +19,9 @@
   `pila --check-config` takes it; Pila's live reload applies it. In English, Spanish and
   Simplified Chinese. A package of its own (`pila-settings`, `pila-settings-git` in the AUR, the
   flake's `pila-settings`), which `pila-desktop` now pulls in; `scripts/install` builds it where
-  GTK 4 and libadwaita are.
+  GTK 4 and libadwaita are. **A preview:** what it writes is checked by Pila before it's saved,
+  but its Displays, Rules and Keyboard pages have no tests of their own yet; keep a copy of your
+  config, and report what goes wrong.
 
 - **Added:** `pila msg config` names the config file Pila reads (`path`), so a program can edit
   the file in use.
