@@ -2556,6 +2556,24 @@ Key flows and invariants:
   `send_colors_event` (`ipc_colors`, `hex`) fires on `apply_config` color changes, and
   `send_switch_events` runs at the end of the loop iteration the switch changed in, frame or not
   (`after_frames`).
+- **Settings app** (`settings/`, its own cargo workspace; how to work in it: `settings/CLAUDE.md`):
+  `pila-settings`, GTK 4 and libadwaita, edits the config file Pila reads (`pila msg config`'s
+  `path`, else `--config`'s) in place, as `toml_edit` (`document.rs`: comments and order kept,
+  arrays of tables reached by place, `document::at`). Each change is applied to the one `Config`
+  of `store.rs` and saved `SAVE_AFTER` (0.4 s) after the last, on a thread: `save::check` writes a
+  temporary file beside the config (its `include`s resolve the same), runs `pila --check-config`
+  on it and renames it over the config only if Pila takes it; Pila's live reload then applies it,
+  its notification replacing the one before (`notifications.rs`, `replaces_id`). What Pila
+  refuses stays unsaved, with Pila's reason and an undo. Defaults are the example's, embedded
+  (`document::EXAMPLE`); where a value comes from (`Source`: the file, an included one, the
+  default) is shown on its row. The Displays page reads the outputs as a wlr-output-management
+  client (`outputs::watch`, a thread, snapshots to the main loop) and writes `[[output]]`
+  sections named as Pila matches them (`Monitor::section_name`), positions from the layout's
+  top-left (`from_origin`, as Pila places them); a risky change is kept only once confirmed
+  (15 s). The Shortcuts page merges the bindings as Pila does (`bindings::effective`, with
+  `bindings::same_keys` for spellings of the same keys) and writes the least it can
+  (`bindings::Change`); taking keys, the window holds keyboard-shortcuts-inhibit, which Pila
+  grants. Nothing in Pila depends on the app.
 - **Maximize/fullscreen** (`fill.rs`): the state lives in the toplevel's *pending* xdg state
   (`fill_state` reads it). `set_fill_state` is the single entry point; it stores the pre-fill geometry in
   the window's user data (`RestoreGeometry`: its place and the size it was last asked for,

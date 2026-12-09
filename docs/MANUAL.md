@@ -12,8 +12,9 @@ traditional desktop. Pila handles windows, title bars, shadows, the window switc
 monitors, and input devices. Everything else (the bar, launcher, notifications, wallpaper, and lock
 screen) is handled by separate Wayland programs (`waybar`, `fuzzel`, `mako`, `swaybg`, `swayidle`,
 and `swaylock` by default when installed). The `pila-desktop` package installs all of these
-together, while `pila` installs only the compositor. Full layer-shell desktop shells work too, and
-[Noctalia](#building-your-desktop) has a preset of its own.
+together with Pila's [settings app](#the-settings-app), while `pila` installs only the compositor.
+Full layer-shell desktop shells work too, and [Noctalia](#building-your-desktop) has a preset of its
+own.
 
 This manual covers daily usage and configuration. For a full list of options, see
 [`config.example.toml`](https://github.com/igalmarino/pila/blob/main/config.example.toml) (also
@@ -31,6 +32,7 @@ installation instructions, see
 - [Input methods (Chinese, Japanese, Korean, ...)](#input-methods-chinese-japanese-korean-)
 - [Language](#language)
 - [The configuration file](#the-configuration-file)
+- [The settings app](#the-settings-app)
 - [Building your desktop](#building-your-desktop)
 - [Screenshots and screen sharing](#screenshots-and-screen-sharing)
 - [Portals, polkit, and the keyring](#portals-polkit-and-the-keyring)
@@ -754,6 +756,42 @@ Overview, workspaces, and monitors:
   there along with it, as in `"Mod+Ctrl+2" = "move-to-workspace 2 follow"`.
 - `focus-output <next|prev>`: move the pointer and focus to the next or previous monitor.
 - `move-to-output <next|prev>`: move the focused window to the next or previous monitor.
+
+## The settings app
+
+`pila-settings` (**Pila Settings** in a launcher) changes Pila's config file in a window: GTK 4 and
+libadwaita, in English, Spanish or Simplified Chinese as the locale asks. It comes in the
+`pila-settings` package (`pila-settings-git` in the AUR), which `pila-desktop` pulls in;
+`scripts/install` builds and installs it where GTK 4 and libadwaita's development files are.
+
+It edits the file Pila reads (`pila msg config` names it; `--config FILE` for another) in place:
+comments, the order of sections and `include` lines stay as they are. Each change is checked with
+`pila --check-config` before it's written, and Pila's live reload applies it; a change Pila refuses
+isn't saved, and the window says why. "Back to the default" on a row takes the key out of the
+file, so the default applies again and follows future defaults. A value an included file sets
+says so; changing it writes your config file's own value, which wins.
+
+- **Looks:** colors, corners, gaps, title bar buttons, workspaces, shadows, animations, the pointer
+  and the overview's hot corner.
+- **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start), the
+  options to switch between them and for Caps Lock and Compose, key repeat, Num Lock, and the
+  touchpad, mouse and trackpoint (bare metal only, as for the config).
+- **Displays:** each monitor connected: resolution and refresh rate, scale, rotation, variable
+  refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place.
+  The app writes an `[[output]]` section for the monitor (by make, model and serial number, so it
+  follows the monitor to another port; by connector without a serial). A change of resolution,
+  scale or rotation, or a monitor turned off, goes back after 15 seconds unless you keep it.
+  Nested, Pila's window is one monitor whose scale alone applies.
+- **Shortcuts:** every binding in effect (the defaults, an included file's, your own), said in
+  words. Change one's keys by pressing them (Pila's own shortcuts too, while the dialog listens),
+  its action, or the command it runs; remove one, turn a default back on, or add one. A default
+  removed is written as `"none"`. The touchpad's swipes are at the end.
+- **Rules:** [window rules](#window-and-layer-rules) (a new one starts from the app id of an open
+  window), rules for bars, launchers and notifications, and which programs may capture the screen
+  (`[permissions]`, `[[permission]]`).
+
+Keys the app has no row for (`autostart`, `[environment]`, `[xwayland]`, ...) stay in the file as
+they are: edit those in a text editor, as before. `man pila-settings` lists its options.
 
 ## Building your desktop
 

@@ -58,6 +58,13 @@ Package names on common distros (names may vary slightly between releases):
 | Void | `libseat-devel libinput-devel eudev-libudev-devel libgbm-devel libxkbcommon-devel pipewire-devel clang mesa xorg-server-xwayland pkg-config` |
 | Alpine | `libseat-dev libinput-dev eudev-dev mesa-dev libxkbcommon-dev pipewire-dev clang-dev xwayland pkgconf` |
 
+The settings app, [`pila-settings`](MANUAL.md#the-settings-app) (`settings/`, a cargo workspace of
+its own), needs **Rust 1.92 or newer** and GTK 4 (4.10 or newer) and libadwaita (1.5 or newer)
+with their development files: `gtk4 libadwaita` on Arch, `libgtk-4-dev libadwaita-1-dev` on
+Debian and Ubuntu, `gtk4-devel libadwaita-devel` on Fedora. Build it with
+`cargo build --release --manifest-path settings/Cargo.toml`; `scripts/install` builds it when
+they're there, and installs Pila alone otherwise.
+
 Build with `cargo build --release`, or run `scripts/install` to build and install everything.
 For a build without network access (a distro's build system), each release has
 `pila-<version>-vendor.tar.xz`: extracted in the source tree, it holds every crate and the
@@ -68,8 +75,9 @@ For a build without network access (a distro's build system), each release has
 ## Debian, Ubuntu, and Fedora
 
 Signed x86_64 repositories are available for **Ubuntu 24.04+**, **Debian 13+**, and
-**Fedora 44+**. Add the repository once and install either `pila-desktop` (Pila plus the
-[default session tools](#packages-for-a-full-session)) or `pila` (the compositor only). Updates
+**Fedora 44+**. Add the repository once and install either `pila-desktop` (Pila, its settings app
+and the [default session tools](#packages-for-a-full-session)) or `pila` (the compositor only;
+`pila-settings` adds the [settings app](MANUAL.md#the-settings-app)). Updates
 then arrive through normal `apt upgrade` or `dnf upgrade`.
 
 **Debian and Ubuntu:**
@@ -113,8 +121,9 @@ nix run github:igalmarino/pila                             # try nested or from 
 nix profile install github:igalmarino/pila#pila-desktop    # or: github:igalmarino/pila
 ```
 
-`pila-desktop` includes Pila and the [default session tools](#packages-for-a-full-session);
-`pila` (the default output) provides only the compositor.
+`pila-desktop` includes Pila, its settings app and the
+[default session tools](#packages-for-a-full-session); `pila` (the default output) provides only
+the compositor, and `pila-settings` the [settings app](MANUAL.md#the-settings-app).
 
 To configure Pila as a NixOS login session, add the flake input
 (`inputs.pila.url = "github:igalmarino/pila";`) and add the following to your NixOS configuration:
@@ -161,9 +170,11 @@ less PKGBUILD    # review before building
 makepkg -si
 ```
 
-That installs the compositor alone. [`pila-desktop`](https://aur.archlinux.org/packages/pila-desktop)
-pulls in the [default session tools](#packages-for-a-full-session) from the official Arch repos. Repeat
-the steps above for `pila-desktop`, or use an AUR helper (`yay -S pila-git pila-desktop`).
+That installs the compositor alone. [`pila-settings-git`](https://aur.archlinux.org/packages/pila-settings-git)
+builds Pila's [settings app](MANUAL.md#the-settings-app) from the same commit, and
+[`pila-desktop`](https://aur.archlinux.org/packages/pila-desktop) pulls it in with the
+[default session tools](#packages-for-a-full-session) from the official Arch repos. Repeat the
+steps above for each, or use an AUR helper (`yay -S pila-git pila-settings-git pila-desktop`).
 
 To update later, run `git pull && makepkg -si`. You can also build directly from
 `packaging/aur/pila-git` in a source checkout. If you previously installed Pila manually with
@@ -240,8 +251,9 @@ TTYs with `Ctrl+Alt+F1..F12` and quit with `Mod+Shift+E`.
 
 Pila is just a compositor. Its default configuration launches standard Wayland tools and quietly
 skips any that aren't installed, so you only need to install the ones you want. The `pila-desktop`
-metapackage (APT, DNF, AUR, Nix flake) installs all of them together and owns no files of its own,
-so removing `pila-desktop` or swapping out individual tools won't disturb Pila.
+metapackage (APT, DNF, AUR, Nix flake) installs all of them together, with Pila's
+[settings app](MANUAL.md#the-settings-app) (`pila-settings`), and owns no files of its own, so
+removing `pila-desktop` or swapping out individual tools won't disturb Pila.
 
 Default tools (package names are similar across most distros):
 

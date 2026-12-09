@@ -62,6 +62,12 @@ marks (`i18n::tr`, `i18n::tr_with`, `i18n::tr_later` on a literal), written agai
   nested): short labels go wrong easily out of context.
   Reviewers are credited in [`docs/TESTERS.md`](docs/TESTERS.md).
 
+The settings app has catalogs of its own, `settings/po/<language>.po`, from
+`settings/po/pila-settings.pot` (written with `PILA_UPDATE_POT=1 cargo test --manifest-path
+settings/Cargo.toml -p pila-settings i18n`; its `CATALOGS` is in `settings/app/src/i18n.rs`). The
+same rules hold, but a catalog there translates every text (a test fails otherwise), and its
+context is the app's window: `LANG=<language>.UTF-8 settings/target/debug/pila-settings`.
+
 ## Compatibility
 
 Config keys, actions and `pila msg` requests and fields can change when a better design calls for

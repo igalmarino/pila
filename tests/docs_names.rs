@@ -49,7 +49,15 @@ fn quoted(text: &str) -> Vec<&str> {
 fn the_docs_name_only_code_that_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut sources = Vec::new();
-    for dir in ["src", "tests", "fuzz/fuzz_targets"] {
+    // The settings app's too (settings/CLAUDE.md, ARCHITECTURE.md's section).
+    for dir in [
+        "src",
+        "tests",
+        "fuzz/fuzz_targets",
+        "settings/app/src",
+        "settings/model/src",
+        "settings/model/tests",
+    ] {
         files_under(&root.join(dir), &mut sources);
     }
     sources.push(root.join("build.rs"));
@@ -78,7 +86,11 @@ fn the_docs_name_only_code_that_exists() {
         .collect();
     let mut modules: HashSet<String> = sources
         .iter()
-        .filter(|p| p.starts_with(root.join("src")))
+        .filter(|p| {
+            p.starts_with(root.join("src"))
+                || p.starts_with(root.join("settings/app/src"))
+                || p.starts_with(root.join("settings/model/src"))
+        })
         .filter_map(|p| p.file_stem()?.to_str().map(str::to_string))
         .filter(|m| m != "mod" && m != "lib" && m != "main")
         .collect();
@@ -91,6 +103,7 @@ fn the_docs_name_only_code_that_exists() {
         "CLAUDE.md",
         "tests/CLAUDE.md",
         "scripts/CLAUDE.md",
+        "settings/CLAUDE.md",
         "CONTRIBUTING.md",
     ]
     .iter()

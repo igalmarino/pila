@@ -43,12 +43,13 @@ ever need to exit from a TTY session.
 
 ## Install
 
-`pila-desktop` installs Pila together with the default desktop tools. `pila` installs only the
-compositor.
+`pila-desktop` installs Pila together with its settings app and the default desktop tools. `pila`
+installs only the compositor.
 
 - **Debian, Ubuntu, Fedora:** Signed APT and DNF repositories
   ([setup](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#debian-ubuntu-and-fedora)).
-- **Arch Linux:** [`pila-git`](https://aur.archlinux.org/packages/pila-git) and
+- **Arch Linux:** [`pila-git`](https://aur.archlinux.org/packages/pila-git),
+  [`pila-settings-git`](https://aur.archlinux.org/packages/pila-settings-git) and
   [`pila-desktop`](https://aur.archlinux.org/packages/pila-desktop) in the AUR.
 - **Nix and NixOS:** `nix run github:igalmarino/pila`, or configure it as a login session.
 - **From source:** `scripts/install`.
@@ -87,7 +88,8 @@ The people who have tested Pila so far, and what their reports changed, are list
 ## Documentation
 
 - [User manual](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md) (also `man pila`):
-  using and configuring Pila.
+  using and configuring Pila, by hand or with its
+  [settings app](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md#the-settings-app).
 - [`config.example.toml`](https://github.com/igalmarino/pila/blob/main/config.example.toml): every
   configuration option and the default keybindings.
 - [What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md): full

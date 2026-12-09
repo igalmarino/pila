@@ -1,0 +1,61 @@
+# pila-settings
+
+Pila's settings app: GTK 4 and libadwaita (gtk4-rs with `v4_10`, libadwaita-rs with `v1_5`: the
+oldest the packages' distros have, Ubuntu 24.04's; no newer API), editing the user's config file in
+place. The one desktop program Pila ships of its own (CLAUDE.md, "Commands"). A cargo workspace of
+its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the compositor's build:
+
+- `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
+  page shows: kind, range, label, page), `document.rs` (the file as `toml_edit`, with what an
+  `include` and the example set: `Config::get` says where a value comes from), `save.rs`,
+  `ipc.rs`, `xkb.rs`, `cursors.rs`, `outputs.rs` (wlr-output-management, as a client),
+  `actions.rs`, `bindings.rs`.
+- `app/` (`pila-settings`): `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row
+  per kind of key), a module per page (`pages.rs` for Looks and the pointing devices,
+  `keyboard_page.rs`, `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`), `i18n.rs`.
+
+It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is
+`pila --check-config`, `pila msg` (the config's `path`, `windows`, `subscribe config`) and the
+protocols Pila serves, held by tests against Pila itself.
+
+## Commands
+
+```sh
+cargo build                                   # at the root first: the tests run its pila
+cargo fmt --check --manifest-path settings/Cargo.toml
+cargo clippy --all-targets --manifest-path settings/Cargo.toml -- -D warnings
+cargo test --manifest-path settings/Cargo.toml
+cargo build --manifest-path settings/Cargo.toml && cargo run -- -c settings/target/debug/pila-settings
+```
+
+The dev container needs libadwaita (`.devcontainer/Dockerfile`; `scripts/dev rebuild`). The tests
+take `pila` from `PILA_BIN`, else the root's `target/debug/pila`. `scripts/apps settings` drives
+its window with real input on a headless Pila (CI's *Real apps* job); a page's looks stay with the
+user: screenshots of it on a headless Pila (grim) first, then the user runs it in the session.
+
+## Rules
+
+- **No defaults of its own:** a value the file leaves out is the example's
+  (`document::EXAMPLE`, `config.example.toml` embedded), as for Pila; a row's "back to the
+  default" takes the key out of the file (`Store::reset`), and a shortcut set back to what the
+  default does loses its line (`bindings::Change`).
+- **Pila decides:** every change is written only once `pila --check-config` takes the whole file
+  (`save::check`, a temporary file beside it, then `rename`); what it refuses stays unsaved and
+  shown. Nothing reimplements Pila's validation.
+- **Contract tests** (`model/tests/contract.rs`): every key Pila takes is in `schema.rs` or listed
+  as left to the file; every value a row offers is taken and one step past it refused; every
+  action offered is one; the same combos are the same keys; every layout and option offered makes
+  a keymap. A key, action or range added to Pila fails here until the app has it.
+  `model/tests/outputs.rs` checks the `[[output]]` the app writes is the one a headless Pila
+  applies to that monitor.
+- **The file stays the user's:** comments, order and `include` lines stay; a table taken out
+  leaves the comments above it (`Config::reset`). Arrays of tables are reached by place,
+  `["window-rule", "[1]", "app-id"]` (`document::at`); changing an included file's array writes
+  the file's own copy (`Config::array_mut`).
+- **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences; the model's texts (key
+  labels, actions) are listed by the template test. `PILA_UPDATE_POT=1 cargo test -p
+  pila-settings i18n` writes `po/pila-settings.pot`; `po/es.po` and `po/zh_CN.po` must translate
+  every text (a test fails otherwise), in the terms of Pila's own catalogs.
+- **Version and packages:** its version is Pila's (`tests/packaging.rs`). Its files are
+  `scripts/install-paths`' `settings_files`, a package of its own in each format (the `release`
+  skill).

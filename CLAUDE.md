@@ -7,9 +7,9 @@ on **Smithay**'s main branch (a git dependency pinned to a `rev` in `Cargo.toml`
 cosmic-comp does: 0.7.0, the last release, is from June 2025; for now from Pila's fork,
 `igalmarino/smithay`, branch `pila`: a rev of Smithay's plus the fixes `Cargo.toml` lists).
 
-Two more files go with this one: `tests/CLAUDE.md` (how the integration tests work) and
-`scripts/CLAUDE.md` (`scripts/check`, `scripts/apps`, the demo video, `scripts/install`, `scripts/report`);
-read the one for the directory before working in `tests/` or `scripts/`. Releases and packaging are in the
+Three more files go with this one: `tests/CLAUDE.md` (how the integration tests work),
+`scripts/CLAUDE.md` (`scripts/check`, `scripts/apps`, the demo video, `scripts/install`, `scripts/report`)
+and `settings/CLAUDE.md` (the settings app); read the one for the directory before working there. Releases and packaging are in the
 `release` skill (`.claude/skills/release`). `AGENTS.md` inlines this file for other agents
 (Antigravity, which cuts a rule file past 24,000 bytes: `docs_names` checks it fits).
 
@@ -51,7 +51,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 ```
 
 - Pila ships no desktop programs of its own (no bar, launcher, on-screen display or
-  screenshot tool): its defaults are standard tools packaged by Arch, Debian and Fedora
+  screenshot tool) but its settings app (`settings/`): its defaults are standard tools packaged by Arch, Debian and Fedora
   (fuzzel, waybar, wpctl, brightnessctl, playerctl, grim, slurp, wl-copy), named in
   `config.example.toml` alone (swayidle and swaylock to lock and turn the monitors off,
   swaybg for the wallpaper, which Pila draws as a PNG in `[colors]`: `wallpaper.rs`). Where
@@ -71,8 +71,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   change by the user.
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)
   and a new test goes into `tests/FEATURES.md`; only bare-metal paths (`udev/`), real frame
-  times (`scripts/check`) and looks stay with the user. `scripts/coverage [--html]` reports line
-  coverage per file, a guide to what the tests miss.
+  times (`scripts/check`) and looks stay with the user. `scripts/coverage [--html]`: line
+  coverage per file.
 - A feature that hides or refuses something (captures, lock) gets from its first commit a test
   sweeping every path it must hold on, seen to fail with each part broken on purpose.
 - Fixing a bug: first write a test that reproduces it and see it fail, then fix it; the test
@@ -124,7 +124,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 - Packages (Arch, Debian/Fedora, Nix, and each one's `pila-desktop` metapackage of the
   default tools, whose lists change together): a file added to `scripts/install-paths`'
   `install_files`, a newly linked library or a changed default tool also goes in them, so
-  read the `release` skill first (it covers packaging as well as releases).
+  read the `release` skill first.
 - TTY runs (the user, on the host): `scripts/tty [config]` runs the release build
   (`--debug` for the debug one) by hand on a spare VT, under `dbus-run-session`, while the
   login session keeps running; read `pila-tty.log` and the previous run's
@@ -316,6 +316,7 @@ What breaks silently anywhere in the code, whichever subsystem you're in:
   and the man page `docs/pila.1` (tests check that both list every default binding, and the
   man page every flag and variable of `USAGE`). A feature users see gets its place in the
   manual.
+  A new key or action also goes in `settings/` (its tests fail).
   Config keys, actions and `pila msg` fields may be renamed or removed, each with a `(breaking)`
   entry in `CHANGELOG.md` (CONTRIBUTING.md, "Compatibility").
 

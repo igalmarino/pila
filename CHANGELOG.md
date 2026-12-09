@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Added:** Pila Settings (`pila-settings`), an app to change Pila's config file in a window
+  (GTK 4 and libadwaita): looks, keyboard layouts and pointing devices, displays (arranged by
+  dragging; a risky change goes back unless kept), shortcuts (keys taken as they're pressed) and
+  rules. It edits the file in place, keeping its comments, and writes a change only once
+  `pila --check-config` takes it; Pila's live reload applies it. In English, Spanish and
+  Simplified Chinese. A package of its own (`pila-settings`, `pila-settings-git` in the AUR, the
+  flake's `pila-settings`), which `pila-desktop` now pulls in; `scripts/install` builds it where
+  GTK 4 and libadwaita are.
+
 - **Added:** `pila msg config` names the config file Pila reads (`path`), so a program can edit
   the file in use.
 

@@ -20,6 +20,12 @@ the test suite still doesn't cover (`scripts/coverage`, 86% of lines) is
 mostly the bare-metal backend—which requires a TTY session—and GPU error paths that need a
 failing driver.
 
+**Pila Settings** (`pila-settings`, in `main`): the
+[settings app](MANUAL.md#the-settings-app), its packages and `pila-desktop` pulling it in come with
+the next release, a minor one. Its Spanish and Simplified Chinese are the first drafts: a native
+speaker's review of the Chinese is welcome, as Pila's own had
+([discussion #19](https://github.com/igalmarino/pila/discussions/19)).
+
 ## Next
 
 User-requested features get priority here.
