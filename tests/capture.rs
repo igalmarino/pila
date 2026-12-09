@@ -188,6 +188,46 @@ fn a_first_capture_with_no_file_descriptors_left_doesnt_crash_pila() {
     );
 }
 
+/// A client that truncates its buffer's file after making it (the pages
+/// Pila maps are gone) is disconnected with a protocol error on that
+/// buffer when its capture is copied, as for a surface's buffer; Pila isn't
+/// crashed by the copy's fault, and another client's capture works.
+#[test]
+fn a_capture_into_a_truncated_shm_buffer_ends_its_client_not_pila() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = pila.geometry("a");
+    pila.settle();
+    let capturer = pila.client();
+    let source = capturer.output_source("HEADLESS-1");
+    let (truncated_session, size) = session(&capturer, &source, "session");
+    let frame = truncated_session.create_frame(&capturer.qh, "truncated".into());
+    let (buffer, file) = capturer.capture_buffer(size, Format::Xrgb8888);
+    frame.attach_buffer(&buffer);
+    frame.damage_buffer(0, 0, size.0, size.1);
+    capturer.flush();
+    capturer.roundtrip();
+    file.set_len(0).unwrap();
+    capturer.expect_error();
+    frame.capture();
+    capturer.flush();
+    let error = capturer.wait_error();
+    assert!(error.contains("on object wl_buffer"), "{error}");
+
+    let other = pila.client();
+    let source = other.output_source("HEADLESS-1");
+    let (session, size) = session(&other, &source, "session");
+    let (_frame, file) = capture(&other, &session, size, "whole");
+    other.wait_logged("whole", "Ready");
+    assert!(pila.alive());
+    assert_eq!(
+        read_pixel(&file, 1280, (x + 50) as i32, (y + 50) as i32),
+        [255, 0, 0]
+    );
+}
+
 #[test]
 fn a_window_its_client_fades_is_faded_in_a_capture() {
     let mut pila = TestPila::start();
@@ -511,6 +551,41 @@ fn an_output_is_captured_into_a_dmabuf() {
     client.wait_logged("frame", "Ready");
 }
 
+/// A dma-buf of another size than the session's fails its frame for its
+/// constraints (wlr-screencopy's the same: a protocol error there, as for
+/// shm), and one of the right size then is copied into.
+#[test]
+fn a_dmabuf_of_the_wrong_size_fails() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    pila.settle();
+    let source = client.output_source("HEADLESS-1");
+    let (session, size) = session(&client, &source, "session");
+    if !client.has_logged("session", "DmabufFormat") {
+        return;
+    }
+    let Some(small) = client.dmabuf_buffer((size.0 / 2, size.1 / 2)) else {
+        return;
+    };
+    let frame = session.create_frame(&client.qh, "small".into());
+    frame.attach_buffer(&small);
+    frame.damage_buffer(0, 0, size.0, size.1);
+    frame.capture();
+    client.flush();
+    client.wait_logged("small", "BufferConstraints");
+    frame.destroy();
+    let buffer = client
+        .dmabuf_buffer(size)
+        .expect("a dma-buf of the screen's size");
+    let frame = session.create_frame(&client.qh, "whole".into());
+    frame.attach_buffer(&buffer);
+    frame.damage_buffer(0, 0, size.0, size.1);
+    frame.capture();
+    client.flush();
+    client.wait_logged("whole", "Ready");
+    assert_eq!(client.error(), None);
+}
+
 #[test]
 fn capture_textures_are_kept_while_captures_go_on() {
     let mut pila = TestPila::start();
@@ -595,7 +670,12 @@ fn a_buffer_of_the_wrong_size_fails() {
 fn a_frame_misused_is_a_protocol_error() {
     let pila = TestPila::start();
     type Misuse = fn(&Client, &ExtImageCopyCaptureFrameV1, (i32, i32));
-    let cases: [(&str, FrameError, Misuse); 4] = [
+    let cases: [(&str, FrameError, Misuse); 5] = [
+        (
+            "damage of no size",
+            FrameError::InvalidBufferDamage,
+            |_, frame, _| frame.damage_buffer(-1, 0, 10, 10),
+        ),
         (
             "attach after capture",
             FrameError::AlreadyCaptured,
@@ -652,6 +732,50 @@ fn a_frame_misused_is_a_protocol_error() {
         );
         assert!(error.contains(&expected), "{what}: {error}");
     }
+}
+
+/// A session takes one frame at a time: a second one while the first is
+/// alive is a protocol error, and so is a session asked for with options
+/// the protocol doesn't have.
+#[test]
+fn a_session_misused_is_a_protocol_error() {
+    use wayland_protocols::ext::image_copy_capture::v1::client::{
+        ext_image_copy_capture_manager_v1::Error as ManagerError,
+        ext_image_copy_capture_session_v1::Error as SessionError,
+    };
+    let pila = TestPila::start();
+
+    let client = pila.client();
+    let source = client.output_source("HEADLESS-1");
+    let (session, _) = session(&client, &source, "session");
+    let _first = session.create_frame(&client.qh, "first".into());
+    client.expect_error();
+    let _second = session.create_frame(&client.qh, "second".into());
+    client.flush();
+    let error = client.wait_error();
+    let expected = format!(
+        "Protocol error {} on object ext_image_copy_capture_session_v1",
+        SessionError::DuplicateFrame as u32
+    );
+    assert!(error.contains(&expected), "{error}");
+
+    let client = pila.client();
+    let source = client.output_source("HEADLESS-1");
+    let manager: ExtImageCopyCaptureManagerV1 = client.bind("ext_image_copy_capture_manager_v1", 1);
+    client.expect_error();
+    let _session = manager.create_session(
+        &source,
+        CaptureOptions::from_bits_retain(0x100),
+        &client.qh,
+        "session".into(),
+    );
+    client.flush();
+    let error = client.wait_error();
+    let expected = format!(
+        "Protocol error {} on object ext_image_copy_capture_manager_v1",
+        ManagerError::InvalidOption as u32
+    );
+    assert!(error.contains(&expected), "{error}");
 }
 
 /// Pila doesn't capture the pointer apart (clients ask for it painted
@@ -1229,6 +1353,262 @@ fn screencopy_of_an_unplugged_output_fails() {
     client.wait_logged("copy", "Failed");
 }
 
+/// A screencopy waiting for damage on an output that's then unplugged
+/// fails, rather than waiting for a frame that never comes.
+#[test]
+fn a_screencopy_waiting_for_damage_fails_when_its_output_is_unplugged() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Default::default()
+    });
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("B");
+    let (buffer, _) = client.capture_buffer((1024, 768), Format::Xrgb8888);
+    let first = manager.capture_output(0, &output, &client.qh, "first".into());
+    client.flush();
+    client.wait_logged("first", "BufferDone");
+    first.copy_with_damage(&buffer);
+    client.flush();
+    client.wait_logged("first", "Ready");
+    pila.settle();
+    let second = manager.capture_output(0, &output, &client.qh, "second".into());
+    client.flush();
+    client.wait_logged("second", "BufferDone");
+    second.copy_with_damage(&buffer);
+    client.flush();
+    client.roundtrip();
+    pila.settle();
+    assert!(!client.has_logged("second", "Ready"), "nothing changed");
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    client.wait_logged("second", "Failed");
+}
+
+/// A screencopy frame of a region set up before its output's scale changes
+/// (its size in pixels with it) fails; a new frame has the new size.
+#[test]
+fn a_screencopy_frame_set_up_before_a_scale_change_fails() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("HEADLESS-1");
+    let region = |tag: &str| {
+        let frame =
+            manager.capture_output_region(0, &output, 10, 10, 100, 100, &client.qh, tag.into());
+        client.flush();
+        client.wait_logged(tag, "BufferDone");
+        frame
+    };
+    let before = region("before");
+    assert!(client.has_logged("before", "width: 100, height: 100"));
+    pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
+    pila.wait("the new scale", |s| s["outputs"][0]["scale"] == 2.0);
+    let (buffer, _) = client.capture_buffer((100, 100), Format::Xrgb8888);
+    before.copy(&buffer);
+    client.flush();
+    client.wait_logged("before", "Failed");
+    let _after = region("after");
+    assert!(
+        client.has_logged("after", "width: 200, height: 200"),
+        "{:?}",
+        client.logged("after")
+    );
+}
+
+/// A region wholly off its output has nothing to copy: the frame fails as
+/// it's made, and a copy into it then does nothing (no protocol error).
+#[test]
+fn screencopy_of_a_region_off_the_output_fails() {
+    let pila = TestPila::start();
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let frame = manager.capture_output_region(
+        0,
+        &client.output("HEADLESS-1"),
+        2000,
+        2000,
+        100,
+        100,
+        &client.qh,
+        "off".into(),
+    );
+    client.flush();
+    client.wait_logged("off", "Failed");
+    assert!(!client.has_logged("off", "Buffer"));
+    let (buffer, _) = client.capture_buffer((100, 100), Format::Xrgb8888);
+    frame.copy(&buffer);
+    client.flush();
+    client.roundtrip();
+    assert_eq!(client.error(), None);
+}
+
+/// Version 2 of screencopy has no `buffer_done` (nor dmabufs): the frame
+/// announces its shm buffer alone, and is copied into it.
+#[test]
+fn screencopy_v2_gets_no_buffer_done() {
+    let pila = TestPila::start();
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 2);
+    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "v2".into());
+    client.flush();
+    client.wait_logged("v2", "width: 1280, height: 800");
+    client.roundtrip();
+    assert!(!client.has_logged("v2", "BufferDone"));
+    assert!(!client.has_logged("v2", "LinuxDmabuf"));
+    let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+    frame.copy(&buffer);
+    client.flush();
+    client.wait_logged("v2", "Ready");
+    assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
+}
+
+/// `overlay_cursor` paints the pointer into the copy where it is (here an
+/// app's cursor surface: headless, as nested, leaves named cursors to the
+/// host); without it, the copy has what's under the pointer.
+#[test]
+fn screencopy_with_overlay_cursor_paints_the_pointer() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = pila.geometry("a");
+    let (px, py) = ((x + 100) as i32, (y + 100) as i32);
+    pila.move_to(px as f64, py as f64);
+    client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
+    // 16 px of white from the hotspot.
+    let serial = client.lock().pointer_enter_serial;
+    let cursor = {
+        let compositor = client.lock().compositor.clone().unwrap();
+        let surface = compositor.create_surface(&client.qh, ());
+        let shm = client.lock().shm.clone().unwrap();
+        common::client::paint(&shm, &client.qh, &surface, [255, 255, 255, 255], (16, 16));
+        surface
+    };
+    let pointer = client.lock().pointer.clone().expect("a pointer");
+    pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    client.flush();
+    pila.wait("the client's cursor", |s| {
+        s["pointer"]["cursor"] == "surface"
+    });
+    pila.settle();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let copy = |overlay: i32, tag: &str| {
+        let output = client.output("HEADLESS-1");
+        let frame = manager.capture_output(overlay, &output, &client.qh, tag.into());
+        client.flush();
+        client.wait_logged(tag, "BufferDone");
+        let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+        frame.copy(&buffer);
+        client.flush();
+        client.wait_logged(tag, "Ready");
+        file
+    };
+    let bare = copy(0, "bare");
+    let with_pointer = copy(1, "pointer");
+    for (dx, dy) in [(0, 0), (8, 8), (15, 15)] {
+        assert_eq!(read_pixel(&bare, 1280, px + dx, py + dy), [255, 0, 0]);
+        assert_eq!(
+            read_pixel(&with_pointer, 1280, px + dx, py + dy),
+            [255, 255, 255],
+            "at {dx},{dy} from the pointer"
+        );
+    }
+    assert_eq!(
+        read_pixel(&with_pointer, 1280, px + 20, py + 20),
+        [255, 0, 0]
+    );
+}
+
+/// Copies of many sizes keep their offscreen textures for the next copy of
+/// that size while a capture may want them (a session open), but four at
+/// most: a fifth size lets the oldest go.
+#[test]
+fn copies_of_many_sizes_keep_at_most_four_textures() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let source = client.output_source("HEADLESS-1");
+    let (_session, _) = session(&client, &source, "session");
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("HEADLESS-1");
+    let textures = |pila: &mut TestPila| pila.state()["capture"]["textures"].as_u64().unwrap();
+    let before = textures(&mut pila);
+    for (i, side) in [40, 50, 60, 70, 80].into_iter().enumerate() {
+        let tag = format!("copy{i}");
+        let frame =
+            manager.capture_output_region(0, &output, 0, 0, side, side, &client.qh, tag.clone());
+        client.flush();
+        client.wait_logged(&tag, "BufferDone");
+        let (buffer, _) = client.capture_buffer((side, side), Format::Xrgb8888);
+        frame.copy(&buffer);
+        client.flush();
+        client.wait_logged(&tag, "Ready");
+        let kept = textures(&mut pila);
+        assert_eq!(
+            kept,
+            (before + i as u64 + 1).min(4),
+            "after {} sizes",
+            i + 1
+        );
+    }
+}
+
+/// A buffer that's neither shm nor a dmabuf (a single-pixel buffer) can't
+/// take a capture: the frame fails for its constraints, and a screencopy
+/// into one is a protocol error.
+#[test]
+fn a_single_pixel_buffer_takes_no_capture() {
+    use wayland_client::protocol::wl_buffer::WlBuffer;
+    use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
+    let pila = TestPila::start();
+    let single_pixel = |client: &Client| -> WlBuffer {
+        let pixels: WpSinglePixelBufferManagerV1 =
+            client.bind("wp_single_pixel_buffer_manager_v1", 1);
+        pixels.create_u32_rgba_buffer(0, 0, 0, u32::MAX, &client.qh, ())
+    };
+
+    let client = pila.client();
+    let source = client.output_source("HEADLESS-1");
+    let (session, size) = session(&client, &source, "session");
+    let frame = session.create_frame(&client.qh, "frame".into());
+    frame.attach_buffer(&single_pixel(&client));
+    frame.damage_buffer(0, 0, size.0, size.1);
+    frame.capture();
+    client.flush();
+    client.wait_logged("frame", "BufferConstraints");
+    assert_eq!(client.error(), None);
+
+    let client = pila.client();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
+    client.flush();
+    client.wait_logged("copy", "BufferDone");
+    let buffer = single_pixel(&client);
+    client.expect_error();
+    frame.copy(&buffer);
+    client.flush();
+    let error = client.wait_error();
+    let expected = format!(
+        "Protocol error {} on object zwlr_screencopy_frame_v1",
+        ScreencopyError::InvalidBuffer as u32
+    );
+    assert!(error.contains(&expected), "{error}");
+}
+
+/// A window on a workspace that isn't shown is on no output: captured, it
+/// has the scale its app was last told (its output's 2), not 1.
+#[test]
+fn a_window_captured_on_a_hidden_workspace_is_at_the_scale_its_app_was_told() {
+    let mut pila = TestPila::with_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.combo("Super+2");
+    pila.wait("on workspace 2", |s| s["workspace"] == 2);
+    let source = window_source(&client, "a");
+    let (_session, size) = session(&client, &source, "session");
+    assert_eq!(size, (800, 600));
+}
+
 /// A monitor turned off draws no frames, which screencopies wait for: a lock
 /// screen taking a screenshot of it for its background (from a sleep hook,
 /// after the monitors went off) waited forever. It gets what the monitor
@@ -1641,41 +2021,53 @@ fn a_blocked_window_sliding_away_is_not_in_a_capture() {
 /// nowhere else.
 #[test]
 fn a_blocked_window_in_the_overview_is_black_where_it_shows() {
-    let mut pila = TestPila::with_config(&format!("{SECRET_RULE}position = [0, 0]\n"));
-    let client = pila.client();
-    client.window("secret").size(400, 300).color(RED).create();
-    pila.wait_focus("secret");
-    let (x, y, ..) = pila.geometry("secret");
-    pila.combo("Super+w");
-    let state = pila.wait("the overview", |s| s["overview"]["open"] == true);
-    let slot = state["overview"]["slots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["app_id"] == "secret")
-        .map(|s| rect(&s["rect"]))
-        .unwrap();
-    pila.settle();
-    let (sx, sy) = ((slot.0 + slot.2 / 2) as i32, (slot.1 + slot.3 / 2) as i32);
-    assert_eq!(
-        pila.pixel(sx as f64, sy as f64),
-        [255, 0, 0, 255],
-        "its tile on the screen"
-    );
-    let (ox, oy) = ((x + 20) as i32, (y + 20) as i32);
-    let screen_there = pila.pixel(ox as f64, oy as f64);
+    // With the workspace strip, the window is in its thumbnail too; with a
+    // single workspace there's no strip, and only its tile is.
+    for (workspaces, strip) in [("", true), ("workspaces = 1\n", false)] {
+        let mut pila =
+            TestPila::with_config(&format!("{workspaces}{SECRET_RULE}position = [0, 0]\n"));
+        let client = pila.client();
+        client.window("secret").size(400, 300).color(RED).create();
+        pila.wait_focus("secret");
+        let (x, y, ..) = pila.geometry("secret");
+        pila.combo("Super+w");
+        let state = pila.wait("the overview", |s| s["overview"]["open"] == true);
+        assert_eq!(
+            state["overview"]["strip"]
+                .as_array()
+                .is_some_and(|s| !s.is_empty()),
+            strip,
+            "{workspaces:?}"
+        );
+        let slot = state["overview"]["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["app_id"] == "secret")
+            .map(|s| rect(&s["rect"]))
+            .unwrap();
+        pila.settle();
+        let (sx, sy) = ((slot.0 + slot.2 / 2) as i32, (slot.1 + slot.3 / 2) as i32);
+        assert_eq!(
+            pila.pixel(sx as f64, sy as f64),
+            [255, 0, 0, 255],
+            "its tile on the screen"
+        );
+        let (ox, oy) = ((x + 20) as i32, (y + 20) as i32);
+        let screen_there = pila.pixel(ox as f64, oy as f64);
 
-    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
-    assert_eq!(
-        read_pixel(&file, 1280, sx, sy),
-        [0, 0, 0],
-        "its tile in the capture"
-    );
-    assert_eq!(
-        read_pixel(&file, 1280, ox, oy),
-        [screen_there[0], screen_there[1], screen_there[2]],
-        "where it is off the overview, as on the screen"
-    );
+        let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
+        assert_eq!(
+            read_pixel(&file, 1280, sx, sy),
+            [0, 0, 0],
+            "its tile in the capture"
+        );
+        assert_eq!(
+            read_pixel(&file, 1280, ox, oy),
+            [screen_there[0], screen_there[1], screen_there[2]],
+            "where it is off the overview, as on the screen"
+        );
+    }
 }
 
 /// A blur over a blocked window is blurred once for the screen and once for

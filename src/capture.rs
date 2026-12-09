@@ -1174,6 +1174,7 @@ impl Pila {
     }
 }
 
+#[derive(Debug)]
 pub(crate) enum CopyError {
     /// The buffer isn't shm, or doesn't match the size or formats.
     Constraints,
@@ -1942,6 +1943,54 @@ mod tests {
         for format in SHM_FORMATS {
             assert!(shm_read_order(format).is_some(), "{format:?}");
         }
+        // One it doesn't copy into has none.
+        assert_eq!(shm_read_order(wl_shm::Format::Rgb565), None);
+    }
+
+    /// A read-back is written top row first (GL's bottom-up rows turned),
+    /// red and blue swapped where GL read the other order, each row at its
+    /// stride, the bytes between rows left alone; a buffer too small for it,
+    /// or a stride shorter than a row, takes nothing.
+    #[test]
+    fn a_read_back_is_flipped_swapped_and_kept_inside_its_buffer() {
+        // 2×2: the bottom row first, as GL reads.
+        let pixels: Vec<u8> = (1..=16).collect();
+        let read_back = |bottom_up, swap_rb| ReadBack {
+            pixels: &pixels,
+            width: 2,
+            height: 2,
+            bottom_up,
+            swap_rb,
+        };
+        let mut dst = [0u8; 24];
+        read_back(true, true).write_into(&mut dst, 0, 12).unwrap();
+        assert_eq!(
+            dst,
+            [11, 10, 9, 12, 15, 14, 13, 16, 0, 0, 0, 0, 3, 2, 1, 4, 7, 6, 5, 8, 0, 0, 0, 0]
+        );
+        let mut dst = [0u8; 20];
+        read_back(false, false).write_into(&mut dst, 4, 8).unwrap();
+        assert_eq!(dst[..4], [0; 4]);
+        assert_eq!(dst[4..], pixels[..]);
+
+        let mut dst = [0u8; 24];
+        assert!(matches!(
+            read_back(false, false).write_into(&mut dst, 0, 4),
+            Err(CopyError::Constraints)
+        ));
+        assert!(matches!(
+            read_back(false, false).write_into(&mut dst, 8, 12),
+            Err(CopyError::Constraints)
+        ));
+        assert_eq!(dst, [0; 24]);
+        let empty = ReadBack {
+            pixels: &[],
+            width: 2,
+            height: 0,
+            bottom_up: true,
+            swap_rb: false,
+        };
+        empty.write_into(&mut [], 0, 0).unwrap();
     }
 
     #[test]
