@@ -121,7 +121,12 @@ fn without_comments(source: &str) -> (String, Vec<(usize, String)>) {
             }
             line_is_empty = false;
             line_has_code = true;
-            let raw_hashes = (c == 'r' && !i.checked_sub(1).is_some_and(|b| is_ident(chars[b])))
+            // r"…", or br"…" and cr"…": the r starts a word or follows its b or c.
+            let starts_word = |at: usize| !at.checked_sub(1).is_some_and(|b| is_ident(chars[b]));
+            let raw = c == 'r'
+                && (starts_word(i)
+                    || (i > 0 && matches!(chars[i - 1], 'b' | 'c') && starts_word(i - 1)));
+            let raw_hashes = raw
                 .then(|| chars[i + 1..].iter().take_while(|c| **c == '#').count())
                 .filter(|hashes| chars.get(i + 1 + hashes) == Some(&'"'));
             let end = if let Some(hashes) = raw_hashes {
@@ -278,6 +283,7 @@ mod tests {
                       /* tr(\"Older\") /* nested tr(\"x\") */ tr(\"y\") */\n\
                       let url = \"http://example.org\"; let s = \"tr(\\\"no\\\")\";\n\
                       let r = r#\"// tr(\"raw\")\"#; let q = '\"'; let e = '\\'';\n\
+                      let b = br\"\\\"; let c = cr#\"a\"# ; // tr(\"byte\")\n\
                       fn f<'a>(x: &'a str) -> String { tr(\"After\") }\n\
                       #[cfg(test)]\nlet t = tr(\"Test\");\n";
         let texts: Vec<String> = marked_in(source).into_iter().map(|m| m.text).collect();
