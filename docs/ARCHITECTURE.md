@@ -40,8 +40,10 @@ Key flows and invariants:
     temp files (`partial_path`; made new, 0600, and removed if the write fails) so concurrent
     readers never see half-written files. `@key@`
     placeholders are filled from `[colors]` (`tool_configs::fill`), and reloads that change colors
-    rewrite them sequentially on a background thread (`tool_configs::rewrite_in_background`) for the
-    next tool start. Text matches the title bar's sans-serif font at `text::FONT_SIZE` px, and
+    rewrite them sequentially on a background thread (`tool_configs::rewrite_in_background`; one
+    overtaken by a newer reload's is skipped) for the next tool start. A reload that turns
+    `tool-configs` on writes them then, off the event loop (`off_loop`); a tool started before
+    that's done runs as written. Text matches the title bar's sans-serif font at `text::FONT_SIZE` px, and
     `waybar` uses Font Awesome icons when a matching font file exists under fontconfig's default
     directories (`icon_font_installed`). Pila also generates `swaybg`'s wallpaper (`wallpaper.rs`:
     `background` with a 3-bar stack in the bottom-right corner using a mid-tone between
@@ -2051,7 +2053,8 @@ Key flows and invariants:
     (`resources/portals/pila.portal`, `resources/xdg/xdg-desktop-portal/pila-portals.conf`;
     `scripts/tty` overrides `XDG_DESKTOP_PORTAL_DIR`) is registered (`startup_step_done`), or after
     `EXPORT_TIMEOUT`. A config reload that changes `[environment]` or the
-    cursor's theme or size exports again.
+    cursor's theme or size exports again; exports run one at a time, one overtaken by a newer one
+    skipped, and only the startup's counts as a startup step.
   - *Reaping, missing tools, and limits:* Spawned children live in `Pila::children` and are reaped
     on `SIGCHLD` (`reap_children`). Under `--quit-with-command`, `-c`'s command is known by its
     process id from its spawn (`spawn::QuitWith`, set before the reap that may follow at once);

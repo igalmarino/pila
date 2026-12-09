@@ -214,14 +214,19 @@ pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
 /// off the event loop), after a reload changed `[colors]`.
 pub fn rewrite_in_background(colors: Colors) {
     // One rewrite at a time: two reloads in a row (an editor saving twice)
-    // write their files one after the other, never mixed.
+    // write their files one after the other, never mixed; one overtaken by a
+    // newer reload's is skipped, so the files end in the latest colors.
     static REWRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let generation = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let spawned = std::thread::Builder::new()
         .name("pila-tool-configs".into())
         .spawn(move || {
             use crate::sync::Locked;
             let _one_at_a_time = REWRITING.locked();
-            prepare_for_session(&colors);
+            if STARTED.load(std::sync::atomic::Ordering::Relaxed) == generation {
+                prepare_for_session(&colors);
+            }
         });
     if let Err(err) = spawned {
         warn!(%err, "can't rewrite the tool configs in the new colors");

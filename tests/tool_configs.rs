@@ -221,6 +221,41 @@ fn tool_configs_false_starts_them_as_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `tool-configs` turned on by a reload: the configurations are written
+/// then, off the event loop (fonts read, a wallpaper drawn), not at the next
+/// launch, which then gets them.
+#[test]
+fn tool_configs_turned_on_by_a_reload_are_written_at_once() {
+    let dir = sandbox("reload-on");
+    let mut pila = start(
+        &dir,
+        "tool-configs = false
+",
+    );
+    assert!(!pila.dir.join("pila-tools").exists());
+    pila.write_config("tool-configs = true\n");
+    pila.wait_log("config reloaded");
+    let fuzzel = pila.dir.join("pila-tools/fuzzel/fuzzel.ini");
+    let started = Instant::now();
+    while !fuzzel.exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "not written before a launch"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Once the event loop has them (the thread's answer), a launch gets them.
+    for count in 1.. {
+        pila.combo("Super+d");
+        let lines = ran(&pila, count);
+        if lines.iter().any(|l| l.starts_with("fuzzel --config=")) {
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "{lines:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Only the example's own commands: one written differently is the user's
 /// choice, and runs as written.
 #[test]

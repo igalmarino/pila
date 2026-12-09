@@ -277,7 +277,7 @@ impl Pila {
         // What Pila starts from now on gets it (`session_env`); on bare
         // metal, the bus and systemd too.
         if cursor_changed || old.environment != self.config.environment {
-            self.export_environment();
+            self.export_environment(false);
         }
         // Clients that look like Pila take them up (`pila msg subscribe colors`).
         if old.colors != self.config.colors {
@@ -286,6 +286,18 @@ impl Pila {
             if self.config.tool_configs && matches!(self.tool_configs_dir.get(), Some(Some(_))) {
                 crate::tool_configs::rewrite_in_background(self.config.colors);
             }
+        }
+        // Turned on: written now, off the event loop (the font directories
+        // read, a wallpaper drawn); a tool started meanwhile runs as written.
+        if self.config.tool_configs && self.tool_configs_dir.get().is_none() {
+            let colors = self.config.colors;
+            self.off_loop(
+                "pila-tool-configs",
+                move || crate::tool_configs::prepare_for_session(&colors),
+                |state, dir| {
+                    let _ = state.tool_configs_dir.set(dir);
+                },
+            );
         }
         // The shortcuts shown: its keys, colors and corners as they are now.
         self.shortcuts_config_changed();
