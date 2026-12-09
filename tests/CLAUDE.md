@@ -89,3 +89,5 @@ unlisted. Known bugs are checked in as `#[ignore = "bug: ..."]` tests and listed
 - `scripts/coverage [--html]` reports per-file line coverage (instrumented build in
   `target/coverage`; requires `llvm-profdata` and `llvm-cov`, preferring rustup's `llvm-tools`,
   which match `rustc`; other LLVM tools of a different major version only get a warning).
+  `--settings` measures the settings app's workspace instead (`target/coverage/settings`), its
+  tests running a plain build of `pila`.

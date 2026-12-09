@@ -71,8 +71,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   change by the user.
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)
   and a new test goes into `tests/FEATURES.md`; only bare-metal paths (`udev/`), real frame
-  times (`scripts/check`) and looks stay with the user. `scripts/coverage [--html]`: line
-  coverage per file.
+  times (`scripts/check`) and looks stay with the user. `scripts/coverage [--html]
+  [--settings]`: line coverage per file.
 - A feature that hides or refuses something (captures, lock) gets from its first commit a test
   sweeping every path it must hold on, seen to fail with each part broken on purpose.
 - Fixing a bug: first write a test that reproduces it and see it fail, then fix it; the test

@@ -4,8 +4,11 @@
 # miss, next to tests/FEATURES.md. Bare-metal code (udev/) and the nested
 # backend (winit.rs) stay low by nature; scripts/check covers them.
 #
-#   scripts/coverage            report in the terminal
-#   scripts/coverage --html     also an HTML report (target/coverage/html)
+#   scripts/coverage              report in the terminal
+#   scripts/coverage --html       also an HTML report (target/coverage/html)
+#   scripts/coverage --settings   the settings app's workspace (settings/)
+#                                 instead, its tests run against a plain
+#                                 build of pila (target/coverage/settings)
 #
 # Needs llvm-profdata and llvm-cov of the same LLVM major version as rustc
 # (package llvm; or rustup's llvm-tools component, whose tools are used
@@ -15,9 +18,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 html=false
-if [ "${1:-}" = "--html" ]; then
-    html=true
-fi
+settings=false
+for arg in "$@"; do
+    case "$arg" in
+    --html) html=true ;;
+    --settings) settings=true ;;
+    *)
+        echo "usage: scripts/coverage [--html] [--settings]" >&2
+        exit 2
+        ;;
+    esac
+done
 
 # rustup's llvm-tools, if installed, match rustc exactly.
 sysroot=$(rustc --print sysroot)
@@ -38,21 +49,34 @@ if [ -n "$rust_llvm" ] && [ -n "$tool_llvm" ] && [ "$rust_llvm" != "$tool_llvm" 
 fi
 
 out=target/coverage
+manifest=()
+objects=()
+if $settings; then
+    # Its tests run pila: a plain build of it, as they would otherwise.
+    echo "Building pila for the settings app's tests..."
+    cargo build --quiet
+    export PILA_BIN="$PWD/target/debug/pila"
+    out=target/coverage/settings
+    manifest=(--manifest-path settings/Cargo.toml)
+fi
 rm -rf "$out/profiles"
 mkdir -p "$out/profiles"
 echo "Running the tests with coverage (a separate build in $out/target)..."
 export RUSTFLAGS="-C instrument-coverage"
 export LLVM_PROFILE_FILE="$PWD/$out/profiles/%p-%m.profraw"
 export CARGO_TARGET_DIR="$out/target"
-cargo test --quiet || echo "warning: some tests failed; coverage is still reported" >&2
+cargo test "${manifest[@]}" --quiet ||
+    echo "warning: some tests failed; coverage is still reported" >&2
 
 # The profiles come from every test executable (the unit tests' included)
 # and from the pila binary the integration tests run: the report reads the
 # code's map from all of them, or the unit tests' lines count as missed.
-objects=(--object "$out/target/debug/pila")
+if ! $settings; then
+    objects=(--object "$out/target/debug/pila")
+fi
 while IFS= read -r executable; do
     objects+=(--object "$executable")
-done < <(cargo test --no-run --quiet --message-format=json 2>/dev/null |
+done < <(cargo test "${manifest[@]}" --no-run --quiet --message-format=json 2>/dev/null |
     sed -n 's/.*"executable":"\([^"]*\)".*/\1/p')
 
 "$profdata" merge -sparse "$out"/profiles/*.profraw -o "$out/pila.profdata"
