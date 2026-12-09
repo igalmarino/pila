@@ -84,13 +84,26 @@ pub fn save(path: &Path, text: &str, pila: &Path) -> Result<Checked, SaveError> 
     placed.map(|()| checked)
 }
 
+/// Put the rename that placed `path` on disk too: the directory's entry, as
+/// the file's own data already is (`write_beside`). A filesystem that can't
+/// sync a directory leaves it to the next sync.
+fn sync_dir(path: &Path) {
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let _ = std::fs::File::open(dir).and_then(|dir| dir.sync_all());
+}
+
 /// Put the checked file `tmp` where `path` is: renamed over it, or over the
 /// file a symlinked `path` points to (through a copy beside that one, as a
 /// rename can't cross filesystems).
 fn place(tmp: &Path, path: &Path, text: &str) -> Result<(), SaveError> {
     let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
     if !is_link {
-        return std::fs::rename(tmp, path).map_err(|err| SaveError::Io(path.to_path_buf(), err));
+        std::fs::rename(tmp, path).map_err(|err| SaveError::Io(path.to_path_buf(), err))?;
+        sync_dir(path);
+        return Ok(());
     }
     let target =
         std::fs::canonicalize(path).map_err(|err| SaveError::Io(path.to_path_buf(), err))?;
@@ -99,7 +112,9 @@ fn place(tmp: &Path, path: &Path, text: &str) -> Result<(), SaveError> {
     std::fs::rename(&beside, &target).map_err(|err| {
         let _ = std::fs::remove_file(&beside);
         SaveError::Io(target.clone(), err)
-    })
+    })?;
+    sync_dir(&target);
+    Ok(())
 }
 
 /// `text` in a new hidden file beside `path`, with `path`'s permissions

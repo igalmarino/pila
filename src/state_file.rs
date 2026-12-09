@@ -159,7 +159,13 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
         .and_then(|mut file| {
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
-            std::fs::rename(&temporary, path)
+            std::fs::rename(&temporary, path)?;
+            // The rename on disk too; a filesystem that can't sync a
+            // directory leaves it to the next sync.
+            if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+                let _ = std::fs::File::open(dir).and_then(|dir| dir.sync_all());
+            }
+            Ok(())
         });
     if written.is_err() {
         let _ = std::fs::remove_file(&temporary);
