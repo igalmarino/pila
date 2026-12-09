@@ -1139,6 +1139,29 @@ fn a_subscriber_hears_the_config_fail_and_come_back() {
     events.wait("config", "fixed", |e| e["config"]["error"].is_null());
 }
 
+/// A subscriber that's done sending (`shutdown(SHUT_WR)`, as `socat -u` or a
+/// script's here-document does) keeps getting events.
+#[test]
+fn a_subscriber_done_sending_keeps_getting_events() {
+    let mut pila = TestPila::with_config("workspaces = 2\n");
+    let (mut events, _) = Subscription::new(&pila, Some(&["workspaces"]));
+    events.line().unwrap();
+    events
+        .reader
+        .get_ref()
+        .shutdown(std::net::Shutdown::Write)
+        .unwrap();
+    pila.settle();
+    pila.combo("Super+2");
+    events.wait("workspaces", "the second shown", |e| {
+        e["workspaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["index"] == 2 && w["active"] == true)
+    });
+}
+
 /// `config` names the file Pila reads (`--config` here), so a settings app
 /// edits the one in use.
 #[test]

@@ -266,7 +266,17 @@ fn client_readable(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction
     }
     if at_end {
         // The write source, if any, keeps the client until it's all written,
-        // and a queued `continue_later` until its requests are answered.
+        // and a queued `continue_later` until its requests are answered; a
+        // subscriber is kept for its events.
+        let weak = Rc::downgrade(client);
+        if let Some(subscriber) = state
+            .ipc_events
+            .list
+            .iter_mut()
+            .find(|s| s.client.ptr_eq(&weak))
+        {
+            subscriber.held = Some(client.clone());
+        }
         PostAction::Remove
     } else {
         PostAction::Continue
@@ -644,6 +654,10 @@ impl Kind {
 
 struct Subscriber {
     client: Weak<RefCell<Client>>,
+    /// The client itself once it's done sending (`shutdown(SHUT_WR)`, a
+    /// script's here-document): its read source is gone, and it's kept for
+    /// the events until a write to it fails.
+    held: Option<Rc<RefCell<Client>>>,
     kinds: Vec<Kind>,
     /// The last event of each kind it was sent, by `Kind::ALL`'s order.
     last: [Option<String>; Kind::ALL.len()],
@@ -689,6 +703,7 @@ impl Pila {
         self.ipc_events.list.retain(|s| !s.client.ptr_eq(&weak));
         let mut subscriber = Subscriber {
             client: weak,
+            held: None,
             kinds,
             last: Default::default(),
         };
@@ -830,6 +845,7 @@ impl Pila {
                 written.push(client);
             }
         }
+        let mut gone = Vec::new();
         for client in written {
             let behind = {
                 let mut c = client.borrow_mut();
@@ -838,10 +854,15 @@ impl Pila {
             if behind {
                 debug!("IPC: a subscriber isn't reading");
                 let _ = client.borrow().stream.shutdown(Shutdown::Both);
+                gone.push(Rc::downgrade(&client));
                 continue;
             }
             write_the_rest(self, &client);
         }
+        // One done sending was kept for its events alone.
+        self.ipc_events
+            .list
+            .retain(|s| !gone.iter().any(|g| g.ptr_eq(&s.client)));
     }
 
     /// An event line: `{"event": kind, field: [...]}` (`{...}` for colors).

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a `pila msg` subscriber that's done sending (a script's here-document, `socat -u`) was
+  disconnected at once instead of getting its events.
+
 - **Changed (breaking):** a binding whose key is Alt's, Super's or Ctrl's own key (`"Alt_L"`,
   `"Ctrl+Super_R"`) is a config error naming the tap to bind instead; such a binding never fired.
   With its own modifier alone it's that tap, either side (`"Alt+Alt_R"` is `"Alt"`).

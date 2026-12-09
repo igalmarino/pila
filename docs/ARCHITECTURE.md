@@ -2589,8 +2589,9 @@ Key flows and invariants:
   dedicated public JSON on demand (separate from test `state_json`). While locked, `action`,
   `focus`, `close`, and `minimize` are refused except `Action::runs_while_locked` (monitor power
   and `switch-layout`). `subscribe` registers a `Weak` client in `Pila::ipc_events` and queues
-  initial snapshots in `Client::after_answer`. `Pila::send_ipc_events` (in `after_frames` after
-  `refresh_toplevels`, or without a frame when `Pila::ipc_events_due` is set by e.g.
+  initial snapshots in `Client::after_answer`; one done sending (its read source gone at EOF) is
+  held strongly (`Subscriber::held`) until a write to it fails. `Pila::send_ipc_events` (in
+  `after_frames` after `refresh_toplevels`, or without a frame when `Pila::ipc_events_due` is set by e.g.
   `set_output_power`) diffs and emits full snapshots, holding `grabbed_window` geometry at
   `Subscribers::settled` until drags end. Keyboard layouts check every loop iteration via
   `send_keyboard_events` (`keyboard_layouts_are`, reading `keyboard_layout.rs`; while a virtual
