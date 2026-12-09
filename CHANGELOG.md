@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-09)
+
 - **Added:** Pila Settings has a search (Ctrl+F, or the button above its pages): it lists the rows
   of every page, shortcuts and monitors included, whose title, group or tooltip holds the words
   typed, and picking one shows that row on its page. A keyboard layout's variant list says
