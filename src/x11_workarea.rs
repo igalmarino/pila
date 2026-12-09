@@ -124,7 +124,12 @@ fn set_workarea(
 ) -> Result<(), String> {
     let error = |err: &dyn std::fmt::Display| err.to_string();
     let (conn, screen) = crate::xauth::connect(display, cookie)?;
-    let root = conn.setup().roots[screen].root;
+    let root = conn
+        .setup()
+        .roots
+        .get(screen)
+        .ok_or("X has no such screen")?
+        .root;
     let atom = |name: &str| -> Result<u32, String> {
         Ok(conn
             .intern_atom(false, name.as_bytes())

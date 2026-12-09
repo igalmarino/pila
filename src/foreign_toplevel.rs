@@ -83,7 +83,7 @@ fn xdg_attributes<T>(
     let toplevel = window.toplevel()?;
     with_states(toplevel.wl_surface(), |states| {
         let data = states.data_map.get::<XdgToplevelSurfaceData>()?;
-        Some(read(&*data.lock().ok()?))
+        Some(read(&crate::sync::Locked::locked(data)))
     })
 }
 

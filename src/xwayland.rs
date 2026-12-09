@@ -779,7 +779,10 @@ impl Pila {
                 // until a Wayland client's next request: end it at once. Not
                 // reaped before that client's cleanup, the process is still
                 // Xwayland.
-                if let Some(pid) = self.xwayland.pid.and_then(|pid| i32::try_from(pid).ok()) {
+                // Never 0 or less: that would signal Pila's own process
+                // group, or every process it may signal.
+                let pid = self.xwayland.pid.and_then(|pid| i32::try_from(pid).ok());
+                if let Some(pid) = pid.filter(|pid| *pid > 0) {
                     // SAFETY: a signal, to pila's own child.
                     unsafe { libc::kill(pid, libc::SIGTERM) };
                 }

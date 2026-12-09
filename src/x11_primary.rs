@@ -92,7 +92,12 @@ fn set_primary(
 ) -> Result<bool, String> {
     let error = |err: &dyn std::fmt::Display| err.to_string();
     let (conn, screen) = crate::xauth::connect(display, cookie)?;
-    let root = conn.setup().roots[screen].root;
+    let root = conn
+        .setup()
+        .roots
+        .get(screen)
+        .ok_or("X has no such screen")?
+        .root;
     // RandR 1.3 for the requests below.
     conn.randr_query_version(1, 3)
         .map_err(|e| error(&e))?

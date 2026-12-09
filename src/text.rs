@@ -65,9 +65,7 @@ static HELD: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(true), std::sync::C
 
 /// Let fonts held by `PILA_HEADLESS_HOLD_FONTS=1` be put in place.
 pub fn release_held() {
-    if let Ok(mut held) = HELD.0.lock() {
-        *held = false;
-    }
+    *HELD.0.locked() = false;
     HELD.1.notify_all();
 }
 
@@ -83,9 +81,7 @@ fn wait_if_held(tests: bool) {
         return;
     }
     debug!("fonts held until the tests release them");
-    let Ok(held) = HELD.0.lock() else {
-        return;
-    };
+    let held = HELD.0.locked();
     drop(HELD.1.wait_while(held, |held| *held));
 }
 
@@ -303,7 +299,7 @@ pub fn render_text(
     style: Style,
 ) -> Option<Title> {
     let fonts = FONTS.get()?;
-    let mut fonts = fonts.lock().ok()?;
+    let mut fonts = fonts.locked();
     render_with(&mut fonts, text, color, max_width, height, scale, style)
 }
 
@@ -474,9 +470,7 @@ pub fn measure(texts: &[(String, u8, bool)]) -> Widths {
         return widths;
     };
     for (text, size, bold) in texts {
-        let Ok(mut fonts) = fonts.lock() else {
-            break;
-        };
+        let mut fonts = fonts.locked();
         let style = Style {
             size: f32::from(*size),
             bold: *bold,
