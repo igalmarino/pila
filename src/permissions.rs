@@ -646,7 +646,11 @@ impl Pila {
                 self.record_capture_grant(exe.clone());
             }
             PromptKey::Client(id) => {
-                self.capture_permissions.client_grants.insert(id.clone());
+                // Those gone are forgotten, as denials are.
+                let dh = self.display_handle.backend_handle();
+                let grants = &mut self.capture_permissions.client_grants;
+                grants.retain(|id| connected(&dh, id));
+                grants.insert(id.clone());
                 info!("capture permission allowed for unknown client (this session)");
             }
         }
@@ -768,6 +772,16 @@ impl Pila {
     }
 
     fn approve_capture(&mut self, request: PendingCapture) {
+        // Whatever path approves it (an executable read, a reload, a
+        // prompt), a connection whose captures the user stopped gets none.
+        let stopped = request
+            .client_id()
+            .is_some_and(|id| self.capture_permissions.stopped.contains(&id));
+        if stopped {
+            debug!("capture refused: stopped on this connection");
+            self.deny_capture(request);
+            return;
+        }
         match request {
             PendingCapture::Session(resource) => self.authorize_capture_session(&resource),
             PendingCapture::Screencopy(frame) => self.enqueue_screencopy(&frame),
@@ -905,7 +919,7 @@ impl Pila {
     pub(crate) fn stop_client_captures(&mut self, client: &ClientId) {
         let dh = self.display_handle.backend_handle();
         let stopped = &mut self.capture_permissions.stopped;
-        stopped.retain(|id| dh.get_client_data(id.clone()).is_ok());
+        stopped.retain(|id| connected(&dh, id));
         stopped.insert(client.clone());
         let mine = |owner: Option<Client>| owner.is_some_and(|c| c.id() == *client);
         let sessions: Vec<_> = self

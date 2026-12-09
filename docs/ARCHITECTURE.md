@@ -2566,7 +2566,9 @@ Key flows and invariants:
   on `NameOwnerChanged` when a bar restarts), and releases the name when idle. Clicking Stop sends
   back to `Pila::stop_capture`: portal casts end via `Pila::stop_casts`; direct capturers have
   sessions stopped, screencopies failed, and their connection added to
-  `CapturePermissions::stopped` so they cannot immediately restart until reconnecting.
+  `CapturePermissions::stopped` so they cannot immediately restart until reconnecting; every
+  approval goes through `approve_capture`, which refuses a stopped connection's request, so one
+  already waiting (its executable being read, a prompt, a reload) isn't approved after Stop.
 - **IPC** (`ipc.rs`, `ipc_client.rs`; public schema in `docs/IPC.md`): Non-blocking Unix stream
   socket on the event loop, active on all backends and unlinked on exit. A client of another user
   than root or Pila's (`SO_PEERCRED`, `peer_uid`) is turned away. Each wake does at most
