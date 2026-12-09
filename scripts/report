@@ -5,7 +5,7 @@
 # out, but window titles, commands and file names in the log stay: read it
 # before posting it. Nothing is sent anywhere.
 #
-#   scripts/report [file]       (default: pila-report.txt here)
+#   scripts/report [file]       (default: pila-report.txt here; a directory: in it)
 #
 # Installed as pila-report (scripts/install and the packages).
 set -uo pipefail
@@ -20,6 +20,10 @@ case "$output" in
         exit 0
         ;;
 esac
+# A directory: the report goes in it.
+if [ -d "$output" ]; then
+    output="${output%/}/pila-report.txt"
+fi
 
 user="${USER:-$(id -un 2>/dev/null || true)}"
 host="$(uname -n 2>/dev/null || true)"

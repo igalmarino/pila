@@ -343,6 +343,38 @@ fn the_report_has_the_system_and_the_log_without_private_names() {
     );
 }
 
+/// Given a directory, the report is written in it as pila-report.txt (not
+/// left there under the hidden name it's written under first).
+#[test]
+fn the_report_given_a_directory_is_written_in_it() {
+    let home = report_home("directory");
+    let out_dir = home.join("reports");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let bin = std::path::Path::new(env!("CARGO_BIN_EXE_pila"))
+        .parent()
+        .unwrap();
+    let out = Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/report"))
+        .arg(&out_dir)
+        .current_dir(&home)
+        .env(
+            "PATH",
+            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+        )
+        .env("HOME", &home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env_remove("XDG_CONFIG_HOME")
+        .output()
+        .unwrap();
+    let names: Vec<String> = std::fs::read_dir(&out_dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    let _ = std::fs::remove_dir_all(&home);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(names, ["pila-report.txt"], "{out:?}");
+}
+
 /// Run where the user doesn't own what's there (an archive unpacked, /tmp),
 /// the report takes no `pila-tty.log` that's a link or someone else's into
 /// it, and writes its file anew, private: not through a link left in its
