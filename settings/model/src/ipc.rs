@@ -2,9 +2,10 @@
 //! per line, one answer per line.
 
 use std::{
+    ffi::OsString,
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -15,31 +16,43 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// `PILA_SOCKET`, or the socket of the Pila on `WAYLAND_DISPLAY`.
 pub fn socket_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("PILA_SOCKET").filter(|p| !p.is_empty()) {
+    socket_path_from(
+        std::env::var_os("PILA_SOCKET"),
+        std::env::var_os("WAYLAND_DISPLAY"),
+        std::env::var_os("XDG_RUNTIME_DIR"),
+    )
+}
+
+/// `socket_path` for these values of `PILA_SOCKET`, `WAYLAND_DISPLAY` and
+/// `XDG_RUNTIME_DIR`.
+pub fn socket_path_from(
+    socket: Option<OsString>,
+    display: Option<OsString>,
+    runtime: Option<OsString>,
+) -> Option<PathBuf> {
+    if let Some(path) = socket.filter(|p| !p.is_empty()) {
         return Some(path.into());
     }
-    let display = std::env::var_os("WAYLAND_DISPLAY").filter(|d| !d.is_empty())?;
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+    let display = display.filter(|d| !d.is_empty())?;
+    let runtime = runtime?;
     // WAYLAND_DISPLAY may be a path; the socket's named after its last part.
     let display = PathBuf::from(display);
-    let mut name = std::ffi::OsString::from("pila-");
+    let mut name = OsString::from("pila-");
     name.push(display.file_name()?);
     name.push(".sock");
     Some(PathBuf::from(runtime).join(name))
 }
 
-fn connect() -> io::Result<UnixStream> {
-    let path = socket_path()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no Pila socket: not in Pila"))?;
-    let stream = UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(TIMEOUT))?;
-    stream.set_write_timeout(Some(TIMEOUT))?;
-    Ok(stream)
+fn not_in_pila() -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, "no Pila socket: not in Pila")
 }
 
-/// Send `request` and wait for its answer; Pila's refusal is an error.
-pub fn request(request: &Value) -> io::Result<Value> {
-    let mut stream = connect()?;
+/// Send `request` to the Pila at `socket` and wait for its answer; Pila's
+/// refusal is an error.
+pub fn request_at(socket: &Path, request: &Value) -> io::Result<Value> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
     writeln!(stream, "{request}")?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line)?;
@@ -53,13 +66,23 @@ pub fn request(request: &Value) -> io::Result<Value> {
 
 /// The config file the running Pila reads, if it says.
 pub fn config_path() -> Option<PathBuf> {
-    let answer = request(&json!({ "request": "config" })).ok()?;
+    config_path_at(&socket_path()?)
+}
+
+/// The config file the Pila at `socket` reads, if it says.
+pub fn config_path_at(socket: &Path) -> Option<PathBuf> {
+    let answer = request_at(socket, &json!({ "request": "config" })).ok()?;
     answer["config"]["path"].as_str().map(PathBuf::from)
 }
 
 /// The windows open now: their app ids and titles.
 pub fn windows() -> io::Result<Vec<Window>> {
-    let answer = request(&json!({ "request": "windows" }))?;
+    windows_at(&socket_path().ok_or_else(not_in_pila)?)
+}
+
+/// The windows open in the Pila at `socket`.
+pub fn windows_at(socket: &Path) -> io::Result<Vec<Window>> {
+    let answer = request_at(socket, &json!({ "request": "windows" }))?;
     Ok(answer["windows"]
         .as_array()
         .map(|windows| {
@@ -81,43 +104,28 @@ pub struct Window {
     pub title: String,
 }
 
-/// Events of the kinds asked for, as they come; each line read blocks (no
-/// timeout), so read them on a thread of their own.
-pub struct Subscription {
-    reader: BufReader<UnixStream>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Subscribe to `kinds` (`config`, `outputs`): the current state comes first.
-pub fn subscribe(kinds: &[&str]) -> io::Result<Subscription> {
-    let mut stream = connect()?;
-    writeln!(
-        stream,
-        "{}",
-        json!({ "request": "subscribe", "events": kinds })
-    )?;
-    stream.set_read_timeout(None)?;
-    Ok(Subscription {
-        reader: BufReader::new(stream),
-    })
-}
-
-impl Iterator for Subscription {
-    type Item = Value;
-
-    /// The next event; `None` once Pila is gone.
-    fn next(&mut self) -> Option<Value> {
-        loop {
-            let mut line = String::new();
-            if self.reader.read_line(&mut line).ok()? == 0 {
-                return None;
-            }
-            let Ok(event) = serde_json::from_str::<Value>(&line) else {
-                continue;
-            };
-            if event["ok"] == false {
-                return None;
-            }
-            return Some(event);
-        }
+    #[test]
+    fn the_socket_is_pila_socket_else_the_displays() {
+        let some = |s: &str| Some(OsString::from(s));
+        assert_eq!(
+            socket_path_from(some("/run/p.sock"), some("wayland-1"), some("/run/u")),
+            Some(PathBuf::from("/run/p.sock"))
+        );
+        assert_eq!(
+            socket_path_from(some(""), some("wayland-1"), some("/run/u")),
+            Some(PathBuf::from("/run/u/pila-wayland-1.sock"))
+        );
+        // A display given as a path: named after its last part.
+        assert_eq!(
+            socket_path_from(None, some("/run/u/wayland-2"), some("/run/u")),
+            Some(PathBuf::from("/run/u/pila-wayland-2.sock"))
+        );
+        assert_eq!(socket_path_from(None, some(""), some("/run/u")), None);
+        assert_eq!(socket_path_from(None, some("wayland-1"), None), None);
+        assert_eq!(socket_path_from(None, None, some("/run/u")), None);
     }
 }

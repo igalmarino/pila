@@ -5,12 +5,7 @@
 // A failed test is meant to panic, its helpers too.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::{
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+use std::{sync::mpsc, time::Instant};
 
 use pila_settings_model::{
     document::Config,
@@ -19,98 +14,22 @@ use pila_settings_model::{
 };
 use toml_edit::Value;
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+mod common;
 
-fn pila() -> PathBuf {
-    if let Some(bin) = std::env::var_os("PILA_BIN") {
-        return bin.into();
-    }
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pila");
-    assert!(
-        built.is_file(),
-        "no {}: run `cargo build` at the repository's root, or set PILA_BIN",
-        built.display()
-    );
-    built
+use common::{pila, Headless, TIMEOUT};
+
+/// What the monitors' tests do with a headless Pila.
+trait Monitors {
+    fn watch(&self) -> mpsc::Receiver<Vec<Head>>;
+    fn change(
+        &self,
+        heads: &mpsc::Receiver<Vec<Head>>,
+        edit: impl FnOnce(&mut Config),
+        done: impl Fn(&[Head]) -> bool,
+    ) -> Vec<Head>;
 }
 
-/// A headless Pila, stopped when dropped.
-struct Headless {
-    child: Child,
-    dir: PathBuf,
-    socket: PathBuf,
-    config: PathBuf,
-}
-
-impl Drop for Headless {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-impl Headless {
-    fn start(outputs: &str, config: &str) -> Headless {
-        let dir =
-            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("outputs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.toml");
-        std::fs::write(&path, config).unwrap();
-        let log = std::fs::File::create(dir.join("pila.log")).unwrap();
-        let child = Command::new(pila())
-            .args([
-                "--backend",
-                "headless",
-                "--headless-outputs",
-                outputs,
-                "-c",
-                "true",
-                "--config",
-            ])
-            .arg(&path)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", &dir)
-            .env("XDG_RUNTIME_DIR", &dir)
-            .env("XDG_CONFIG_HOME", dir.join("xdg-config"))
-            .env("XDG_STATE_HOME", dir.join("state"))
-            .env("LANG", "C.UTF-8")
-            .env("RUST_LOG", "info")
-            .stdin(Stdio::null())
-            .stdout(log.try_clone().unwrap())
-            .stderr(log)
-            .spawn()
-            .expect("start pila");
-        let mut pila = Headless {
-            child,
-            dir: dir.clone(),
-            socket: PathBuf::new(),
-            config: path,
-        };
-        // The control socket appears once Pila is set up.
-        let started = Instant::now();
-        pila.socket = loop {
-            let display = std::fs::read_dir(&dir).unwrap().flatten().find_map(|e| {
-                let name = e.file_name().into_string().ok()?;
-                name.strip_suffix(".control").map(str::to_string)
-            });
-            if let Some(display) = display {
-                break dir.join(display);
-            }
-            if started.elapsed() > TIMEOUT {
-                panic!("pila didn't start:\n{}", pila.log());
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        pila
-    }
-
-    fn log(&self) -> String {
-        std::fs::read_to_string(self.dir.join("pila.log")).unwrap_or_default()
-    }
-
+impl Monitors for Headless {
     /// Every snapshot of the monitors, as they come.
     fn watch(&self) -> mpsc::Receiver<Vec<Head>> {
         let (send, receive) = mpsc::channel();
@@ -166,6 +85,7 @@ fn head<'a>(heads: &'a [Head], connector: &str) -> &'a Head {
 #[test]
 fn the_section_the_app_writes_is_the_one_pila_applies_to_that_monitor() {
     let pila = Headless::start(
+        "outputs",
         "HEADLESS-1:1280x800@60=GSM/27GL850/A1,HEADLESS-2:1920x1080@60",
         "# Mine.\n",
     );

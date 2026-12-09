@@ -17,7 +17,7 @@ its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the 
   with `search.rs` (the rows of the pages as shown, searched), `i18n.rs`.
 
 It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is
-`pila --check-config`, `pila msg` (the config's `path`, `windows`, `subscribe config`) and the
+`pila --check-config`, `pila msg` (the config's `path`, `windows`) and the
 protocols Pila serves, held by tests against Pila itself.
 
 ## Commands
