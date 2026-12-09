@@ -1094,6 +1094,60 @@ fn stopping_the_manager_finishes_it() {
     client.wait_logged("zwlr_output_manager_v1", "Finished");
 }
 
+/// A head and a mode a client released (`release`, version 3) hear no
+/// more: the output changing afterwards reaches the client's manager alone,
+/// and the client stays connected.
+#[test]
+fn a_head_and_mode_released_by_their_client_hear_no_more() {
+    let mut pila = two_outputs();
+    let (client, own_manager) = manager(&pila);
+    let b = head(&client, "B");
+    let a = head(&client, "A");
+    mode(&client, &a, (1280, 800)).release();
+    b.release();
+    client.roundtrip();
+    let serial = last_serial(&client);
+    let heard = |client: &Client| client.events_of(&b).len();
+    let heard_before = heard(&client);
+
+    let (other, other_manager) = manager(&pila);
+    let config = configuration(&other, &other_manager);
+    config
+        .enable_head(&head(&other, "B"), &other.qh, "config_head".into())
+        .set_scale(2.0);
+    config.enable_head(&head(&other, "A"), &other.qh, "config_head".into());
+    config.apply();
+    other.flush();
+    other.wait_logged("config", "Succeeded");
+    pila.wait("B scaled", |s| s["outputs"][1]["scale"] == 2.0);
+    client.wait("a new serial", |s| {
+        serial_in(s).is_some_and(|n| n != serial)
+    });
+    assert_eq!(heard(&client), heard_before, "nothing to a released head");
+    client.roundtrip();
+    drop(own_manager);
+}
+
+/// A configuration head set after its configuration was applied changes
+/// nothing, and is no error: the configuration is used up.
+#[test]
+fn a_configuration_head_set_after_its_configuration_was_applied_changes_nothing() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let config = configuration(&client, &manager);
+    let a = config.enable_head(&head(&client, "A"), &client.qh, "config_head".into());
+    config.enable_head(&head(&client, "B"), &client.qh, "config_head".into());
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    a.set_scale(2.0);
+    client.roundtrip();
+    pila.stays("A at scale 1", Duration::from_millis(200), |s| {
+        s["outputs"][0]["scale"] == 1.0
+    });
+    assert!(client.lock().error.is_none());
+}
+
 #[test]
 fn a_configuration_turns_an_output_and_sets_a_custom_mode_it_has() {
     let mut pila = two_outputs();
