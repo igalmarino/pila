@@ -31,6 +31,8 @@ Options:
 Environment:
   PILA_BIN           The pila that checks each change (default: the one
                      installed beside pila-settings, else pila on PATH)
+  PILA_SOCKET        Pila's IPC socket, as for pila msg (default: that of
+                     the Pila on WAYLAND_DISPLAY)
 ";
 
 fn main() -> ExitCode {
