@@ -1223,9 +1223,9 @@ fn corners_default_to_gtks_and_are_bounded() {
 }
 
 #[test]
-fn gaps_default_to_twelve_and_are_bounded() {
-    assert_eq!(Config::from_toml("", &no_env).unwrap().gaps, 12);
-    assert_eq!(Config::from_toml("gaps = 0", &no_env).unwrap().gaps, 0);
+fn gaps_default_to_none_and_are_bounded() {
+    assert_eq!(Config::from_toml("", &no_env).unwrap().gaps, 0);
+    assert_eq!(Config::from_toml("gaps = 12", &no_env).unwrap().gaps, 12);
     let err = Config::from_toml("gaps = 129", &no_env).unwrap_err();
     assert!(err.contains("gaps = 129: must be 0 to 128"), "{err}");
     assert!(Config::from_toml("gaps = -1", &no_env).is_err());

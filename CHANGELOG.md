@@ -2,11 +2,6 @@
 
 ## Unreleased
 
-- **Changed:** windows have 12 px gaps by default (`gaps = 12`): space around maximized windows and
-  around and between snapped ones, which keep their rounded corners and shadow. `gaps = 0` brings
-  back maximized windows that fill the monitor. The Noctalia preset no longer sets `gaps`, now the
-  default.
-
 ## 0.14.0 (2026-12-09)
 
 - **Added:** Pila Settings has a search (Ctrl+F, or the button above its pages): it lists the rows
