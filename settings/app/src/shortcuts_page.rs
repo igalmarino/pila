@@ -296,15 +296,21 @@ impl View {
     }
 }
 
-/// A modifier key's name as a combo writes it.
+/// Whether `keyval` is a modifier's key: held for a combo, never its key.
+fn is_modifier(keyval: gdk::Key) -> bool {
+    use gdk::Key;
+    modifier_name(keyval).is_some()
+        || matches!(keyval, Key::Hyper_L | Key::Hyper_R | Key::ISO_Level3_Shift)
+}
+
+/// A modifier key's name as a combo writes it, for those Pila binds a tap
+/// of (`tap_modifier` in the compositor; and Shift).
 fn modifier_name(keyval: gdk::Key) -> Option<&'static str> {
     use gdk::Key;
     match keyval {
-        Key::Super_L | Key::Super_R | Key::Meta_L | Key::Meta_R | Key::Hyper_L | Key::Hyper_R => {
-            Some("super")
-        }
+        Key::Super_L | Key::Super_R => Some("super"),
         Key::Control_L | Key::Control_R => Some("ctrl"),
-        Key::Alt_L | Key::Alt_R | Key::ISO_Level3_Shift => Some("alt"),
+        Key::Alt_L | Key::Alt_R | Key::Meta_L | Key::Meta_R => Some("alt"),
         Key::Shift_L | Key::Shift_R => Some("shift"),
         _ => None,
     }
@@ -752,7 +758,7 @@ impl Editor {
             return glib::Propagation::Proceed;
         }
         let held = Self::modifiers(state);
-        if modifier_name(keyval).is_some() {
+        if is_modifier(keyval) {
             self.alone.set(held.is_empty().then_some(keyval));
             return glib::Propagation::Stop;
         }
@@ -880,18 +886,24 @@ mod tests {
     #[test]
     fn every_modifier_key_has_its_name_and_others_none() {
         use gdk::Key;
+        // As Pila's `tap_modifier` names them: Meta is Alt's tap.
         for (key, name) in [
             (Key::Super_R, "super"),
-            (Key::Meta_L, "super"),
-            (Key::Hyper_R, "super"),
+            (Key::Meta_L, "alt"),
             (Key::Control_R, "ctrl"),
-            (Key::ISO_Level3_Shift, "alt"),
             (Key::Alt_R, "alt"),
             (Key::Shift_R, "shift"),
         ] {
             assert_eq!(modifier_name(key), Some(name), "{key:?}");
+            assert!(is_modifier(key), "{key:?}");
+        }
+        // Modifiers, never a binding's key, but no tap Pila fires.
+        for key in [Key::Hyper_R, Key::ISO_Level3_Shift] {
+            assert_eq!(modifier_name(key), None, "{key:?}");
+            assert!(is_modifier(key), "{key:?}");
         }
         assert_eq!(modifier_name(Key::a), None);
+        assert!(!is_modifier(Key::a));
         assert_eq!(modifier_name(Key::Caps_Lock), None);
     }
 
