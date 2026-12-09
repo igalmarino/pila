@@ -82,7 +82,8 @@ error) and prints PASS/FAIL per check; exits 1 if any failed.
 Results go to pila-apps/<app>/: Pila's log (pila.log), the app's
 (app.log) and a screenshot at the end (grim, if installed). Uses
 target/release/pila, or PILA_BIN; settings (Pila's settings app) uses
-settings/target/release/pila-settings, or PILA_SETTINGS_BIN. Needs python3 and dbus-run-session
+settings/target/release/pila-settings, or PILA_SETTINGS_BIN (each refused
+if older than its sources, scripts/stale-build). Needs python3 and dbus-run-session
 (package dbus); xterm needs Xwayland; fcitx5-gtk4 reads the text back with
 wl-paste (package wl-clipboard), and noctalia too; switcher and overview
 need foot. Standard library only.
@@ -980,6 +981,24 @@ def main(argv):
             newer = stale.stdout.strip()
             print(
                 f"{pila} is older than the sources (e.g. {newer}): cargo build --release",
+                file=sys.stderr,
+            )
+            return 2
+    # The same for the settings app's build, when it's to run.
+    if (
+        not os.environ.get("PILA_SETTINGS_BIN")
+        and (not argv or "settings" in argv)
+        and os.access(SETTINGS_BIN, os.X_OK)
+    ):
+        stale = subprocess.run(
+            [os.path.join(repo, "scripts/stale-build"), "--settings", SETTINGS_BIN],
+            capture_output=True, text=True,
+        )
+        if stale.returncode != 0:
+            newer = stale.stdout.strip()
+            print(
+                f"{SETTINGS_BIN} is older than the sources (e.g. {newer}): "
+                "cargo build --release --manifest-path settings/Cargo.toml",
                 file=sys.stderr,
             )
             return 2

@@ -59,7 +59,9 @@ Additional `INFO` lines report unjudged metrics:
   confirmation of variable refresh remains manual.)
 - `PILA_BIN`: run a specific `pila` binary. Otherwise `target/release/pila`, refused if
   `scripts/stale-build` finds a file it's built from newer than it (the code, `config.example.toml`,
-  `po/`, `resources/`); `scripts/tty`, `scripts/apps` and `scripts/demo-video` ask it too.
+  `po/`, `resources/`); `scripts/tty`, `scripts/apps` and `scripts/demo-video` ask it too, and
+  `scripts/apps` asks `--settings` of `settings/target/release/pila-settings` (unless
+  `PILA_SETTINGS_BIN` names one) when it runs the settings app.
 - `PILA_CHECK_RENDER_LATE=false`: disable late rendering to compare latency.
 - `PILA_CHECK_RUST_LOG`: append extra `RUST_LOG` directives (for example,
   `smithay::backend::drm::compositor=trace` to inspect direct scanout decisions).

@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# scripts/stale-build BIN: whether BIN, a build of this checkout, is older than
-# what it's built from. Prints the first newer file and exits 1 if it is, so a
-# script that runs target/*/pila doesn't test old code without saying so.
+# scripts/stale-build [--settings] BIN: whether BIN, a build of this checkout,
+# is older than what it's built from. Prints the first newer file and exits 1
+# if it is, so a script that runs target/*/pila doesn't test old code without
+# saying so.
 #
 # What the build reads: the code, and what it embeds (the example config, the
 # translations, the tools' configs and the session script under resources/).
+# With --settings, BIN is the settings app's build (settings/target/*/
+# pila-settings): its workspace, and the example config it embeds.
 # For the scripts run from this checkout (tty, check --nested, apps,
 # demo-video); not installed.
 set -euo pipefail
 
+sources=(src build.rs Cargo.toml Cargo.lock config.example.toml po resources)
+if [ "${1:-}" = "--settings" ]; then
+    sources=(settings/app settings/model settings/po settings/Cargo.toml settings/Cargo.lock
+        config.example.toml)
+    shift
+fi
 if [ $# -ne 1 ]; then
-    echo "usage: scripts/stale-build BIN" >&2
+    echo "usage: scripts/stale-build [--settings] BIN" >&2
     exit 2
 fi
 bin="$(realpath "$1")"
 cd "$(dirname "$0")/.."
-newer="$(find src build.rs Cargo.toml Cargo.lock config.example.toml po resources \
-    -newer "$bin" -type f -print -quit 2>/dev/null || true)"
+newer="$(find "${sources[@]}" -newer "$bin" -type f -print -quit 2>/dev/null || true)"
 if [ -n "$newer" ]; then
     echo "$newer"
     exit 1
