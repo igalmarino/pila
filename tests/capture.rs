@@ -3049,7 +3049,14 @@ fn the_tray_item_answers_what_tray_hosts_ask() {
     assert_eq!(menu_text("TextDirection"), "ltr");
     assert_eq!(menu_text("Status"), "normal");
 
-    let stop = eventually("a Stop in the menu", || host.menu(&item).first().cloned());
+    // Once the program's name is read (its process id until then): the
+    // label mustn't change between the reads below.
+    let stop = eventually("a Stop in the menu, with the program's name", || {
+        host.menu(&item)
+            .first()
+            .filter(|stop| !stop.label.contains("process "))
+            .cloned()
+    });
     let dbusmenu = "com.canonical.dbusmenu";
     let group: Vec<(i32, Properties)> = host
         .call(
