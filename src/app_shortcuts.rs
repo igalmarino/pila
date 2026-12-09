@@ -863,6 +863,9 @@ impl Pila {
                     "panel": rect(view.layout.panel),
                     "save": rect(view.layout.save),
                     "cancel": rect(view.layout.cancel),
+                    // The rows shown, from the `first`th.
+                    "row_rects": view.layout.rows.iter().map(|r| rect(*r)).collect::<Vec<_>>(),
+                    "first": view.layout.first,
                     "text": view.buffers.borrow().text.is_some(),
                     "armed": view.armed,
                 })
@@ -1011,6 +1014,61 @@ mod tests {
         assert_eq!(parse_trigger(""), None);
         // A NUL in a name: xkbcommon can't look it up (it panicked).
         assert_eq!(parse_trigger("CTRL+a\0"), None);
+    }
+
+    /// Each modifier by each name the specification and apps use, any case;
+    /// written back in its order.
+    #[test]
+    fn every_modifier_reads_by_each_of_its_names() {
+        let combo = parse_trigger("control+Alt+super+shift+Print").unwrap();
+        assert!(combo.mods.ctrl && combo.mods.alt && combo.mods.logo && combo.mods.shift);
+        assert_eq!(
+            format_trigger(&combo).as_deref(),
+            Some("SHIFT+CTRL+ALT+LOGO+Print")
+        );
+        assert_eq!(parse_trigger("CTRL+"), None, "no key");
+        assert_eq!(
+            parse_trigger(" ALT + F1 ").unwrap().trigger,
+            Trigger::Key(Keysym::F1)
+        );
+    }
+
+    /// A wheel step is a binding's trigger, never an app's shortcut, nor
+    /// something the specification can write.
+    #[test]
+    fn a_wheel_step_is_no_app_shortcut() {
+        let wheel = KeyCombo {
+            mods: Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            trigger: Trigger::Wheel(crate::config::WheelDirection::Up),
+        };
+        assert_eq!(format_trigger(&wheel), None);
+        assert!(!assignable(&wheel));
+        let modifier = KeyCombo {
+            mods: Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            trigger: Trigger::Key(Keysym::Alt_L),
+        };
+        assert!(!assignable(&modifier), "a modifier alone");
+    }
+
+    /// The store's file: by app, then by shortcut id; without its key,
+    /// empty; not JSON, an error (read as empty, and logged).
+    #[test]
+    fn the_store_reads_by_app_then_id() {
+        let store =
+            parse_store(r#"{"apps": {"org.example.Talk": {"talk": "CTRL+F12", "mute": ""}}}"#)
+                .unwrap();
+        assert_eq!(store["org.example.Talk"]["talk"], "CTRL+F12");
+        assert_eq!(store["org.example.Talk"]["mute"], "");
+        assert_eq!(remembered_keys(&store["org.example.Talk"]["mute"]), None);
+        assert!(parse_store(r#"{"other": {}}"#).unwrap().is_empty());
+        assert!(parse_store("not json").is_err());
+        assert!(parse_store(r#"{"apps": {"x": "not a map"}}"#).is_err());
     }
 
     #[test]

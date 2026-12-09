@@ -15,6 +15,10 @@
   as a screen capture, the capture's tray icon, the screen-sharing portal or work off the event
   loop starts: it does without the thread or icon, and copies captures on the event loop.
 
+- **Fixed:** an app's global shortcuts pressed while PipeWire was still loading, right after
+  Pila started, didn't reach the app: the portal answered, but the shortcut's press, its
+  release and a change of its keys weren't sent.
+
 - **Fixed:** in Pila Settings, a long list's search (keyboard layouts and their variants, actions,
   cursor themes) finds a word anywhere in an item, not only at its start: "altgr" finds US's
   "English (intl., with AltGr dead keys)". With libadwaita 1.6 or newer; 1.5 still matches the start.

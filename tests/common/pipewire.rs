@@ -757,14 +757,19 @@ fn bound_shortcuts(results: &Vardict) -> Vec<(String, String)> {
         return Vec::new();
     };
     let shortcuts: Vec<(String, Vardict)> = shortcuts.try_clone().unwrap().try_into().unwrap();
+    bound_shortcuts_of(&shortcuts)
+}
+
+/// Each shortcut's id and trigger description.
+fn bound_shortcuts_of(shortcuts: &[(String, Vardict)]) -> Vec<(String, String)> {
     shortcuts
-        .into_iter()
+        .iter()
         .map(|(id, properties)| {
             let trigger = properties
                 .get("trigger_description")
                 .map(|v| String::try_from(v.try_clone().unwrap()).unwrap())
                 .unwrap_or_default();
-            (id, trigger)
+            (id.clone(), trigger)
         })
         .collect()
 }
@@ -1098,14 +1103,25 @@ impl Portal {
                 {
                     let header = message.header();
                     let member = header.member().map(|m| m.to_string()).unwrap_or_default();
-                    if member != "Activated" && member != "Deactivated" {
-                        continue;
-                    }
-                    let Ok((session, id, _, _)) =
-                        message
+                    let signal = match member.as_str() {
+                        "Activated" | "Deactivated" => message
                             .body()
                             .deserialize::<(OwnedObjectPath, String, u64, Vardict)>()
-                    else {
+                            .map(|(session, id, _, _)| (session, id)),
+                        // Its shortcuts' ids and triggers, "id=trigger,…".
+                        "ShortcutsChanged" => message
+                            .body()
+                            .deserialize::<(OwnedObjectPath, Vec<(String, Vardict)>)>()
+                            .map(|(session, shortcuts)| {
+                                let shortcuts: Vec<String> = bound_shortcuts_of(&shortcuts)
+                                    .into_iter()
+                                    .map(|(id, trigger)| format!("{id}={trigger}"))
+                                    .collect();
+                                (session, shortcuts.join(","))
+                            }),
+                        _ => continue,
+                    };
+                    let Ok((session, id)) = signal else {
                         continue;
                     };
                     if send.send((member, session.to_string(), id)).is_err() {
@@ -1115,6 +1131,20 @@ impl Portal {
             });
         });
         receive
+    }
+
+    /// `ConfigureShortcuts` of session `name`: the panel again for its
+    /// shortcuts (answered by `ShortcutsChanged`, if saved).
+    pub fn configure_shortcuts(&self, name: &str) {
+        let session = OwnedObjectPath::try_from(format!("{PATH}/session/1_1/{name}")).unwrap();
+        zbus::block_on(self.bus.call_method(
+            Some(NAME),
+            PATH,
+            Some(SHORTCUTS),
+            "ConfigureShortcuts",
+            &(&session, self.parent_window.as_str(), Vardict::new()),
+        ))
+        .unwrap_or_else(|err| panic!("ConfigureShortcuts: {err}"));
     }
 
     /// Close the session `name`, as xdg-desktop-portal does when the app

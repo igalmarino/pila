@@ -1641,8 +1641,10 @@ Key flows and invariants:
     `SelectSources` (stored on `Session`), while `Start` sends a `portal::Request` to the event
     loop and awaits `portal::Reply`.
     Monitors and windows are advertised (`AvailableSourceTypes`, `portal::Sources`,
-    `portal::SourceType`). PipeWire is warmed on the portal thread (`screencast::warm_pipewire`) and
-    connected once at startup (avoiding a 7 ms bare-metal stall on first share), polled non-blocking
+    `portal::SourceType`). PipeWire is warmed on the portal thread (`screencast::warm_pipewire`), after
+    the connection to the bus is handed to the event loop (`portal::Request::Serving`: the
+    portal answers, and Pila's signals to apps go out, while it warms), and
+    connected once at startup (`portal::Request::PipeWireWarm`) (avoiding a 7 ms bare-metal stall on first share), polled non-blocking
     on the event loop (`dispatch_pipewire` queues `CastEvent`s; daemon loss calls
     `disconnect_pipewire`). Each share creates a driver stream offering BGRx up to `cast_fps`,
     answering `Start` once the node ID arrives, and pre-allocates shm read-back textures on

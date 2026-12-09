@@ -294,6 +294,9 @@ impl Pila {
             Request::Serving(connection) => {
                 info!(name = portal::BUS_NAME, "portal: serving ScreenCast");
                 self.screencast.portal = Some(connection);
+                self.startup_step_done();
+            }
+            Request::PipeWireWarm => {
                 // Connected once, now, and kept: connecting holds the event
                 // loop a few ms, a one-time cost paid at startup.
                 if let Err(err) = self.connect_pipewire() {
@@ -302,7 +305,6 @@ impl Pila {
                         "portal: can't connect to PipeWire; trying again at a request"
                     );
                 }
-                self.startup_step_done();
             }
             Request::Failed(err) => {
                 warn!(err, "portal: can't serve the session bus");

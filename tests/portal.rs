@@ -2386,6 +2386,283 @@ fn a_virtual_keyboard_cant_answer_the_shortcuts_panel() {
     assert_eq!(bound.join().unwrap().0, 1, "cancelled");
 }
 
+/// Bind `shortcuts` for `app` in session `name` and save them as offered.
+fn bind_saved(
+    pila: &mut TestPila,
+    portal: &mut Portal,
+    name: &str,
+    app: &str,
+    shortcuts: &[(&str, &str, &str)],
+) -> Vec<(String, String)> {
+    portal.shortcuts_session(name, app);
+    let bound = portal.bind_shortcuts(name, shortcuts);
+    wait_shortcuts_panel(pila);
+    pila.key("Return");
+    let (response, bound) = bound.join().unwrap();
+    assert_eq!(response, 0, "saved");
+    bound
+}
+
+/// `ConfigureShortcuts`: the panel again, with the keys bound; saved, the
+/// new keys are the app's (`ShortcutsChanged`) and work. Cancelled, or for
+/// a session with nothing bound, nothing changes.
+#[test]
+fn configuring_shortcuts_again_sends_the_keys_changed() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let signals = portal.shortcut_signals();
+    bind_saved(
+        &mut pila,
+        &mut portal,
+        "s1",
+        "org.example.Talk",
+        &[("talk", "Push to talk", "CTRL+F12")],
+    );
+
+    portal.configure_shortcuts("s1");
+    let state = wait_shortcuts_panel(&mut pila);
+    assert_eq!(
+        state["app_shortcuts"]["panel"]["rows"][0]["keys"],
+        "Ctrl+F12"
+    );
+    pila.key("Escape");
+    pila.wait("closed", |s| s["app_shortcuts"]["panel"].is_null());
+
+    portal.configure_shortcuts("s1");
+    wait_shortcuts_panel(&mut pila);
+    pila.key("F9");
+    pila.wait("taken", |s| {
+        s["app_shortcuts"]["panel"]["rows"][0]["keys"] == "F9"
+    });
+    pila.key("Return");
+    assert_eq!(
+        next_signal(&signals),
+        ("ShortcutsChanged".into(), "talk=F9".into()),
+        "only the save sent it"
+    );
+    pila.key("F9");
+    assert_eq!(next_signal(&signals), ("Activated".into(), "talk".into()));
+    assert_eq!(next_signal(&signals), ("Deactivated".into(), "talk".into()));
+    assert_eq!(
+        portal.list_shortcuts("s1"),
+        [("talk".to_string(), "F9".to_string())]
+    );
+
+    portal.shortcuts_session("empty", "org.example.Other");
+    portal.configure_shortcuts("empty");
+    portal.configure_shortcuts("nosuchsession");
+    pila.stays("no panel", Duration::from_millis(200), |s| {
+        s["app_shortcuts"]["panel"].is_null()
+    });
+}
+
+/// The session closed while its panel asks takes the panel away, its
+/// answer a cancel; binding for a session that was never made fails.
+#[test]
+fn closing_a_shortcuts_session_takes_its_panel_away() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s1", "org.example.Talk");
+    let bound = portal.bind_shortcuts("s1", &[("talk", "Push to talk", "CTRL+F12")]);
+    wait_shortcuts_panel(&mut pila);
+    portal.close("s1");
+    pila.wait("the panel gone", |s| s["app_shortcuts"]["panel"].is_null());
+    assert_eq!(bound.join().unwrap().0, 1, "cancelled");
+
+    let bound = portal.bind_shortcuts("nevermade", &[("talk", "Push to talk", "CTRL+F12")]);
+    assert_eq!(bound.join().unwrap().0, 2, "failed");
+    assert!(pila.state()["app_shortcuts"]["panel"].is_null());
+}
+
+/// A session lists the keys its app confirmed before, though it hasn't
+/// bound them yet; one of an app never confirmed lists nothing.
+#[test]
+fn listing_shortcuts_before_binding_gives_the_remembered_keys() {
+    let state = std::env::temp_dir().join(format!("pila-shortcuts-state-{}", rand_suffix()));
+    std::fs::create_dir_all(state.join("pila")).unwrap();
+    std::fs::write(
+        state.join("pila/app-shortcuts.json"),
+        r#"{"apps": {"org.example.Talk": {"talk": "CTRL+F12"}}}"#,
+    )
+    .unwrap();
+    let (mut pila, bus, _pipewire) = start_with_env(
+        "HEADLESS-1:640x480",
+        vec![("XDG_STATE_HOME".into(), state.display().to_string())],
+    );
+    pila.wait("the store read", |s| s["app_shortcuts"]["loaded"] == true);
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s1", "org.example.Talk");
+    assert_eq!(
+        portal.list_shortcuts("s1"),
+        [("talk".to_string(), "Ctrl+F12".to_string())]
+    );
+    portal.shortcuts_session("s2", "org.example.New");
+    assert!(portal.list_shortcuts("s2").is_empty());
+    let _ = std::fs::remove_dir_all(&state);
+}
+
+/// Keys another app's session has bound are refused in the panel, naming
+/// that app; keys given to a second row leave the first.
+#[test]
+fn keys_another_app_has_are_refused_and_keys_move_between_rows() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    bind_saved(
+        &mut pila,
+        &mut portal,
+        "talk",
+        "org.example.Talk",
+        &[("talk", "Push to talk", "CTRL+F12")],
+    );
+    portal.shortcuts_session("rec", "org.example.Rec");
+    let bound = portal.bind_shortcuts(
+        "rec",
+        &[("start", "Start", "CTRL+F12"), ("stop", "Stop", "")],
+    );
+    let state = wait_shortcuts_panel(&mut pila);
+    let rows = |s: &Value| s["app_shortcuts"]["panel"]["rows"].clone();
+    assert_eq!(
+        rows(&state)[0]["keys"],
+        Value::Null,
+        "another app's, not offered"
+    );
+    pila.combo("Ctrl+F12");
+    let state = pila.wait("refused", |s| {
+        !s["app_shortcuts"]["panel"]["refused"].is_null()
+    });
+    let refused = state["app_shortcuts"]["panel"]["refused"].as_str().unwrap();
+    assert!(refused.contains("org.example.Talk"), "{refused}");
+    assert_eq!(rows(&state)[0]["keys"], Value::Null);
+
+    pila.key("F9");
+    pila.wait("the first's", |s| rows(s)[0]["keys"] == "F9");
+    pila.key("Up");
+    pila.wait("the second selected (Up wraps)", |s| {
+        s["app_shortcuts"]["panel"]["selected"] == 1
+    });
+    pila.key("F9");
+    let state = pila.wait("moved", |s| rows(s)[1]["keys"] == "F9");
+    assert_eq!(
+        rows(&state)[0]["keys"],
+        Value::Null,
+        "the first gave them up"
+    );
+    pila.key("Tab");
+    pila.wait("Tab goes to the next, wrapping", |s| {
+        s["app_shortcuts"]["panel"]["selected"] == 0
+    });
+    pila.key("Escape");
+    assert_eq!(bound.join().unwrap().0, 1);
+}
+
+/// With the pointer: a row clicked is selected, Cancel binds nothing, Save
+/// once armed binds; a click elsewhere in or out of the panel does nothing.
+#[test]
+fn the_shortcuts_panel_answers_clicks() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s1", "org.example.Rec");
+    let shortcuts = [("start", "Start", "CTRL+F11"), ("stop", "Stop", "CTRL+F12")];
+    let bound = portal.bind_shortcuts("s1", &shortcuts);
+    let state = wait_shortcuts_panel(&mut pila);
+    let panel = &state["app_shortcuts"]["panel"];
+    let middle = |r: &Value| {
+        let (x, y, w, h) = rect(r);
+        ((x + w / 2) as f64, (y + h / 2) as f64)
+    };
+    let (x, y) = middle(&panel["row_rects"][1]);
+    pila.click_at(x, y);
+    pila.wait("the second row", |s| {
+        s["app_shortcuts"]["panel"]["selected"] == 1
+    });
+    let (px, py, _, _) = rect(&panel["panel"]);
+    pila.click_at((px + 2) as f64, (py + 2) as f64);
+    pila.click_at(2.0, 2.0);
+    pila.stays("still asking", Duration::from_millis(100), |s| {
+        !s["app_shortcuts"]["panel"].is_null()
+    });
+    let (x, y) = middle(&panel["cancel"]);
+    pila.click_at(x, y);
+    assert_eq!(bound.join().unwrap().0, 1, "cancelled");
+
+    let bound = portal.bind_shortcuts("s1", &shortcuts);
+    let state = wait_shortcuts_panel(&mut pila);
+    let (x, y) = middle(&state["app_shortcuts"]["panel"]["save"]);
+    pila.click_at(x, y);
+    let (response, bound) = bound.join().unwrap();
+    assert_eq!(response, 0, "saved");
+    assert_eq!(bound.len(), 2);
+}
+
+/// An app with no app id is known by the window it binds from: the panel
+/// and the store name it by that window's app id.
+#[test]
+fn an_app_without_an_app_id_is_known_by_its_window() {
+    use wayland_protocols::xdg::foreign::zv2::client::zxdg_exporter_v2::ZxdgExporterV2;
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    let window = client.window("org.example.Browser").size(200, 150).create();
+    pila.wait_focus("org.example.Browser");
+    let exporter: ZxdgExporterV2 = client.bind("zxdg_exporter_v2", 1);
+    let _exported =
+        exporter.export_toplevel(&client.surface(window), &client.qh, "exported".into());
+    client.flush();
+    client.wait_logged("exported", "Handle");
+    let event = client.logged("exported").join(" ");
+    let handle = event.split('"').nth(1).unwrap().to_string();
+    let mut portal = Portal::connect(&bus.address);
+    portal.parent_window = format!("wayland:{handle}");
+    portal.shortcuts_session("s1", "");
+    let bound = portal.bind_shortcuts("s1", &[("talk", "Push to talk", "CTRL+F12")]);
+    let state = wait_shortcuts_panel(&mut pila);
+    assert_eq!(
+        state["app_shortcuts"]["panel"]["app"],
+        "org.example.Browser"
+    );
+    pila.key("Return");
+    assert_eq!(bound.join().unwrap().0, 0);
+    let stored = pila.wait_file("state/pila/app-shortcuts.json");
+    assert!(stored.contains("org.example.Browser"), "{stored}");
+}
+
+/// The portal answers as soon as it owns its name, before PipeWire is
+/// ready: a shortcut's signals go out then too. Its connection was only
+/// kept once PipeWire had been loaded, and they were lost until then (6 s
+/// once under load); a PipeWire that never answers stands in for that (its
+/// client config a FIFO no one writes: reading it waits forever).
+#[test]
+fn shortcuts_signal_their_app_while_pipewire_is_slow_to_load() {
+    let config = std::env::temp_dir().join(format!(
+        "pila-pw-config-{}-{}",
+        std::process::id(),
+        rand_suffix()
+    ));
+    let _ = std::fs::remove_dir_all(&config);
+    std::fs::create_dir_all(&config).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(config.join("client.conf"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (mut pila, bus, _pipewire) = start_with_env(
+        "HEADLESS-1:640x480",
+        vec![("PIPEWIRE_CONFIG_DIR".into(), config.display().to_string())],
+    );
+    let mut portal = Portal::connect(&bus.address);
+    let signals = portal.shortcut_signals();
+    bind_saved(
+        &mut pila,
+        &mut portal,
+        "s1",
+        "org.example.Talk",
+        &[("talk", "Push to talk", "CTRL+F12")],
+    );
+    pila.combo("Ctrl+F12");
+    assert_eq!(next_signal(&signals), ("Activated".into(), "talk".into()));
+    assert_eq!(next_signal(&signals), ("Deactivated".into(), "talk".into()));
+    let _ = std::fs::remove_dir_all(&config);
+}
+
 /// A bound shortcut does nothing while the screen is locked.
 #[test]
 fn an_apps_global_shortcut_waits_while_locked() {

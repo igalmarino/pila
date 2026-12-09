@@ -106,6 +106,9 @@ pub enum Request {
     Serving(zbus::Connection),
     /// The bus couldn't be served.
     Failed(String),
+    /// What connecting to PipeWire loads is loaded (`warm_pipewire`): the
+    /// event loop connects.
+    PipeWireWarm,
     /// Start the streams of a session and reply with them: what's shared
     /// is picked now, by the user (`share_picker.rs`), unless it was
     /// remembered.
@@ -183,7 +186,8 @@ pub enum Refused {
 }
 
 /// Start serving the portal on the bus at `address`, on a thread: `send`
-/// gets `Request::Serving` (or `Failed`), then the requests.
+/// gets `Request::Serving` (or `Failed`), then the requests, and
+/// `Request::PipeWireWarm` among them.
 pub fn serve(address: String, send: crate::channel::Sender<Request>) {
     let thread_send = send.clone();
     let spawned = std::thread::Builder::new()
@@ -210,16 +214,22 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
             if let Ok(connection) = &built {
                 zbus::block_on(crate::screensaver::serve(connection, send.clone()));
             }
+            // Kept at once: the portal answers from now on, and what Pila
+            // sends apps on the bus (a shortcut's signals) needs it.
+            match built {
+                Ok(connection) => {
+                    let _ = send.send(Request::Serving(connection));
+                }
+                Err(err) => {
+                    let _ = send.send(Request::Failed(err.to_string()));
+                    return;
+                }
+            }
             // Off the event loop, what its connection to PipeWire would
             // otherwise load from a cold disk (10 ms on bare metal), before
-            // it connects (as Pila serves).
-            if built.is_ok() {
-                crate::screencast::warm_pipewire();
-            }
-            let _ = send.send(match built {
-                Ok(connection) => Request::Serving(connection),
-                Err(err) => Request::Failed(err.to_string()),
-            });
+            // it connects.
+            crate::screencast::warm_pipewire();
+            let _ = send.send(Request::PipeWireWarm);
         });
     if let Err(err) = spawned {
         let _ = send.send(Request::Failed(err.to_string()));
