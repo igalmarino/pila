@@ -1638,6 +1638,51 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
     }
 }
 
+/// scripts/uninstall with a POSIX rmdir (BusyBox's, no GNU options):
+/// the directories it made go if they're empty, stay otherwise; and an
+/// installed file that's a dangling link goes too.
+#[test]
+fn scripts_uninstall_works_with_a_posix_rmdir() {
+    let dir = std::env::temp_dir().join(format!("pila-uninstall-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dest = dir.join("dest");
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    write_executable(
+        &bin.join("rmdir"),
+        "#!/bin/sh\ncase \"$1\" in --*) echo \"rmdir: unrecognized option $1\" >&2; exit 1 ;; esac\n\
+         exec /usr/bin/env -u PATH /usr/bin/rmdir \"$@\"\n",
+    );
+    let empty = dest.join("usr/local/share/wayland-sessions");
+    let kept = dest.join("usr/local/share/applications");
+    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join("someone-else.desktop"), "").unwrap();
+    let pila = dest.join("usr/local/bin/pila");
+    std::fs::create_dir_all(pila.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("/nonexistent/pila", &pila).unwrap();
+    let out = Command::new("bash")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/uninstall"))
+        .env("DESTDIR", &dest)
+        .env("PREFIX", "/usr/local")
+        .env("SYSCONFDIR", "/etc")
+        .env(
+            "PATH",
+            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+        )
+        .env_remove("XDG_SESSION_DESKTOP")
+        .output()
+        .unwrap();
+    let left_empty = empty.exists();
+    let left_kept = kept.join("someone-else.desktop").exists();
+    let left_link = pila.symlink_metadata().is_ok();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!left_empty, "an empty directory stayed");
+    assert!(left_kept, "another's file went");
+    assert!(!left_link, "the dangling link stayed");
+}
+
 /// The session entry and pila.service name the wrapper by its installed
 /// path, `BINDIR` written in as it is: a `|`, `&` or `\\` in it (special to
 /// sed) stays itself.
