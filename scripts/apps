@@ -1044,7 +1044,12 @@ def main(argv):
                             "NIRI_SOCKET", "SWAYSOCK", "I3SOCK", "HYPRLAND_INSTANCE_SIGNATURE",
                             "XDG_SESSION_DESKTOP", "DESKTOP_SESSION",
                             # Apps reach the input method through Pila.
-                            "GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS")}
+                            "GTK_IM_MODULE", "QT_IM_MODULE", "XMODIFIERS",
+                            # Pila's overrides of the config (the steps' keys
+                            # are its mod = "super"), and its language (the
+                            # steps read its English).
+                            "PILA_MOD", "PILA_TERMINAL", "PILA_LAUNCHER",
+                            "LANGUAGE", "LC_ALL", "LC_MESSAGES")}
         env.update(HOME=home, XDG_RUNTIME_DIR=run, XDG_CONFIG_HOME=os.path.join(home, ".config"),
                    XDG_STATE_HOME=os.path.join(home, ".local/state"),
                    XDG_CACHE_HOME=os.path.join(home, ".cache"),
@@ -1056,7 +1061,9 @@ def main(argv):
             try:
                 subprocess.run(["timeout", "180", "dbus-run-session", "--", pila, "--backend", "headless",
                                 "--headless-outputs", OUTPUTS.get(app, "eDP-1:1920x1080@60"), "--config", config,
-                                "-c", workload],
+                                # Steps that fail with an exception end the run
+                                # then, not at the timeout.
+                                "-c", workload, "--quit-with-command"],
                                env=env, stdout=log, stderr=subprocess.STDOUT, check=False)
             finally:
                 shutil.rmtree(sealed, ignore_errors=True)
