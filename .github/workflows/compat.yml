@@ -45,6 +45,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # rustup-init pinned by checksum (as packages.yml's), for each libc.
+  RUSTUP_VERSION: 1.29.3
+  RUSTUP_SHA256_GNU: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+  RUSTUP_SHA256_MUSL: 1552169aba2836777136ccff7a381e95c17233b5d8250cd5e10ae3cb971bfcfc
 
 # Read-only: nothing here writes to the repository.
 permissions:
@@ -59,7 +63,7 @@ jobs:
       - name: Packages
         run: |
           pacman -Syu --noconfirm --needed git rustup gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire
+            seatd libinput systemd-libs mesa libxkbcommon libpipewire gtk4 libadwaita
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain from rust-version
         run: |
@@ -74,6 +78,12 @@ jobs:
       # The tests too: a test that needs a newer Rust fails here, not on a
       # packager's machine running them.
       - run: cargo check --locked --all-targets
+      # pila-settings, a workspace of its own with its own rust-version.
+      - name: pila-settings at its rust-version
+        run: |
+          msrv="$(sed -n 's/^rust-version = "\(.*\)"/\1/p' settings/Cargo.toml)"
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" check --locked --all-targets --manifest-path settings/Cargo.toml
 
   distros:
     name: Build on ${{ matrix.image }}
@@ -109,6 +119,7 @@ jobs:
           # musl: the libc calls (rlimits, signal masks, dlopen) built
           # against another libc than glibc.
           - image: alpine:latest
+            libc: musl
             install: >-
               apk add --no-cache build-base curl git bash
               libseat-dev libinput-dev eudev-dev mesa-dev libxkbcommon-dev
@@ -119,8 +130,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Rust (rustup, stable)
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            | sh -s -- -y --profile minimal
+          if [ "${{ matrix.libc }}" = musl ]; then
+            target=x86_64-unknown-linux-musl sum="$RUSTUP_SHA256_MUSL"
+          else
+            target=x86_64-unknown-linux-gnu sum="$RUSTUP_SHA256_GNU"
+          fi
+          curl --proto '=https' --tlsv1.2 -sSf -o rustup-init \
+            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/$target/rustup-init"
+          echo "$sum  rustup-init" | sha256sum -c
+          chmod +x rustup-init
+          ./rustup-init -y --profile minimal
+          rm rustup-init
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -219,3 +239,5 @@ jobs:
         run: pacman -Syu --noconfirm --needed git rust cargo-audit
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: cargo audit
+      # pila-settings' own lock file (GTK's bindings and the rest).
+      - run: cargo audit --file settings/Cargo.lock

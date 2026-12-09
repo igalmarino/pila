@@ -164,7 +164,8 @@ jobs:
       - name: Packages
         run: |
           pacman -Syu --noconfirm --needed base-devel git rust clang pkgconf \
-            libglvnd libinput libpipewire libxkbcommon mesa seatd systemd-libs
+            libglvnd libinput libpipewire libxkbcommon mesa seatd systemd-libs \
+            gtk4 libadwaita
       # The whole history: pkgver counts the commits since the last tag.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -183,6 +184,28 @@ jobs:
           chown -R builder "$dir"
           (cd "$dir" && runuser -u builder -- makepkg --nodeps)
           ls -l "$dir"/*.pkg.tar.zst
+      # pila-settings' package too, from the same commit.
+      - name: makepkg (pila-settings-git)
+        run: |
+          dir=/home/builder/pila-settings-git
+          mkdir "$dir"
+          sed "s|^source=.*|source=(\"pila::git+file://$GITHUB_WORKSPACE#branch=ci-package\")|" \
+            packaging/aur/pila-settings-git/PKGBUILD > "$dir/PKGBUILD"
+          grep -q '^source=("pila::git+file://' "$dir/PKGBUILD"
+          chown -R builder "$dir"
+          (cd "$dir" && runuser -u builder -- makepkg --nodeps)
+          ls -l "$dir"/*.pkg.tar.zst
+      # What the AUR shows is the .SRCINFO, not the PKGBUILD: they must say
+      # the same.
+      - name: .SRCINFO as makepkg writes it
+        run: |
+          for package in packaging/aur/*/; do
+            cp -r "$package" "/home/builder/srcinfo"
+            chown -R builder /home/builder/srcinfo
+            (cd /home/builder/srcinfo && runuser -u builder -- makepkg --printsrcinfo) |
+              diff -u "$package/.SRCINFO" -
+            rm -rf /home/builder/srcinfo
+          done
 
   # Real apps (foot, kitty, weston-terminal, xterm, GTK 4, Pila's settings app, fcitx5 typing
   # into them) driven with real input on a sealed headless Pila

@@ -225,9 +225,9 @@ jobs:
           check "its frames are copied through memory" 'Falling back to cpu-copy'
           # The second device's node as it was first opened, and its monitor.
           second_gpu=$( (grep -oE 'using another GPU for its monitors path=/dev/dri/card[0-9]+' pila-vkms.log || true) |
-            head -n 1 | grep -oE 'card[0-9]+$')
+            head -n 1 | grep -oE 'card[0-9]+$') || true
           second_output=$( (grep -E "output connected name=.* gpu=${second_gpu:-none}\$" pila-vkms.log || true) |
-            head -n 1 | grep -oE 'name="[^"]+"' | cut -d'"' -f2)
+            head -n 1 | grep -oE 'name="[^"]+"' | cut -d'"' -f2) || true
           verdict "its monitor came on (${second_output:-none} on ${second_gpu:-none})" [ -n "$second_output" ]
           # Nothing changes on it afterwards: its first frame is the one drawn.
           check "its monitor was drawn on, copied from the first" \
@@ -235,7 +235,7 @@ jobs:
           check "the first monitor went on being drawn after it" \
             'pila::frames: frames output="[^"]+" .*frames=[1-9][0-9]'
           readded=$( (grep -E 'output connected name=.* gpu=card[0-9]+$' pila-vkms.log || true) | tail -n 1 |
-            grep -oE 'name="[^"]+"' | cut -d'"' -f2)
+            grep -oE 'name="[^"]+"' | cut -d'"' -f2) || true
           check "its monitor came back and was drawn on when added again (${readded:-none})" \
             "pila::frames: first frame after setting the output up output=\"${readded:-none}\""
           check "it went away when removed" 'a GPU went away'
