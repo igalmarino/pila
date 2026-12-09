@@ -4,6 +4,14 @@
 
 ## 0.13.0 (2026-12-08)
 
+- **Changed (breaking):** an included config file is read only if it's a regular file of yours
+  (or root's) that no one else can write to (your own group may): it can bind commands and set
+  `autostart` as your config does. Otherwise the config fails to load and names the file: Pila
+  starts with the defaults ("Invalid config, using the defaults"), and a reload keeps the config
+  it had. After updating, `pila --check-config` names such a file: make it yours and not writable
+  by others (`chmod o-w FILE`), or copy it into your config directory. A FIFO no longer hangs the
+  reload.
+
 - **Added:** Pila Settings (`pila-settings`), an app to change Pila's config file in a window
   (GTK 4 and libadwaita): looks, keyboard layouts and pointing devices, displays (arranged by
   dragging; a risky change goes back unless kept), shortcuts (keys taken as they're pressed) and
@@ -62,11 +70,6 @@
 - **Fixed:** a script sending thousands of `pila msg` requests at once held Pila for a frame or
   more while it answered them all; Pila now answers a few at a time between frames. The IPC socket
   also turns away a client of another user.
-
-- **Changed:** an included config file is read only if it's a regular file of yours (or root's)
-  that no one else can write to (your own group may): it can bind commands and set `autostart` as
-  your config does. Otherwise the config fails to load and names the file; a FIFO no longer hangs
-  the reload.
 
 - **Fixed:** an app with a remembered screen share could start it again and again, with no one
   asked, each one a stream Pila drew; an app now shares at most 4 things at a time, all apps 16.
