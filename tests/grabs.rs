@@ -385,6 +385,104 @@ fn a_window_minimized_while_moved_ends_the_move_and_stays_minimized() {
     pila.key_release("Super");
 }
 
+/// Two-finger swipe, pinch and hold, as `[gestures]` binds none of them:
+/// they go to the pointer's grab, or to the app under it.
+fn two_finger_gestures(pila: &mut TestPila) {
+    for kind in ["swipe", "pinch", "hold"] {
+        pila.gesture(json!({ "kind": kind, "phase": "begin", "fingers": 2 }));
+        match kind {
+            "swipe" => {
+                pila.gesture(json!({ "kind": kind, "phase": "update", "dx": 10.0, "dy": 0.0 }))
+            }
+            "pinch" => pila
+                .gesture(json!({ "kind": kind, "phase": "update", "scale": 1.5, "rotation": 0.0 })),
+            _ => {}
+        }
+        pila.gesture(json!({ "kind": kind, "phase": "end" }));
+    }
+}
+
+/// Scrolling or a touchpad gesture during a Mod+drag move, a Mod+right
+/// resize or a held title bar button reaches no app (the grab holds the
+/// pointer's focus) and leaves the grab as it was; the same input over the
+/// window without a grab reaches it.
+#[test]
+fn a_scroll_or_two_finger_gesture_during_a_grab_reaches_no_app() {
+    use common::client::Ev;
+    use wayland_protocols::wp::pointer_gestures::zv1::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1;
+    let (mut pila, client, _, (x, y, w, h)) = one_window(Decorations::Server);
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    client.wait("pointer on a", |s| s.pointer_name.as_deref() == Some("a"));
+    let gestures: ZwpPointerGesturesV1 = client.bind("zwp_pointer_gestures_v1", 3);
+    let pointer = client.pointer();
+    gestures.get_swipe_gesture(&pointer, &client.qh, "swipe".into());
+    gestures.get_pinch_gesture(&pointer, &client.qh, "pinch".into());
+    gestures.get_hold_gesture(&pointer, &client.qh, "hold".into());
+    client.flush();
+    client.roundtrip();
+    let scrolled =
+        |s: &common::client::Shared| s.events.iter().any(|e| matches!(e, Ev::Axis { .. }));
+    let gestured = |c: &Client| ["swipe", "pinch", "hold"].map(|k| c.logged(k).len());
+
+    // Without a grab, the window gets them.
+    client.clear_events();
+    pila.scroll("wheel", 0.0, 15.0);
+    two_finger_gestures(&mut pila);
+    client.wait("the scroll", scrolled);
+    for kind in ["swipe", "pinch", "hold"] {
+        client.wait_logged(kind, "End");
+    }
+
+    // The grab, where it starts, the key held (Mod) and the button.
+    let grabs = [
+        ("move", (x + 100, y + 100), Some("Super"), "left"),
+        ("resize", (x + w - 50, y + h - 50), Some("Super"), "right"),
+        ("button", (x + w - 18, y - BAR / 2), None, "left"),
+    ];
+    for (grab, (px, py), key, button) in grabs {
+        pila.move_to(px as f64, py as f64);
+        if let Some(key) = key {
+            pila.key_press(key);
+        }
+        pila.press(button);
+        pila.wait(&format!("a {grab} grab"), |s| s["pointer"]["grab"] == grab);
+        let before = gestured(&client);
+        client.clear_events();
+        pila.scroll("wheel", 0.0, 15.0);
+        pila.scroll("finger", 8.0, 0.0);
+        two_finger_gestures(&mut pila);
+        let state = pila.settle();
+        assert_eq!(state["pointer"]["grab"], grab, "the {grab} grab stays");
+        assert_eq!(
+            rect(&window_in(&state, "a").unwrap()["geometry"]),
+            (x, y, w, h)
+        );
+        client.roundtrip();
+        assert!(
+            !scrolled(&client.lock()),
+            "no scroll reaches the app during a {grab}"
+        );
+        assert_eq!(
+            gestured(&client),
+            before,
+            "no gesture reaches the app during a {grab}"
+        );
+        if grab == "button" {
+            // Let go off the close button, it closes nothing.
+            pila.move_to((x + 100) as f64, (y + 100) as f64);
+        }
+        pila.release(button);
+        if let Some(key) = key {
+            pila.key_release(key);
+        }
+        let state = pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
+        assert_eq!(
+            rect(&window_in(&state, "a").unwrap()["geometry"]),
+            (x, y, w, h)
+        );
+    }
+}
+
 #[test]
 fn a_window_closed_while_resized_ends_the_resize() {
     let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
@@ -1167,6 +1265,106 @@ fn escape_maximizes_again_a_window_dragged_out_of_maximized() {
         let a = window_in(s, "a").unwrap();
         a["maximized"] == false && rect(&a["geometry"]) == (x, y, w, h)
     });
+}
+
+/// Escape before the drag of a maximized window has gone far enough to
+/// restore it changes nothing: it stays maximized, at its place, after
+/// the pointer moves on and the button is let go.
+#[test]
+fn escape_before_a_maximized_window_is_dragged_out_changes_nothing() {
+    let (mut pila, client, window, _) = one_window(Decorations::Server);
+    pila.combo("Super+Up");
+    pila.wait("maximized", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["maximized"] == true && a["geometry"]["w"] == 1280
+    });
+    client.wait_configure(window, "maximized", |c| c.has(states::MAXIMIZED));
+    let maximized = pila.geometry("a");
+    pila.move_to(300.0, (BAR / 2) as f64);
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(3.0, 2.0);
+    pila.key("Escape");
+    pila.move_by(0.0, 150.0);
+    pila.stays(
+        "still maximized",
+        std::time::Duration::from_millis(200),
+        |s| {
+            let a = window_in(s, "a").unwrap();
+            a["maximized"] == true && rect(&a["geometry"]) == maximized
+        },
+    );
+    pila.release("left");
+    let state = pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+    let a = window_in(&state, "a").unwrap();
+    assert_eq!(a["maximized"], true);
+    assert_eq!(rect(&a["geometry"]), maximized);
+}
+
+/// A window that opened maximized has no size of its own to go back to: a
+/// drag restores it to one Pila picks, and Escape maximizes it again.
+#[test]
+fn escape_maximizes_again_a_window_that_opened_maximized() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").size(400, 300).maximized().create();
+    pila.wait("maximized", |s| {
+        window_in(s, "a").is_some_and(|a| a["maximized"] == true && a["geometry"]["w"] == 1280)
+    });
+    client.wait_configure(window, "maximized", |c| c.has(states::MAXIMIZED));
+    pila.settle();
+    client.roundtrip();
+    let maximized = pila.geometry("a");
+    pila.move_to(300.0, (BAR / 2) as f64);
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(0.0, 150.0);
+    pila.wait("restored by the drag", |s| {
+        window_in(s, "a").unwrap()["maximized"] == false
+    });
+    pila.key("Escape");
+    pila.wait("maximized again", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["maximized"] == true && rect(&a["geometry"]) == maximized
+    });
+    pila.release("left");
+    pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+    client.wait_configure(window, "maximized again", |c| c.has(states::MAXIMIZED));
+}
+
+/// A move an app asks for on the press keeps the pointer with the app
+/// while it moves less than a whole pixel: the app gets that motion, the
+/// window stays. Past it, the window moves.
+#[test]
+fn a_client_move_keeps_the_pointer_until_it_moves_a_whole_pixel() {
+    let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Client);
+    pila.move_to((x + 100) as f64, (y + 10) as f64);
+    pila.press("left");
+    client.wait_pressed();
+    let serial = client.last_serial();
+    let seat = client.seat();
+    client.request(window, |t| t._move(&seat, serial));
+    client.roundtrip();
+    pila.settle();
+    client.clear_events();
+    pila.move_by(0.4, 0.0);
+    client.wait("the motion", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, common::client::Ev::Motion { x, .. } if *x > 100.0 && *x < 101.0))
+    });
+    let state = pila.settle();
+    assert_eq!(state["pointer"]["focus"], "a");
+    assert_eq!(
+        rect(&window_in(&state, "a").unwrap()["geometry"]),
+        (x, y, w, h)
+    );
+    pila.move_by(29.6, 20.0);
+    pila.wait("moved", |s| {
+        rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 30, y + 20, w, h)
+    });
+    pila.release("left");
+    pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
 }
 
 /// Escape during a resize gives the window back its size and place; the

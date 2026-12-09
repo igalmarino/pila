@@ -560,3 +560,21 @@ impl Pila {
         self.keep_transients_above(&window);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_edge_and_corner_has_its_cursor_and_anything_else_the_default() {
+        assert_eq!(ResizeEdge::TOP.cursor_icon(), CursorIcon::NResize);
+        assert_eq!(ResizeEdge::BOTTOM_RIGHT.cursor_icon(), CursorIcon::SeResize);
+        assert_eq!(ResizeEdge::TOP_LEFT.cursor_icon(), CursorIcon::NwResize);
+        // An app's resize from no edge, or from two opposite ones.
+        assert_eq!(ResizeEdge::empty().cursor_icon(), CursorIcon::Default);
+        assert_eq!(
+            (ResizeEdge::TOP | ResizeEdge::BOTTOM).cursor_icon(),
+            CursorIcon::Default
+        );
+    }
+}

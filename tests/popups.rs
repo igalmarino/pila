@@ -664,15 +664,18 @@ fn a_popup_on_the_surface_of_a_hidden_one_is_configured_and_shows() {
     assert_eq!(client.error(), None);
 }
 
-/// While a menu is open (its grab holds the pointer), a scroll over it and a
-/// touchpad pinch reach it: a long menu scrolls, and the grab passes them on.
+/// While a menu is open (its grab holds the pointer), a scroll over it and
+/// touchpad gestures (pinch, and swipes and holds no binding takes) reach
+/// it: a long menu scrolls, and the grab passes them on.
 #[test]
 fn a_menu_open_gets_the_scroll_and_gestures_over_it() {
     use wayland_protocols::wp::pointer_gestures::zv1::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1;
     let (mut pila, client, window, (x, y, ..)) = window_at_its_place();
     let gestures: ZwpPointerGesturesV1 = client.bind("zwp_pointer_gestures_v1", 3);
     let pointer = client.lock().pointer.clone().expect("a pointer");
+    gestures.get_swipe_gesture(&pointer, &client.qh, "swipe".into());
     gestures.get_pinch_gesture(&pointer, &client.qh, "pinch".into());
+    gestures.get_hold_gesture(&pointer, &client.qh, "hold".into());
     client.flush();
     client.roundtrip();
 
@@ -701,6 +704,15 @@ fn a_menu_open_gets_the_scroll_and_gestures_over_it() {
     pila.gesture(json!({ "kind": "pinch", "phase": "end" }));
     client.wait_logged("pinch", "End");
     assert!(client.has_logged("pinch", "scale: 1.5"));
+    // Two fingers: `[gestures]` binds swipes of three and four alone.
+    pila.gesture(json!({ "kind": "swipe", "phase": "begin", "fingers": 2 }));
+    pila.gesture(json!({ "kind": "swipe", "phase": "update", "dx": 0.0, "dy": 12.0 }));
+    pila.gesture(json!({ "kind": "swipe", "phase": "end" }));
+    client.wait_logged("swipe", "End");
+    assert!(client.has_logged("swipe", "dy: 12.0"));
+    pila.gesture(json!({ "kind": "hold", "phase": "begin", "fingers": 2 }));
+    pila.gesture(json!({ "kind": "hold", "phase": "end", "cancelled": true }));
+    client.wait_logged("hold", "End");
     assert_eq!(
         pila.state()["pointer"]["grab"],
         "popup",

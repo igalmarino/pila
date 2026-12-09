@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::client::{states, Decorations, Ev};
+use common::client::{states, Decorations, Ev, Window};
 use common::*;
 use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -490,6 +490,67 @@ fn leaving_a_title_bar_button_before_release_cancels_it() {
     pila.wait("maximized", |s| {
         window_in(s, "a").unwrap()["maximized"] == true
     });
+}
+
+/// Holds the close button of a 400×300 window "a": (pila, client, its
+/// window).
+fn close_button_held() -> (TestPila, Client, Window) {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(400, 300).create();
+    let w = pila.wait_window("a");
+    let (x, y, width, _) = rect(&w["geometry"]);
+    pila.move_to((x + width - BUTTON / 2) as f64, (y - BAR / 2) as f64);
+    pila.press("left");
+    pila.wait("close held", |s| s["pointer"]["grab"] == "button");
+    (pila, client, a)
+}
+
+/// A window closed while one of its title bar buttons is held lets the
+/// pointer go at its next motion: no grab is left on a window that's gone.
+#[test]
+fn a_window_closed_while_its_title_bar_button_is_held_lets_the_pointer_go() {
+    let (mut pila, client, a) = close_button_held();
+    client.destroy(a);
+    pila.wait("gone", |s| window_in(s, "a").is_none());
+    pila.move_by(10.0, 10.0);
+    pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
+    pila.release("left");
+}
+
+/// A new press of the button holding a title bar button means its release
+/// got lost (nested, let go over the host's own title bar): the button is
+/// let go without acting, and the release that follows does nothing either.
+#[test]
+fn a_second_press_of_a_held_title_bar_button_cancels_it() {
+    let (mut pila, client, a) = close_button_held();
+    pila.press("left");
+    pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
+    pila.release("left");
+    pila.settle();
+    client.roundtrip();
+    assert!(
+        !client.with_window(a, |w| w.close_requested),
+        "a lost release closes nothing"
+    );
+}
+
+/// Another button clicked while a title bar button is held changes
+/// nothing: the button stays held, no window menu opens, and letting go of
+/// the first button over it still acts.
+#[test]
+fn another_button_clicked_while_a_title_bar_button_is_held_changes_nothing() {
+    let (mut pila, client, a) = close_button_held();
+    pila.click("right");
+    pila.click("middle");
+    pila.stays("still held", std::time::Duration::from_millis(200), |s| {
+        s["pointer"]["grab"] == "button" && s["window_menu"].is_null()
+    });
+    client.roundtrip();
+    assert!(!client.with_window(a, |w| w.close_requested));
+    pila.release("left");
+    client.wait("close request", |s| s.windows[a.0].close_requested);
+    pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
 }
 
 /// A double click on the title bar maximizes the window and another one
