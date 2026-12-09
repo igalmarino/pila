@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** an app could open a grabbing menu with no input of the user's behind it, from a
+  window that wasn't focused, and take the keyboard (and the clipboard's offers) from the focused
+  window, a launcher or Pila's own panels. A menu's grab now needs a key or click the app got
+  since it had the keyboard, or a click on it; other menus are dismissed.
+
 - **Added:** Pila Settings lists the screen shares apps remembered (Remember in the share picker)
   on its Rules page, each with a button that forgets it, so its app asks again.
 

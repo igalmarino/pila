@@ -922,7 +922,13 @@ Key flows and invariants:
   (`InputState::menu_pointer_only`, its grab in `menu_grab`), as it may be another surface's than
   the keyboard's (a panel's). Another app asking for a menu grab while a menu's holds
   the input has its menu dismissed (it can't answer a fresh press: the open menu has every
-  input; Smithay's topmost-popup error is for an app's own menus). A popup grab ignores focus changes, so `focus_window` dismisses it first
+  input; Smithay's topmost-popup error is for an app's own menus). Smithay checks no grab's serial, so Pila
+  does: a grab must answer the user's input to that app (`Pila::serial_from_users_input`, shared
+  with xdg-activation's tokens): a serial since the app got the keyboard (a submenu's too: Pila
+  gives a menu the keyboard with its grab's serial), or a press on it newer than the keyboard's
+  last move (a panel's menu). Else any app with a window shown could take the keyboard, and the
+  clipboard's offers with it, whenever it liked. Behind a modal panel, the overview or an
+  exclusive layer (a launcher) no menu takes a grab. A popup grab ignores focus changes, so `focus_window` dismisses it first
   (`dismiss_popup_grab`, which closes a pointer-only menu through its grab and leaves the
   focused surface's popups alone, and never closes the input method's candidate window), and
   `focused_window` resolves a focused popup to its window. A menu asking for a grab on a

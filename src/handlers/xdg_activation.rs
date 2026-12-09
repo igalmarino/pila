@@ -20,7 +20,7 @@ use std::time::Duration;
 use smithay::{
     input::Seat,
     reexports::wayland_server::{protocol::wl_surface::WlSurface, Resource},
-    utils::SERIAL_COUNTER,
+    utils::{Serial, SERIAL_COUNTER},
     wayland::xdg_activation::{
         XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
     },
@@ -173,9 +173,25 @@ impl Pila {
         let Some((serial, seat)) = &data.serial else {
             return false;
         };
-        if Seat::from_resource(seat).as_ref() != Some(&self.seat) || data.client_id.is_none() {
+        if Seat::from_resource(seat).as_ref() != Some(&self.seat) {
             return false;
         }
+        data.client_id
+            .as_ref()
+            .is_some_and(|client| self.serial_from_users_input(client, *serial, true))
+    }
+
+    /// Whether `serial` answers the user's latest say to `client`: anything
+    /// since the keyboard focus entered it, if it holds the keyboard; or a
+    /// press on it newer than the keyboard focus's last change (with
+    /// `pointer_still_on`, the pointer still on it). For what only the
+    /// user's input may ask for: activating a window, a menu's grab.
+    pub(crate) fn serial_from_users_input(
+        &self,
+        client: &smithay::reexports::wayland_server::backend::ClientId,
+        serial: Serial,
+        pointer_still_on: bool,
+    ) -> bool {
         let client_of = |surface: &WlSurface| {
             self.display_handle
                 .get_client(surface.id())
@@ -191,27 +207,29 @@ impl Pila {
                 && keyboard
                     .current_focus()
                     .and_then(|focus| focus.surface().and_then(|s| client_of(&s)))
-                    == data.client_id
+                    .as_ref()
+                    == Some(client)
         });
-        // A click on a surface of the client under the pointer: a
-        // notification or a panel, which take no keyboard. A press, not the
-        // pointer's enter: motion isn't the user asking for anything, and an
-        // app would take the keyboard whenever the pointer rests on it. The
-        // press must be the user's last say, newer than the keyboard focus's
-        // last change: a click on an app and then Alt+Tab away, the pointer
-        // left on it, doesn't let it take the focus back.
+        // A click on a surface of the client: a notification or a panel,
+        // which take no keyboard. A press, not the pointer's enter: motion
+        // isn't the user asking for anything, and an app would take the
+        // keyboard whenever the pointer rests on it. The press must be the
+        // user's last say, newer than the keyboard focus's last change: a
+        // click on an app and then Alt+Tab away, the pointer left on it,
+        // doesn't let it take the focus back.
         let keyboard_enter = self.seat.get_keyboard().and_then(|k| k.last_enter());
         let pointer = self.input.last_press.as_ref().is_some_and(|press| {
-            press.client.is_some()
-                && press.client == data.client_id
+            press.client.as_ref() == Some(client)
                 && serial.is_no_older_than(&press.serial)
                 && keyboard_enter.is_none_or(|enter| press.serial.is_no_older_than(&enter))
-                && self.seat.get_pointer().is_some_and(|pointer| {
-                    pointer
-                        .current_focus()
-                        .and_then(|focus| focus.surface().and_then(client_of))
-                        == data.client_id
-                })
+                && (!pointer_still_on
+                    || self.seat.get_pointer().is_some_and(|pointer| {
+                        pointer
+                            .current_focus()
+                            .and_then(|focus| focus.surface().and_then(client_of))
+                            .as_ref()
+                            == Some(client)
+                    }))
         });
         keyboard || pointer
     }

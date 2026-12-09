@@ -287,6 +287,37 @@ impl XdgShellHandler for Pila {
             surface.send_popup_done();
             return;
         }
+        // Pila's own panels and the overview take the input, and a launcher
+        // holding the keyboard (an exclusive layer) keeps it: nothing behind
+        // them takes a grab.
+        if self.modal_panel_open()
+            || self.overview_open()
+            || self
+                .exclusive_layer()
+                .is_some_and(|layer| *layer.wl_surface() != root)
+        {
+            debug!("popup grab behind a panel, the overview or an exclusive layer: dismissed");
+            surface.send_popup_done();
+            return;
+        }
+        // A grab takes the keyboard (and with it the clipboard's offers):
+        // only the user's input to this app asks for one, a serial since the
+        // app got the keyboard (a submenu's: its menu got it with the menu's
+        // serial) or a press on it (a panel's menu). Smithay checks none;
+        // else any app with a window shown could take the keyboard whenever
+        // it liked.
+        let from_input = surface
+            .wl_surface()
+            .client()
+            .is_some_and(|client| self.serial_from_users_input(&client.id(), serial, false));
+        if !from_input {
+            debug!(
+                ?serial,
+                "popup grab with no input of the user's behind it: dismissed"
+            );
+            surface.send_popup_done();
+            return;
+        }
         let mut grab = match self.popups.grab_popup(root.into(), kind, &seat, serial) {
             Ok(grab) => grab,
             Err(err) => {
@@ -321,7 +352,7 @@ impl XdgShellHandler for Pila {
         }
         match keyboard {
             Some(keyboard) => {
-                keyboard.set_focus(self, grab.current_grab(), serial);
+                self.set_keyboard_focus(grab.current_grab(), serial);
                 keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
                 self.input.menu_pointer_only = false;
             }

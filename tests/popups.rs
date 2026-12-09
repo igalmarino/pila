@@ -884,3 +884,105 @@ fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
     click_in_b_takes_the_focus(&mut pila, &other);
     panels.wait_surface_closed(menu);
 }
+
+/// An app whose window isn't focused asks for a menu grab with the last
+/// serial it got (its old keyboard focus's), with no input behind it: the
+/// menu is dismissed, and the keyboard (and with it the clipboard) stays on
+/// the focused window.
+#[test]
+fn an_unfocused_apps_menu_grab_with_no_input_is_dismissed() {
+    let (mut pila, client, other, _) = two_windows_side_by_side();
+    let (b_menu, _) = other.popup(
+        "b-menu",
+        Ok(common::client::Window(0)),
+        &Placement::default(),
+        true,
+        BLUE,
+    );
+    other.wait_surface_closed(b_menu);
+    pila.settle();
+    let state = pila.state();
+    assert_eq!(state["keyboard_focus"], "a");
+    assert_eq!(state["keyboard_grabbed"], false);
+    client.roundtrip();
+    assert_eq!(client.lock().keyboard_name.as_deref(), Some("a"));
+}
+
+/// The same app, clicked and then left with Mod+Tab: the press is older
+/// than the keyboard's move away, so its serial grabs nothing either.
+#[test]
+fn a_menu_grab_with_a_press_older_than_the_focus_is_dismissed() {
+    let (mut pila, client, other, _) = two_windows_side_by_side();
+    let (x, y, w, h) = pila.geometry("b");
+    pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
+    pila.wait_focus("b");
+    pila.combo("Alt+Tab");
+    pila.wait_focus("a");
+    other.roundtrip();
+    let (b_menu, _) = other.popup(
+        "b-menu",
+        Ok(common::client::Window(0)),
+        &Placement::default(),
+        true,
+        BLUE,
+    );
+    other.wait_surface_closed(b_menu);
+    pila.settle();
+    assert_eq!(pila.state()["keyboard_focus"], "a");
+    client.roundtrip();
+    assert_eq!(client.lock().keyboard_name.as_deref(), Some("a"));
+}
+
+/// A launcher's layer surface holding the keyboard: a press on a window
+/// behind it (which doesn't take the keyboard from the launcher) can't open a
+/// grabbing menu that would.
+#[test]
+fn a_menu_grab_doesnt_take_the_keyboard_from_an_exclusive_layer() {
+    let (mut pila, client, window, (x, y, ..)) = window_at_its_place();
+    let launcher = pila.client();
+    let (layer, _) = launcher.layer_surface(
+        "launcher",
+        &LayerSpec {
+            layer: wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer::Overlay,
+            keyboard: wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
+            size: (100, 50),
+            anchor: wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor::Bottom,
+            ..LayerSpec::default()
+        },
+        BLUE,
+    );
+    launcher.wait_surface_configured(layer);
+    pila.wait("the launcher has the keyboard", |s| {
+        s["keyboard_focus"] == "layer:launcher"
+    });
+    press_in(&mut pila, &client, x + 20, y + 20);
+    let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
+    client.wait_surface_closed(menu);
+    pila.release("left");
+    pila.settle();
+    let state = pila.state();
+    assert_eq!(state["keyboard_focus"], "layer:launcher");
+    assert_eq!(state["keyboard_grabbed"], false);
+}
+
+/// Behind Pila's quit dialog or the overview, which take the input, the
+/// focused app's menu takes no grab.
+#[test]
+fn no_menu_grab_behind_a_modal_panel_or_the_overview() {
+    for action in [&["confirm-quit"][..], &["overview", "open"][..]] {
+        let (mut pila, client, window, _) = window_at_its_place();
+        let mut args = vec!["action"];
+        args.extend_from_slice(action);
+        assert!(pila.msg(&args).status.success());
+        pila.wait("the panel", |s| {
+            !s["quit_dialog"]["shown"].is_null() || s["overview"]["open"] == true
+        });
+        client.roundtrip();
+        let (menu, _) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
+        client.wait_surface_closed(menu);
+        pila.settle();
+        let state = pila.state();
+        assert_eq!(state["keyboard_grabbed"], false, "{action:?}");
+        assert_ne!(state["pointer"]["grab"], "popup", "{action:?}");
+    }
+}
