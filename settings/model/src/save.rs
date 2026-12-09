@@ -9,7 +9,7 @@
 use std::{
     ffi::OsString,
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
     sync::atomic::{AtomicU32, Ordering},
@@ -121,8 +121,10 @@ fn place(tmp: &Path, path: &Path, text: &str) -> Result<(), SaveError> {
     Ok(())
 }
 
-/// `text` in a new hidden file beside `path`, with `path`'s permissions
-/// (0644 for a new config), on disk before it's renamed.
+/// `text` in a new hidden file beside `path`, with `path`'s read and write
+/// permissions (0644 for a new config; no set-id, sticky or executable
+/// bits), on disk before it's renamed. Made the user's alone, and given
+/// those once it's theirs: a private config is never readable meanwhile.
 fn write_beside(path: &Path, text: &str) -> Result<PathBuf, SaveError> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let io = |err| SaveError::Io(path.to_path_buf(), err);
@@ -140,12 +142,13 @@ fn write_beside(path: &Path, text: &str) -> Result<PathBuf, SaveError> {
     ));
     let tmp = dir.join(name);
     let mode = std::fs::metadata(path)
-        .map(|m| m.permissions().mode() & 0o7777)
+        .map(|m| m.permissions().mode() & 0o666)
         .unwrap_or(0o644);
     let written = (|| {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(&tmp)?;
         file.set_permissions(std::fs::Permissions::from_mode(mode))?;
         file.write_all(text.as_bytes())?;
@@ -231,6 +234,20 @@ mod tests {
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
+    }
+
+    /// A save keeps the file's read and write bits alone: never set-id,
+    /// sticky or executable bits a config has no use for.
+    #[test]
+    fn a_save_keeps_only_the_read_and_write_bits() {
+        let dir = dir("mode");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "old = true\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o6755)).unwrap();
+        let tmp = write_beside(&path, "new = true\n").unwrap();
+        let mode = std::fs::metadata(&tmp).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode, 0o644, "{mode:o}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// What each answer of `pila --check-config` comes to. The fake pilas
