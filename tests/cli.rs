@@ -946,6 +946,30 @@ fn scripts_check_gives_a_verdict_on_a_log_that_stops_early() {
     assert!(stdout.contains("`scripts/report`"), "{stdout}");
 }
 
+/// Frame statistics with no CPU times (an older log's, or a broken line)
+/// don't pass the CPU budget: there's nothing to say it was kept. And the
+/// times are compared as numbers whatever the locale's decimal sign.
+#[test]
+fn scripts_check_judges_the_cpu_budget_only_on_times_it_has() {
+    let dir = scripts_copy("no-cpu");
+    let log = dir.join("no-cpu.log");
+    std::fs::write(
+        &log,
+        "INFO pila::frames: frames output=eDP-1 frames=60 missed=0\ncheck: done\n",
+    )
+    .unwrap();
+    let out = copied_script(&dir, "check")
+        .arg("--judge")
+        .arg(&log)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("FAIL  CPU per frame on average within 4 ms"),
+        "{stdout}"
+    );
+}
+
 /// scripts/check installed as `pila-check` with its helpers, laid out under
 /// `root` as scripts/install (and the packages made from it) lays them out with
 /// `PREFIX=/usr`, next to a fake `pila` that writes its arguments to `ran` and
@@ -1019,7 +1043,7 @@ fn pila_check_runs_from_its_install_with_the_pila_next_to_it() {
         .unwrap_or_else(|_| panic!("it didn't run the pila next to it: {stdout}{stderr}"));
     assert!(args.contains("--config"), "{args}");
     // The scenarios are its own, run by the installed script.
-    let workload = format!("{} --workload", root.join("usr/bin/pila-check").display());
+    let workload = format!("'{}' --workload", root.join("usr/bin/pila-check").display());
     assert!(args.contains(&workload), "{args}");
     // The log goes with Pila's own logs, not where it was run from (a
     // tester's home, or anywhere else).

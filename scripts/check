@@ -59,6 +59,13 @@
 # (layer rule), noctalia (a whole shell, under resources/noctalia.toml's layer rule).
 set -euo pipefail
 
+# $1 quoted for any POSIX shell (Pila runs -c's command with /bin/sh, maybe
+# dash or BusyBox's ash): printf %q can write bash's $'...', which they don't read.
+sh_quote() {
+    local quoted=${1//\'/\'\\\'\'}
+    printf "'%s'" "$quoted"
+}
+
 # In a checkout (scripts/check) or installed (pila-check): see above.
 self="$(readlink -f "$0")"
 here="$(dirname "$self")"
@@ -642,7 +649,7 @@ EOF
     fi
     echo "Runs Pila with scripted scenarios for about a minute; it quits by itself."
     echo "Nothing to do but wait (to stop early: Mod+Shift+E, then Enter)."
-    workload="$(printf '%q' "$self") --workload"
+    workload="$(sh_quote "$self") --workload"
     if $nested; then
         if ! $installed; then
             bin="${PILA_BIN:-target/release/pila}"
@@ -792,6 +799,22 @@ if grep -q 'check: vrr' "$log" && ran vrr; then
     done
 fi
 
+# The largest of the numbers on stdin (one a line), compared as numbers with
+# a point for decimals whatever the locale; nothing for none.
+largest() {
+    LC_ALL=C sort -g | tail -1
+}
+
+# The values of field $1 (`cpu_max_ms=...`) in the lines on stdin.
+field() {
+    { grep -o "$1=[0-9.]*" || true; } | cut -d= -f2
+}
+
+# Whether the number $1 is at most $2: a value missing isn't.
+within() {
+    [ -n "$1" ] && LC_ALL=C awk -v v="$1" -v max="$2" 'BEGIN { exit !(v + 0 <= max + 0) }'
+}
+
 # Frame statistics, over the whole run (the performance pillar).
 stats=$(grep 'pila::frames: frames' "$log" || true)
 if [ -z "$stats" ]; then
@@ -803,11 +826,11 @@ else
     missed=$(sum missed)
     late=$(sum late)
     frames=$(sum frames)
-    worst_avg=$(grep -o 'cpu_avg_ms=[0-9.]*' <<<"$stats" | cut -d= -f2 | sort -g | tail -1)
-    worst=$(grep -o 'cpu_max_ms=[0-9.]*' <<<"$stats" | cut -d= -f2 | sort -g | tail -1)
+    worst_avg=$(field cpu_avg_ms <<<"$stats" | largest)
+    worst=$(field cpu_max_ms <<<"$stats" | largest)
     [ "$missed" -eq 0 ] && pass "no refresh missed ($frames frames)" ||
         fail "no refresh missed ($missed missed in $frames frames; $late frames shown late)"
-    if awk -v v="$worst_avg" 'BEGIN { exit !(v <= 4) }'; then
+    if within "$worst_avg" 4; then
         pass "CPU per frame on average within 4 ms (worst average ${worst_avg} ms; worst frame ${worst} ms)"
     else
         fail "CPU per frame on average within 4 ms (worst average ${worst_avg} ms)"
@@ -974,7 +997,7 @@ if [ -n "$uploads" ]; then
         }
         n += u; s += u * c
     } END { printf "%d %.2f %.2f\n", n, n ? s / n : 0, w }' <<<"$uploads")
-    if awk -v v="$worst" 'BEGIN { exit !(v <= 8) }'; then
+    if within "$worst" 8; then
         pass "clients' shm buffers copied at their commits within 8 ms each ($count, ${average} ms of CPU on average, worst ${worst} ms)"
     else
         fail "clients' shm buffers copied at their commits within 8 ms each ($count, worst ${worst} ms)"
@@ -997,7 +1020,7 @@ if [ -n "$copies" ]; then
         }
         n += u; s += u * c
     } END { printf "%d %.2f %.2f\n", n, n ? s / n : 0, w }' <<<"$copies")
-    if awk -v v="$worst" 'BEGIN { exit !(v <= 8) }'; then
+    if within "$worst" 8; then
         pass "captures copied into shm once the GPU was done within 8 ms each ($count, ${average} ms of CPU on average, worst ${worst} ms)"
     else
         fail "captures copied into shm once the GPU was done within 8 ms each ($count, worst ${worst} ms)"
@@ -1047,7 +1070,7 @@ fi
 setups=$(grep -o 'first frame after setting the output up output="[^"]*" cpu_ms=[0-9.]*' "$log" |
     sed 's/.*cpu_ms=//' || true)
 if [ -n "$setups" ]; then
-    info "outputs set up: $(wc -l <<<"$setups") first frames, worst $(sort -g <<<"$setups" | tail -1) ms (not in the frame budget)"
+    info "outputs set up: $(wc -l <<<"$setups") first frames, worst $(largest <<<"$setups") ms (not in the frame budget)"
 fi
 
 # Screen captures build their frames on top of the outputs' (`frame_stats.rs`),
@@ -1063,8 +1086,8 @@ if [ -n "$captures" ]; then
         }
         n += p; s += p * c
     } END { printf "%d %.2f\n", n, n ? s / n : 0 }' <<<"$captures")
-    worst=$(grep -o 'cpu_max_ms=[0-9.]*' <<<"$captures" | cut -d= -f2 | sort -g | tail -1)
-    if awk -v v="$average" 'BEGIN { exit !(v <= 4) }'; then
+    worst=$(field cpu_max_ms <<<"$captures" | largest)
+    if within "$average" 4; then
         pass "captures' CPU per frame on average within 4 ms ($passes frames, ${average} ms; worst frame ${worst} ms)"
     else
         fail "captures' CPU per frame on average within 4 ms ($passes frames, ${average} ms)"
@@ -1079,8 +1102,8 @@ gamma_ms() {
 }
 commits=$(gamma_ms commit)
 if [ -n "$commits" ]; then
-    worst=$(sort -g <<<"$commits" | tail -1)
-    if awk -v v="$worst" 'BEGIN { exit !(v <= 4) }'; then
+    worst=$(largest <<<"$commits")
+    if within "$worst" 4; then
         pass "gamma changes don't block ($(wc -l <<<"$commits"), worst ${worst} ms)"
     else
         fail "gamma changes don't block (worst ${worst} ms)"
@@ -1088,7 +1111,7 @@ if [ -n "$commits" ]; then
 fi
 ioctls=$(gamma_ms ioctl)
 if [ -n "$ioctls" ]; then
-    info "gamma set the blocking way: $(wc -l <<<"$ioctls") times, worst $(sort -g <<<"$ioctls" | tail -1) ms (after a modeset, or no GAMMA_LUT)"
+    info "gamma set the blocking way: $(wc -l <<<"$ioctls") times, worst $(largest <<<"$ioctls") ms (after a modeset, or no GAMMA_LUT)"
 fi
 
 # Bare metal only: nothing else reads an EDID (`edid.rs`).
