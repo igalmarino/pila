@@ -860,6 +860,29 @@ fn dragging_to_the_top_edge_maximizes() {
     });
 }
 
+/// A window minimized in the middle of its drag (a binding, a taskbar)
+/// isn't snapped or maximized where it's dropped: it comes back as it was.
+#[test]
+fn a_window_minimized_mid_drag_isnt_maximized_where_dropped() {
+    let (mut pila, _client, _, (x, y, _, _)) = one_window(Decorations::Server);
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_to(600.0, 0.0);
+    pila.wait("a preview", |s| !s["snap_preview"].is_null());
+    assert!(pila.msg(&["action", "minimize"]).status.success());
+    pila.wait("minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    pila.release("left");
+    pila.key_release("Super");
+    pila.settle();
+    let state = pila.state();
+    let a = window_in(&state, "a").unwrap();
+    assert_eq!(a["maximized"], false, "{state}");
+}
+
 #[test]
 fn moving_away_from_the_edge_drops_the_preview() {
     let (mut pila, _client, _, (x, y, _, _)) = one_window(Decorations::Server);

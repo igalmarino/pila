@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window minimized in the middle of a drag to an output's top edge was maximized
+  when the drag ended, and came back maximized.
+
 - **Fixed:** a window dragged to another workspace (Mod+number during the drag) left its
   dialogs behind on the workspace it came from; they come along now, as when it's sent there.
 

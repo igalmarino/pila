@@ -247,7 +247,10 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         if pressed_again || !handle.current_pressed().contains(&self.start_data.button) {
             // No more buttons are pressed, release the grab (snapping the
             // window if it was dropped at an output edge).
-            if let Some(target) = self.snap.take() {
+            // Not a window minimized, parked or closed meanwhile: dropped
+            // where it isn't shown, it isn't snapped or maximized there.
+            let shown = self.window.alive() && data.space.element_location(&self.window).is_some();
+            if let Some(target) = self.snap.take().filter(|_| shown) {
                 data.apply_snap_target(&self.window, target);
             }
             handle.unset_grab(self, data, event.serial, event.time, true);
