@@ -134,8 +134,11 @@ EOF
 
 echo "Playing the scenes on a headless Pila (about a minute)..."
 status=0
+# Pila's overrides of the config and its language left out: the scenes press
+# its keys (Mod is Super) and show its English.
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PILA_SOCKET \
     -u XDG_SESSION_DESKTOP -u DESKTOP_SESSION \
+    -u PILA_MOD -u PILA_TERMINAL -u PILA_LAUNCHER -u LANGUAGE -u LC_ALL -u LC_MESSAGES \
     HOME="$home" XDG_RUNTIME_DIR="$sealed/run" TZ=UTC PATH="$sealed/bin:$PATH" GTK_THEME=Adwaita:dark \
     XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
     XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" \
@@ -143,6 +146,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PILA_SOCKET \
     timeout 300 dbus-run-session -- "$bin" --backend headless \
     --headless-outputs "eDP-1:1920x1080@60=Pila/Demo" \
     -c "$(sh_quote "$here/scripts/demo-scenes") play $(sh_quote "$out") --$mode >$(sh_quote "$out/scenes.log") 2>&1" \
+    --quit-with-command \
     >"$out/pila.log" 2>&1 || status=$?
 
 if ! grep -qx "demo-scenes: done" "$out/scenes.log"; then
