@@ -12,12 +12,15 @@
 # pila-tty.log, as scripts/tty leaves it.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+scripts=$(cd "$(dirname "$0")" && pwd)
 
-# What scripts/tty runs pila with, plus the rules' debug log.
+# What scripts/tty runs pila with, plus the rules' debug log. Run from here:
+# a config given is where this is run from.
 export RUST_LOG="${RUST_LOG:-info},pila::rules=debug"
 status=0
-scripts/tty "$@" || status=$?
+"$scripts/tty" "$@" || status=$?
+
+cd "$scripts/.."
 
 if [ ! -f pila-tty.log ]; then
     exit "$status"

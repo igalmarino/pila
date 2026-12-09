@@ -66,6 +66,16 @@ sh_quote() {
     printf "'%s'" "$quoted"
 }
 
+# Paths given on the command line are where it's run from (a checkout's run
+# works from its root).
+started_in=$PWD
+from_start() {
+    case "$1" in
+        /* | '') printf '%s' "$1" ;;
+        *) printf '%s' "$started_in/$1" ;;
+    esac
+}
+
 # In a checkout (scripts/check) or installed (pila-check): see above.
 self="$(readlink -f "$0")"
 here="$(dirname "$self")"
@@ -511,7 +521,11 @@ esac
 judge_only=false
 if [ "${1:-}" = "--judge" ]; then
     judge_only=true
-    log=${2:?$usage}
+    log=$(from_start "${2:?$usage}")
+    if [ ! -f "$log" ]; then
+        echo "$name: no log $log" >&2
+        exit 2
+    fi
 fi
 nested=false
 if [ "${1:-}" = "--nested" ]; then
@@ -535,6 +549,11 @@ if ! $judge_only; then
             exit 2
             ;;
     esac
+    base_config=$(from_start "$base_config")
+    if [ -n "$base_config" ] && [ ! -f "$base_config" ]; then
+        echo "$name: no config $base_config" >&2
+        exit 2
+    fi
     if [ ! -d "$helpers" ]; then
         echo "$name: its helper scripts aren't in $helpers; reinstall Pila" >&2
         exit 1

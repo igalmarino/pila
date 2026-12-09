@@ -669,6 +669,102 @@ fn scripts_check_runs_the_binary_it_is_given() {
     assert!(args.contains("--config"), "{args}");
 }
 
+/// Paths given relative to where it's run from: the base config and a log
+/// to judge are found there, though the checkout's run works from its root.
+#[test]
+fn scripts_check_takes_paths_relative_to_where_it_is_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("relative");
+    let elsewhere = dir.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("base.toml"), "gaps = 31\n").unwrap();
+    let fake = dir.join("fake-pila");
+    let ran = dir.join("ran");
+    // `--config FILE -c ...`: the config it's given, written down.
+    std::fs::write(
+        &fake,
+        format!("#!/bin/sh\ncat \"$2\" > {}\n", ran.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&fake);
+    copied_script(&dir, "check")
+        .args(["--nested", "base.toml"])
+        .current_dir(&elsewhere)
+        .env("PILA_BIN", &fake)
+        .output()
+        .unwrap();
+    let config = std::fs::read_to_string(&ran).expect("it didn't run pila");
+    assert!(config.contains("gaps = 31"), "{config}");
+
+    std::fs::write(
+        elsewhere.join("run.log"),
+        "INFO pila: starting pila backend=Udev\n\
+         INFO pila::udev::outputs: monitor name=\"eDP-1\" make=\"AUO\" model=\"X\"\n\
+         check: done\n",
+    )
+    .unwrap();
+    let out = copied_script(&dir, "check")
+        .args(["--judge", "run.log"])
+        .current_dir(&elsewhere)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("PASS  monitors were identified (1)"),
+        "{stdout}"
+    );
+    // A log that isn't there is said so.
+    let out = copied_script(&dir, "check")
+        .args(["--judge", "missing.log"])
+        .current_dir(&elsewhere)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("missing.log"),
+        "{out:?}"
+    );
+
+    // scripts/tty too (scripts/layer-namespaces passes its config on).
+    for file in [
+        "resources/xdg/xdg-desktop-portal/pila-portals.conf",
+        "resources/portals/pila.portal",
+    ] {
+        std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+        std::fs::copy(
+            format!("{}/{file}", env!("CARGO_MANIFEST_DIR")),
+            dir.join(file),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        &fake,
+        format!("#!/bin/sh\necho \"$@\" > {}\n", ran.display()),
+    )
+    .unwrap();
+    wait_until_executable(&fake);
+    let out = copied_script(&dir, "tty")
+        .arg("base.toml")
+        .current_dir(&elsewhere)
+        .env("PILA_BIN", &fake)
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let args = std::fs::read_to_string(&ran).unwrap();
+    assert!(
+        args.contains(&format!(
+            "--config {}",
+            elsewhere.join("base.toml").display()
+        )),
+        "{args}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn scripts_check_and_tty_say_when_the_given_binary_is_missing() {
     let dir = scripts_copy("missing");
@@ -1478,7 +1574,11 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
                 echo started >&2\n\
                 while :; do sleep 0.1; done";
     for service in [false, true] {
-        let name = if service { "stopped-service" } else { "stopped" };
+        let name = if service {
+            "stopped-service"
+        } else {
+            "stopped"
+        };
         let (mut command, state) = session_copy(name, body);
         let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
         let journal = dir.join("journal");
@@ -1491,7 +1591,9 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
         } else {
             command.env("PILA_NO_SYSTEMD", "1");
         }
-        command.stderr(std::process::Stdio::piped()).process_group(0);
+        command
+            .stderr(std::process::Stdio::piped())
+            .process_group(0);
         let mut child = command.spawn().unwrap();
         assert!(
             session_log_has(
@@ -1529,7 +1631,10 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
         let file = std::fs::read_to_string(state.join("pila.log")).unwrap_or_default();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(logged, "{name}: pila.log: {file:?}");
-        assert!(system.contains("last words"), "{name}: system log: {system:?}");
+        assert!(
+            system.contains("last words"),
+            "{name}: system log: {system:?}"
+        );
     }
 }
 
