@@ -13,7 +13,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
-use gtk::gdk;
+use gtk::{gdk, glib};
 use pila_settings_model::{
     cursors,
     document::{Config, Source},
@@ -144,10 +144,12 @@ fn subtitle(source: &Source) -> String {
                 .file_name()
                 .map(|f| f.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            tr_with(
+            // The subtitle is markup.
+            glib::markup_escape_text(&tr_with(
                 "Set in {file}; a change here overrides it",
                 &[("file", &file)],
-            )
+            ))
+            .to_string()
         }
         _ => String::new(),
     }

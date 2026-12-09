@@ -202,10 +202,10 @@ impl View {
                 .file_name()
                 .map(|f| f.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            group.set_description(Some(&tr_with(
+            group.set_description(Some(&glib::markup_escape_text(&tr_with(
                 "From {file}: a change here makes your config's own copy of these rules.",
                 &[("file", &file)],
-            )));
+            ))));
         }
         group
     }

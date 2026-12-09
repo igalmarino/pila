@@ -1373,6 +1373,22 @@ fn rows_set_in_include() {
     });
 }
 
+/// An included file's name is shown as written, `&` and `<` included (the
+/// subtitle is markup).
+fn rows_include_name_shown_as_written() {
+    let page = Shown::page_with_files(
+        "looks",
+        "include = [\"R&D <1>.toml\"]\n",
+        &[("R&D <1>.toml", "gaps = 12\n")],
+    );
+    let root = page.root();
+    let gaps: adw::ActionRow = row(&root, "Gaps");
+    assert_eq!(
+        gaps.subtitle().as_deref(),
+        Some("Set in R&amp;D &lt;1&gt;.toml; a change here overrides it")
+    );
+}
+
 /// A number nothing sets by default (a device's pointer speed): its switch
 /// sets one from the device's usual value, the spin changes it, the
 /// switch off takes it out.
@@ -2048,6 +2064,10 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "rows_include_name_shown_as_written",
+        rows_include_name_shown_as_written,
+    ),
     (
         "pages_rebuilt_only_for_their_own_changes",
         pages_rebuilt_only_for_their_own_changes,
