@@ -143,3 +143,41 @@ fn a_modal_dialog_mod_tab_stops_on_is_no_longer_urgent() {
         window_in(s, "dialog").unwrap()["urgent"] == false
     });
 }
+
+/// Tokens with no serial (asking for attention) cost nothing to ask for:
+/// an app making them in a loop keeps at most 32 alive, all apps 256, and a
+/// token with an app id longer than any real one isn't kept.
+#[test]
+fn tokens_asking_for_attention_are_bounded() {
+    let mut pila = TestPila::start();
+    let flooders: Vec<Client> = (0..9).map(|_| pila.client()).collect();
+    for client in &flooders {
+        let activation: XdgActivationV1 = client.bind("xdg_activation_v1", 1);
+        for _ in 0..40 {
+            let token = activation.get_activation_token(&client.qh, "token".into());
+            token.commit();
+        }
+        client.flush();
+        client.roundtrip();
+    }
+    assert_eq!(pila.state()["activation_tokens"], 256);
+    // One app alone stops at 32.
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let activation: XdgActivationV1 = client.bind("xdg_activation_v1", 1);
+    for _ in 0..40 {
+        activation
+            .get_activation_token(&client.qh, "token".into())
+            .commit();
+    }
+    client.roundtrip();
+    assert_eq!(pila.state()["activation_tokens"], 32);
+    // An app id no app has.
+    let other = pila.client();
+    let activation: XdgActivationV1 = other.bind("xdg_activation_v1", 1);
+    let token = activation.get_activation_token(&other.qh, "token".into());
+    token.set_app_id("x".repeat(4000));
+    token.commit();
+    other.roundtrip();
+    assert_eq!(pila.state()["activation_tokens"], 32);
+}

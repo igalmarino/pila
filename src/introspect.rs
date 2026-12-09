@@ -464,6 +464,7 @@ impl Pila {
         // limit.
         state["idle_inhibited"] = self.idle_inhibited().into();
         state["idle_inhibitors"] = idle_inhibitors.into();
+        state["activation_tokens"] = self.protocols.xdg_activation.tokens().count().into();
         state["capture_indicator"] = capture_indicator;
         // The bytes the renderer's buffers for large shm copies hold
         // (`Pila::reserve_uploads`), and the times one was made, or made

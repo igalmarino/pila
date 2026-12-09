@@ -2081,6 +2081,9 @@ Key flows and invariants:
   which take no keyboard; the pointer's enter alone doesn't count, or a window would take the
   keyboard whenever the pointer rests on it); one with no
   serial is issued too, but only marks its window urgent (`UrgentOnlyToken`, see "Urgency").
+  Those cost an app nothing to ask for: at most `URGENCY_TOKENS_PER_APP` alive per app and
+  `URGENCY_TOKENS` in all, kept `TOKEN_TIMEOUT` only; no token is issued for an app id longer
+  than `MAX_APP_ID`.
   `spawn` makes one of Pila's own for what it starts (`Pila::spawn_token`, an external token
   with no serial and no `UrgentOnlyToken`), which activates. Tokens
   are single-use and expire after `TOKEN_TIMEOUT`. A request goes through `activate_window`,

@@ -35,6 +35,13 @@ const TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// was launched.
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Tokens with no serial (asking for attention) cost an app nothing to ask
+/// for: at most this many alive per app, and in all, and none for an app id
+/// longer than any real one.
+const URGENCY_TOKENS_PER_APP: usize = 32;
+const URGENCY_TOKENS: usize = 256;
+const MAX_APP_ID: usize = 512;
+
 /// The workspace active when a token was made.
 struct LaunchWorkspace(usize);
 
@@ -51,14 +58,44 @@ impl XdgActivationHandler for Pila {
     /// Returning `false` makes Smithay drop the token, so `request_activation`
     /// only ever sees tokens that passed this check.
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
-        // Unused tokens would otherwise pile up.
-        self.protocols
-            .xdg_activation
-            .retain_tokens(|_, d| d.timestamp.elapsed() < LAUNCH_TIMEOUT);
+        // Unused tokens would otherwise pile up. One asking for attention
+        // has no launch's workspace to keep: it's gone when it expires.
+        self.protocols.xdg_activation.retain_tokens(|_, d| {
+            let urgency = d
+                .user_data
+                .get::<crate::urgency::UrgentOnlyToken>()
+                .is_some();
+            d.timestamp.elapsed()
+                < if urgency {
+                    TOKEN_TIMEOUT
+                } else {
+                    LAUNCH_TIMEOUT
+                }
+        });
+        if data.app_id.as_ref().is_some_and(|id| id.len() > MAX_APP_ID) {
+            debug!("activation token with an app id too long: refused");
+            return false;
+        }
 
         // No serial: no user input asked for it, so it can only make its
         // window urgent (`urgency.rs`; not specified, but what clients mean).
         if data.serial.is_none() {
+            let (mine, all) = self
+                .protocols
+                .xdg_activation
+                .tokens()
+                .filter(|(_, d)| {
+                    d.user_data
+                        .get::<crate::urgency::UrgentOnlyToken>()
+                        .is_some()
+                })
+                .fold((0, 0), |(mine, all), (_, d)| {
+                    (mine + usize::from(d.client_id == data.client_id), all + 1)
+                });
+            if mine >= URGENCY_TOKENS_PER_APP || all >= URGENCY_TOKENS {
+                debug!(mine, all, "too many tokens asking for attention: refused");
+                return false;
+            }
             data.user_data
                 .insert_if_missing(|| crate::urgency::UrgentOnlyToken);
             debug!(app_id = ?data.app_id, "urgency token requested");
