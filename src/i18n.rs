@@ -208,6 +208,9 @@ fn choose(wanted: &[String], available: &[&str]) -> Option<usize> {
 }
 
 #[cfg(test)]
+mod extract;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
@@ -294,24 +297,27 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }
 
-    /// The texts marked in `src/` (`tr`, `tr_with`, `tr_later` on a literal,
-    /// outside comments and test modules), each with the files it's in.
-    fn marked() -> BTreeMap<String, BTreeSet<String>> {
+    /// Where a text is, and what a comment says of it to translators.
+    #[derive(Debug, Default)]
+    struct Found {
+        files: BTreeSet<String>,
+        notes: BTreeSet<String>,
+    }
+
+    /// The texts marked in `src/` (`extract::marked_in`), each with the files
+    /// it's in and its notes to translators.
+    fn marked() -> BTreeMap<String, Found> {
         let mut files = Vec::new();
         rust_files(&root().join("src"), &mut files);
         files.sort();
-        let mut texts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut texts: BTreeMap<String, Found> = BTreeMap::new();
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap();
-            let code: String = source
-                .lines()
-                .take_while(|line| line.trim() != "#[cfg(test)]")
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .map(|line| format!("{line}\n"))
-                .collect();
             let name = file.strip_prefix(root()).unwrap().display().to_string();
-            for text in literals_marked(&code) {
-                texts.entry(text).or_default().insert(name.clone());
+            for marked in extract::marked_in(&source) {
+                let found = texts.entry(marked.text).or_default();
+                found.files.insert(name.clone());
+                found.notes.extend(marked.note);
             }
         }
         texts
@@ -328,58 +334,6 @@ mod tests {
         }
     }
 
-    fn literals_marked(code: &str) -> Vec<String> {
-        let mut found = Vec::new();
-        for marker in ["tr(", "tr_with(", "tr_later("] {
-            for (at, _) in code.match_indices(marker) {
-                let before = code[..at].chars().next_back();
-                if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let rest = code[at + marker.len()..].trim_start();
-                if let Some(literal) = rest.strip_prefix('"') {
-                    found.push(unescape(literal));
-                }
-            }
-        }
-        found
-    }
-
-    /// A Rust string literal's text, from after its opening quote.
-    fn unescape(literal: &str) -> String {
-        let mut text = String::new();
-        let mut chars = literal.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => return text,
-                '\\' => match chars.next() {
-                    Some('n') => text.push('\n'),
-                    Some('t') => text.push('\t'),
-                    Some('"') => text.push('"'),
-                    Some('\\') => text.push('\\'),
-                    Some('\'') => text.push('\''),
-                    Some('u') => {
-                        let code: String = chars
-                            .by_ref()
-                            .skip_while(|c| *c == '{')
-                            .take_while(|c| *c != '}')
-                            .collect();
-                        let code = u32::from_str_radix(&code, 16).unwrap();
-                        text.push(char::from_u32(code).unwrap());
-                    }
-                    Some('\n') => {
-                        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-                            chars.next();
-                        }
-                    }
-                    other => panic!("an escape the extraction doesn't know: \\{other:?}"),
-                },
-                c => text.push(c),
-            }
-        }
-        panic!("a marked literal that doesn't end: {literal}");
-    }
-
     fn po_escape(text: &str) -> String {
         text.replace('\\', "\\\\")
             .replace('"', "\\\"")
@@ -387,7 +341,7 @@ mod tests {
             .replace('\t', "\\t")
     }
 
-    fn template(texts: &BTreeMap<String, BTreeSet<String>>) -> String {
+    fn template(texts: &BTreeMap<String, Found>) -> String {
         let mut pot = String::from(
             "# The texts Pila shows, to translate into po/<language>.po.\n\
              # Written by the tests: PILA_UPDATE_POT=1 cargo test --lib i18n\n\
@@ -399,10 +353,14 @@ mod tests {
              \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
              \"Content-Transfer-Encoding: 8bit\\n\"\n",
         );
-        for (text, files) in texts {
-            let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        for (text, found) in texts {
+            pot.push('\n');
+            for note in &found.notes {
+                pot.push_str(&format!("#. {note}\n"));
+            }
+            let files: Vec<&str> = found.files.iter().map(String::as_str).collect();
             pot.push_str(&format!(
-                "\n#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
+                "#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
                 files.join(" "),
                 po_escape(text)
             ));

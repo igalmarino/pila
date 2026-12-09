@@ -53,8 +53,9 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   `["window-rule", "[1]", "app-id"]` (`document::at`); changing an included file's array writes
   the file's own copy (`Config::array_mut`).
 - **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences (but where a language puts its
-  own word between pieces, as a list's separator, which a `// Translators:` comment just above
-  explains: the template carries it as `#.`); the model's texts (key labels, actions) are listed
+  own word between pieces, as a list's separator, which a `// Translators:` comment above its
+  statement explains: the template carries it as `#.`, and a note on no marked text fails; the
+  extraction is Pila's `src/i18n/extract.rs`); the model's texts (key labels, actions) are listed
   by the template test. `PILA_UPDATE_POT=1 cargo test -p pila-settings i18n` writes
   `po/pila-settings.pot`; `po/es.po` and `po/zh_CN.po` must translate every text (a test fails
   otherwise), in the terms of Pila's own catalogs.

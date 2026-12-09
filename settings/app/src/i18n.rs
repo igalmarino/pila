@@ -116,6 +116,11 @@ fn choose(wanted: &[String], available: &[&str]) -> Option<usize> {
     None
 }
 
+/// What finds the marked texts, Pila's own.
+#[cfg(test)]
+#[path = "../../../src/i18n/extract.rs"]
+mod extract;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,8 +178,8 @@ mod tests {
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap();
             let name = file.strip_prefix(root()).unwrap().display().to_string();
-            for (text, note) in marked_in(&source) {
-                add(text, &name, note);
+            for marked in extract::marked_in(&source) {
+                add(marked.text, &name, marked.note);
             }
         }
         for table in schema::TABLES {
@@ -207,102 +212,11 @@ mod tests {
         }
     }
 
-    /// The texts marked in a file's code (before its tests), each with what
-    /// a comment starting `Translators:` just above its line says, as
-    /// xgettext's `--add-comments=Translators:` takes: for a text that says
-    /// little on its own, like a list's separator.
-    fn marked_in(source: &str) -> Vec<(String, Option<String>)> {
-        let mut code = String::new();
-        let mut notes = BTreeMap::new();
-        let mut comment: Vec<&str> = Vec::new();
-        for (line, text) in source
-            .lines()
-            .take_while(|line| line.trim() != "#[cfg(test)]")
-            .enumerate()
-        {
-            // Comments are left out of the code, but their lines kept, so a
-            // text's line is the source's.
-            if let Some(said) = text.trim_start().strip_prefix("//") {
-                comment.push(said.trim_start_matches(['/', '!']).trim());
-                code.push('\n');
-                continue;
-            }
-            if let Some(start) = comment
-                .iter()
-                .position(|said| said.starts_with("Translators:"))
-            {
-                notes.insert(line, comment[start..].join(" "));
-            }
-            comment.clear();
-            code.push_str(text);
-            code.push('\n');
-        }
-        literals_marked(&code)
-            .into_iter()
-            .map(|(at, text)| {
-                let line = code[..at].matches('\n').count();
-                (text, notes.get(&line).cloned())
-            })
-            .collect()
-    }
-
-    /// The marked literals, with where their marker is in the code.
-    fn literals_marked(code: &str) -> Vec<(usize, String)> {
-        let mut found = Vec::new();
-        for marker in ["tr(", "tr_with(", "tr_later("] {
-            for (at, _) in code.match_indices(marker) {
-                let before = code[..at].chars().next_back();
-                if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let rest = code[at + marker.len()..].trim_start();
-                if let Some(literal) = rest.strip_prefix('"') {
-                    found.push((at, unescape(literal)));
-                }
-            }
-        }
-        found.sort();
-        found
-    }
-
-    /// A Rust string literal's text, from after its opening quote.
-    fn unescape(literal: &str) -> String {
-        let mut text = String::new();
-        let mut chars = literal.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => return text,
-                '\\' => match chars.next() {
-                    Some('n') => text.push('\n'),
-                    Some('"') => text.push('"'),
-                    Some('\\') => text.push('\\'),
-                    Some('\'') => text.push('\''),
-                    Some('u') => {
-                        let code: String = chars
-                            .by_ref()
-                            .skip_while(|c| *c == '{')
-                            .take_while(|c| *c != '}')
-                            .collect();
-                        let code = u32::from_str_radix(&code, 16).unwrap();
-                        text.push(char::from_u32(code).unwrap());
-                    }
-                    Some('\n') => {
-                        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-                            chars.next();
-                        }
-                    }
-                    other => panic!("an escape the extraction doesn't know: \\{other:?}"),
-                },
-                c => text.push(c),
-            }
-        }
-        panic!("a marked literal that doesn't end: {literal}");
-    }
-
     fn po_escape(text: &str) -> String {
         text.replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('\n', "\\n")
+            .replace('\t', "\\t")
     }
 
     fn template(texts: &BTreeMap<String, Found>) -> String {
@@ -386,29 +300,6 @@ mod tests {
              In the app only: {:?}\nIn the template only: {:?}",
             code.difference(&listed).collect::<Vec<_>>(),
             listed.difference(&code).collect::<Vec<_>>(),
-        );
-    }
-
-    #[test]
-    fn a_translators_comment_goes_with_the_text_on_the_line_after_it() {
-        let source = "// Translators: between two items\n\
-                      // of a list.\n\
-                      const A: &str = tr_later(\", \");\n\
-                      // Translators: not for B, a line comes between.\n\
-                      let x = 1;\n\
-                      let b = tr(\"B\");\n\
-                      /// A doc comment, not to translators.\n\
-                      let c = tr_with(\n    \"C {n}\",\n    &[]);\n";
-        assert_eq!(
-            marked_in(source),
-            [
-                (
-                    ", ".to_string(),
-                    Some("Translators: between two items of a list.".to_string())
-                ),
-                ("B".to_string(), None),
-                ("C {n}".to_string(), None),
-            ]
         );
     }
 
