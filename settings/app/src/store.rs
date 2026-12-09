@@ -82,6 +82,9 @@ pub struct Store {
     pending: RefCell<Vec<Change>>,
     /// Counts the saves scheduled: one that finds it moved on was put off.
     scheduled: Cell<u64>,
+    /// Counts the discards: a save under way across one wrote changes
+    /// that aren't in `pending` any more.
+    generation: Cell<u64>,
     saving: Cell<bool>,
     monitor: RefCell<Option<gio::FileMonitor>>,
     on_status: Listener<Status>,
@@ -103,6 +106,7 @@ impl Store {
             disk: RefCell::new(text),
             pending: RefCell::new(Vec::new()),
             scheduled: Cell::new(0),
+            generation: Cell::new(0),
             saving: Cell::new(false),
             monitor: RefCell::new(None),
             on_status: RefCell::new(Vec::new()),
@@ -170,8 +174,21 @@ impl Store {
         *on_changed = kept;
     }
 
+    /// Nothing waiting to be saved, and no save under way.
+    pub fn settled(&self) -> bool {
+        !self.saving.get() && self.pending.borrow().is_empty()
+    }
+
+    /// Save what's waiting now, rather than `SAVE_AFTER` from the last
+    /// change (the window closing).
+    pub fn flush(self: &Rc<Self>) {
+        self.scheduled.set(self.scheduled.get() + 1);
+        self.save();
+    }
+
     /// Drop the changes not saved yet, and show the file as it is.
     pub fn discard(&self) {
+        self.generation.set(self.generation.get() + 1);
         self.pending.borrow_mut().clear();
         self.scheduled.set(self.scheduled.get() + 1);
         self.reload();
@@ -221,6 +238,7 @@ impl Store {
             return;
         }
         self.saving.set(true);
+        let generation = self.generation.get();
         let (path, pila) = (self.path.clone(), self.pila.clone());
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -230,6 +248,12 @@ impl Store {
             };
             store.saving.set(false);
             let status = match saved {
+                // Its changes were dropped meanwhile (`discard`): what's
+                // waiting now came after, and the file is as it wrote it.
+                Ok(Ok(saved)) if store.generation.get() != generation => {
+                    store.reload_keeping_pending();
+                    Status::Saved(saved.checked)
+                }
                 Ok(Ok(saved)) => {
                     let checked = saved.checked.clone();
                     store.saved(saved);
@@ -264,6 +288,22 @@ impl Store {
             *self.config.borrow_mut() = config;
             Store::tell(&self.on_reloaded, &());
         }
+    }
+
+    /// Read the file again, with the changes still waiting on top.
+    fn reload_keeping_pending(&self) {
+        let Ok(text) = read(&self.path) else {
+            return;
+        };
+        let Ok(mut config) = Config::from_text(&self.path, &text) else {
+            return;
+        };
+        for change in self.pending.borrow().iter() {
+            change.apply(&mut config);
+        }
+        *self.disk.borrow_mut() = text;
+        *self.config.borrow_mut() = config;
+        Store::tell(&self.on_reloaded, &());
     }
 
     /// Read the file again, as it is now.
@@ -548,6 +588,66 @@ mod tests {
                 std::fs::read_to_string(&path).unwrap(),
                 "gaps = 2\nworkspaces = 3\n"
             );
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    /// Changes dropped while a save is under way: a change made after
+    /// isn't taken for one that save wrote, and is saved; the window shows
+    /// the file as that save left it.
+    #[test]
+    fn a_change_after_a_discard_during_a_save_is_saved() {
+        use std::os::unix::fs::PermissionsExt;
+        with_loop(|context| {
+            let dir = dir("discard-while-saving");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let slow = dir.join("slow-pila");
+            std::fs::write(&slow, "#!/bin/sh\nsleep 1\necho \"$3: OK\"\n").unwrap();
+            std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            let store = Store::open(&path, slow).unwrap();
+            let told = statuses(&store);
+            store.set(&["gaps"], Value::from(2));
+            let started = Instant::now();
+            until(context, "the save under way", || {
+                started.elapsed() > SAVE_AFTER + Duration::from_millis(200)
+            });
+            store.discard();
+            store.set(&["workspaces"], Value::from(3));
+            until(context, "the change saved", || {
+                std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("workspaces = 3")
+            });
+            until(context, "settled", || store.settled());
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "gaps = 2\nworkspaces = 3\n"
+            );
+            assert_eq!(store.get(&["gaps"]).0.and_then(|v| v.as_integer()), Some(2));
+            assert!(
+                told.borrow().iter().all(|s| matches!(s, Status::Saved(_))),
+                "{told:?}"
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    /// `flush` saves at once what's waiting, without waiting `SAVE_AFTER`.
+    #[test]
+    fn a_flush_saves_at_once() {
+        with_loop(|context| {
+            let dir = dir("flush");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            store.set(&["gaps"], Value::from(4));
+            assert!(!store.settled());
+            store.flush();
+            assert!(!store.settled(), "under way");
+            until(context, "settled", || store.settled());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "gaps = 4\n");
             std::fs::remove_dir_all(&dir).ok();
         });
     }

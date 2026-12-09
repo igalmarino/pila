@@ -13,6 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::{
+    cell::RefCell,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     process::{Child, Command, ExitCode, Stdio},
@@ -1622,6 +1623,60 @@ fn window_warning_banner() {
     assert_eq!(banner.button_label(), None);
 }
 
+/// Whether `window` is closed: not among GTK's windows any more (it stays
+/// alive while the test holds it).
+fn closed(window: &adw::Window) -> bool {
+    let window: &gtk::Widget = window.upcast_ref();
+    !gtk::Window::list_toplevels().iter().any(|w| w == window)
+}
+
+/// The whole window on `config`, checked by `pila`, closing as the app's
+/// does (`window::save_before_closing`).
+fn closing_window(config: &str, pila: &Path) -> Shown {
+    let kept: Rc<RefCell<Option<Rc<Store>>>> = Rc::default();
+    let keep = kept.clone();
+    let shown = Shown::show_with("closing", config, pila, |store| {
+        *keep.borrow_mut() = Some(store.clone());
+        window::contents(store).upcast()
+    });
+    let store = kept.borrow().clone().unwrap();
+    window::save_before_closing(None, &shown.window, &store);
+    shown
+}
+
+/// Closed right after a change, before it's saved: the window goes out of
+/// sight, the change is saved, then it closes.
+fn window_closed_with_a_change_waiting_saves_it() {
+    let shown = closing_window("", &pila());
+    let root = shown.root();
+    let on = shake(&root).is_active();
+    shown.window.close();
+    iterate();
+    assert!(!shown.window.is_visible(), "out of sight");
+    assert!(!closed(&shown.window), "not closed before it's saved");
+    shown.wait_file("shake-to-find written", |d| {
+        says(d, &["cursor", "shake-to-find"], &on.to_string())
+    });
+    until("the window closed", || closed(&shown.window));
+}
+
+/// Closed with a change Pila refuses: the window comes back, saying why.
+fn window_closed_with_a_refused_change_comes_back() {
+    let refuses = fake_pila(
+        "refuses-closing",
+        r#"echo "$3: invalid"; echo "a reason"; exit 1"#,
+    );
+    let shown = closing_window("# Mine.\n", &refuses);
+    let root = shown.root();
+    shake(&root);
+    shown.window.close();
+    iterate();
+    until("the window back", || shown.window.is_visible());
+    banner(&root);
+    assert!(!closed(&shown.window));
+    assert_eq!(shown.text(), "# Mine.\n");
+}
+
 /// No `pila` to check with: nothing is written, and the banner says so.
 fn window_failed_banner() {
     let missing = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-such-dir/pila");
@@ -1951,6 +2006,14 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "window_closed_with_a_change_waiting_saves_it",
+        window_closed_with_a_change_waiting_saves_it,
+    ),
+    (
+        "window_closed_with_a_refused_change_comes_back",
+        window_closed_with_a_refused_change_comes_back,
+    ),
     (
         "keyboard_last_option_taken_out",
         keyboard_last_option_taken_out,

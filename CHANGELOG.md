@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** Pila Settings closed right after a change (before it's saved, 400 ms later) lost it;
+  it now saves it first, and shows the window again if Pila refuses it. A change made after
+  dropping refused ones while a save was under way was lost too.
+
 - **Fixed:** an `[environment]` variable whose name systemd doesn't take (`my-var`) made
   `systemd --user` refuse the whole session environment, `WAYLAND_DISPLAY` included, so the portals
   it starts couldn't find Pila; it's now left out for systemd alone.

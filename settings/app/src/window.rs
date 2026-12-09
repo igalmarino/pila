@@ -18,6 +18,8 @@ use crate::{
 pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::new(app);
     window.set_title(Some(&tr("Pila Settings")));
+    // Before `keep_size`'s: a close put off doesn't keep the size yet.
+    save_before_closing(Some(app), &window, &store);
     keep_size(&window, window_size::path());
     let split = contents(store);
     window.set_content(Some(&split));
@@ -29,6 +31,66 @@ pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow
     breakpoint.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(breakpoint);
     window
+}
+
+/// Closing `window` with changes not saved yet (in `SAVE_AFTER`, or a save
+/// under way): it's hidden, and the app kept running, until they're saved
+/// now; then it closes. One Pila refuses, or a save that fails, shows the
+/// window again, with the banner saying why.
+pub fn save_before_closing(
+    app: Option<&adw::Application>,
+    window: &impl IsA<gtk::Window>,
+    store: &Rc<Store>,
+) {
+    let window: &gtk::Window = window.as_ref();
+    // Some while a close waits for a save (the app held, if there's one).
+    let held: Rc<RefCell<Option<Option<gtk::gio::ApplicationHoldGuard>>>> = Rc::default();
+    let weak_store = Rc::downgrade(store);
+    let weak_app = app.map(|app| app.downgrade());
+    let held_by_close = held.clone();
+    window.connect_close_request(move |window| {
+        let Some(store) = weak_store.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        if store.settled() {
+            held_by_close.borrow_mut().take();
+            return glib::Propagation::Proceed;
+        }
+        held_by_close.borrow_mut().get_or_insert_with(|| {
+            weak_app
+                .as_ref()
+                .and_then(|a| a.upgrade())
+                .map(|a| a.hold())
+        });
+        window.set_visible(false);
+        store.flush();
+        glib::Propagation::Stop
+    });
+    let window = window.downgrade();
+    let weak_store = Rc::downgrade(store);
+    store.connect_status(move |status| {
+        if held.borrow().is_none() {
+            return;
+        }
+        let (Some(window), Some(store)) = (window.upgrade(), weak_store.upgrade()) else {
+            return;
+        };
+        match status {
+            // Hidden, `close` would do nothing: its handlers (the size kept)
+            // run, then it goes.
+            Status::Saved(_) if store.settled() => {
+                if !window.emit_by_name::<bool>("close-request", &[]) {
+                    window.destroy();
+                }
+            }
+            // More waits (a change made as it closed): saved next.
+            Status::Saved(_) => store.flush(),
+            Status::Refused(_) | Status::Failed(_) => {
+                held.borrow_mut().take();
+                window.present();
+            }
+        }
+    });
 }
 
 /// Open `window` at the size it had when last closed (kept in `file`), else
