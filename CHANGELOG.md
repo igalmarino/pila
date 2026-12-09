@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Changed:** `pila-settings --config FILE` opens a window of its own on that file; while another
+  Pila Settings ran, it showed that one's window, on its file, instead.
+
 - **Fixed:** Pila Settings checked a change with the session's `PILA_MOD`, `PILA_TERMINAL` and
   `PILA_LAUNCHER` in force, so a file Pila would refuse without them was saved; and a `pila` that
   never answered the check held every later save. The check is of the file alone now, and gives up

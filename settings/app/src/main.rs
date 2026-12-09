@@ -22,8 +22,9 @@ Usage: pila-settings [--config FILE]
 Pila's settings in a window: the config file, edited in place.
 
 Options:
-  -c, --config FILE  The config file to edit (default: the one the running
-                     Pila reads, else $XDG_CONFIG_HOME/pila/config.toml)
+  -c, --config FILE  The config file to edit, in a window of its own
+                     (default: the one the running Pila reads, else
+                     $XDG_CONFIG_HOME/pila/config.toml)
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -58,12 +59,23 @@ fn main() -> ExitCode {
             }
         }
     }
+    // A file of its own: a window of its own, not the running one's (which
+    // edits the file it was opened on).
+    let flags = if config.is_some() {
+        gtk::gio::ApplicationFlags::NON_UNIQUE
+    } else {
+        gtk::gio::ApplicationFlags::empty()
+    };
     let path = config
         .or_else(ipc::config_path)
         .or_else(default_path)
         .unwrap_or_else(|| PathBuf::from("config.toml"));
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(flags)
+        .build();
+    app.connect_startup(|_| load_style());
     app.connect_activate(move |app| activate(app, &path));
     // The arguments are read above: GTK gets none.
     app.run_with_args::<&str>(&[]).into()
@@ -83,7 +95,6 @@ fn activate(app: &adw::Application, path: &std::path::Path) {
         window.present();
         return;
     }
-    load_style();
     match store::Store::open(path, save::pila_command()) {
         Ok(store) => window::build(app, store).present(),
         Err(err) => unreadable(app, path, &err.to_string()),
