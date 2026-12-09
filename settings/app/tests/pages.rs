@@ -478,6 +478,44 @@ fn keyboard_layouts() {
 
 /// An option chosen in one group keeps the others' and the file's own;
 /// "The layout's own" takes a group's out.
+/// A layout's variant found by a word inside its description, as a person
+/// looks for "AltGr" among US's many "English (...)" variants, then chosen.
+fn keyboard_variant_search() {
+    let page = Shown::page("input", "[keyboard]\nlayout = \"us\"\n");
+    let root = page.root();
+    let row: adw::ComboRow = row(&root, &layout_label("us"));
+    let registry = xkb::registry().unwrap();
+    let altgr = registry
+        .layout("us")
+        .unwrap()
+        .variants
+        .iter()
+        .find(|v| v.name == "altgr-intl")
+        .unwrap()
+        .description
+        .clone();
+    WidgetExt::activate(&row);
+    let list: gtk::Widget = row.clone().upcast();
+    until("the variants' search", || {
+        all::<gtk::SearchEntry>(&list).iter().any(|e| e.is_mapped())
+    });
+    let entry = all::<gtk::SearchEntry>(&list).into_iter().next().unwrap();
+    for word in ["altgr", "AltGr dead", "intl"] {
+        entry.set_text(word);
+        until(&format!("{altgr:?} listed for {word:?}"), || {
+            all::<gtk::Label>(&list)
+                .iter()
+                .any(|l| l.is_mapped() && l.label() == altgr)
+        });
+    }
+    entry.set_text("");
+    pick(&row, &altgr);
+    page.wait_file("the AltGr variant", |d| {
+        says(d, &["keyboard", "layout"], "\"us\"")
+            && says(d, &["keyboard", "variant"], "\"altgr-intl\"")
+    });
+}
+
 fn keyboard_options() {
     let page = Shown::page(
         "input",
@@ -982,6 +1020,7 @@ const CASES: &[(&str, fn())] = &[
     ("search_every_page", search_every_page),
     ("search_nothing_found", search_nothing_found),
     ("keyboard_layouts", keyboard_layouts),
+    ("keyboard_variant_search", keyboard_variant_search),
     ("keyboard_options", keyboard_options),
     ("rules_window_rules", rules_window_rules),
     ("rules_layer_rule", rules_layer_rule),

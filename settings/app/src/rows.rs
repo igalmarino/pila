@@ -274,6 +274,12 @@ pub fn combo_row(labels: &[&str]) -> adw::ComboRow {
     )));
     if labels.len() > 12 {
         row.set_enable_search(true);
+        // Anywhere in the text, not only its start: "AltGr" among US's
+        // variants, all "English (...)". libadwaita 1.6 has the setting; on
+        // 1.5, searching keeps matching the start alone.
+        if row.find_property("search-match-mode").is_some() {
+            row.set_property("search-match-mode", gtk::StringFilterMatchMode::Substring);
+        }
     }
     row
 }
