@@ -15,7 +15,7 @@ use gtk::{gdk, glib};
 use pila_settings_model::{
     actions::{self, Group},
     bindings::{self, Binding, Change, BINDINGS, GESTURES},
-    document::{Config, Source},
+    document::Source,
     schema,
 };
 
@@ -84,44 +84,11 @@ fn order(binding: &Binding) -> (usize, String) {
     (index, binding.combo.clone())
 }
 
-/// The defaults alone: what a config with nothing set has.
-fn defaults(table: &str) -> Vec<Binding> {
-    Config::from_text(std::path::Path::new("/nonexistent/config.toml"), "")
-        .map(|config| bindings::effective(&config, table).bound)
-        .unwrap_or_default()
-}
-
-/// `change`, or putting the default back when that's what it comes to.
-fn set_or_restore(store: &Rc<Store>, table: &str, combo: &str, change: Change) {
-    let mod_key = store.read(bindings::mod_key);
-    let keys = bindings::same_keys(combo, &mod_key);
-    let default = defaults(table)
-        .into_iter()
-        .find(|b| bindings::same_keys(&b.combo, &mod_key) == keys);
-    let is_default = match (&change, &default) {
-        (
-            Change::Set {
-                action,
-                repeat,
-                allow_when_locked,
-                ..
-            },
-            Some(d),
-        ) => {
-            actions::normal(action) == actions::normal(&d.action)
-                && *repeat == d.repeat
-                && *allow_when_locked == d.allow_when_locked
-        }
-        _ => false,
-    };
-    if is_default {
-        store.change_binding(Change::Restore {
-            table: table.to_string(),
-            combo: combo.to_string(),
-        });
-    } else {
-        store.change_binding(change);
-    }
+/// `change`, or putting the default back when that's what it comes to
+/// (`bindings::set_or_restore`).
+fn set_or_restore(store: &Rc<Store>, change: Change) {
+    let change = store.read(|config| bindings::set_or_restore(config, change));
+    store.change_binding(change);
 }
 
 impl View {
@@ -295,8 +262,6 @@ impl View {
                     match action {
                         Some(action) => set_or_restore(
                             &store,
-                            GESTURES,
-                            &gesture,
                             Change::Set {
                                 table: GESTURES.into(),
                                 combo: gesture.clone(),
@@ -846,8 +811,6 @@ impl Editor {
         let spawns = action.starts_with("spawn ");
         set_or_restore(
             &self.store,
-            BINDINGS,
-            &combo,
             Change::Set {
                 table: BINDINGS.into(),
                 combo: combo.clone(),

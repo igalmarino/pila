@@ -202,6 +202,42 @@ pub enum Change {
     Restore { table: String, combo: String },
 }
 
+/// `change`, or the binding's line taken out when that's what it comes to:
+/// tried on a copy of `config`, its `default-bindings`, includes and
+/// workspaces with it, taking the line out must bind the combo to exactly
+/// what `change` sets.
+pub fn set_or_restore(config: &Config, change: Change) -> Change {
+    let Change::Set {
+        table,
+        combo,
+        action,
+        repeat,
+        allow_when_locked,
+    } = &change
+    else {
+        return change;
+    };
+    let restore = Change::Restore {
+        table: table.clone(),
+        combo: combo.clone(),
+    };
+    let mut tried = config.clone();
+    restore.apply(&mut tried);
+    let mod_key = mod_key(&tried);
+    let keys = same_keys(combo, &mod_key);
+    let gives_it = effective(&tried, table).bound.into_iter().any(|b| {
+        same_keys(&b.combo, &mod_key) == keys
+            && crate::actions::normal(action) == crate::actions::normal(&b.action)
+            && *repeat == b.repeat
+            && *allow_when_locked == b.allow_when_locked
+    });
+    if gives_it {
+        restore
+    } else {
+        change
+    }
+}
+
 impl Change {
     pub fn apply(&self, config: &mut Config) {
         match self {
@@ -278,6 +314,55 @@ mod tests {
 
     fn find<'a>(e: &'a Effective, combo: &str) -> Option<&'a Binding> {
         e.bound.iter().find(|b| b.combo == combo)
+    }
+
+    fn set(combo: &str, action: &str) -> Change {
+        Change::Set {
+            table: "bindings".into(),
+            combo: combo.into(),
+            action: action.into(),
+            repeat: false,
+            allow_when_locked: false,
+        }
+    }
+
+    /// A shortcut set to what it would be with its line taken out is that
+    /// line taken out; else it's written, whatever the defaults alone have:
+    /// with `default-bindings = false`, or an included file binding it.
+    #[test]
+    fn a_shortcut_set_back_is_restored_only_if_that_gives_it() {
+        let restore = Change::Restore {
+            table: "bindings".into(),
+            combo: "Mod+Return".into(),
+        };
+        let plain = config("[bindings]\n\"Mod+Return\" = \"spawn foot\"\n");
+        assert_eq!(
+            set_or_restore(&plain, set("Mod+Return", "terminal")),
+            restore
+        );
+        let no_defaults = config("default-bindings = false\n");
+        assert_eq!(
+            set_or_restore(&no_defaults, set("Mod+Return", "terminal")),
+            set("Mod+Return", "terminal")
+        );
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-restore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("keys.toml"),
+            "[bindings]\n\"Mod+Return\" = \"spawn foot\"\n",
+        )
+        .unwrap();
+        let included = Config::from_text(
+            &dir.join("config.toml"),
+            "include = [\"keys.toml\"]\n[bindings]\n\"Mod+Return\" = \"close\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            set_or_restore(&included, set("Mod+Return", "terminal")),
+            set("Mod+Return", "terminal")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// `mod`'s other spellings Pila takes are its names: `Mod+Q` and
