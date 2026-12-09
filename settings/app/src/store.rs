@@ -41,6 +41,19 @@ pub enum Change {
 }
 
 impl Change {
+    /// The top-level key or table it changes (`gaps`, `bindings`,
+    /// `window-rule`): what a page listening for changes looks at.
+    pub fn table(&self) -> &str {
+        match self {
+            Change::Set(path, _) | Change::Reset(path) => {
+                path.first().map(String::as_str).unwrap_or_default()
+            }
+            Change::Output(..) => outputs::ARRAY,
+            Change::Binding(change) => change.table(),
+            Change::RemoveFromArray(name, _) => name,
+        }
+    }
+
     fn apply(&self, config: &mut Config) {
         match self {
             Change::Set(path, value) => config.set(&strs(path), value.clone()),
@@ -72,6 +85,9 @@ pub enum Status {
 
 type Listener<T> = RefCell<Vec<Box<dyn Fn(&T)>>>;
 
+/// A listener for changes made here (`Store::connect_changed`).
+type ChangeListener = Box<dyn Fn(&Change) -> bool>;
+
 /// The config, its changes not saved yet and who to tell about saves.
 pub struct Store {
     path: PathBuf,
@@ -91,7 +107,7 @@ pub struct Store {
     /// Told when the config shown changed under the window (read again).
     on_reloaded: Listener<()>,
     /// Told after each change made here; one returning false is dropped.
-    on_changed: RefCell<Vec<Box<dyn Fn() -> bool>>>,
+    on_changed: RefCell<Vec<ChangeListener>>,
 }
 
 impl Store {
@@ -144,8 +160,8 @@ impl Store {
         self.change(Change::Binding(change));
     }
 
-    /// Call `listener` after each change made here, until it returns false.
-    pub fn connect_changed(&self, listener: impl Fn() -> bool + 'static) {
+    /// Call `listener` with each change made here, until it returns false.
+    pub fn connect_changed(&self, listener: impl Fn(&Change) -> bool + 'static) {
         self.on_changed.borrow_mut().push(Box::new(listener));
     }
 
@@ -161,13 +177,13 @@ impl Store {
 
     fn change(self: &Rc<Self>, change: Change) {
         change.apply(&mut self.config.borrow_mut());
-        self.pending.borrow_mut().push(change);
+        self.pending.borrow_mut().push(change.clone());
         self.schedule();
         // Taken out while they run: one may change the config again.
         let listeners = std::mem::take(&mut *self.on_changed.borrow_mut());
-        let mut kept: Vec<Box<dyn Fn() -> bool>> = listeners
+        let mut kept: Vec<ChangeListener> = listeners
             .into_iter()
-            .filter(|listener| listener())
+            .filter(|listener| listener(&change))
             .collect();
         let mut on_changed = self.on_changed.borrow_mut();
         kept.append(&mut on_changed);

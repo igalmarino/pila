@@ -239,6 +239,15 @@ pub fn set_or_restore(config: &Config, change: Change) -> Change {
 }
 
 impl Change {
+    /// The table it changes: `bindings` or `gestures`.
+    pub fn table(&self) -> &str {
+        match self {
+            Change::Set { table, .. }
+            | Change::Remove { table, .. }
+            | Change::Restore { table, .. } => table,
+        }
+    }
+
     pub fn apply(&self, config: &mut Config) {
         match self {
             Change::Set {

@@ -78,11 +78,20 @@ pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
         refill_asked: Cell::new(false),
     });
     view.fill();
-    store.connect_changed(move || {
+    // Its lists: the rules and the programs' permissions (`[permissions]`'
+    // switches are rows that follow their own changes).
+    let lists = [
+        WINDOWS.table.name,
+        LAYERS.table.name,
+        schema::PERMISSION.name,
+    ];
+    store.connect_changed(move |change| {
         if view.page.upgrade().is_none() {
             return false;
         }
-        view.refill();
+        if lists.contains(&change.table()) {
+            view.refill();
+        }
         true
     });
     page

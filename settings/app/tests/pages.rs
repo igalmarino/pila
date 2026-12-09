@@ -1623,6 +1623,46 @@ fn window_warning_banner() {
     assert_eq!(banner.button_label(), None);
 }
 
+/// Page `id` on `config`, with its store.
+fn page_and_store(id: &'static str, config: &str) -> (Shown, Rc<Store>) {
+    let kept: Rc<RefCell<Option<Rc<Store>>>> = Rc::default();
+    let keep = kept.clone();
+    let page = PAGES.iter().find(|p| p.id == id).unwrap();
+    let shown = Shown::show_with(id, config, &pila(), |store| {
+        *keep.borrow_mut() = Some(store.clone());
+        (page.build)(&store).upcast()
+    });
+    let store = kept.borrow().clone().unwrap();
+    (shown, store)
+}
+
+/// A page is built again only for a change to what it lists: the
+/// Shortcuts page's rows stay through a change of another page's, and a
+/// switch on the Rules page through its own (it would lose the focus).
+fn pages_rebuilt_only_for_their_own_changes() {
+    let (shown, store) = page_and_store("shortcuts", "");
+    let root = shown.root();
+    let rows = all::<adw::ActionRow>(&root);
+    let first = rows.first().expect("a shortcut").clone();
+    store.set(&["gaps"], toml_edit::Value::from(3));
+    for _ in 0..20 {
+        iterate();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(first.root().is_some(), "built again for gaps");
+    drop(shown);
+
+    let (shown, _store) = page_and_store("rules", "");
+    let root = shown.root();
+    let switch: adw::SwitchRow = row(&root, "Show while the screen is captured");
+    switch.set_active(!switch.is_active());
+    for _ in 0..20 {
+        iterate();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(switch.root().is_some(), "built again for its own switch");
+}
+
 /// Whether `window` is closed: not among GTK's windows any more (it stays
 /// alive while the test holds it).
 fn closed(window: &adw::Window) -> bool {
@@ -2008,6 +2048,10 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "pages_rebuilt_only_for_their_own_changes",
+        pages_rebuilt_only_for_their_own_changes,
+    ),
     (
         "window_closed_with_a_change_waiting_saves_it",
         window_closed_with_a_change_waiting_saves_it,

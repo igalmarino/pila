@@ -33,6 +33,9 @@ struct View {
     refill_asked: Cell<bool>,
 }
 
+/// What the page lists comes from.
+const LISTS: [&str; 5] = [BINDINGS, GESTURES, "mod", "default-bindings", "workspaces"];
+
 pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let view = Rc::new(View {
@@ -42,13 +45,15 @@ pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
         refill_asked: Cell::new(false),
     });
     view.fill();
-    // The modifier, the defaults' switch and the bindings themselves all
-    // change what's listed.
-    store.connect_changed(move || {
+    // The modifier, the defaults' switch, the workspaces (one binding each)
+    // and the bindings themselves change what's listed; nothing else does.
+    store.connect_changed(move |change| {
         if view.page.upgrade().is_none() {
             return false;
         }
-        view.refill();
+        if LISTS.contains(&change.table()) {
+            view.refill();
+        }
         true
     });
     page
