@@ -57,12 +57,12 @@ impl Pila {
         if crate::grabs::pilas_grab(&pointer) {
             return None;
         }
-        // The pointer is on `focused`, at `origin`: `surface` or a surface of
-        // its tree.
+        // The pointer is on `focused`, at `origin`: `surface` or another
+        // surface of its tree (its window, a subsurface of it).
         let (focused, origin) = self.surface_under(pointer.current_location())?;
         let origin = if focused == *surface {
             origin
-        } else if root_surface(&focused) == *surface {
+        } else if root_surface(&focused) == root_surface(surface) {
             self.surface_origin(surface)?.0
         } else {
             return None;

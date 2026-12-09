@@ -262,11 +262,34 @@ impl Pila {
 
     /// Global origin of a window's or layer surface's main surface, and
     /// the part of it that's shown (surface-local: a window's geometry, a
-    /// layer surface's size).
+    /// layer surface's size); of a subsurface of one (a game's drawing area),
+    /// its place in its tree's and its size.
     pub(crate) fn surface_origin(
         &self,
         surface: &WlSurface,
     ) -> Option<(Point<f64, Logical>, Rectangle<i32, Logical>)> {
+        use smithay::wayland::compositor::{get_parent, with_states, SubsurfaceCachedState};
+        if get_parent(surface).is_some() {
+            let mut offset = Point::<i32, Logical>::from((0, 0));
+            let mut at = surface.clone();
+            while let Some(parent) = get_parent(&at) {
+                offset += with_states(&at, |states| {
+                    states
+                        .cached_state
+                        .get::<SubsurfaceCachedState>()
+                        .current()
+                        .location
+                });
+                at = parent;
+            }
+            let (root, _) = self.surface_origin(&at)?;
+            let size =
+                smithay::backend::renderer::utils::with_renderer_surface_state(surface, |state| {
+                    state.surface_size()
+                })
+                .flatten()?;
+            return Some((root + offset.to_f64(), Rectangle::from_size(size)));
+        }
         let window = self
             .space
             .elements()

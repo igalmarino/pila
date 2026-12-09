@@ -858,6 +858,50 @@ fn a_locked_pointer_follows_the_clients_hint_within_its_window() {
     });
 }
 
+/// A subsurface (a game's or a browser's drawing area inside its window)
+/// can lock the pointer too: its hint is in its own coordinates, and is
+/// kept within it.
+#[test]
+fn a_subsurface_locking_the_pointer_follows_its_hint_within_it() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    let (x, y, ..) = pila.geometry("game");
+    let parent = client.surface(window);
+    let (sub, _subsurface) =
+        client.subsurface(&parent, "sub", (20, 30), (200, 150), [255, 255, 0, 0]);
+    client.draw(window, None);
+    client.roundtrip();
+    pila.settle();
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
+    let surface = client.wl_surface_of(sub);
+    let locked = constraints.lock_pointer(
+        &surface,
+        &client.pointer(),
+        None,
+        Lifetime::Persistent,
+        &client.qh,
+        "locked".into(),
+    );
+    client.flush();
+    client.wait_logged("locked", "Locked");
+    let at = |s: &Value| (s["pointer"]["x"].as_f64(), s["pointer"]["y"].as_f64());
+    locked.set_cursor_position_hint(50.0, 60.0);
+    surface.commit();
+    client.flush();
+    pila.wait("the pointer at the hint", |s| {
+        at(s) == (Some((x + 20 + 50) as f64), Some((y + 30 + 60) as f64))
+    });
+    locked.set_cursor_position_hint(5000.0, -20.0);
+    surface.commit();
+    client.flush();
+    pila.wait("the pointer clamped to the subsurface", |s| {
+        at(s) == (Some((x + 20 + 199) as f64), Some((y + 30) as f64))
+    });
+}
+
 /// A layer surface with the keyboard (a full-screen overlay, a game's
 /// launcher) can lock the pointer too, and its cursor hint moves Pila's
 /// pointer from the layer surface's own origin, kept on it.

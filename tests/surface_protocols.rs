@@ -628,6 +628,32 @@ fn a_client_warps_the_pointer_within_its_surface() {
     });
 }
 
+/// A warp on a subsurface of the window the pointer is on (a game's drawing
+/// area) is in the subsurface's coordinates.
+#[test]
+fn a_client_warps_the_pointer_within_its_subsurface() {
+    let mut pila = TestPila::with_config(TWO_WINDOWS);
+    let client = pila.client();
+    let (warp, serial) = pointer_on_a(&mut pila, &client);
+    let parent = client.surface(common::client::Window(0));
+    let (sub, _subsurface) =
+        client.subsurface(&parent, "sub", (200, 0), (150, 150), [255, 0, 255, 0]);
+    client.draw(common::client::Window(0), None);
+    client.roundtrip();
+    pila.settle();
+    warp.warp_pointer(
+        &client.wl_surface_of(sub),
+        &client.pointer(),
+        10.0,
+        10.0,
+        serial,
+    );
+    client.flush();
+    pila.wait("the pointer where the client put it", |s| {
+        pointer_at(s) == (310.0, 110.0)
+    });
+}
+
 /// A cursor Pila draws (the client's own surface here; every cursor on bare
 /// metal) is drawn where a warp puts the pointer: the warp asks for the
 /// redraw (the harness's redraw check fails otherwise).

@@ -2220,7 +2220,8 @@ Key flows and invariants:
   (`pull_into_constraint`), not left free while the client believes it's held. Nested, relative motion is derived from the host
   pointer (`Pila::input.host_pointer`); a DRM backend sends real relative motion through the same
   checks. A locked client's cursor position hint (`cursor_position_hint`) moves Pila's pointer
-  there, kept within its window (found by `wl_surface()`: an X11 window has no toplevel), so
+  there, kept within its window (found by `wl_surface()`: an X11 window has no toplevel; a
+  subsurface's, a game's drawing area, within it, placed through its tree: `surface_origin`), so
   unlocking doesn't jump; Xwayland locks the pointer and hints this way for a game that hides its
   cursor (XFixes) and warps it. A client letting go of its constraint (`remove_constraint`)
   clears `Pila::input.constrained`.
@@ -2228,7 +2229,7 @@ Key flows and invariants:
   its own surface. Refused while locked, with a serial other than the pointer's latest enter,
   while one of Pila's grabs has the pointer (`grabs::pilas_grab`: a move a client asked for on
   its press keeps the pointer on its window until it moves, and a warp would drag the window; a
-  button held on the surface, Smithay's click grab, is none), unless the pointer is on that surface or a surface of its tree, and unless the place it asks
+  button held on the surface, Smithay's click grab, is none), unless the pointer is on that surface or a surface of its tree (a subsurface's warp is in its own coordinates), and unless the place it asks
   for is on that tree too (`surface_under`: never onto another client's surface or nothing).
   The move is `Pila::warp_pointer`'s (a binding's too): a constraint holding the pointer keeps
   it, clients get it as motion, and it isn't activity.

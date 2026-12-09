@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a pointer locked by a subsurface (a game's or a browser's drawing area inside its
+  window) didn't follow the app's cursor hint, and an app couldn't warp the pointer onto one.
+
 - **Fixed:** a window minimized in the middle of a drag to an output's top edge was maximized
   when the drag ended, and came back maximized.
 
