@@ -293,6 +293,15 @@ pub fn section<'a>(config: &'a Config, monitor: &Monitor) -> (Option<&'a Table>,
 pub fn set(config: &mut Config, monitor: &Monitor, key: &str, value: Option<Value>) {
     if value.is_some() {
         config.to_add_to(ARRAY);
+    } else {
+        // Nothing to take out: no copy of an included array made.
+        let (sections, _) = config.array(ARRAY);
+        let has = monitor
+            .section_in(&sections)
+            .is_some_and(|i| sections[i].contains_key(key));
+        if !has {
+            return;
+        }
     }
     let Some(array) = config.array_mut(ARRAY) else {
         return;
@@ -627,6 +636,27 @@ mod tests {
         // Nothing to take out: nothing made.
         set(&mut c, &m, "mode", None);
         assert_eq!(c.text(), "# Mine.\n[keyboard]\nlayout = \"us\"\n");
+    }
+
+    /// Taking out a key an included section lacks: no copy of the
+    /// include's sections in the config.
+    #[test]
+    fn resetting_what_an_included_section_lacks_writes_nothing() {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-outputs-noop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("monitors.toml"),
+            "[[output]]\nname = \"DP-1\"\nscale = 2.0\n",
+        )
+        .unwrap();
+        let text = "include = [\"monitors.toml\"]\n";
+        let mut c = Config::from_text(&dir.join("config.toml"), text).unwrap();
+        let m = monitor("DP-1", None);
+        set(&mut c, &m, "mode", None);
+        set(&mut c, &monitor("HDMI-A-1", None), "scale", None);
+        assert_eq!(c.text(), text);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

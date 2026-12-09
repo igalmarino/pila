@@ -279,6 +279,15 @@ impl Config {
         let mut gone = Vec::new();
         let mut comments = Vec::new();
         if let Some((name, index, rest)) = indexed(path) {
+            // Nothing to take out: no copy of an included array made.
+            let has = self
+                .array(name)
+                .0
+                .get(index)
+                .is_some_and(|table| holds(*table, rest));
+            if !has {
+                return;
+            }
             let Some(table) = self.array_mut(name).and_then(|a| a.get_mut(index)) else {
                 return;
             };
@@ -508,6 +517,18 @@ pub fn at(index: usize) -> String {
 
 /// A path through an array's table: the array, the table's place, and
 /// the path in it.
+/// Whether `table` has something at `path` (in it, or in its tables).
+fn holds(table: &dyn TableLike, path: &[&str]) -> bool {
+    match path {
+        [] => true,
+        [key] => table.contains_key(key),
+        [key, rest @ ..] => table
+            .get(key)
+            .and_then(Item::as_table_like)
+            .is_some_and(|inner| holds(inner, rest)),
+    }
+}
+
 fn indexed<'a, 'b>(path: &'a [&'b str]) -> Option<(&'b str, usize, &'a [&'b str])> {
     let [name, place, rest @ ..] = path else {
         return None;
@@ -900,6 +921,34 @@ mod tests {
             "{}",
             config.text()
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Taking out what an included rule doesn't set changes nothing: the
+    /// config gets no copy of the include's rules.
+    #[test]
+    fn a_reset_of_what_an_included_rule_lacks_writes_nothing() {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-doc-noop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("rules.toml"),
+            "[[window-rule]]\napp-id = \"foot\"\n",
+        )
+        .unwrap();
+        let path = dir.join("config.toml");
+        let text = "include = [\"rules.toml\"]\n";
+        let mut config = Config::from_text(&path, text).unwrap();
+        config.reset(&["window-rule", "[0]", "title"]);
+        config.reset(&["window-rule", "[3]", "app-id"]);
+        assert_eq!(config.text(), text);
+        assert_eq!(
+            config.array("window-rule").1,
+            Source::Include(dir.join("rules.toml"))
+        );
+        // What it sets is taken out in the config's own copy.
+        config.reset(&["window-rule", "[0]", "app-id"]);
+        assert_eq!(config.array("window-rule").1, Source::File);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
