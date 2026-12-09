@@ -405,6 +405,40 @@ fn pick(row: &adw::ComboRow, item: &str) {
     iterate();
 }
 
+/// A key of the user's (Shift, through Pila's control socket) to `widget`'s
+/// window, which has the keyboard, once it has had it: a list or menu opens
+/// only on the user's input (a popup grab takes its serial), and the cases
+/// drive the widgets themselves.
+fn users_key(widget: &impl IsA<gtk::Widget>) {
+    use std::io::{BufRead, Write};
+    let window = widget.root().expect("a widget shown in a window");
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let got = std::rc::Rc::new(std::cell::Cell::new(false));
+    keys.connect_key_pressed({
+        let got = got.clone();
+        move |_, _, _, _| {
+            got.set(true);
+            glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(keys.clone());
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+    let display = std::env::var("WAYLAND_DISPLAY").unwrap();
+    let socket = Path::new(&runtime).join(format!("{display}.control"));
+    let mut control = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    control
+        .write_all(b"{\"cmd\":\"key\",\"key\":\"Shift_L\",\"state\":\"tap\"}\n")
+        .unwrap();
+    let mut response = String::new();
+    std::io::BufReader::new(control)
+        .read_line(&mut response)
+        .unwrap();
+    assert!(response.contains("\"ok\":true"), "{response}");
+    until("the user's key", || got.get());
+    window.remove_controller(&keys);
+}
+
 /// The item shown in `row`.
 fn shown(row: &adw::ComboRow) -> String {
     items(row)[row.selected() as usize].clone()
@@ -559,6 +593,7 @@ fn keyboard_variant_search() {
         .unwrap()
         .description
         .clone();
+    users_key(&row);
     WidgetExt::activate(&row);
     let list: gtk::Widget = row.clone().upcast();
     until("the variants' search", || {
