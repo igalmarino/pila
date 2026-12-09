@@ -18,11 +18,15 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
 - **Checks before submitting:** Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and
   `cargo test`. Clippy rejects `unwrap` and `expect` outside tests (since a panic ends the
   session); any `expect` relying on a local invariant must carry
-  `#[expect(clippy::expect_used, reason = "...")]`. On every push to `main` and every pull
+  `#[expect(clippy::expect_used, reason = "...")]`. Changes under `settings/` also run `cargo fmt`,
+  `clippy` and `cargo test` with `--manifest-path settings/Cargo.toml`, after a root `cargo build`
+  ([`settings/CLAUDE.md`](settings/CLAUDE.md)), and a new config key or action also goes in
+  `settings/`, whose tests fail otherwise. On every push to `main` and every pull
   request, CI runs these checks (splitting the test suite in two with `cargo nextest`; with
-  `--locked`, so `Cargo.lock` and `fuzz/Cargo.lock` must be up to date), checks the fuzz targets build,
-  `scripts/apps` (real apps driven with real input), an AUR package build, the `.deb` and `.rpm`
-  packages, and `shellcheck` on all scripts. Weekly, CI also runs the fuzz targets, mutation testing,
+  `--locked`, so `Cargo.lock`, `fuzz/Cargo.lock` and `settings/Cargo.lock` must be up to date), the
+  same for the settings app with its packages, checks the fuzz targets build, `scripts/apps` (real
+  apps driven with real input), an AUR package build, the `.deb` and `.rpm` packages, a staged
+  install, and `shellcheck` on all scripts (and a parse of the Python ones). Weekly, CI also runs the fuzz targets, mutation testing,
   the unit tests and the screen sharing, capture, X11, surface protocol, rendering, config reload
   and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms` (atomic and legacy; also
   on every change to `src/udev/`); distro/Nix/MSRV builds and `cargo audit` run weekly and whenever
@@ -170,17 +174,18 @@ Frame times come from `RUST_LOG=pila::frames=debug` and `scripts/check` (see
 
 ## Development environment
 
-Pila is developed inside a Docker dev container on Linux, running from within Pila (or another
-desktop kept as a fallback), with AI coding assistants inside the container.
+Pila is developed inside a Docker dev container on Linux, run from within Pila or any other Wayland
+desktop, with AI coding assistants inside the container.
 
 - **Image:** Arch Linux with stable Rust (`rust-analyzer`, `clippy`, `rustfmt`), `mold`, `gdb`, and
-  all build dependencies (winit, DRM/KMS, libinput, PipeWire).
+  all build dependencies (winit, DRM/KMS, libinput, PipeWire; GTK 4 and libadwaita for the settings
+  app).
 - **Nested rendering:** The host Wayland socket and `/dev/dri` are passed into the container so
   Pila opens as a nested window on your desktop. The login session log is mounted read-only at
   `/run/host-pila`.
 - **Included tools:** Test clients (`foot`, `weston-terminal`, `weston-simple-egl`, `wayland-info`,
   `gtk4-widget-factory`, `xterm`) and desktop tools (`kitty`, `fuzzel`, `waybar`, `swaybg`, `mako`,
-  `swaylock`, `wl-clipboard`, `grim`, `slurp`, `wtype`, `wlr-randr`, `wlopm`, `wlsunset`, `fcitx5`).
+  `swaylock`, `wl-clipboard`, `grim`, `slurp`, `wtype`, `wlr-randr`, `wlopm`, `wlsunset`, `fcitx5`, `noctalia`).
 - **AI coding assistants:** Command-line AI coding assistants, installed natively, with their
   logins, settings and history kept in volumes that persist across container rebuilds
   (`.devcontainer/` lists which).

@@ -9,7 +9,7 @@ invariants, see [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Features
 
 ### Windows and workspaces
-- **Decorations and resizing:** Server-side title bars (minimize, maximize, close) and resize
+- **Decorations and resizing:** Server-side title bars (minimize, maximize, close, placed at either end with `button-layout`) and resize
   borders, while respecting client-side decorations for apps that draw their own. Right-clicking a
   title bar (or `Alt+space`) opens a window menu; double-clicking it maximizes, middle-clicking it
   sends the window behind the others, and Escape during a move or resize puts the window back.
@@ -81,7 +81,9 @@ invariants, see [ARCHITECTURE.md](ARCHITECTURE.md).
   apps); pointer lock and confinement for games; shake-to-find cursor (`[cursor]`); bindable media
   keys (with optional key repeat) and `Mod` + scroll wheel; CJK input methods such as `fcitx5`
   (`input-method-v2`, `text-input-v3`).
-- **Configuration and IPC:** Single TOML config file with live reload on save, and `pila msg` for
+- **Configuration and IPC:** Single TOML config file with live reload on save, an optional settings
+  app (`pila-settings`, GTK 4 and libadwaita, a preview) that edits the same file in place and writes
+  only what `pila --check-config` accepts, and `pila msg` for
   querying state (text or JSON), subscribing to events, and running actions ([IPC.md](IPC.md)).
 
 ## Where it fits
@@ -241,6 +243,10 @@ crashes, and bridges clipboards in both directions.
   Smithay grabs (and panicking in debug builds if any code path tries). Hit testing and the render
   scene include only lock surfaces, and an integration test runs every action, gesture, activation,
   and taskbar request while locked.
+- **Kept to the session's owner:** Keys from programs (virtual keyboards, input methods) are
+  ignored on the lock screen, and X11 apps can't take the clipboard while it's up; included config
+  files are read only if they're the user's (or root's) and no one else can write them; the IPC
+  socket turns away other users; and no X11 display starts in an unsafe `/tmp/.X11-unix`.
 - **Strict activation tokens:** `xdg-activation` tokens require a serial newer than the client's
   keyboard focus, or a click on the client since focus last changed (hovering alone does not
   qualify). Tokens are single-use, short-lived, and invalidated by locking the screen.
@@ -269,9 +275,11 @@ crashes, and bridges clipboards in both directions.
   manual and man page cover every default binding and CLI flag.
 - **Regression tests first:** Bug fixes begin with a failing test that reproduces the issue.
 - **Fuzzing (`cargo-fuzz`):** Targets for the config, IPC request, EDID, gamma-ramp, saved
-  app-shortcut, and saved-session parsers, plus arbitrary protocol request sequences against a live
+  app-shortcut, saved-session and saved screen-share parsers, command lines, screen-share format
+  pods (`unsafe` libspa parsing), plus arbitrary protocol request sequences against a live
   Pila instance.
-- **AddressSanitizer:** Every week, the screen sharing and capture tests run on a build
+- **AddressSanitizer:** Every week, the unit tests and the screen sharing, capture, X11, surface
+  protocol, rendering, config reload and IPC tests run on a build
   instrumented for memory errors, covering the `unsafe` code that handles PipeWire's buffers.
 - **DRM backend in CI:** A workflow tests the udev backend on the Linux kernel's `vkms` virtual
   display driver, with atomic KMS and with the legacy API, covering frames, gamma, output

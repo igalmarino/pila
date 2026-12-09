@@ -46,7 +46,8 @@ clients against Pila, and inspect logs. They can't see the screen or access bare
 anything visual and everything in the DRM/KMS backend comes back to me to test.
 
 The exact instructions they follow live in the repo: [CLAUDE.md](../CLAUDE.md),
-[tests/CLAUDE.md](../tests/CLAUDE.md), and [scripts/CLAUDE.md](../scripts/CLAUDE.md), with
+[tests/CLAUDE.md](../tests/CLAUDE.md), [scripts/CLAUDE.md](../scripts/CLAUDE.md) and
+[settings/CLAUDE.md](../settings/CLAUDE.md), with
 [AGENTS.md](../AGENTS.md) inlining the first for assistants that read that file instead, so there
 is one set of rules whichever assistant does the work. Human contributors follow the same rules.
 They are written down in detail because an assistant follows explicit rules well, but won't pick
@@ -62,8 +63,8 @@ lands quickly, skipping any of it isn't an option.
 
 Every feature gets integration tests. Each test launches a real Pila instance on a headless
 backend, connects real clients (a synthetic Wayland client, plus Xwayland for X11 tests), injects
-input, and verifies state through a control socket. There are over 1,400 integration tests across
-51 files and over 400 unit tests, all run in CI on every push to `main` and every pull request.
+input, and verifies state through a control socket. There are over 1,500 integration tests across
+51 files and over 400 unit tests, plus the settings app's own, all run in CI on every push to `main` and every pull request.
 [tests/FEATURES.md](../tests/FEATURES.md) maps every feature to its tests (or explains why it can't
 be automated, such as bare-metal hardware or visual checks), and a test fails if that inventory ever falls
 out of sync with the suite.
@@ -150,17 +151,20 @@ non-systemd systems, high refresh rates, 4K displays, and mixed monitor scaling.
 
 Every push to `main` and every pull request runs `cargo fmt`, `clippy -D warnings`, a `--locked`
 release build, the tests (split in two halves across two runners), real apps (`foot`, `kitty`,
-`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, the overview, and Noctalia) driven
-with real input by `scripts/apps`, an AUR package build (the same way users build it), a `.deb` and
-`.rpm` build, a staged install, and `shellcheck`. Each release's `.deb` and `.rpm` packages are
+`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, the overview, Noctalia, and Pila's
+settings app) driven with real input by `scripts/apps`, an AUR package build (the same way users
+build it), a `.deb` and `.rpm` build, a staged install, `shellcheck`, and the settings app's `fmt`,
+`clippy`, tests and packages. Each release's `.deb` and `.rpm` packages are
 built and installed in clean Ubuntu, Debian, and Fedora containers
 before they reach the package repositories. Weekly, and whenever dependencies change, CI also
 builds on Debian, Ubuntu, Fedora, Alpine (musl), and Nix, checks the minimum supported Rust
 version, and runs `cargo audit`. Also weekly, the `cargo-fuzz` targets (the config parser, EDID,
-gamma ramps, IPC requests, saved app shortcuts and sessions, and Wayland protocol streams) run for
-a few minutes each, mutation testing checks that the tests catch changed code, the screen sharing
-and capture tests run under AddressSanitizer, the DRM/KMS backend runs on the kernel's `vkms`
-virtual display driver, and thousands of random window-management sequences run against the
+gamma ramps, IPC requests, saved app shortcuts, sessions and screen shares, command lines,
+screen-share formats, and Wayland protocol streams) run for
+a few minutes each, mutation testing checks that the tests catch changed code, the unit tests and
+the screen sharing, capture, X11, surface protocol, rendering, config reload and IPC tests run under
+AddressSanitizer, the DRM/KMS backend runs on the kernel's `vkms` virtual display driver (also on
+every change to it), and thousands of random window-management sequences run against the
 invariants (see above).
 
 ### Documentation
@@ -294,6 +298,8 @@ by hand.
 cargo test
 scripts/check --nested    # or scripts/check from a TTY on real hardware
 scripts/coverage
+cargo test --manifest-path settings/Cargo.toml   # the settings app, after cargo build
+scripts/coverage --settings
 ```
 
 If something doesn't hold up, open an issue, regardless of who or what wrote the code.

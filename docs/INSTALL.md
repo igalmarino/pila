@@ -67,8 +67,8 @@ they're there, and installs Pila alone otherwise.
 
 Build with `cargo build --release`, or run `scripts/install` to build and install everything.
 For a build without network access (a distro's build system), each release has
-`pila-<version>-vendor.tar.xz`: extracted in the source tree, it holds every crate and the
-`.cargo/config.toml` that uses them, so `cargo build --release --offline --locked` works.
+`pila-<version>-vendor.tar.xz`: extracted in the source tree, it holds every crate Pila builds from (not the
+settings app's, which has its own `settings/Cargo.lock`) and the `.cargo/config.toml` that uses them, so `cargo build --release --offline --locked` works.
 `scripts/install` checks for these dependencies before compiling and prints any missing ones (set
 `LIBCLANG_PATH` if your `libclang` lives in a non-standard directory).
 
@@ -151,7 +151,7 @@ in
 ```
 
 From a local checkout, `nix develop` drops you into a dev shell with everything needed to run
-`cargo build --release`. Don't use `scripts/install` on NixOS, as it installs to FHS paths that
+`cargo build --release` for Pila (not the settings app, whose GTK 4 and libadwaita it lacks). Don't use `scripts/install` on NixOS, as it installs to FHS paths that
 NixOS display managers don't read.
 
 `nix run` has been verified on NixOS, while the full login session config above hasn't been tested
@@ -182,8 +182,9 @@ To update later, run `git pull && makepkg -si`. You can also build directly from
 
 For maintainers publishing AUR updates: regenerate `.SRCINFO`
 (`makepkg --printsrcinfo > .SRCINFO`) and commit both files in `packaging/aur/<pkg>/`. The
-`aur.yml` workflow validates them and publishes after maintainer approval. Because `pila-git` tracks
-`main`, its `PKGBUILD` only needs updating when dependencies or installed files change.
+`aur.yml` workflow validates them and publishes after maintainer approval. Because the packages track
+`main`, their `PKGBUILD`s only need updating when dependencies or installed files change, and at
+each release, when `pila-git`, `pila-settings-git` and `pila-desktop` all take its `pkgver`.
 
 ## Installing as a login session
 
@@ -205,6 +206,8 @@ This installs:
   `$SYSCONFDIR/xdg/xdg-desktop-portal/pila-portals.conf`)
 - Noctalia's template for Pila's colors, `$PREFIX/share/pila/noctalia-template.toml` (see "Using
   Noctalia" in the manual)
+- `pila-settings`, its desktop entry and `pila-settings(1)`, when the settings app was built (GTK 4
+  and libadwaita present)
 
 `PREFIX` defaults to `/usr/local` and `SYSCONFDIR` defaults to `/etc`; set `DESTDIR` to stage files
 for packaging (see `scripts/install-paths`). GDM searches `/usr/local`, whereas LightDM and some
