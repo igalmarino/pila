@@ -9,8 +9,9 @@ command (`src/main.rs`: arguments, `USAGE`, `--check-config`, the panic hook, `m
 library is what the fuzz targets (`fuzz/`, cargo-fuzz, a workspace of its own on nightly; see
 CONTRIBUTING.md) call: `ipc::parse_request`, `Config::from_toml`, `edid::parse`,
 `gamma_control::read_ramp`, `app_shortcuts`' trigger and store parsing (with `portal::app_name`),
-`session_management::parse_sessions` and `placement::fit_in_area`, and a headless Pila for the protocol
-target.
+`session_management::parse_sessions`, `screen_grants::parse_store`, `missing_program::programs`,
+`screencast_buffers::format_modifiers` (a share's SPA pod, under ASan) and `placement::fit_in_area`,
+and a headless Pila for the protocol target.
 
 Structure follows Smithay's `smallvil`. One state struct, `Pila` (`src/state.rs`),
 implements every Smithay handler trait. Its fields are grouped by subsystem where they go together: Smithay's
@@ -54,7 +55,8 @@ Key flows and invariants:
     every spawn so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
     on via reload writes them on the first matching spawn.
   - *Parsing and defaults:* `Config::from_toml` is pure and unit-tested (`PILA_*` env vars override
-    it). `Config::load` falls back to defaults on startup errors, notifying once a daemon has had
+    it). `Config::load` falls back to the defaults on startup errors (parsed again without the
+    `PILA_*` overrides if one of them is what's wrong, with the backend's Mod), notifying once a daemon has had
     time to start (`spawn::notify_after_startup`). All defaults live strictly as active lines in
     `config.example.toml` (`config::EXAMPLE`), never in code: `Config::parse_with` parses both the
     user file and the example into all-optional `ConfigFile` structs (preserving user line numbers
@@ -120,8 +122,8 @@ Key flows and invariants:
   - *Key repeat:* Bindings with `repeat = true` (`config::Binding::repeat`, parsed via
     `config::BindingFile`), and the keys the overview takes, arm a calloop timer
     (`start_binding_repeat`, with an `input::Repeated`) at `repeat-delay` then
-    `1 / repeat-rate` s, re-checking lock, window menu, and inhibitor state (the overview's: that
-    it's still open) on each tick. Releasing
+    `1 / repeat-rate` s, re-checking lock, window menu, modal panel (`modal_panel_open`) and
+    inhibitor state (the overview's: that it's still open and not locked) on each tick. Releasing
     the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
     `InputState::repeat_firing` handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
@@ -173,7 +175,7 @@ Key flows and invariants:
   before. A device with no keymap, or the configured one, doesn't swap: the held and latched
   modifiers it sets with `modifiers` that weren't already (the masks are absolute) are let go as
   it goes (`InputState::virtual_modifiers`; its locks stay), else a killed `wtype -M ctrl` would
-  leave Control held. `apply_keyboard_config` drops both. The input method's own (the client holding the keyboard grab,
+  leave Control held. `apply_keyboard_config` drops a virtual keymap standing in and the saved configured one (`virtual_keymap`, `configured_keymap`). The input method's own (the client holding the keyboard grab,
   `InputMethodHandle::keyboard_grab_client`) is the exception: what it types are keys it
   hands back, and they go straight to the focus (`forward_input_method_key`; see "Input
   methods"). The ones it handed back pressed are kept (`InputState::handed_back_keys`):
@@ -326,7 +328,8 @@ Key flows and invariants:
   can do it, reported back on its head as udev does) are kept in memory (power as bare metal
   has it: off while disabled, on once enabled again). Mod defaults
   to Super and nothing starts without `-c`/autostart. The control socket
-  (`test_control.rs`, `$XDG_RUNTIME_DIR/<WAYLAND_DISPLAY>.control`, JSON lines; its
+  (`test_control.rs`, `$XDG_RUNTIME_DIR/<WAYLAND_DISPLAY>.control`, the user's alone (0600, as the IPC
+  socket), JSON lines; its
   commands are in the module doc) injects `TestInput` events through
   `process_input_event` (pointer moves are relative motion), reads pixels of the last
   frame, adds/removes outputs, answers `invariants` with what `broken_invariant` finds now (for
@@ -444,7 +447,9 @@ Key flows and invariants:
     off by default and toggled live via `apply_other_gpus`), secondary GPUs open at startup, on
     `UdevEvent::Added`, and after VT resume (`add_gpu`; dropped on `Removed` with outputs
     unplugged; its render node leaves the GPU manager, unless another device shares it, and its
-    "no renderer" warning is logged again if it comes back failing: `UdevData::release_render_node`). Secondary outputs draw via a `MultiRenderer` from the primary (`setup_renderer`,
+    "no renderer" warning is logged again if it comes back failing: `UdevData::release_render_node`;
+    a GPU whose renderer or DRM event source can't be made as it's added, `try_add_gpu`, is taken
+    out the same way, and a renderer the manager can't lend is logged once per GPU). Secondary outputs draw via a `MultiRenderer` from the primary (`setup_renderer`,
     `draw_renderer` → `OutputRenderer`) wrapping elements in `PrimaryGpuElement` (never direct
     scanout; captures draw from the scene). Copies use dmabuf import or fall back to CPU memory—and
     always use CPU memory for software renderers (`gpus.rs`'s `draws_in_software` checks
@@ -577,13 +582,14 @@ Key flows and invariants:
     `fullscreen_request` honors the requested output (`set_fill_state_on`).
   - *Input, gestures, and transforms:* Libinput devices receive keyboard LEDs and
     `[input.touchpad]`/`[input.mouse]`/`[input.trackpoint]` settings (`configure_pointer`;
-    touchpads identified by tap capability, trackpoints by udev's `ID_INPUT_POINTINGSTICK`:
-    `pointer_config`). `scroll-factor` isn't libinput's: `Pila::on_pointer_axis` multiplies
+    touchpads identified by tap capability, trackpoints by udev's `ID_INPUT_POINTINGSTICK=1`
+    (`is_pointing_stick`; `pointer_config`). `scroll-factor` isn't libinput's: `Pila::on_pointer_axis` multiplies
     what clients get (value and `value120`, not wheel bindings' notches) by
     `InputConfig::scroll_factor`, chosen by the axis source, so it holds on every backend. Relative pointer motion uses `pointer_motion` and clamps to outputs. Touchpad
     gestures (`gestures.rs`) forward via pointer-gestures except swipes whose finger count is bound
     in `[gestures]` (`Pila::input.swipe`: locked direction, thresholded trigger, continuous stepping
-    for window switching; suppressed when locked or shortcuts-inhibited; begin/end redraw all
+    for window switching; not taken when locked or shortcuts-inhibited at its begin, and one taken
+    runs nothing while locked or behind a modal panel or the window menu, `run_swipe`; begin/end redraw all
     outputs, updates only on action steps via `on_gesture_swipe_update`). Output rotation uses
     `Output` transforms (Smithay rotates rendered frames and swaps `Space` logical dimensions;
     clients draw upright). Touchscreens are not yet implemented.
@@ -652,11 +658,11 @@ Key flows and invariants:
   Pila's own would sit under it (`close_transient_panels`: the switcher, the cheatsheet, the
   overview, a window menu), and closing it shows a share or capture permission asked meanwhile
   (`show_waiting_panels`).
-- **Pointer focus** (`pointer_focus.rs`): Smithay re-picks the pointer's focus only on a
+- **Pointer focus** (`pointer_focus.rs`; `refresh_pointer_focus` is in `session_lock.rs`): Smithay re-picks the pointer's focus only on a
   motion, so what changes under a pointer that doesn't move must re-pick it, or the app under
   it isn't told (no enter, no leave) and the next click or scroll goes to what was there before.
   A change to the `Space`'s windows (`map_window`, `move_window`, `unmap_window`,
-  `raise_window`; not while the window is asked for a size it hasn't drawn yet, `resizing`: at
+  `raise_window`; the first two not while the window is asked for a size it hasn't drawn yet, `resizing`: at
   its new place and old size it would leave a pointer it covers again a frame later), a window's
   commit with a first buffer, a new extent or a title bar come or gone (`window_shape_committed`),
   an X11 window's surface associated (it may be mapped before) and a layer surface shown, hidden, moved or destroyed
@@ -857,7 +863,9 @@ Key flows and invariants:
   move/resize grab *before* the press is
   forwarded, so the client never sees that click. Move/resize grabs show their own cursor
   via `Pila::set_cursor`, which must be called *after* `set_grab` (`Focus::Clear` resets the
-  cursor), and reset it in `PointerGrab::unset`. A resize keeps one configure in flight for an
+  cursor), and reset it in `PointerGrab::unset`. A press of the button that started a move or
+  resize, once the pointer has moved (`moved`), ends it: its release was lost (nested, released
+  over the host's own title bar). A resize keeps one configure in flight for an
   xdg window: a motion while the app hasn't acked the last one only sets the pending size, and
   its ack sends it (`XdgShellHandler::ack_configure` → `Pila::resize_acked`); the configure that
   ends the resize goes regardless, but not to a toplevel its app unmapped meanwhile (it must commit
@@ -1118,7 +1126,9 @@ Key flows and invariants:
   when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
   request (all `activate_window`: on the window's workspace, nothing while locked) and show
   desktop bring them back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
-  and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`).
+  and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`); one
+  opening on another workspace (a rule's, its parent's, its launch's) is minimized with that
+  workspace as its own, where restoring it brings it.
   A window's children go with it (`hide_window`, marked `went_with_parent`) and come back with
   it; showing such a child shows the parent it went with (`minimized_root`; the switch shows and
   hides that one). Minimizing a modal dialog minimizes the window it blocks, up through modal
@@ -1740,7 +1750,8 @@ Key flows and invariants:
 - **Share picker** (`share_picker.rs`): the consent to share, or to take a screenshot (`Ask`:
   either kind waits in `ScreenCasts::waiting`, also while another modal panel is
   shown, each showing it when it closes, `show_waiting_panels`; `Pila::queue_ask` refuses one
-  past `MAX_WAITING`, or from a sandboxed app with one waiting already, which would otherwise
+  past `MAX_WAITING`, or from an app the portal names (a non-empty app id) with one of its own
+  waiting already, which would otherwise
   hold the screen with picker after picker; a screenshot's panel offers
   both kinds of source, says Take). A panel on the output under the
   pointer names the app (`portal::Request::Start`'s `app`: its desktop entry's `Name`, read on
@@ -2101,9 +2112,9 @@ Key flows and invariants:
   Not `is_privileged`: it only touches the client's own windows. X11 windows and clients
   that don't use it open centered.
 - **Foreign toplevels** (`foreign_toplevel.rs`, ext-foreign-toplevel-list, read-only): a
-  window's handle is created in `place_new_window`, kept in its user data, updated on
-  commit and as its title or app id is set (`title_changed`, `app_id_changed`: a window off the
-  screen may not commit for a while; X11: `property_notify`), on the screen or off it
+  window's handle is created in `place_new_window`, kept in its user data, updated as
+  its title or app id is set (`title_changed`, `app_id_changed`; X11: `property_notify`; not at
+  commits, as they apply as they're set), on the screen or off it
   (`window_for_surface`), and closed in `forget_window` (a toplevel destroyed, an X11
   window unmapped, Xwayland gone). Pila reads a window's title and app id only through
   `foreign_toplevel::title_and_app_id` (and its `title`, `app_id`), which cut them to 1 KiB on a
@@ -2120,7 +2131,9 @@ Key flows and invariants:
   a bug. Every input reaches clients through those types, whatever sent it (Pila or a Smithay
   grab), but for an input method's keyboard grab, which sends keys to the input method's own
   object: while locked, keys bypass it, and a lock surface never gets the text input (see
-  "Input methods"); leaving is always allowed. Above that, each path still refuses what it shouldn't do
+  "Input methods"); leaving is always allowed. Programs' keyboards (virtual keyboards, an input
+  method's keys) press nothing while locked: their modifiers only let go of what's held
+  (`process_virtual_keyboard_event`, `only_lets_go`; see "Virtual keyboards"). Above that, each path still refuses what it shouldn't do
   while locked (`focus_window`/`focus_layer` keep the keyboard on a lock surface, popup and
   move/resize grabs are refused, gestures don't run their actions, bindings and `pila msg`
   only those of `runs_while_locked` (bindings also spawns with `allow-when-locked`,
@@ -2563,7 +2576,8 @@ Key flows and invariants:
   keymap is active, the physical keyboard's names and layout, `saved_layout`, remain authoritative).
   `send_colors_event` (`ipc_colors`, `hex`) fires on `apply_config` color changes, and
   `send_switch_events` runs at the end of the loop iteration the switch changed in, frame or not
-  (`after_frames`).
+  (`after_frames`). `send_config_event` (`ipc_config`: `path`, `error`, `warnings`) fires when
+  `reload_config` reads the file again, if whether it's in use or its warnings changed.
 - **Settings app** (`settings/`, its own cargo workspace; how to work in it: `settings/CLAUDE.md`):
   `pila-settings`, GTK 4 and libadwaita, edits the config file Pila reads (`pila msg config`'s
   `path`, else `--config`'s) in place, as `toml_edit` (`document.rs`: comments and order kept,
@@ -2581,7 +2595,8 @@ Key flows and invariants:
   (15 s). The Shortcuts page merges the bindings as Pila does (`bindings::effective`, with
   `bindings::same_keys` for spellings of the same keys) and writes the least it can
   (`bindings::Change`); taking keys, the window holds keyboard-shortcuts-inhibit, which Pila
-  grants. The search (`search.rs`, Ctrl+F) walks the pages' live widgets for each query, not the
+  grants. The Rules page starts a rule from a window open now (`pila msg windows`' `app_id` and
+  `title`, `ipc::windows`). The search (`search.rs`, Ctrl+F) walks the pages' live widgets for each query, not the
   schema: the hand-built pages' rows (monitors, shortcuts, rules) are found too, by their titles
   as shown (so in the user's language), their group's and their own tooltip (a layout's "Variant"), case-folded and without accents; a
   query never holds a row a refill or a reload replaced, and a hit whose row went since is asked
@@ -2679,8 +2694,8 @@ Key flows and invariants:
   scanout). Content outside the geometry (CSD shadows) is not clipped. Opaque regions
   lose the corner squares. The bar background, bell flash and snap preview are
   `RoundedSolid` (pixel shader over a `SolidColorBuffer`'s element; the bar always its top
-  corners, the flash and the preview the window's); the close button is
-  rasterized with its corner cut. `ShapeDamage` (draws nothing, in front of the window)
+  corners, the flash and the preview the window's); a button at either end
+  of the bar is rasterized with that corner cut (`decoration.rs`'s `Corner`). `ShapeDamage` (draws nothing, in front of the window)
   damages a window whose shape changed without a commit (e.g. a reload). Shaders are
   compiled once per EGL context; on failure corners stay square.
 - **Shadows** (`rounded.rs`, `[shadow]`, on by default): `Pila::scene_window` gives a window a
@@ -2706,4 +2721,6 @@ Key flows and invariants:
   every commit is adjusted (`placed_at` following it) until one has acked the configure the
   resize ended with (`WaitingForLastCommit`'s `last`, against the commit's `last_acked`): a
   frame at the size before (an app animating) would otherwise take the adjustment, and the last
-  size would grow from the top left.
+  size would grow from the top left. A toplevel its app unmapped during the resize gets no
+  configure as the grab ends, and its state goes back to `Idle`: mapped again, it isn't placed by
+  that resize.

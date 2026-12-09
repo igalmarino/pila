@@ -96,6 +96,10 @@ Each step keeps the test suite green and preserves `scripts/check --nested` fram
      `apply_other_gpus`), Pila opens every GPU on the seat and scans its connectors
      (`scan_connectors`). `UdevEvent::Added` and `UdevEvent::Removed` hotplug GPUs (unplugging
      their outputs cleanly), and VT switches pause and resume every device.
+   - Display devices are keyed by their primary node and GPUs in the `GpuManager` by render node:
+     one render node may serve several display devices (a system on a chip's display controller),
+     and leaves the manager only when none uses it (`UdevData::release_render_node`), also when
+     adding a GPU fails partway.
    - Secondary-GPU outputs render via `GpuManager::renderer(&primary, &target, format)` and
      `PrimaryGpuElement`. Any cross-GPU copy overhead is included in that output's own frame
      statistics, and `scripts/check` logs whether Smithay used a dmabuf import or fell back to a

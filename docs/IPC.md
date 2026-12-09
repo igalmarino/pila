@@ -47,7 +47,8 @@ should always pass `--json`.
 
 ## The socket
 
-Pila listens on a Unix stream socket accessible only to your user (mode `0600`). Programs launched
+Pila listens on a Unix stream socket accessible only to your user (mode `0600`); a client running
+as another user (root aside) is disconnected at once. Programs launched
 by Pila receive the path in `PILA_SOCKET`. Login sessions also export `PILA_SOCKET` to the D-Bus
 session bus (and `systemd --user` when present) so user services can find it. Otherwise, the path
 is `$XDG_RUNTIME_DIR/pila-<WAYLAND_DISPLAY>.sock`.
@@ -155,8 +156,8 @@ for bars or launchers that want to match Pila's theme.
 **Config (`config`):**
 Which file Pila reads and whether it's the one in use, for a bar to show a broken config without
 depending on a notification daemon, and for a settings app to edit the file in use:
-- `path`: the config file Pila reads (`--config`'s, else the default one), or `null` when its path
-  isn't UTF-8.
+- `path`: the config file Pila reads (`--config`'s, else the default one), or `null` when Pila has
+  no config path (no config directory) or its path isn't UTF-8.
 - `error`: why it isn't, or `null` if it is. A file that couldn't be read at startup leaves Pila on
   the defaults; one that couldn't be reloaded leaves the running config in use. Both stay until the
   file is read again successfully.
