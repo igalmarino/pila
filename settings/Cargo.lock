@@ -605,7 +605,7 @@ checksum = "f38d5652c16fde515bb1ecef450ab0f6a219d619a7274976324d5e377f7dceba"
 
 [[package]]
 name = "pila-settings"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "async-channel",
  "gtk4",
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "pila-settings-model"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "quick-xml 0.42.0",
  "serde_json",

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.0 (2026-12-08)
+
 - **Added:** Pila Settings (`pila-settings`), an app to change Pila's config file in a window
   (GTK 4 and libadwaita): looks, keyboard layouts and pointing devices, displays (arranged by
   dragging; a risky change goes back unless kept), shortcuts (keys taken as they're pressed) and
