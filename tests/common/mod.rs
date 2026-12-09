@@ -679,8 +679,12 @@ impl Drop for TestPila {
     fn drop(&mut self) {
         // SIGTERM quits pila cleanly (Xwayland stopped, a coverage profile
         // written); SIGKILL if it doesn't.
-        // SAFETY: a signal to our own child.
-        unsafe { libc::kill(self.child.id() as i32, libc::SIGTERM) };
+        // Only while it runs: one already reaped (`wait_exit`, `alive`) gave
+        // its PID back, maybe to another test's process by now.
+        if matches!(self.child.try_wait(), Ok(None)) {
+            // SAFETY: a signal to our own child, not reaped yet.
+            unsafe { libc::kill(self.child.id() as i32, libc::SIGTERM) };
+        }
         let started = Instant::now();
         while matches!(self.child.try_wait(), Ok(None))
             && started.elapsed() < Duration::from_secs(2)

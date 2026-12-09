@@ -124,7 +124,10 @@ fn server() -> &'static Mutex<Server> {
         // Short: a socket path must fit in 108 bytes.
         let dir = PathBuf::from(format!("/tmp/pila-fuzz-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        // A runtime directory: the user's alone, as XDG_RUNTIME_DIR is.
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+            .create(&dir)
+            .unwrap();
         let config = dir.join("config.toml");
         std::fs::write(&config, "[animations]\nenabled = false\n").unwrap();
         let log = dir.join("pila.log");
@@ -193,19 +196,37 @@ impl Server {
         }
     }
 
-    /// Panics (the input failed) if Pila is gone: the control socket answers
-    /// once what came before was handled.
+    /// Panics (the input failed) if Pila is gone, or an invariant it keeps
+    /// (`headless::broken_invariant`) is broken: asked of it now, after this
+    /// input (the control socket answers once what came before was
+    /// handled), not left to its own check's grace, which would blame a
+    /// later input. A menu closing may take a moment to restore one, as in
+    /// random_sequences.rs.
     fn check_alive(&mut self) {
-        let mut answer = String::new();
-        let alive = self.control.get_mut().write_all(b"{\"cmd\":\"state\"}\n").is_ok()
-            && self.control.read_line(&mut answer).is_ok_and(|n| n > 0);
-        if alive && self.child.try_wait().ok().flatten().is_none() {
-            return;
+        let started = Instant::now();
+        loop {
+            let mut answer = String::new();
+            let alive = self.control.get_mut().write_all(b"{\"cmd\":\"invariants\"}\n").is_ok()
+                && self.control.read_line(&mut answer).is_ok_and(|n| n > 0);
+            if !alive || self.child.try_wait().ok().flatten().is_some() {
+                self.died("pila died");
+            }
+            let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+            let Some(broken) = answer["broken"].as_str() else {
+                return;
+            };
+            if started.elapsed() > Duration::from_secs(2) {
+                self.died(&format!("invariant broken: {broken}"));
+            }
+            std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    fn died(&self, why: &str) -> ! {
         let log = std::fs::read_to_string(&self.log).unwrap_or_default();
         let tail: Vec<&str> = log.lines().rev().take(60).collect();
         let tail: Vec<&str> = tail.into_iter().rev().collect();
-        panic!("pila died:\n{}", tail.join("\n"));
+        panic!("{why}:\n{}", tail.join("\n"));
     }
 }
 
