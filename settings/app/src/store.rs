@@ -103,6 +103,8 @@ pub struct Store {
     generation: Cell<u64>,
     saving: Cell<bool>,
     monitor: RefCell<Option<gio::FileMonitor>>,
+    /// The included files followed, and their monitors.
+    include_monitors: RefCell<Vec<(PathBuf, gio::FileMonitor)>>,
     on_status: Listener<Status>,
     /// Told when the config shown changed under the window (read again).
     on_reloaded: Listener<()>,
@@ -125,11 +127,13 @@ impl Store {
             generation: Cell::new(0),
             saving: Cell::new(false),
             monitor: RefCell::new(None),
+            include_monitors: RefCell::new(Vec::new()),
             on_status: RefCell::new(Vec::new()),
             on_reloaded: RefCell::new(Vec::new()),
             on_changed: RefCell::new(Vec::new()),
         });
         store.watch();
+        store.follow_includes();
         Ok(store)
     }
 
@@ -278,6 +282,7 @@ impl Store {
                 Ok(Err(status)) => status,
                 Err(_) => Status::Failed("the save stopped halfway".into()),
             };
+            store.follow_includes();
             Store::tell(&store.on_status, &status);
             if matches!(status, Status::Saved(_)) && !store.pending.borrow().is_empty() {
                 store.schedule();
@@ -346,11 +351,7 @@ impl Store {
         };
         let weak: Weak<Store> = Rc::downgrade(self);
         monitor.connect_changed(move |_, _, _, event| {
-            use gio::FileMonitorEvent as E;
-            if !matches!(
-                event,
-                E::ChangesDoneHint | E::Created | E::MovedIn | E::Renamed | E::Deleted
-            ) {
+            if !done_changing(event) {
                 return;
             }
             let Some(store) = weak.upgrade() else {
@@ -364,10 +365,61 @@ impl Store {
             };
             if text != *store.disk.borrow() {
                 store.reload();
+                store.follow_includes();
             }
         });
         *self.monitor.borrow_mut() = Some(monitor);
     }
+
+    /// Follow the files the config includes, as it does now: one changed
+    /// by someone else, with nothing waiting here, is shown. (A change
+    /// waiting is saved on what they say then: `save_changes` reads them.)
+    fn follow_includes(self: &Rc<Self>) {
+        let wanted = self.config.borrow().include_paths();
+        let followed: Vec<PathBuf> = self
+            .include_monitors
+            .borrow()
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect();
+        if wanted == followed {
+            return;
+        }
+        let mut monitors = Vec::new();
+        for path in wanted {
+            let file = gio::File::for_path(&path);
+            let Ok(monitor) =
+                file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+            else {
+                continue;
+            };
+            let weak: Weak<Store> = Rc::downgrade(self);
+            monitor.connect_changed(move |_, _, _, event| {
+                if !done_changing(event) {
+                    return;
+                }
+                let Some(store) = weak.upgrade() else {
+                    return;
+                };
+                if store.saving.get() || !store.pending.borrow().is_empty() {
+                    return;
+                }
+                store.reload();
+            });
+            monitors.push((path, monitor));
+        }
+        *self.include_monitors.borrow_mut() = monitors;
+    }
+}
+
+/// Whether a file monitor's `event` is a file done changing (written,
+/// put in place, taken away), not one under way.
+fn done_changing(event: gio::FileMonitorEvent) -> bool {
+    use gio::FileMonitorEvent as E;
+    matches!(
+        event,
+        E::ChangesDoneHint | E::Created | E::MovedIn | E::Renamed | E::Deleted
+    )
 }
 
 fn owned(path: &[&str]) -> Vec<String> {
@@ -539,6 +591,37 @@ mod tests {
             std::fs::rename(&tmp, &path).unwrap();
             until(context, "reload", || reloaded.get());
             assert_eq!(store.get(&["gaps"]).0.and_then(|v| v.as_integer()), Some(9));
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    /// An included file changed elsewhere is shown too, and so is one
+    /// the config has just started including.
+    #[test]
+    fn an_included_file_changed_elsewhere_is_shown() {
+        with_loop(|context| {
+            let dir = dir("included");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "include = [\"extra.toml\"]\n").unwrap();
+            std::fs::write(dir.join("extra.toml"), "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let gaps = |store: &Store| store.get(&["gaps"]).0.and_then(|v| v.as_integer());
+            assert_eq!(gaps(&store), Some(1));
+            std::fs::write(dir.join("extra.toml"), "gaps = 7\n").unwrap();
+            until(context, "the include's change shown", || {
+                gaps(&store) == Some(7)
+            });
+            std::fs::write(dir.join("more.toml"), "workspaces = 2\n").unwrap();
+            std::fs::write(&path, "include = [\"extra.toml\", \"more.toml\"]\n").unwrap();
+            let workspaces =
+                |store: &Store| store.get(&["workspaces"]).0.and_then(|v| v.as_integer());
+            until(context, "the new include read", || {
+                workspaces(&store) == Some(2)
+            });
+            std::fs::write(dir.join("more.toml"), "workspaces = 4\n").unwrap();
+            until(context, "the new include followed", || {
+                workspaces(&store) == Some(4)
+            });
             std::fs::remove_dir_all(&dir).ok();
         });
     }
