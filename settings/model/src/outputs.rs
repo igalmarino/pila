@@ -261,9 +261,18 @@ pub fn parse_mode(text: &str) -> Option<(i32, i32, Option<f64>)> {
         None => (text, None),
     };
     let (w, h) = size.split_once('x')?;
-    let (w, h) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
+    let (w, h): (i32, i32) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
     let refresh = match refresh {
-        Some(r) => Some(r.trim().trim_end_matches("Hz").parse::<f64>().ok()?),
+        Some(r) => Some(
+            r.trim()
+                .trim_end_matches("Hz")
+                .parse::<f64>()
+                .ok()
+                .filter(|r| r.is_finite() && *r > 0.0)?,
+        ),
         None => None,
     };
     Some((w, h, refresh))
@@ -728,6 +737,16 @@ mod tests {
         assert_eq!(head.pick(Some("2560x1440@144")), Some(2));
         assert_eq!(head.pick(Some(&head.modes[0].spec())), Some(0));
         assert_eq!(head.pick(Some("800x600")), None);
+        // What Pila refuses picks nothing (`ModeSpec::parse`).
+        for refused in [
+            "2560x1440@NaN",
+            "2560x1440@inf",
+            "2560x1440@0",
+            "0x1440",
+            "2560x-1",
+        ] {
+            assert_eq!(parse_mode(refused), None, "{refused}");
+        }
         assert_eq!(head.logical_size(Some(1), 1.5, "normal"), (1707, 960));
         assert_eq!(head.logical_size(Some(1), 2.0, "90"), (720, 1280));
     }
