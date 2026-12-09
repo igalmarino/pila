@@ -3012,6 +3012,233 @@ fn a_capture_is_in_the_tray_and_its_menu_stops_it() {
     assert_eq!(watcher.wait_for(2), item, "back in the tray");
 }
 
+/// The tray item says what trays read of it (a menu, in the application
+/// status category), and its menu answers every dbusmenu call a host may
+/// make: its items' properties alone or in groups (an id or a property it
+/// hasn't is an error, or left out of a group), events in groups (only a
+/// Stop's click stops its capture; ids it doesn't have are named back),
+/// nothing to prepare before showing, and its version and direction.
+#[test]
+fn the_tray_item_answers_what_tray_hosts_ask() {
+    use zbus::{OwnedObjectPath, OwnedVariant, Variant as Value};
+    type Properties = std::collections::HashMap<String, OwnedVariant>;
+    let bus = notifications::Bus::start();
+    let watcher = bus.tray_watcher();
+    let host = bus.host();
+    let mut pila = TestPila::start_with(Options {
+        env: vec![bus.env()],
+        ..Default::default()
+    });
+    let client = pila.client();
+    pila.settle();
+    let source = client.output_source("HEADLESS-1");
+    let (_session, _size) = session(&client, &source, "tray");
+    let item = watcher.wait_for(1);
+    let text = |name: &str| String::try_from(host.property(&item, name)).unwrap();
+    assert_eq!(text("Category"), "ApplicationStatus");
+    assert_eq!(text("Id"), "pila-captures");
+    assert_eq!(text("Title"), "Screen capture");
+    assert!(bool::try_from(host.property(&item, "ItemIsMenu")).unwrap());
+    let menu_path: OwnedObjectPath = host.property(&item, "Menu").try_into().unwrap();
+    assert_eq!(menu_path.as_str(), "/MenuBar");
+    let menu_text = |name: &str| String::try_from(host.menu_property(&item, name)).unwrap();
+    assert_eq!(
+        u32::try_from(host.menu_property(&item, "Version")).unwrap(),
+        3
+    );
+    assert_eq!(menu_text("TextDirection"), "ltr");
+    assert_eq!(menu_text("Status"), "normal");
+
+    let stop = eventually("a Stop in the menu", || host.menu(&item).first().cloned());
+    let dbusmenu = "com.canonical.dbusmenu";
+    let group: Vec<(i32, Properties)> = host
+        .call(
+            &item,
+            "/MenuBar",
+            dbusmenu,
+            "GetGroupProperties",
+            &(vec![0, stop.id, 999], Vec::<String>::new()),
+        )
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    let ids: Vec<i32> = group.iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        ids,
+        [0, stop.id],
+        "the root and the Stop, not an id it hasn't"
+    );
+    let label: OwnedVariant = host
+        .call(
+            &item,
+            "/MenuBar",
+            dbusmenu,
+            "GetProperty",
+            &(stop.id, "label"),
+        )
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    assert_eq!(
+        String::try_from(label).unwrap(),
+        stop.label.replace('_', "__")
+    );
+    let get =
+        |id: i32, name: &str| host.call(&item, "/MenuBar", dbusmenu, "GetProperty", &(id, name));
+    assert!(get(999, "label").is_err(), "an id it hasn't");
+    assert!(get(stop.id, "icon-name").is_err(), "a property it hasn't");
+    let layout = host.call(
+        &item,
+        "/MenuBar",
+        dbusmenu,
+        "GetLayout",
+        &(999i32, -1i32, Vec::<String>::new()),
+    );
+    assert!(layout.is_err(), "the layout under an id it hasn't");
+    let event = host.call(
+        &item,
+        "/MenuBar",
+        dbusmenu,
+        "Event",
+        &(999i32, "clicked", Value::from(0i32), 0u32),
+    );
+    assert!(event.is_err(), "an event of an id it hasn't");
+
+    let shows: bool = host
+        .call(&item, "/MenuBar", dbusmenu, "AboutToShow", &(0i32,))
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    assert!(!shows, "nothing to update before showing");
+    let (updated, unknown): (Vec<i32>, Vec<i32>) = host
+        .call(
+            &item,
+            "/MenuBar",
+            dbusmenu,
+            "AboutToShowGroup",
+            &(vec![0i32, stop.id],),
+        )
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    assert!(updated.is_empty() && unknown.is_empty());
+
+    // A group: the Stop hovered (nothing), an id it hasn't (named back).
+    let events = |events: Vec<(i32, &str)>| -> Vec<i32> {
+        let events: Vec<(i32, &str, Value<'_>, u32)> = events
+            .into_iter()
+            .map(|(id, event)| (id, event, Value::from(0i32), 0u32))
+            .collect();
+        host.call(&item, "/MenuBar", dbusmenu, "EventGroup", &(events,))
+            .unwrap()
+            .body()
+            .deserialize()
+            .unwrap()
+    };
+    assert_eq!(events(vec![(stop.id, "hovered"), (999, "clicked")]), [999]);
+    client.roundtrip();
+    pila.settle();
+    client.roundtrip();
+    assert!(
+        !client.has_logged("tray", "Stopped"),
+        "a hover stops nothing"
+    );
+    assert_eq!(events(vec![(stop.id, "clicked")]), Vec::<i32>::new());
+    client.wait_logged("tray", "Stopped");
+}
+
+/// The tray icon is on the session bus `[environment]` names, read again
+/// at a reload: the next change of the captures (one more, one fewer)
+/// moves it there from the bus it was on. A bus it can't reach leaves no icon, and is logged.
+#[test]
+fn the_tray_icon_moves_to_the_bus_the_config_names() {
+    let first = notifications::Bus::start();
+    let first_watcher = first.tray_watcher();
+    let first_host = first.host();
+    let second = notifications::Bus::start();
+    let second_watcher = second.tray_watcher();
+    let mut pila = TestPila::start_with(Options {
+        env: vec![first.env()],
+        ..Default::default()
+    });
+    let client = pila.client();
+    pila.settle();
+    let screen = client.output_source("HEADLESS-1");
+    let (_one, _) = session(&client, &screen, "one");
+    let item = first_watcher.wait_for(1);
+
+    pila.write_config(&format!(
+        "[environment]\nDBUS_SESSION_BUS_ADDRESS = \"{}\"\n",
+        second.env().1
+    ));
+    pila.wait_log("config reloaded");
+    // Another capture (of a window) changes the item.
+    client.window("a").create();
+    pila.wait_window("a");
+    let window = window_source(&client, "a");
+    let (two, _) = session(&client, &window, "two");
+    assert_eq!(
+        second_watcher.wait_for(1),
+        item,
+        "on the bus the config names"
+    );
+    eventually("gone from the first bus", || {
+        (!first_host.on_bus(&item)).then_some(())
+    });
+
+    pila.write_config("[environment]\nDBUS_SESSION_BUS_ADDRESS = \"unix:path=/nonexistent/bus\"\n");
+    pila.wait_log("config reloaded");
+    // The window's capture ended changes the item again.
+    two.destroy();
+    client.flush();
+    pila.wait_log("tray: can't connect to the session bus");
+    assert!(pila.alive());
+}
+
+/// The tray's Stop ends all of its app's captures: a screencopy it has
+/// waiting for damage fails too, as well as its session.
+#[test]
+fn a_stop_in_the_tray_fails_the_screencopy_its_app_waits_for() {
+    let bus = notifications::Bus::start();
+    let watcher = bus.tray_watcher();
+    let host = bus.host();
+    let mut pila = TestPila::start_with(Options {
+        env: vec![bus.env()],
+        ..Default::default()
+    });
+    let client = pila.client();
+    pila.settle();
+    let source = client.output_source("HEADLESS-1");
+    let (_session, _size) = session(&client, &source, "tray");
+    let item = watcher.wait_for(1);
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("HEADLESS-1");
+    let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+    let first = manager.capture_output(0, &output, &client.qh, "first".into());
+    client.flush();
+    client.wait_logged("first", "BufferDone");
+    first.copy_with_damage(&buffer);
+    client.flush();
+    client.wait_logged("first", "Ready");
+    pila.settle();
+    let waiting = manager.capture_output(0, &output, &client.qh, "waiting".into());
+    client.flush();
+    client.wait_logged("waiting", "BufferDone");
+    waiting.copy_with_damage(&buffer);
+    client.flush();
+    client.roundtrip();
+    pila.settle();
+    assert!(!client.has_logged("waiting", "Ready"), "nothing changed");
+    let stop = eventually("a Stop in the menu", || host.menu(&item).first().cloned());
+    host.click(&item, stop.id);
+    client.wait_logged("tray", "Stopped");
+    client.wait_logged("waiting", "Failed");
+}
+
 /// `[permissions] tray = false`: no icon in the tray.
 #[test]
 fn the_tray_icon_can_be_turned_off() {

@@ -168,6 +168,40 @@ impl Host {
         .unwrap();
     }
 
+    /// Call `method` of `interface` at `path` on `name`, as a host may: the
+    /// reply, or the error it got.
+    pub fn call<B>(
+        &self,
+        name: &str,
+        path: &str,
+        interface: &str,
+        method: &str,
+        body: &B,
+    ) -> zbus::Result<zbus::Message>
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType,
+    {
+        zbus::block_on(
+            self.connection
+                .call_method(Some(name), path, Some(interface), method, body),
+        )
+    }
+
+    /// The menu's property `property` (`com.canonical.dbusmenu`).
+    pub fn menu_property(&self, name: &str, property: &str) -> OwnedVariant {
+        self.call(
+            name,
+            "/MenuBar",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            &("com.canonical.dbusmenu", property),
+        )
+        .unwrap()
+        .body()
+        .deserialize::<OwnedVariant>()
+        .unwrap()
+    }
+
     /// Whether `name` is on the bus: the item is in the tray.
     pub fn on_bus(&self, name: &str) -> bool {
         let reply = zbus::block_on(self.connection.call_method(
