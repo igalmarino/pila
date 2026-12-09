@@ -1647,7 +1647,9 @@ fn closing_window(config: &str, pila: &Path) -> Shown {
 /// Closed right after a change, before it's saved: the window goes out of
 /// sight, the change is saved, then it closes.
 fn window_closed_with_a_change_waiting_saves_it() {
-    let shown = closing_window("", &pila());
+    // Slow to check: the save is still under way just after the close.
+    let slow = fake_pila("slow-closing", r#"sleep 1; echo "$3: OK""#);
+    let shown = closing_window("", &slow);
     let root = shown.root();
     let on = shake(&root).is_active();
     shown.window.close();
