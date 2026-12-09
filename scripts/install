@@ -71,7 +71,7 @@ have_libclang() {
             dirs+=("$(llvm-config --libdir 2>/dev/null)")
         fi
         if command -v ldconfig >/dev/null &&
-            ldconfig -p 2>/dev/null | grep -Eq '[[:space:]]libclang(-[0-9][^[:space:]]*)?\.so'; then
+            grep -Eq '[[:space:]]libclang(-[0-9][^[:space:]]*)?\.so' < <(ldconfig -p 2>/dev/null); then
             return 0
         fi
         dirs+=(/usr/lib /usr/lib64 /usr/local/lib /usr/lib/*-linux-gnu /usr/lib/llvm*/lib /usr/lib64/llvm*/lib)

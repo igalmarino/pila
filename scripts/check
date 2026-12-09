@@ -1096,7 +1096,7 @@ if grep -q 'backend=Udev' "$log"; then
     monitors=$(grep -cE 'pila::udev(::[a-z_]+)?: monitor ' "$log" || true)
     if [ "$monitors" -eq 0 ]; then
         fail "monitors were identified (none logged)"
-    elif grep -E 'pila::udev(::[a-z_]+)?: monitor ' "$log" | grep -q 'make="Unknown"'; then
+    elif grep -q 'make="Unknown"' < <(grep -E 'pila::udev(::[a-z_]+)?: monitor ' "$log"); then
         fail "monitors were identified (one has no valid EDID)"
     else
         pass "monitors were identified ($monitors)"

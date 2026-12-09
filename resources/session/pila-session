@@ -126,7 +126,7 @@ priorities() {
 syslog() {
     if command -v systemd-cat >/dev/null; then
         priorities | systemd-cat -t pila 2>/dev/null || cat >/dev/null
-    elif command -v logger >/dev/null && logger --help 2>&1 | grep -q -- --prio-prefix; then
+    elif command -v logger >/dev/null && grep -q -- --prio-prefix < <(logger --help 2>&1); then
         priorities | logger --prio-prefix -t pila 2>/dev/null || cat >/dev/null
     elif command -v logger >/dev/null; then
         logger -t pila 2>/dev/null || cat >/dev/null
