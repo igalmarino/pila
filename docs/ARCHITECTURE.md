@@ -2024,7 +2024,8 @@ Key flows and invariants:
   service's (`SyslogIdentifier=pila`). On the way to the journal (or `systemd-cat`, or a
   `logger` with `--prio-prefix`), never to `pila.log`, `priorities` (awk) puts each line's
   level in front of it as `<3>`, `<4>` or `<7>` (error, warning, debug), read from the second
-  field of the tracing format; other lines stay info. Pila sends `READY=1` (`sd_notify::ready`, once, no
+  field of the tracing format, and `<6>` (info) in front of every other line, so a program's
+  output starting `<0>` can't pass for a higher level. Pila sends `READY=1` (`sd_notify::ready`, once, no
   libsystemd) at the first `run_pending_startup`, after the export below or its timeout, so the
   services of the target find `WAYLAND_DISPLAY`; `session_env` keeps `NOTIFY_SOCKET` from what
   it starts. Other service managers (dinit's `pipevar:NOTIFY_FD`) get `READY=1` and a newline on

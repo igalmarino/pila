@@ -86,8 +86,11 @@ if systemd_session "$@"; then
     systemctl --user --wait start pila.service &
     waiter=$!
     trap 'systemctl --user stop pila.service' TERM HUP INT
+    # A signal interrupts the wait (status 128 + its number); the service's
+    # own status is the last wait's.
     status=0
     while kill -0 "$waiter" 2>/dev/null; do
+        status=0
         wait "$waiter" || status=$?
     done
     trap - TERM HUP INT
@@ -105,13 +108,14 @@ chmod 700 "$dir"
 [ -f "$dir/pila.log" ] && mv -f "$dir/pila.log" "$dir/pila.log.old"
 
 # Marks each line pila logs with its level for the system log (<3> error, <4>
-# warning, <7> debug; the rest, the programs' output too, stays info), as the
+# warning, <7> debug; the rest, the programs' output too, <6> info), as the
 # journal and logger --prio-prefix read it, so `journalctl -t pila -p warning`
 # finds them. The level is the second field of pila's lines, after the time.
-# pila.log gets the lines as they are.
+# Every line gets one: a program printing "<0>..." can't pass it for an
+# emergency of the system's. pila.log gets the lines as they are.
 priorities() {
     awk '{
-        p = ""
+        p = "<6>"
         if ($2 == "ERROR") p = "<3>"
         else if ($2 == "WARN") p = "<4>"
         else if ($2 == "DEBUG" || $2 == "TRACE") p = "<7>"
@@ -157,9 +161,19 @@ logfile() {
     } >"$1"
 }
 
+# The loggers (tee, the log file's, the system log's) ignore the signals that
+# end the session: systemd stopping pila.service signals its whole control
+# group, a display manager the session's processes, at once. They end when
+# pila's stderr does, after its last lines.
 if [ "${1:-}" = --service ]; then
     # pila becomes the service's main process (exec keeps the PID), and its
     # stderr reaches the journal through tee, each line's level marked.
-    exec "$pila" --backend udev 2> >(tee >(logfile "$dir/pila.log") | priorities >&2)
+    exec "$pila" --backend udev 2> >(
+        trap '' TERM HUP
+        tee >(logfile "$dir/pila.log") | priorities >&2
+    )
 fi
-exec "$pila" --backend udev 2> >(tee >(logfile "$dir/pila.log") | syslog)
+exec "$pila" --backend udev 2> >(
+    trap '' TERM HUP
+    tee >(logfile "$dir/pila.log") | syslog
+)

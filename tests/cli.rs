@@ -1285,12 +1285,15 @@ fn a_second_systemd_session_is_refused() {
 fn ending_the_login_session_stops_pila_service() {
     let (mut command, state) = session_copy("terminate", "exit 0");
     let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
-    // The service runs until `systemctl stop` ends it.
+    // The service runs until `systemctl stop` ends it, as it ends: well.
     let pid = dir.join("service.pid");
     systemd_stub(
         &dir,
         false,
-        &format!("echo $$ > '{}'; exec sleep 30", pid.display()),
+        &format!(
+            "trap 'exit 0' TERM; echo $$ > '{}'; while :; do sleep 0.1; done",
+            pid.display()
+        ),
     );
     let stop = dir.join("bin/systemctl");
     let stub = std::fs::read_to_string(&stop).unwrap().replace(
@@ -1315,6 +1318,8 @@ fn ending_the_login_session_stops_pila_service() {
     let shutdown = calls.find("pila-shutdown.target");
     assert!(stopped.is_some(), "{status}: {calls}");
     assert!(shutdown > stopped, "{calls}");
+    // The service's status, not the signal's that interrupted the wait.
+    assert!(status.success(), "{status}");
 }
 
 /// The apps Pila starts run in its service's cgroup: one the kernel kills
@@ -1375,6 +1380,8 @@ fn the_system_log_gets_each_lines_level() {
         "2026-12-04T15:54:51.322041Z  WARN pila: careful",
         "2026-12-04T15:54:51.322041Z  INFO pila: started",
         "2026-12-04T15:54:51.322041Z DEBUG pila::frames: frames",
+        // A client's line can't pass for one of a higher level.
+        "<0>a client forging an emergency",
         "what a client prints",
     ];
     let body = lines
@@ -1385,9 +1392,10 @@ fn the_system_log_gets_each_lines_level() {
     let expected = [
         format!("<3>{}", lines[0]),
         format!("<4>{}", lines[1]),
-        lines[2].to_string(),
+        format!("<6>{}", lines[2]),
         format!("<7>{}", lines[3]),
-        lines[4].to_string(),
+        format!("<6>{}", lines[4]),
+        format!("<6>{}", lines[5]),
     ];
     for service in [false, true] {
         let name = if service { "levels-service" } else { "levels" };
@@ -1432,6 +1440,72 @@ fn the_system_log_gets_each_lines_level() {
             expected,
             "{name}: system log"
         );
+    }
+}
+
+/// Stopping the session signals all its processes at once (systemd's
+/// control group; a display manager's process group): what Pila logs as it
+/// ends still reaches pila.log and the system log, its loggers not ended
+/// before it.
+#[test]
+fn the_last_lines_are_logged_when_the_session_is_stopped() {
+    use std::os::unix::process::CommandExt;
+    let body = "trap 'echo \"last words\" >&2; exit 0' TERM\n\
+                echo started >&2\n\
+                while :; do sleep 0.1; done";
+    for service in [false, true] {
+        let name = if service { "stopped-service" } else { "stopped" };
+        let (mut command, state) = session_copy(name, body);
+        let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+        let journal = dir.join("journal");
+        write_executable(
+            &dir.join("bin/systemd-cat"),
+            &format!("#!/bin/sh\nexec cat >'{}'\n", journal.display()),
+        );
+        if service {
+            command.arg("--service");
+        } else {
+            command.env("PILA_NO_SYSTEMD", "1");
+        }
+        command.stderr(std::process::Stdio::piped()).process_group(0);
+        let mut child = command.spawn().unwrap();
+        assert!(
+            session_log_has(
+                &state.join("pila.log"),
+                "started",
+                std::time::Duration::from_secs(5)
+            ),
+            "{name}: never started"
+        );
+        let group = format!("-{}", child.id());
+        let killed = Command::new("kill")
+            .args(["-TERM", "--", &group])
+            .status()
+            .unwrap();
+        assert!(killed.success());
+        let mut stderr = String::new();
+        std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
+        let _ = child.wait();
+        let logged = session_log_has(
+            &state.join("pila.log"),
+            "last words",
+            std::time::Duration::from_secs(2),
+        );
+        let system = if service {
+            stderr
+        } else {
+            let started = std::time::Instant::now();
+            while !std::fs::read_to_string(&journal).is_ok_and(|j| j.contains("last words"))
+                && started.elapsed() < std::time::Duration::from_secs(2)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            std::fs::read_to_string(&journal).unwrap_or_default()
+        };
+        let file = std::fs::read_to_string(state.join("pila.log")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(logged, "{name}: pila.log: {file:?}");
+        assert!(system.contains("last words"), "{name}: system log: {system:?}");
     }
 }
 

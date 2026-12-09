@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** a program's output starting `<0>` (or any `<N>`) reached the journal as an emergency
+  (or that level) of the system's; every line Pila's session logs now carries its own level, info
+  for a program's. Stopping the session also ended its loggers along with Pila, losing what Pila
+  logged as it ended, and the display manager's stop made the session exit with the signal's status.
+
 - **Changed:** `pila-settings --config FILE` opens a window of its own on that file; while another
   Pila Settings ran, it showed that one's window, on its file, instead.
 
