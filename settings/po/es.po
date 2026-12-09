@@ -1,0 +1,1002 @@
+# Spanish translation of pila-settings.
+# Merge a new template in with: msgmerge -U settings/po/es.po settings/po/pila-settings.pot
+msgid ""
+msgstr ""
+"Project-Id-Version: pila-settings\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "* stands for any characters."
+msgstr "* vale por cualquier texto."
+
+msgid "180"
+msgstr "180"
+
+msgid "270"
+msgstr "270"
+
+msgid "90"
+msgstr "90"
+
+msgid "A number of fingers with something bound is Pila's; apps get the others."
+msgstr "Un número de dedos con algo asignado es de Pila; los demás llegan a las aplicaciones."
+
+msgid "Acceleration"
+msgstr "Aceleración"
+
+msgid "Adaptive"
+msgstr "Adaptativa"
+
+msgid "Add"
+msgstr "Agregar"
+
+msgid "Add a layout"
+msgstr "Agregar una distribución"
+
+msgid "Add a program"
+msgstr "Agregar un programa"
+
+msgid "Add a rule for a desktop tool"
+msgstr "Agregar una regla para una herramienta"
+
+msgid "Add a shortcut"
+msgstr "Agregar un atajo"
+
+msgid "Add a window rule"
+msgstr "Agregar una regla de ventanas"
+
+msgid "All"
+msgstr "Todas"
+
+msgid "Allow"
+msgstr "Permitir"
+
+msgid "Alt"
+msgstr "Alt"
+
+msgid "Always on top"
+msgstr "Siempre encima"
+
+msgid "An option at “The device's default” is left to libinput."
+msgstr "Una opción en «El valor del dispositivo» queda a cargo de libinput."
+
+msgid "Animations"
+msgstr "Animaciones"
+
+msgid "App id"
+msgstr "ID de aplicación"
+
+msgid "Apps and commands"
+msgstr "Aplicaciones y comandos"
+
+msgid "Arrangement"
+msgstr "Disposición"
+
+msgid "Ask"
+msgstr "Preguntar"
+
+msgid "Ask before a program captures the screen"
+msgstr "Preguntar antes de que un programa capture la pantalla"
+
+msgid "Automatic"
+msgstr "Automática"
+
+msgid "Automatic ({size})"
+msgstr "Automática ({size})"
+
+msgid "Back to the default"
+msgstr "Volver al valor predeterminado"
+
+msgid "Background"
+msgstr "Fondo"
+
+msgid "Bars, launchers and notifications"
+msgstr "Barras, lanzadores y notificaciones"
+
+msgid "Bigger text and windows on a sharp screen"
+msgstr "Texto y ventanas más grandes en una pantalla nítida"
+
+msgid "Blur behind"
+msgstr "Desenfoque detrás"
+
+msgid "Blur behind menus"
+msgstr "Desenfoque detrás de los menús"
+
+msgid "Bottom half"
+msgstr "Mitad inferior"
+
+msgid "Bottom left"
+msgstr "Abajo a la izquierda"
+
+msgid "Bottom left quarter"
+msgstr "Cuarto inferior izquierdo"
+
+msgid "Bottom right"
+msgstr "Abajo a la derecha"
+
+msgid "Bottom right quarter"
+msgstr "Cuarto inferior derecho"
+
+msgid "Brightness down"
+msgstr "Bajar el brillo"
+
+msgid "Brightness up"
+msgstr "Subir el brillo"
+
+msgid "Button areas"
+msgstr "Zonas de botones"
+
+msgid "Button under the pointer"
+msgstr "Botón bajo el puntero"
+
+msgid "Button's symbol under the pointer"
+msgstr "Símbolo del botón bajo el puntero"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Capture"
+msgstr "Capturas"
+
+msgid "Center the window"
+msgstr "Centrar la ventana"
+
+msgid "Change"
+msgstr "Cambiar"
+
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgid "Click method"
+msgstr "Método de clic"
+
+msgid "Clickfinger"
+msgstr "Según los dedos"
+
+msgid "Close button in the overview"
+msgstr "Botón de cerrar en la vista general"
+
+msgid "Close button under the pointer"
+msgstr "Botón de cerrar bajo el puntero"
+
+msgid "Close button's symbol under the pointer"
+msgstr "Símbolo del botón de cerrar bajo el puntero"
+
+msgid "Close the overview"
+msgstr "Cerrar la vista general"
+
+msgid "Close the window"
+msgstr "Cerrar la ventana"
+
+msgid "Color"
+msgstr "Color"
+
+msgid "Color, inactive window"
+msgstr "Color, ventana inactiva"
+
+msgid "Colors"
+msgstr "Colores"
+
+msgid "Command"
+msgstr "Comando"
+
+msgid "Corner radius"
+msgstr "Radio de las esquinas"
+
+msgid "Ctrl"
+msgstr "Ctrl"
+
+msgid "Default shortcuts"
+msgstr "Atajos predeterminados"
+
+msgid "Default shortcuts the config takes out."
+msgstr "Atajos predeterminados que la configuración quita."
+
+msgid "Deny"
+msgstr "Denegar"
+
+msgid "Displays"
+msgstr "Pantallas"
+
+msgid "Does"
+msgstr "Hace"
+
+msgid "Does nothing yet"
+msgstr "Todavía no hace nada"
+
+msgid "Drag a monitor to place it beside another."
+msgstr "Arrastra un monitor para ponerlo junto a otro."
+
+msgid "Duration in milliseconds"
+msgstr "Duración en milisegundos"
+
+msgid "Edge"
+msgstr "Borde"
+
+msgid "End the window's app"
+msgstr "Terminar la aplicación de la ventana"
+
+msgid "Enter"
+msgstr "Enter"
+
+msgid "Every bar, launcher and notification"
+msgstr "Todas las barras, lanzadores y notificaciones"
+
+msgid "Every window"
+msgstr "Todas las ventanas"
+
+msgid "First, for Pila's start"
+msgstr "Primera, la del inicio de Pila"
+
+msgid "Flat"
+msgstr "Plana"
+
+msgid "Flipped"
+msgstr "Reflejada"
+
+msgid "Flipped 180"
+msgstr "Reflejada 180"
+
+msgid "Flipped 270"
+msgstr "Reflejada 270"
+
+msgid "Flipped 90"
+msgstr "Reflejada 90"
+
+msgid "Focus when opened"
+msgstr "Darle el foco al abrirse"
+
+msgid "For the windows an app id, title or tag matches (* stands for anything). A later rule overrides an earlier one."
+msgstr "Para las ventanas que coinciden con un ID de aplicación, un título o una etiqueta (* vale por cualquier texto). Una regla posterior se impone a una anterior."
+
+msgid "From {file}: a change here makes your config's own copy of these rules."
+msgstr "De {file}: un cambio aquí crea en tu configuración una copia propia de estas reglas."
+
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+msgid "Gaps"
+msgstr "Separación"
+
+msgid "Go back"
+msgstr "Volver atrás"
+
+msgid "Hidden from screen captures"
+msgstr "Oculta en las capturas de pantalla"
+
+msgid "Hide after (ms without moving)"
+msgstr "Ocultar después de (ms sin moverse)"
+
+msgid "Hide while typing"
+msgstr "Ocultar al escribir"
+
+msgid "Hot corner"
+msgstr "Esquina activa"
+
+msgid "Hot corner delay (ms)"
+msgstr "Demora de la esquina activa (ms)"
+
+msgid "Hot corner position"
+msgstr "Posición de la esquina activa"
+
+msgid "Hot corner pressure"
+msgstr "Presión de la esquina activa"
+
+msgid "Its full path, such as /usr/bin/grim."
+msgstr "Su ruta completa, como /usr/bin/grim."
+
+msgid "Keep"
+msgstr "Mantener"
+
+msgid "Keep these display settings?"
+msgstr "¿Mantener esta configuración de pantallas?"
+
+msgid "Keyboard and mouse"
+msgstr "Teclado y mouse"
+
+msgid "Keyboard layout {n}"
+msgstr "Distribución de teclado {n}"
+
+msgid "Keys"
+msgstr "Teclas"
+
+msgid "Layouts"
+msgstr "Distribuciones"
+
+msgid "Left half"
+msgstr "Mitad izquierda"
+
+msgid "Left-handed"
+msgstr "Para zurdos"
+
+msgid "Left: close"
+msgstr "Izquierda: cerrar"
+
+msgid "Left: close, maximize, minimize"
+msgstr "Izquierda: cerrar, maximizar, minimizar"
+
+msgid "Left: close, minimize, maximize"
+msgstr "Izquierda: cerrar, minimizar, maximizar"
+
+msgid "Looking for the monitors…"
+msgstr "Buscando los monitores…"
+
+msgid "Looks"
+msgstr "Apariencia"
+
+msgid "Main monitor for X11 apps"
+msgstr "Monitor principal para aplicaciones X11"
+
+msgid "Make the window narrower"
+msgstr "Hacer la ventana más angosta"
+
+msgid "Make the window shorter"
+msgstr "Hacer la ventana más baja"
+
+msgid "Make the window taller"
+msgstr "Hacer la ventana más alta"
+
+msgid "Make the window wider"
+msgstr "Hacer la ventana más ancha"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Maximize or restore"
+msgstr "Maximizar o restaurar"
+
+msgid "Menus' corner radius"
+msgstr "Radio de las esquinas de los menús"
+
+msgid "Microphone mute"
+msgstr "Silenciar el micrófono"
+
+msgid "Middle click by both buttons"
+msgstr "Clic central con ambos botones"
+
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgid "Mirrored"
+msgstr "Reflejada"
+
+msgid "Mirrored, turned left"
+msgstr "Reflejada, girada a la izquierda"
+
+msgid "Mirrored, turned right"
+msgstr "Reflejada, girada a la derecha"
+
+msgid "Mirrored, upside down"
+msgstr "Reflejada, cabeza abajo"
+
+msgid "Mod is the modifier key Pila's shortcuts are written with."
+msgstr "Mod es la tecla modificadora con la que se escriben los atajos de Pila."
+
+msgid "Model"
+msgstr "Modelo"
+
+msgid "Modifier key"
+msgstr "Tecla modificadora"
+
+msgid "Monitor"
+msgstr "Monitor"
+
+msgid "Mouse and trackball"
+msgstr "Mouse y trackball"
+
+msgid "Move the window down"
+msgstr "Mover la ventana hacia abajo"
+
+msgid "Move the window left"
+msgstr "Mover la ventana a la izquierda"
+
+msgid "Move the window right"
+msgstr "Mover la ventana a la derecha"
+
+msgid "Move the window to the next monitor"
+msgstr "Mover la ventana al monitor siguiente"
+
+msgid "Move the window to the next workspace"
+msgstr "Mover la ventana al espacio de trabajo siguiente"
+
+msgid "Move the window to the previous monitor"
+msgstr "Mover la ventana al monitor anterior"
+
+msgid "Move the window to the previous workspace"
+msgstr "Mover la ventana al espacio de trabajo anterior"
+
+msgid "Move the window to the workspace shown before"
+msgstr "Mover la ventana al espacio de trabajo mostrado antes"
+
+msgid "Move the window to workspace {n}"
+msgstr "Mover la ventana al espacio de trabajo {n}"
+
+msgid "Move the window to workspace {n} and go along"
+msgstr "Mover la ventana al espacio de trabajo {n} e ir con ella"
+
+msgid "Move the window up"
+msgstr "Mover la ventana hacia arriba"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Namespace"
+msgstr "Espacio de nombres"
+
+msgid "Natural scrolling"
+msgstr "Desplazamiento natural"
+
+msgid "New shortcut"
+msgstr "Atajo nuevo"
+
+msgid "Next keyboard layout"
+msgstr "Distribución de teclado siguiente"
+
+msgid "Next monitor"
+msgstr "Monitor siguiente"
+
+msgid "Next track"
+msgstr "Pista siguiente"
+
+msgid "Next workspace"
+msgstr "Espacio de trabajo siguiente"
+
+msgid "No scroll"
+msgstr "Sin desplazamiento"
+
+msgid "None"
+msgstr "Ninguna"
+
+msgid "None chosen"
+msgstr "Ninguno elegido"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Not changed by the rule"
+msgstr "Sin cambios por la regla"
+
+msgid "Not saved: Pila refuses it. {why}"
+msgstr "No se guardó: Pila lo rechaza. {why}"
+
+msgid "Not saved: {why}"
+msgstr "No se guardó: {why}"
+
+msgid "Nothing"
+msgstr "Nada"
+
+msgid "Num Lock on at start"
+msgstr "Bloq Num activado al iniciar"
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Off while a mouse is plugged in"
+msgstr "Desactivado con un mouse conectado"
+
+msgid "Off while the trackpoint is used"
+msgstr "Desactivado mientras se usa el trackpoint"
+
+msgid "Off while typing"
+msgstr "Desactivado al escribir"
+
+msgid "Offset"
+msgstr "Desplazamiento"
+
+msgid "On"
+msgstr "Activado"
+
+msgid "On all workspaces"
+msgstr "En todos los espacios de trabajo"
+
+msgid "On button down"
+msgstr "Con un botón presionado"
+
+msgid "On the lock screen too"
+msgstr "También en la pantalla de bloqueo"
+
+msgid "Opacity"
+msgstr "Opacidad"
+
+msgid "Open a terminal"
+msgstr "Abrir una terminal"
+
+msgid "Open fullscreen"
+msgstr "Abrir en pantalla completa"
+
+msgid "Open maximized"
+msgstr "Abrir maximizada"
+
+msgid "Open on monitor"
+msgstr "Abrir en el monitor"
+
+msgid "Open on workspace"
+msgstr "Abrir en el espacio de trabajo"
+
+msgid "Open the launcher"
+msgstr "Abrir el lanzador"
+
+msgid "Open the overview"
+msgstr "Abrir la vista general"
+
+msgid "Options"
+msgstr "Opciones"
+
+msgid "Overview"
+msgstr "Vista general"
+
+msgid "Panels and menus"
+msgstr "Paneles y menús"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Pause between wheel shortcuts (ms)"
+msgstr "Pausa entre atajos de la rueda (ms)"
+
+msgid "Pila Settings"
+msgstr "Configuración de Pila"
+
+msgid "Pila and the session"
+msgstr "Pila y la sesión"
+
+msgid "Pila doesn't tell this app about the monitors"
+msgstr "Pila no le informa a esta aplicación sobre los monitores"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Pointer"
+msgstr "Puntero"
+
+msgid "Pointer speed"
+msgstr "Velocidad del puntero"
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Position when opened"
+msgstr "Posición al abrirse"
+
+msgid "Press the keys; Esc to cancel"
+msgstr "Presiona las teclas; Esc para cancelar"
+
+msgid "Previous keyboard layout"
+msgstr "Distribución de teclado anterior"
+
+msgid "Previous monitor"
+msgstr "Monitor anterior"
+
+msgid "Previous track"
+msgstr "Pista anterior"
+
+msgid "Previous workspace"
+msgstr "Espacio de trabajo anterior"
+
+msgid "Primary"
+msgstr "Principal"
+
+msgid "Program"
+msgstr "Programa"
+
+msgid "Programs"
+msgstr "Programas"
+
+msgid "Quit Pila at once"
+msgstr "Salir de Pila sin preguntar"
+
+msgid "Quit Pila, asking first"
+msgstr "Salir de Pila, preguntando antes"
+
+msgid "Read the config again"
+msgstr "Volver a leer la configuración"
+
+msgid "Refresh rate"
+msgstr "Frecuencia de actualización"
+
+msgid "Refuse"
+msgstr "Rechazar"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Remove the rule"
+msgstr "Quitar la regla"
+
+msgid "Remove the shortcut"
+msgstr "Quitar el atajo"
+
+msgid "Repeat delay (ms)"
+msgstr "Demora de repetición (ms)"
+
+msgid "Repeat rate (per second)"
+msgstr "Velocidad de repetición (por segundo)"
+
+msgid "Repeat while held"
+msgstr "Repetir mientras se mantiene"
+
+msgid "Replaces “{action}”"
+msgstr "Reemplaza a «{action}»"
+
+msgid "Resolution"
+msgstr "Resolución"
+
+msgid "Resolution and refresh rate"
+msgstr "Resolución y frecuencia de actualización"
+
+msgid "Restore the window's size"
+msgstr "Restaurar el tamaño de la ventana"
+
+msgid "Right half"
+msgstr "Mitad derecha"
+
+msgid "Right: close"
+msgstr "Derecha: cerrar"
+
+msgid "Right: maximize, close"
+msgstr "Derecha: maximizar, cerrar"
+
+msgid "Right: minimize, maximize, close"
+msgstr "Derecha: minimizar, maximizar, cerrar"
+
+msgid "Rotation"
+msgstr "Rotación"
+
+msgid "Rounded corners"
+msgstr "Esquinas redondeadas"
+
+msgid "Rule"
+msgstr "Regla"
+
+msgid "Rules"
+msgstr "Reglas"
+
+msgid "Rules for the surfaces of desktop tools, matched by namespace."
+msgstr "Reglas para las superficies de las herramientas de escritorio, según su espacio de nombres."
+
+msgid "Run a command"
+msgstr "Ejecutar un comando"
+
+msgid "Run {command}"
+msgstr "Ejecutar {command}"
+
+msgid "Sandboxed apps, such as Flatpaks, can't capture directly: sharing and screenshots through the portal always show Pila's picker."
+msgstr "Las aplicaciones aisladas, como los Flatpak, no pueden capturar directamente: compartir y hacer capturas a través del portal siempre muestra el selector de Pila."
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Saved; Pila warns: {warning}"
+msgstr "Guardado; Pila advierte: {warning}"
+
+msgid "Scale"
+msgstr "Escala"
+
+msgid "Screen capture"
+msgstr "Captura de pantalla"
+
+msgid "Scroll button"
+msgstr "Botón de desplazamiento"
+
+msgid "Scroll method"
+msgstr "Método de desplazamiento"
+
+msgid "Scroll speed"
+msgstr "Velocidad de desplazamiento"
+
+msgid "Set a value of your own"
+msgstr "Fijar un valor propio"
+
+msgid "Set in {file}"
+msgstr "Fijado en {file}"
+
+msgid "Set in {file}; a change here overrides it"
+msgstr "Fijado en {file}; un cambio aquí lo reemplaza"
+
+msgid "Shadow"
+msgstr "Sombra"
+
+msgid "Shadows"
+msgstr "Sombras"
+
+msgid "Shake magnification"
+msgstr "Aumento al sacudir"
+
+msgid "Shake to find"
+msgstr "Sacudir para encontrarlo"
+
+msgid "Shortcut"
+msgstr "Atajo"
+
+msgid "Shortcuts"
+msgstr "Atajos"
+
+msgid "Show the desktop"
+msgstr "Mostrar el escritorio"
+
+msgid "Show the shortcuts"
+msgstr "Mostrar los atajos"
+
+msgid "Show while the screen is captured"
+msgstr "Indicarlo mientras se captura la pantalla"
+
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "Size when opened"
+msgstr "Tamaño al abrirse"
+
+msgid "Slowness"
+msgstr "Lentitud"
+
+msgid "Smoother games and video where the monitor can"
+msgstr "Juegos y video más fluidos donde el monitor lo permite"
+
+msgid "Snap down: restore"
+msgstr "Ajustar abajo: restaurar"
+
+msgid "Snap left: halves, then quarters"
+msgstr "Ajustar a la izquierda: mitades, luego cuartos"
+
+msgid "Snap preview"
+msgstr "Vista previa del ajuste"
+
+msgid "Snap right: halves, then quarters"
+msgstr "Ajustar a la derecha: mitades, luego cuartos"
+
+msgid "Snap up: maximize"
+msgstr "Ajustar arriba: maximizar"
+
+msgid "Space"
+msgstr "Espacio"
+
+msgid "Standard"
+msgstr "Estándar"
+
+msgid "Stop"
+msgstr "Detener"
+
+msgid "Super"
+msgstr "Super"
+
+msgid "Super (Alt in a nested Pila)"
+msgstr "Super (Alt en un Pila anidado)"
+
+msgid "Switch windows"
+msgstr "Cambiar de ventana"
+
+msgid "Switch windows, backwards"
+msgstr "Cambiar de ventana, hacia atrás"
+
+msgid "Tag"
+msgstr "Etiqueta"
+
+msgid "Tag: {tag}"
+msgstr "Etiqueta: {tag}"
+
+msgid "Take out"
+msgstr "Quitar"
+
+msgid "Take the keys back from a window"
+msgstr "Recuperar las teclas de una ventana"
+
+msgid "Tap to click"
+msgstr "Tocar para hacer clic"
+
+msgid "The app id of the windows it's for: pick an open window, or write it."
+msgstr "El ID de aplicación de las ventanas a las que se aplica: elige una ventana abierta o escríbelo."
+
+msgid "The config file can't be read"
+msgstr "No se puede leer el archivo de configuración"
+
+msgid "The device's default"
+msgstr "El valor del dispositivo"
+
+msgid "The first is in use when Pila starts. A key to switch between them is among the options below."
+msgstr "La primera es la que se usa al iniciar Pila. Entre las opciones de abajo hay una tecla para cambiar entre ellas."
+
+msgid "The layout's own"
+msgstr "La de la distribución"
+
+msgid "The list of keyboard layouts can't be read"
+msgstr "No se puede leer la lista de distribuciones de teclado"
+
+msgid "The namespace of the tool's surfaces (scripts/layer-namespaces lists them)."
+msgstr "El espacio de nombres de las superficies de la herramienta (scripts/layer-namespaces los lista)."
+
+msgid "The system's"
+msgstr "El del sistema"
+
+msgid "The system's default layout is in use"
+msgstr "Se usa la distribución predeterminada del sistema"
+
+msgid "The window's menu"
+msgstr "El menú de la ventana"
+
+msgid "The workspace shown before"
+msgstr "El espacio de trabajo mostrado antes"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "They go back in {seconds} s unless kept."
+msgstr "Vuelven atrás en {seconds} s si no los mantienes."
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Title and buttons"
+msgstr "Título y botones"
+
+msgid "Title and buttons, inactive window"
+msgstr "Título y botones, ventana inactiva"
+
+msgid "Title bar"
+msgstr "Barra de título"
+
+msgid "Title bar buttons"
+msgstr "Botones de la barra de título"
+
+msgid "Title bar, inactive window"
+msgstr "Barra de título, ventana inactiva"
+
+msgid "Title bar, window asking for attention"
+msgstr "Barra de título, ventana que pide atención"
+
+msgid "Title: {title}"
+msgstr "Título: {title}"
+
+msgid "Top"
+msgstr "Arriba"
+
+msgid "Top center"
+msgstr "Arriba al centro"
+
+msgid "Top half"
+msgstr "Mitad superior"
+
+msgid "Top left"
+msgstr "Arriba a la izquierda"
+
+msgid "Top left quarter"
+msgstr "Cuarto superior izquierdo"
+
+msgid "Top right"
+msgstr "Arriba a la derecha"
+
+msgid "Top right quarter"
+msgstr "Cuarto superior derecho"
+
+msgid "Touchpad"
+msgstr "Touchpad"
+
+msgid "Touchpad swipes"
+msgstr "Deslizamientos en el touchpad"
+
+msgid "Trackpoint"
+msgstr "Trackpoint"
+
+msgid "Tray icon while the screen is captured"
+msgstr "Ícono en la bandeja mientras se captura la pantalla"
+
+msgid "Try again"
+msgstr "Reintentar"
+
+msgid "Turn back on"
+msgstr "Volver a activar"
+
+msgid "Turn the monitors off"
+msgstr "Apagar los monitores"
+
+msgid "Turn the monitors on"
+msgstr "Encender los monitores"
+
+msgid "Turned left"
+msgstr "Girada a la izquierda"
+
+msgid "Turned off"
+msgstr "Desactivados"
+
+msgid "Turned right"
+msgstr "Girada a la derecha"
+
+msgid "Two finger"
+msgstr "Dos dedos"
+
+msgid "Typing"
+msgstr "Escritura"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "Upside down"
+msgstr "Cabeza abajo"
+
+msgid "Variable refresh rate"
+msgstr "Frecuencia de actualización variable"
+
+msgid "Variants"
+msgstr "Variantes"
+
+msgid "Volume down"
+msgstr "Bajar el volumen"
+
+msgid "Volume up"
+msgstr "Subir el volumen"
+
+msgid "What a program may do without asking, by its executable's full path."
+msgstr "Lo que un programa puede hacer sin preguntar, según la ruta completa de su ejecutable."
+
+msgid "What it applies to"
+msgstr "A qué se aplica"
+
+msgid "What it does"
+msgstr "Qué hace"
+
+msgid "Wheel ←"
+msgstr "Rueda ←"
+
+msgid "Wheel ↑"
+msgstr "Rueda ↑"
+
+msgid "Wheel →"
+msgstr "Rueda →"
+
+msgid "Wheel ↓"
+msgstr "Rueda ↓"
+
+msgid "Where games and Wine open; the leftmost monitor when none is chosen"
+msgstr "Donde se abren los juegos y Wine; el monitor de más a la izquierda si no se elige ninguno"
+
+msgid "Window closes"
+msgstr "Cierre de ventana"
+
+msgid "Window opens"
+msgstr "Apertura de ventana"
+
+msgid "Window rule"
+msgstr "Regla de ventanas"
+
+msgid "Window rules"
+msgstr "Reglas de ventanas"
+
+msgid "Windows"
+msgstr "Ventanas"
+
+msgid "Workspace switch"
+msgstr "Cambio de espacio de trabajo"
+
+msgid "Workspace {n}"
+msgstr "Espacio de trabajo {n}"
+
+msgid "Workspaces"
+msgstr "Espacios de trabajo"
+
+msgid "Workspaces and monitors"
+msgstr "Espacios de trabajo y monitores"
+
+msgid "down"
+msgstr "abajo"
+
+msgid "left"
+msgstr "a la izquierda"
+
+msgid "right"
+msgstr "a la derecha"
+
+msgid "up"
+msgstr "arriba"
+
+msgid "{fingers} fingers {direction}"
+msgstr "{fingers} dedos {direction}"
+
+msgid "{hz} Hz"
+msgstr "{hz} Hz"
+
+msgid "{key} (tap)"
+msgstr "{key} (pulsar y soltar)"
+
+msgid "{why}\n\nFix it in a text editor, then try again."
+msgstr "{why}\n\nCorrígelo en un editor de texto y vuelve a intentarlo."

@@ -1,0 +1,1333 @@
+# The texts pila-settings shows, to translate into settings/po/<language>.po.
+# Written by the tests: PILA_UPDATE_POT=1 cargo test -p pila-settings i18n
+# A {name} in braces is filled in by the app: keep it as it is.
+msgid ""
+msgstr ""
+"Project-Id-Version: pila-settings\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: app/src/rules_page.rs
+msgid "* stands for any characters."
+msgstr ""
+
+#: model/src/schema.rs
+msgid "180"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "270"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "90"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "A number of fingers with something bound is Pila's; apps get the others."
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Acceleration"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Adaptive"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Add"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "Add a layout"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Add a program"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Add a rule for a desktop tool"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Add a shortcut"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Add a window rule"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "All"
+msgstr ""
+
+#: app/src/rules_page.rs model/src/schema.rs
+msgid "Allow"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Alt"
+msgstr ""
+
+#: model/src/actions.rs model/src/schema.rs
+msgid "Always on top"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "An option at “The device's default” is left to libinput."
+msgstr ""
+
+#: app/src/pages.rs model/src/schema.rs
+msgid "Animations"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "App id"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Apps and commands"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Arrangement"
+msgstr ""
+
+#: app/src/rules_page.rs model/src/schema.rs
+msgid "Ask"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Ask before a program captures the screen"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Automatic"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Automatic ({size})"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Back to the default"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Background"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Bars, launchers and notifications"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Bigger text and windows on a sharp screen"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Blur behind"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Blur behind menus"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Bottom half"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Bottom left"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Bottom left quarter"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Bottom right"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Bottom right quarter"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Brightness down"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Brightness up"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Button areas"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Button under the pointer"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Button's symbol under the pointer"
+msgstr ""
+
+#: app/src/rules_page.rs app/src/shortcuts_page.rs
+msgid "Cancel"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Capture"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Center the window"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Change"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "Choose…"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Click method"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Clickfinger"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Close button in the overview"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Close button under the pointer"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Close button's symbol under the pointer"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Close the overview"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Close the window"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Color"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Color, inactive window"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Colors"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Command"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Corner radius"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Ctrl"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Default shortcuts"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Default shortcuts the config takes out."
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Deny"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Displays"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Does"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Does nothing yet"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Drag a monitor to place it beside another."
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Duration in milliseconds"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Edge"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "End the window's app"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Enter"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Every bar, launcher and notification"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Every window"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "First, for Pila's start"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Flat"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Flipped"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Flipped 180"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Flipped 270"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Flipped 90"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Focus when opened"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "For the windows an app id, title or tag matches (* stands for anything). A later rule overrides an earlier one."
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "From {file}: a change here makes your config's own copy of these rules."
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Fullscreen"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Gaps"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Go back"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hidden from screen captures"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hide after (ms without moving)"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hide while typing"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hot corner"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hot corner delay (ms)"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hot corner position"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Hot corner pressure"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Its full path, such as /usr/bin/grim."
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Keep"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Keep these display settings?"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Keyboard and mouse"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Keyboard layout {n}"
+msgstr ""
+
+#: app/src/keyboard_page.rs app/src/shortcuts_page.rs
+msgid "Keys"
+msgstr ""
+
+#: app/src/keyboard_page.rs model/src/schema.rs
+msgid "Layouts"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Left half"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Left-handed"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Left: close"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Left: close, maximize, minimize"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Left: close, minimize, maximize"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Looking for the monitors…"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Looks"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Main monitor for X11 apps"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Make the window narrower"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Make the window shorter"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Make the window taller"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Make the window wider"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Maximize"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Maximize or restore"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Menus' corner radius"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Microphone mute"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Middle click by both buttons"
+msgstr ""
+
+#: model/src/actions.rs model/src/schema.rs
+msgid "Minimize"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Mirrored"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Mirrored, turned left"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Mirrored, turned right"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Mirrored, upside down"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Mod is the modifier key Pila's shortcuts are written with."
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Model"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Modifier key"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Monitor"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Mouse and trackball"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window down"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window left"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window right"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to the next monitor"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to the next workspace"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to the previous monitor"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to the previous workspace"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to the workspace shown before"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to workspace {n}"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window to workspace {n} and go along"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Move the window up"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Mute"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Namespace"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Natural scrolling"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "New shortcut"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Next keyboard layout"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Next monitor"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Next track"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Next workspace"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "No scroll"
+msgstr ""
+
+#: app/src/displays_page.rs app/src/rules_page.rs
+msgid "None"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "None chosen"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Normal"
+msgstr ""
+
+#: app/src/rows.rs app/src/rules_page.rs
+msgid "Not changed by the rule"
+msgstr ""
+
+#: app/src/window.rs
+msgid "Not saved: Pila refuses it. {why}"
+msgstr ""
+
+#: app/src/window.rs
+msgid "Not saved: {why}"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Nothing"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Num Lock on at start"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Off"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Off while a mouse is plugged in"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Off while the trackpoint is used"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Off while typing"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Offset"
+msgstr ""
+
+#: app/src/displays_page.rs app/src/rows.rs model/src/schema.rs
+msgid "On"
+msgstr ""
+
+#: model/src/actions.rs model/src/schema.rs
+msgid "On all workspaces"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "On button down"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "On the lock screen too"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Opacity"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Open a terminal"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Open fullscreen"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Open maximized"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Open on monitor"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Open on workspace"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Open the launcher"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Open the overview"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Options"
+msgstr ""
+
+#: app/src/pages.rs model/src/actions.rs model/src/schema.rs
+msgid "Overview"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Panels and menus"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Pause"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Pause between wheel shortcuts (ms)"
+msgstr ""
+
+#: app/src/main.rs app/src/window.rs
+msgid "Pila Settings"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Pila and the session"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Pila doesn't tell this app about the monitors"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Play"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Pointer"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Pointer speed"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Position"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Position when opened"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Press the keys; Esc to cancel"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Previous keyboard layout"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Previous monitor"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Previous track"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Previous workspace"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Primary"
+msgstr ""
+
+#: app/src/rules_page.rs model/src/schema.rs
+msgid "Program"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Programs"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Quit Pila at once"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Quit Pila, asking first"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Read the config again"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Refresh rate"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Refuse"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Remove"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Remove the rule"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Remove the shortcut"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Repeat delay (ms)"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Repeat rate (per second)"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Repeat while held"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Replaces “{action}”"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Resolution"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Resolution and refresh rate"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Restore the window's size"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Right half"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Right: close"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Right: maximize, close"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Right: minimize, maximize, close"
+msgstr ""
+
+#: app/src/displays_page.rs model/src/schema.rs
+msgid "Rotation"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Rounded corners"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Rule"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Rules"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Rules for the surfaces of desktop tools, matched by namespace."
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Run a command"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Run {command}"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Sandboxed apps, such as Flatpaks, can't capture directly: sharing and screenshots through the portal always show Pila's picker."
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Save"
+msgstr ""
+
+#: app/src/window.rs
+msgid "Saved; Pila warns: {warning}"
+msgstr ""
+
+#: app/src/displays_page.rs model/src/schema.rs
+msgid "Scale"
+msgstr ""
+
+#: app/src/rules_page.rs model/src/schema.rs
+msgid "Screen capture"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Scroll button"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Scroll method"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Scroll speed"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Set a value of your own"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Set in {file}"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Set in {file}; a change here overrides it"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Shadow"
+msgstr ""
+
+#: app/src/pages.rs model/src/schema.rs
+msgid "Shadows"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Shake magnification"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Shake to find"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Shortcut"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Shortcuts"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Show the desktop"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Show the shortcuts"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Show while the screen is captured"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Size"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Size when opened"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Slowness"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Smoother games and video where the monitor can"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Snap down: restore"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Snap left: halves, then quarters"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Snap preview"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Snap right: halves, then quarters"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Snap up: maximize"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Space"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "Standard"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Stop"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Super"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Super (Alt in a nested Pila)"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Switch windows"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Switch windows, backwards"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Tag"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Tag: {tag}"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "Take out"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Take the keys back from a window"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Tap to click"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "The app id of the windows it's for: pick an open window, or write it."
+msgstr ""
+
+#: app/src/main.rs
+msgid "The config file can't be read"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "The device's default"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "The first is in use when Pila starts. A key to switch between them is among the options below."
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "The layout's own"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "The list of keyboard layouts can't be read"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "The namespace of the tool's surfaces (scripts/layer-namespaces lists them)."
+msgstr ""
+
+#: app/src/rows.rs
+msgid "The system's"
+msgstr ""
+
+#: app/src/keyboard_page.rs
+msgid "The system's default layout is in use"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "The window's menu"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "The workspace shown before"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Theme"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "They go back in {seconds} s unless kept."
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title and buttons"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title and buttons, inactive window"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title bar"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title bar buttons"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title bar, inactive window"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Title bar, window asking for attention"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Title: {title}"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Top"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Top center"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Top half"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Top left"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Top left quarter"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Top right"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Top right quarter"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Touchpad"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Touchpad swipes"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Trackpoint"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Tray icon while the screen is captured"
+msgstr ""
+
+#: app/src/main.rs
+msgid "Try again"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Turn back on"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Turn the monitors off"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Turn the monitors on"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Turned left"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Turned off"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Turned right"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Two finger"
+msgstr ""
+
+#: app/src/pages.rs
+msgid "Typing"
+msgstr ""
+
+#: app/src/window.rs
+msgid "Undo"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Upside down"
+msgstr ""
+
+#: app/src/displays_page.rs model/src/schema.rs
+msgid "Variable refresh rate"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Variants"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Volume down"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Volume up"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "What a program may do without asking, by its executable's full path."
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "What it applies to"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "What it does"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Wheel ←"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Wheel ↑"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Wheel →"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Wheel ↓"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "Where games and Wine open; the leftmost monitor when none is chosen"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Window closes"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Window opens"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Window rule"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Window rules"
+msgstr ""
+
+#: app/src/pages.rs app/src/shortcuts_page.rs
+msgid "Windows"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Workspace switch"
+msgstr ""
+
+#: model/src/actions.rs
+msgid "Workspace {n}"
+msgstr ""
+
+#: model/src/schema.rs
+msgid "Workspaces"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "Workspaces and monitors"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "down"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "left"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "right"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "up"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "{fingers} fingers {direction}"
+msgstr ""
+
+#: app/src/displays_page.rs
+msgid "{hz} Hz"
+msgstr ""
+
+#: app/src/shortcuts_page.rs
+msgid "{key} (tap)"
+msgstr ""
+
+#: app/src/main.rs
+msgid "{why}\n\nFix it in a text editor, then try again."
+msgstr ""

@@ -1,0 +1,1002 @@
+# Simplified Chinese translation of pila-settings.
+# Merge a new template in with: msgmerge -U settings/po/zh_CN.po settings/po/pila-settings.pot
+msgid ""
+msgstr ""
+"Project-Id-Version: pila-settings\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "* stands for any characters."
+msgstr "* 代表任意字符。"
+
+msgid "180"
+msgstr "180"
+
+msgid "270"
+msgstr "270"
+
+msgid "90"
+msgstr "90"
+
+msgid "A number of fingers with something bound is Pila's; apps get the others."
+msgstr "已绑定操作的手指数由 Pila 处理，其余的交给应用。"
+
+msgid "Acceleration"
+msgstr "加速"
+
+msgid "Adaptive"
+msgstr "自适应"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add a layout"
+msgstr "添加布局"
+
+msgid "Add a program"
+msgstr "添加程序"
+
+msgid "Add a rule for a desktop tool"
+msgstr "为桌面工具添加规则"
+
+msgid "Add a shortcut"
+msgstr "添加快捷键"
+
+msgid "Add a window rule"
+msgstr "添加窗口规则"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Allow"
+msgstr "允许"
+
+msgid "Alt"
+msgstr "Alt"
+
+msgid "Always on top"
+msgstr "始终置顶"
+
+msgid "An option at “The device's default” is left to libinput."
+msgstr "设为“设备默认值”的选项由 libinput 决定。"
+
+msgid "Animations"
+msgstr "动画"
+
+msgid "App id"
+msgstr "应用 ID"
+
+msgid "Apps and commands"
+msgstr "应用和命令"
+
+msgid "Arrangement"
+msgstr "排列"
+
+msgid "Ask"
+msgstr "询问"
+
+msgid "Ask before a program captures the screen"
+msgstr "程序捕获屏幕前先询问"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Automatic ({size})"
+msgstr "自动（{size}）"
+
+msgid "Back to the default"
+msgstr "恢复默认值"
+
+msgid "Background"
+msgstr "背景"
+
+msgid "Bars, launchers and notifications"
+msgstr "状态栏、启动器和通知"
+
+msgid "Bigger text and windows on a sharp screen"
+msgstr "在高分辨率屏幕上放大文字和窗口"
+
+msgid "Blur behind"
+msgstr "背景模糊"
+
+msgid "Blur behind menus"
+msgstr "菜单背景模糊"
+
+msgid "Bottom half"
+msgstr "下半屏"
+
+msgid "Bottom left"
+msgstr "左下"
+
+msgid "Bottom left quarter"
+msgstr "左下四分之一"
+
+msgid "Bottom right"
+msgstr "右下"
+
+msgid "Bottom right quarter"
+msgstr "右下四分之一"
+
+msgid "Brightness down"
+msgstr "降低亮度"
+
+msgid "Brightness up"
+msgstr "提高亮度"
+
+msgid "Button areas"
+msgstr "按键区域"
+
+msgid "Button under the pointer"
+msgstr "指针下的按钮"
+
+msgid "Button's symbol under the pointer"
+msgstr "指针下按钮的符号"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Capture"
+msgstr "屏幕捕获"
+
+msgid "Center the window"
+msgstr "窗口居中"
+
+msgid "Change"
+msgstr "更改"
+
+msgid "Choose…"
+msgstr "选择…"
+
+msgid "Click method"
+msgstr "点击方式"
+
+msgid "Clickfinger"
+msgstr "按手指数"
+
+msgid "Close button in the overview"
+msgstr "概览中的关闭按钮"
+
+msgid "Close button under the pointer"
+msgstr "指针下的关闭按钮"
+
+msgid "Close button's symbol under the pointer"
+msgstr "指针下关闭按钮的符号"
+
+msgid "Close the overview"
+msgstr "关闭概览"
+
+msgid "Close the window"
+msgstr "关闭窗口"
+
+msgid "Color"
+msgstr "颜色"
+
+msgid "Color, inactive window"
+msgstr "颜色（非活动窗口）"
+
+msgid "Colors"
+msgstr "颜色"
+
+msgid "Command"
+msgstr "命令"
+
+msgid "Corner radius"
+msgstr "圆角半径"
+
+msgid "Ctrl"
+msgstr "Ctrl"
+
+msgid "Default shortcuts"
+msgstr "默认快捷键"
+
+msgid "Default shortcuts the config takes out."
+msgstr "配置中移除的默认快捷键。"
+
+msgid "Deny"
+msgstr "拒绝"
+
+msgid "Displays"
+msgstr "显示器"
+
+msgid "Does"
+msgstr "操作"
+
+msgid "Does nothing yet"
+msgstr "尚无任何作用"
+
+msgid "Drag a monitor to place it beside another."
+msgstr "拖动显示器，将其放在另一个旁边。"
+
+msgid "Duration in milliseconds"
+msgstr "持续时间（毫秒）"
+
+msgid "Edge"
+msgstr "边缘"
+
+msgid "End the window's app"
+msgstr "结束窗口所属的应用"
+
+msgid "Enter"
+msgstr "Enter"
+
+msgid "Every bar, launcher and notification"
+msgstr "所有状态栏、启动器和通知"
+
+msgid "Every window"
+msgstr "所有窗口"
+
+msgid "First, for Pila's start"
+msgstr "设为首个，Pila 启动时使用"
+
+msgid "Flat"
+msgstr "平直"
+
+msgid "Flipped"
+msgstr "翻转"
+
+msgid "Flipped 180"
+msgstr "翻转 180"
+
+msgid "Flipped 270"
+msgstr "翻转 270"
+
+msgid "Flipped 90"
+msgstr "翻转 90"
+
+msgid "Focus when opened"
+msgstr "打开时获得焦点"
+
+msgid "For the windows an app id, title or tag matches (* stands for anything). A later rule overrides an earlier one."
+msgstr "适用于应用 ID、标题或标签匹配的窗口（* 代表任意内容）。后面的规则覆盖前面的规则。"
+
+msgid "From {file}: a change here makes your config's own copy of these rules."
+msgstr "来自 {file}：在此更改会在你的配置中创建这些规则的副本。"
+
+msgid "Fullscreen"
+msgstr "全屏"
+
+msgid "Gaps"
+msgstr "间距"
+
+msgid "Go back"
+msgstr "恢复"
+
+msgid "Hidden from screen captures"
+msgstr "在屏幕捕获中隐藏"
+
+msgid "Hide after (ms without moving)"
+msgstr "静止多久后隐藏（毫秒）"
+
+msgid "Hide while typing"
+msgstr "打字时隐藏"
+
+msgid "Hot corner"
+msgstr "热角"
+
+msgid "Hot corner delay (ms)"
+msgstr "热角延迟（毫秒）"
+
+msgid "Hot corner position"
+msgstr "热角位置"
+
+msgid "Hot corner pressure"
+msgstr "热角压力"
+
+msgid "Its full path, such as /usr/bin/grim."
+msgstr "其完整路径，例如 /usr/bin/grim。"
+
+msgid "Keep"
+msgstr "保留"
+
+msgid "Keep these display settings?"
+msgstr "保留这些显示设置？"
+
+msgid "Keyboard and mouse"
+msgstr "键盘和鼠标"
+
+msgid "Keyboard layout {n}"
+msgstr "键盘布局 {n}"
+
+msgid "Keys"
+msgstr "按键"
+
+msgid "Layouts"
+msgstr "布局"
+
+msgid "Left half"
+msgstr "左半屏"
+
+msgid "Left-handed"
+msgstr "左手模式"
+
+msgid "Left: close"
+msgstr "左侧：关闭"
+
+msgid "Left: close, maximize, minimize"
+msgstr "左侧：关闭、最大化、最小化"
+
+msgid "Left: close, minimize, maximize"
+msgstr "左侧：关闭、最小化、最大化"
+
+msgid "Looking for the monitors…"
+msgstr "正在查找显示器…"
+
+msgid "Looks"
+msgstr "外观"
+
+msgid "Main monitor for X11 apps"
+msgstr "X11 应用的主显示器"
+
+msgid "Make the window narrower"
+msgstr "使窗口变窄"
+
+msgid "Make the window shorter"
+msgstr "使窗口变矮"
+
+msgid "Make the window taller"
+msgstr "使窗口变高"
+
+msgid "Make the window wider"
+msgstr "使窗口变宽"
+
+msgid "Maximize"
+msgstr "最大化"
+
+msgid "Maximize or restore"
+msgstr "最大化或还原"
+
+msgid "Menus' corner radius"
+msgstr "菜单圆角半径"
+
+msgid "Microphone mute"
+msgstr "麦克风静音"
+
+msgid "Middle click by both buttons"
+msgstr "同时按两键模拟中键"
+
+msgid "Minimize"
+msgstr "最小化"
+
+msgid "Mirrored"
+msgstr "镜像"
+
+msgid "Mirrored, turned left"
+msgstr "镜像，向左旋转"
+
+msgid "Mirrored, turned right"
+msgstr "镜像，向右旋转"
+
+msgid "Mirrored, upside down"
+msgstr "镜像，上下颠倒"
+
+msgid "Mod is the modifier key Pila's shortcuts are written with."
+msgstr "Mod 是书写 Pila 快捷键所用的修饰键。"
+
+msgid "Model"
+msgstr "型号"
+
+msgid "Modifier key"
+msgstr "修饰键"
+
+msgid "Monitor"
+msgstr "显示器"
+
+msgid "Mouse and trackball"
+msgstr "鼠标和轨迹球"
+
+msgid "Move the window down"
+msgstr "向下移动窗口"
+
+msgid "Move the window left"
+msgstr "向左移动窗口"
+
+msgid "Move the window right"
+msgstr "向右移动窗口"
+
+msgid "Move the window to the next monitor"
+msgstr "将窗口移到下一个显示器"
+
+msgid "Move the window to the next workspace"
+msgstr "将窗口移到下一个工作区"
+
+msgid "Move the window to the previous monitor"
+msgstr "将窗口移到上一个显示器"
+
+msgid "Move the window to the previous workspace"
+msgstr "将窗口移到上一个工作区"
+
+msgid "Move the window to the workspace shown before"
+msgstr "将窗口移到之前显示的工作区"
+
+msgid "Move the window to workspace {n}"
+msgstr "将窗口移到工作区 {n}"
+
+msgid "Move the window to workspace {n} and go along"
+msgstr "将窗口移到工作区 {n} 并跟随过去"
+
+msgid "Move the window up"
+msgstr "向上移动窗口"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Namespace"
+msgstr "命名空间"
+
+msgid "Natural scrolling"
+msgstr "自然滚动"
+
+msgid "New shortcut"
+msgstr "新建快捷键"
+
+msgid "Next keyboard layout"
+msgstr "下一个键盘布局"
+
+msgid "Next monitor"
+msgstr "下一个显示器"
+
+msgid "Next track"
+msgstr "下一曲"
+
+msgid "Next workspace"
+msgstr "下一个工作区"
+
+msgid "No scroll"
+msgstr "不滚动"
+
+msgid "None"
+msgstr "无"
+
+msgid "None chosen"
+msgstr "未选择"
+
+msgid "Normal"
+msgstr "正常"
+
+msgid "Not changed by the rule"
+msgstr "规则不更改"
+
+msgid "Not saved: Pila refuses it. {why}"
+msgstr "未保存：Pila 拒绝了它。{why}"
+
+msgid "Not saved: {why}"
+msgstr "未保存：{why}"
+
+msgid "Nothing"
+msgstr "无操作"
+
+msgid "Num Lock on at start"
+msgstr "启动时开启数字锁定"
+
+msgid "Off"
+msgstr "关"
+
+msgid "Off while a mouse is plugged in"
+msgstr "插入鼠标时关闭"
+
+msgid "Off while the trackpoint is used"
+msgstr "使用指点杆时关闭"
+
+msgid "Off while typing"
+msgstr "打字时关闭"
+
+msgid "Offset"
+msgstr "偏移"
+
+msgid "On"
+msgstr "开"
+
+msgid "On all workspaces"
+msgstr "在所有工作区显示"
+
+msgid "On button down"
+msgstr "按住按键时"
+
+msgid "On the lock screen too"
+msgstr "锁屏时也生效"
+
+msgid "Opacity"
+msgstr "不透明度"
+
+msgid "Open a terminal"
+msgstr "打开终端"
+
+msgid "Open fullscreen"
+msgstr "以全屏打开"
+
+msgid "Open maximized"
+msgstr "以最大化打开"
+
+msgid "Open on monitor"
+msgstr "在显示器上打开"
+
+msgid "Open on workspace"
+msgstr "在工作区打开"
+
+msgid "Open the launcher"
+msgstr "打开启动器"
+
+msgid "Open the overview"
+msgstr "打开概览"
+
+msgid "Options"
+msgstr "选项"
+
+msgid "Overview"
+msgstr "概览"
+
+msgid "Panels and menus"
+msgstr "面板和菜单"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "Pause between wheel shortcuts (ms)"
+msgstr "滚轮快捷键间隔（毫秒）"
+
+msgid "Pila Settings"
+msgstr "Pila 设置"
+
+msgid "Pila and the session"
+msgstr "Pila 和会话"
+
+msgid "Pila doesn't tell this app about the monitors"
+msgstr "Pila 没有向此应用提供显示器信息"
+
+msgid "Play"
+msgstr "播放"
+
+msgid "Pointer"
+msgstr "指针"
+
+msgid "Pointer speed"
+msgstr "指针速度"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Position when opened"
+msgstr "打开时的位置"
+
+msgid "Press the keys; Esc to cancel"
+msgstr "请按下按键；按 Esc 取消"
+
+msgid "Previous keyboard layout"
+msgstr "上一个键盘布局"
+
+msgid "Previous monitor"
+msgstr "上一个显示器"
+
+msgid "Previous track"
+msgstr "上一曲"
+
+msgid "Previous workspace"
+msgstr "上一个工作区"
+
+msgid "Primary"
+msgstr "主显示器"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "Programs"
+msgstr "程序"
+
+msgid "Quit Pila at once"
+msgstr "立即退出 Pila"
+
+msgid "Quit Pila, asking first"
+msgstr "退出 Pila（先确认）"
+
+msgid "Read the config again"
+msgstr "重新读取配置"
+
+msgid "Refresh rate"
+msgstr "刷新率"
+
+msgid "Refuse"
+msgstr "拒绝"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Remove the rule"
+msgstr "移除规则"
+
+msgid "Remove the shortcut"
+msgstr "移除快捷键"
+
+msgid "Repeat delay (ms)"
+msgstr "重复延迟（毫秒）"
+
+msgid "Repeat rate (per second)"
+msgstr "重复速率（每秒）"
+
+msgid "Repeat while held"
+msgstr "按住时重复"
+
+msgid "Replaces “{action}”"
+msgstr "将替换“{action}”"
+
+msgid "Resolution"
+msgstr "分辨率"
+
+msgid "Resolution and refresh rate"
+msgstr "分辨率和刷新率"
+
+msgid "Restore the window's size"
+msgstr "还原窗口大小"
+
+msgid "Right half"
+msgstr "右半屏"
+
+msgid "Right: close"
+msgstr "右侧：关闭"
+
+msgid "Right: maximize, close"
+msgstr "右侧：最大化、关闭"
+
+msgid "Right: minimize, maximize, close"
+msgstr "右侧：最小化、最大化、关闭"
+
+msgid "Rotation"
+msgstr "旋转"
+
+msgid "Rounded corners"
+msgstr "圆角"
+
+msgid "Rule"
+msgstr "规则"
+
+msgid "Rules"
+msgstr "规则"
+
+msgid "Rules for the surfaces of desktop tools, matched by namespace."
+msgstr "桌面工具界面的规则，按命名空间匹配。"
+
+msgid "Run a command"
+msgstr "运行命令"
+
+msgid "Run {command}"
+msgstr "运行 {command}"
+
+msgid "Sandboxed apps, such as Flatpaks, can't capture directly: sharing and screenshots through the portal always show Pila's picker."
+msgstr "沙盒应用（如 Flatpak）无法直接捕获：通过门户共享和截图时总会显示 Pila 的选择器。"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Saved; Pila warns: {warning}"
+msgstr "已保存；Pila 警告：{warning}"
+
+msgid "Scale"
+msgstr "缩放"
+
+msgid "Screen capture"
+msgstr "屏幕捕获"
+
+msgid "Scroll button"
+msgstr "滚动按键"
+
+msgid "Scroll method"
+msgstr "滚动方式"
+
+msgid "Scroll speed"
+msgstr "滚动速度"
+
+msgid "Set a value of your own"
+msgstr "设置自定义值"
+
+msgid "Set in {file}"
+msgstr "在 {file} 中设置"
+
+msgid "Set in {file}; a change here overrides it"
+msgstr "在 {file} 中设置；在此更改将覆盖它"
+
+msgid "Shadow"
+msgstr "阴影"
+
+msgid "Shadows"
+msgstr "阴影"
+
+msgid "Shake magnification"
+msgstr "晃动放大倍数"
+
+msgid "Shake to find"
+msgstr "晃动以定位"
+
+msgid "Shortcut"
+msgstr "快捷键"
+
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgid "Show the desktop"
+msgstr "显示桌面"
+
+msgid "Show the shortcuts"
+msgstr "显示快捷键"
+
+msgid "Show while the screen is captured"
+msgstr "捕获屏幕时显示提示"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Size when opened"
+msgstr "打开时的大小"
+
+msgid "Slowness"
+msgstr "慢速倍数"
+
+msgid "Smoother games and video where the monitor can"
+msgstr "在显示器支持时让游戏和视频更流畅"
+
+msgid "Snap down: restore"
+msgstr "向下贴靠：还原"
+
+msgid "Snap left: halves, then quarters"
+msgstr "向左贴靠：先半屏，再四分之一"
+
+msgid "Snap preview"
+msgstr "贴靠预览"
+
+msgid "Snap right: halves, then quarters"
+msgstr "向右贴靠：先半屏，再四分之一"
+
+msgid "Snap up: maximize"
+msgstr "向上贴靠：最大化"
+
+msgid "Space"
+msgstr "空格"
+
+msgid "Standard"
+msgstr "标准"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Super"
+msgstr "Super"
+
+msgid "Super (Alt in a nested Pila)"
+msgstr "Super（嵌套运行的 Pila 中为 Alt）"
+
+msgid "Switch windows"
+msgstr "切换窗口"
+
+msgid "Switch windows, backwards"
+msgstr "反向切换窗口"
+
+msgid "Tag"
+msgstr "标签"
+
+msgid "Tag: {tag}"
+msgstr "标签：{tag}"
+
+msgid "Take out"
+msgstr "移除"
+
+msgid "Take the keys back from a window"
+msgstr "从窗口收回按键"
+
+msgid "Tap to click"
+msgstr "轻触点击"
+
+msgid "The app id of the windows it's for: pick an open window, or write it."
+msgstr "规则适用窗口的应用 ID：选择一个已打开的窗口，或直接输入。"
+
+msgid "The config file can't be read"
+msgstr "无法读取配置文件"
+
+msgid "The device's default"
+msgstr "设备默认值"
+
+msgid "The first is in use when Pila starts. A key to switch between them is among the options below."
+msgstr "Pila 启动时使用第一个。下方选项中可设置切换布局的按键。"
+
+msgid "The layout's own"
+msgstr "布局自带"
+
+msgid "The list of keyboard layouts can't be read"
+msgstr "无法读取键盘布局列表"
+
+msgid "The namespace of the tool's surfaces (scripts/layer-namespaces lists them)."
+msgstr "该工具界面的命名空间（可用 scripts/layer-namespaces 列出）。"
+
+msgid "The system's"
+msgstr "系统默认"
+
+msgid "The system's default layout is in use"
+msgstr "正在使用系统默认布局"
+
+msgid "The window's menu"
+msgstr "窗口菜单"
+
+msgid "The workspace shown before"
+msgstr "之前显示的工作区"
+
+msgid "Theme"
+msgstr "主题"
+
+msgid "They go back in {seconds} s unless kept."
+msgstr "如不保留，将在 {seconds} 秒后恢复。"
+
+msgid "Title"
+msgstr "标题"
+
+msgid "Title and buttons"
+msgstr "标题和按钮"
+
+msgid "Title and buttons, inactive window"
+msgstr "标题和按钮（非活动窗口）"
+
+msgid "Title bar"
+msgstr "标题栏"
+
+msgid "Title bar buttons"
+msgstr "标题栏按钮"
+
+msgid "Title bar, inactive window"
+msgstr "标题栏（非活动窗口）"
+
+msgid "Title bar, window asking for attention"
+msgstr "标题栏（请求关注的窗口）"
+
+msgid "Title: {title}"
+msgstr "标题：{title}"
+
+msgid "Top"
+msgstr "顶部"
+
+msgid "Top center"
+msgstr "顶部居中"
+
+msgid "Top half"
+msgstr "上半屏"
+
+msgid "Top left"
+msgstr "左上"
+
+msgid "Top left quarter"
+msgstr "左上四分之一"
+
+msgid "Top right"
+msgstr "右上"
+
+msgid "Top right quarter"
+msgstr "右上四分之一"
+
+msgid "Touchpad"
+msgstr "触摸板"
+
+msgid "Touchpad swipes"
+msgstr "触摸板滑动手势"
+
+msgid "Trackpoint"
+msgstr "指点杆"
+
+msgid "Tray icon while the screen is captured"
+msgstr "捕获屏幕时显示托盘图标"
+
+msgid "Try again"
+msgstr "重试"
+
+msgid "Turn back on"
+msgstr "重新启用"
+
+msgid "Turn the monitors off"
+msgstr "关闭显示器"
+
+msgid "Turn the monitors on"
+msgstr "打开显示器"
+
+msgid "Turned left"
+msgstr "向左旋转"
+
+msgid "Turned off"
+msgstr "已停用"
+
+msgid "Turned right"
+msgstr "向右旋转"
+
+msgid "Two finger"
+msgstr "双指"
+
+msgid "Typing"
+msgstr "输入"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Upside down"
+msgstr "上下颠倒"
+
+msgid "Variable refresh rate"
+msgstr "可变刷新率"
+
+msgid "Variants"
+msgstr "变体"
+
+msgid "Volume down"
+msgstr "降低音量"
+
+msgid "Volume up"
+msgstr "提高音量"
+
+msgid "What a program may do without asking, by its executable's full path."
+msgstr "程序无需询问即可执行的操作，按其可执行文件的完整路径指定。"
+
+msgid "What it applies to"
+msgstr "适用对象"
+
+msgid "What it does"
+msgstr "作用"
+
+msgid "Wheel ←"
+msgstr "滚轮 ←"
+
+msgid "Wheel ↑"
+msgstr "滚轮 ↑"
+
+msgid "Wheel →"
+msgstr "滚轮 →"
+
+msgid "Wheel ↓"
+msgstr "滚轮 ↓"
+
+msgid "Where games and Wine open; the leftmost monitor when none is chosen"
+msgstr "游戏和 Wine 打开的位置；未选择时为最左侧的显示器"
+
+msgid "Window closes"
+msgstr "窗口关闭"
+
+msgid "Window opens"
+msgstr "窗口打开"
+
+msgid "Window rule"
+msgstr "窗口规则"
+
+msgid "Window rules"
+msgstr "窗口规则"
+
+msgid "Windows"
+msgstr "窗口"
+
+msgid "Workspace switch"
+msgstr "切换工作区"
+
+msgid "Workspace {n}"
+msgstr "工作区 {n}"
+
+msgid "Workspaces"
+msgstr "工作区"
+
+msgid "Workspaces and monitors"
+msgstr "工作区和显示器"
+
+msgid "down"
+msgstr "向下"
+
+msgid "left"
+msgstr "向左"
+
+msgid "right"
+msgstr "向右"
+
+msgid "up"
+msgstr "向上"
+
+msgid "{fingers} fingers {direction}"
+msgstr "{fingers} 指{direction}"
+
+msgid "{hz} Hz"
+msgstr "{hz} Hz"
+
+msgid "{key} (tap)"
+msgstr "{key}（轻按）"
+
+msgid "{why}\n\nFix it in a text editor, then try again."
+msgstr "{why}\n\n请在文本编辑器中修正，然后重试。"

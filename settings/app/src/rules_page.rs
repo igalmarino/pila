@@ -18,7 +18,7 @@ use toml_edit::Value;
 
 use crate::{
     displays_page,
-    i18n::{tr, tr_with},
+    i18n::{tr, tr_later, tr_with},
     rows::{self, combo_row},
     store::Store,
 };
@@ -38,20 +38,22 @@ struct Kind {
 const WINDOWS: Kind = Kind {
     table: &schema::WINDOW_RULE,
     matchers: &["app-id", "title", "tag"],
-    title: "Window rules",
-    description: "For the windows an app id, title or tag matches (* stands for anything). \
+    title: tr_later("Window rules"),
+    description: tr_later(
+        "For the windows an app id, title or tag matches (* stands for anything). \
                   A later rule overrides an earlier one.",
-    add: "Add a window rule",
-    everything: "Every window",
+    ),
+    add: tr_later("Add a window rule"),
+    everything: tr_later("Every window"),
 };
 
 const LAYERS: Kind = Kind {
     table: &schema::LAYER_RULE,
     matchers: &["namespace"],
-    title: "Bars, launchers and notifications",
-    description: "Rules for the surfaces of desktop tools, matched by namespace.",
-    add: "Add a rule for a desktop tool",
-    everything: "Every bar, launcher and notification",
+    title: tr_later("Bars, launchers and notifications"),
+    description: tr_later("Rules for the surfaces of desktop tools, matched by namespace."),
+    add: tr_later("Add a rule for a desktop tool"),
+    everything: tr_later("Every bar, launcher and notification"),
 };
 
 struct View {
@@ -288,9 +290,9 @@ impl View {
         let path = |key: &str| vec![name.to_string(), place.clone(), key.to_string()];
         let dialog = adw::Dialog::new();
         dialog.set_title(&tr(if name == schema::WINDOW_RULE.name {
-            "Window rule"
+            tr_later("Window rule")
         } else {
-            "Rule"
+            tr_later("Rule")
         }));
         dialog.set_content_width(560);
         dialog.set_content_height(640);
@@ -497,9 +499,9 @@ impl View {
 /// What a program may do, as the list says it.
 fn access_label(access: &str) -> String {
     tr(match access {
-        "allow" => "Allow",
-        "deny" => "Refuse",
-        _ => "Ask",
+        "allow" => tr_later("Allow"),
+        "deny" => tr_later("Refuse"),
+        _ => tr_later("Ask"),
     })
 }
 

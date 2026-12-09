@@ -22,7 +22,7 @@ use pila_settings_model::{
 use toml_edit::Value;
 
 use crate::{
-    i18n::{tr, tr_with},
+    i18n::{tr, tr_later, tr_with},
     store::Store,
 };
 
@@ -249,13 +249,17 @@ fn editor(store: &Rc<Store>, path: &[&str], key: &'static Key) -> Editor {
 
 /// A word of the config as a label: "top-left" is "Top left".
 pub fn word_label(word: &str) -> String {
+    tr(&word_text(word))
+}
+
+/// `word_label` in English, the text translated.
+pub fn word_text(word: &str) -> String {
     let spaced = word.replace('-', " ");
     let mut chars = spaced.chars();
-    let label = match chars.next() {
+    match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
-    };
-    tr(&label)
+    }
 }
 
 /// A row choosing one of `labels`; a long list can be searched.
@@ -443,19 +447,19 @@ fn button_layouts(store: &Store, path: &[&str]) -> Vec<(Value, String)> {
     let mut layouts: Vec<(Value, String)> = [
         (
             ":minimize,maximize,close",
-            "Right: minimize, maximize, close",
+            tr_later("Right: minimize, maximize, close"),
         ),
-        (":maximize,close", "Right: maximize, close"),
-        (":close", "Right: close"),
+        (":maximize,close", tr_later("Right: maximize, close")),
+        (":close", tr_later("Right: close")),
         (
             "close,maximize,minimize:",
-            "Left: close, maximize, minimize",
+            tr_later("Left: close, maximize, minimize"),
         ),
         (
             "close,minimize,maximize:",
-            "Left: close, minimize, maximize",
+            tr_later("Left: close, minimize, maximize"),
         ),
-        ("close:", "Left: close"),
+        ("close:", tr_later("Left: close")),
     ]
     .into_iter()
     .map(|(word, label)| (Value::from(word), tr(label)))

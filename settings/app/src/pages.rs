@@ -6,7 +6,10 @@ use adw::prelude::*;
 use pila_settings_model::schema::{self, Table};
 
 use crate::{
-    displays_page, i18n::tr, keyboard_page, rows, rules_page, shortcuts_page, store::Store,
+    displays_page,
+    i18n::{tr, tr_later},
+    keyboard_page, rows, rules_page, shortcuts_page,
+    store::Store,
 };
 
 /// A page of the window: its name in the sidebar, its icon and how it's
@@ -22,31 +25,31 @@ pub struct Page {
 pub const PAGES: &[Page] = &[
     Page {
         id: "looks",
-        title: "Looks",
+        title: tr_later("Looks"),
         icon: "applications-graphics-symbolic",
         build: looks,
     },
     Page {
         id: "input",
-        title: "Keyboard and mouse",
+        title: tr_later("Keyboard and mouse"),
         icon: "input-keyboard-symbolic",
         build: input,
     },
     Page {
         id: "displays",
-        title: "Displays",
+        title: tr_later("Displays"),
         icon: "video-display-symbolic",
         build: displays_page::page,
     },
     Page {
         id: "shortcuts",
-        title: "Shortcuts",
+        title: tr_later("Shortcuts"),
         icon: "preferences-desktop-keyboard-shortcuts-symbolic",
         build: shortcuts_page::page,
     },
     Page {
         id: "rules",
-        title: "Rules",
+        title: tr_later("Rules"),
         icon: "view-list-symbolic",
         build: rules_page::page,
     },
@@ -74,7 +77,7 @@ fn looks(store: &Rc<Store>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.add(&group(
         store,
-        "Windows",
+        tr_later("Windows"),
         &schema::TOP,
         &[
             "workspaces",
@@ -84,11 +87,11 @@ fn looks(store: &Rc<Store>) -> adw::PreferencesPage {
             "button-layout",
         ],
     ));
-    page.add(&whole(store, "Colors", &schema::COLORS));
-    page.add(&whole(store, "Shadows", &schema::SHADOW));
-    page.add(&whole(store, "Animations", &schema::ANIMATIONS));
-    page.add(&whole(store, "Pointer", &schema::CURSOR));
-    page.add(&whole(store, "Overview", &schema::OVERVIEW));
+    page.add(&whole(store, tr_later("Colors"), &schema::COLORS));
+    page.add(&whole(store, tr_later("Shadows"), &schema::SHADOW));
+    page.add(&whole(store, tr_later("Animations"), &schema::ANIMATIONS));
+    page.add(&whole(store, tr_later("Pointer"), &schema::CURSOR));
+    page.add(&whole(store, tr_later("Overview"), &schema::OVERVIEW));
     page
 }
 
@@ -98,13 +101,13 @@ fn input(store: &Rc<Store>) -> adw::PreferencesPage {
     page.add(&keyboard_page::options_group(store));
     page.add(&group(
         store,
-        "Typing",
+        tr_later("Typing"),
         &schema::KEYBOARD,
         &["repeat-delay", "repeat-rate", "numlock"],
     ));
     let touchpad = group(
         store,
-        "Touchpad",
+        tr_later("Touchpad"),
         &schema::TOUCHPAD,
         &[
             "tap",
@@ -135,11 +138,21 @@ fn input(store: &Rc<Store>) -> adw::PreferencesPage {
         "middle-emulation",
         "left-handed",
     ];
-    let mouse = group(store, "Mouse and trackball", &schema::MOUSE, &pointer);
+    let mouse = group(
+        store,
+        tr_later("Mouse and trackball"),
+        &schema::MOUSE,
+        &pointer,
+    );
     if let Some(key) = schema::INPUT.key("wheel-binding-cooldown") {
         mouse.add(&rows::key_row(store, &schema::INPUT, key));
     }
     page.add(&mouse);
-    page.add(&group(store, "Trackpoint", &schema::TRACKPOINT, &pointer));
+    page.add(&group(
+        store,
+        tr_later("Trackpoint"),
+        &schema::TRACKPOINT,
+        &pointer,
+    ));
     page
 }

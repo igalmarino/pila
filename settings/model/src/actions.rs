@@ -202,6 +202,14 @@ pub fn normal(action: &str) -> String {
         .map_or(words, |(_, name)| name.to_string())
 }
 
+/// The sentences `describe` fills in, for the app's translations.
+pub const TEMPLATES: &[&str] = &[RUN, WORKSPACE, MOVE_TO, MOVE_FOLLOW, LAYOUT];
+const RUN: &str = "Run {command}";
+const WORKSPACE: &str = "Workspace {n}";
+const MOVE_TO: &str = "Move the window to workspace {n}";
+const MOVE_FOLLOW: &str = "Move the window to workspace {n} and go along";
+const LAYOUT: &str = "Keyboard layout {n}";
+
 /// What `action` does: an English sentence and the values to put in it
 /// (`{n}`, `{command}`). `None` for one the app doesn't know (Pila's
 /// check will say what's wrong with it).
@@ -213,17 +221,11 @@ pub fn describe(action: &str) -> Option<(&'static str, Vec<(&'static str, String
     let (name, argument) = action.split_once(' ')?;
     let words: Vec<&str> = argument.split(' ').collect();
     match (name, words.as_slice()) {
-        ("spawn", _) => Some(("Run {command}", vec![("command", argument.to_string())])),
-        ("workspace", [n]) => Some(("Workspace {n}", vec![("n", n.to_string())])),
-        ("move-to-workspace", [n]) => Some((
-            "Move the window to workspace {n}",
-            vec![("n", n.to_string())],
-        )),
-        ("move-to-workspace", [n, "follow"]) => Some((
-            "Move the window to workspace {n} and go along",
-            vec![("n", n.to_string())],
-        )),
-        ("switch-layout", [n]) => Some(("Keyboard layout {n}", vec![("n", n.to_string())])),
+        ("spawn", _) => Some((RUN, vec![("command", argument.to_string())])),
+        ("workspace", [n]) => Some((WORKSPACE, vec![("n", n.to_string())])),
+        ("move-to-workspace", [n]) => Some((MOVE_TO, vec![("n", n.to_string())])),
+        ("move-to-workspace", [n, "follow"]) => Some((MOVE_FOLLOW, vec![("n", n.to_string())])),
+        ("switch-layout", [n]) => Some((LAYOUT, vec![("n", n.to_string())])),
         _ => None,
     }
 }

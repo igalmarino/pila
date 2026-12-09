@@ -12,7 +12,11 @@ use pila_settings_model::{
 };
 use toml_edit::Value;
 
-use crate::{i18n::tr, rows::combo_row, store::Store};
+use crate::{
+    i18n::{tr, tr_later},
+    rows::combo_row,
+    store::Store,
+};
 
 thread_local! {
     /// The registry, read once (evdev.xml is a large file).
@@ -181,9 +185,9 @@ fn layout_row(
         row.add_suffix(&button);
         button
     };
-    let up = button("go-up-symbolic", "First, for Pila's start");
+    let up = button("go-up-symbolic", tr_later("First, for Pila's start"));
     up.set_sensitive(index > 0);
-    let remove = button("list-remove-symbolic", "Take out");
+    let remove = button("list-remove-symbolic", tr_later("Take out"));
     {
         let (store, layouts, refill) = (store.clone(), layouts.to_vec(), refill.clone());
         up.connect_clicked(move |_| {
