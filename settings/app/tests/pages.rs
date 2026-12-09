@@ -949,6 +949,32 @@ fn answer(root: &gtk::Widget, keep: bool) {
     no_dialog(root);
 }
 
+/// A change kept, then another at once: the new question counts down from
+/// the start once a second, not also on the first one's clock.
+fn displays_countdown_after_a_quick_second_change() {
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    let desk = monitor(&root, "27GL850");
+    pick(&row(&desk, "Scale"), "150%");
+    page.wait_file("the desk's scale", |d| output_says(d, DESK, "scale", "1.5"));
+    answer(&root, true);
+    let desk = monitor(&root, "27GL850");
+    pick(&row(&desk, "Scale"), "200%");
+    let started = Instant::now();
+    let ask: adw::AlertDialog = dialog(&root);
+    while started.elapsed() < Duration::from_millis(3500) {
+        iterate();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let body = ask.body();
+    let left: u32 = body
+        .split_whitespace()
+        .find_map(|w| w.parse().ok())
+        .unwrap_or_else(|| panic!("no seconds in {body:?}"));
+    assert!(left >= 11, "{left} s left after 3.5 s: {body:?}");
+    answer(&root, true);
+}
+
 /// A scale and a mode kept: written in the monitor's own section, by make,
 /// model and serial.
 fn displays_kept() {
@@ -2068,6 +2094,10 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "displays_countdown_after_a_quick_second_change",
+        displays_countdown_after_a_quick_second_change,
+    ),
     (
         "rows_include_name_shown_as_written",
         rows_include_name_shown_as_written,

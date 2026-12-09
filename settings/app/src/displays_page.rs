@@ -296,9 +296,11 @@ impl View {
                     return;
                 };
                 let mut pending = view.pending.borrow_mut();
-                let Some(dialog) = pending.dialog.clone() else {
+                // This question's countdown alone: one answered within the
+                // second, and asked again, has a countdown of its own.
+                if pending.dialog.as_ref() != Some(&dialog) {
                     return;
-                };
+                }
                 pending.left = pending.left.saturating_sub(1);
                 let left = pending.left;
                 drop(pending);
