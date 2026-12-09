@@ -1050,7 +1050,296 @@ fn search_nothing_found() {
     until("the pages' list again", || shows_pages(&shown));
 }
 
+// The shortcuts page.
+
+/// The keycaps shown under `widget`.
+fn keycaps(widget: &gtk::Widget) -> Vec<String> {
+    all::<gtk::Label>(widget)
+        .iter()
+        .filter(|l| l.has_css_class("keycap") && l.is_mapped())
+        .map(|l| l.label().to_string())
+        .collect()
+}
+
+/// The shortcut row titled `title` with the keycaps `caps` (rows of the
+/// same action differ by their keys).
+fn binding(root: &gtk::Widget, title: &str, caps: &[&str]) -> adw::ActionRow {
+    let started = Instant::now();
+    loop {
+        iterate();
+        let found: Vec<adw::ActionRow> = all::<adw::ActionRow>(root)
+            .into_iter()
+            .filter(|r| r.is_mapped() && r.title() == title && keycaps(r.upcast_ref()) == caps)
+            .collect();
+        match found.len() {
+            1 => return found.into_iter().next().unwrap(),
+            0 if started.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(5)),
+            n => {
+                let rows: Vec<(String, Vec<String>)> = all::<adw::ActionRow>(root)
+                    .iter()
+                    .filter(|r| r.is_mapped())
+                    .map(|r| (r.title().to_string(), keycaps(r.upcast_ref())))
+                    .collect();
+                panic!("{n} rows {title:?} {caps:?}; the rows: {rows:?}")
+            }
+        }
+    }
+}
+
+/// No shortcut row titled `title` with the keycaps `caps`.
+fn no_binding(root: &gtk::Widget, title: &str, caps: &[&str]) {
+    until(&format!("no row {title:?} {caps:?}"), || {
+        !all::<adw::ActionRow>(root)
+            .iter()
+            .any(|r| r.is_mapped() && r.title() == title && keycaps(r.upcast_ref()) == caps)
+    });
+}
+
+/// A key pressed and released in `dialog` with `held` down: what its key
+/// controller gets (keycode 0: the key is taken as it comes, whatever the
+/// keymap).
+fn key(dialog: &adw::Dialog, keyval: gtk::gdk::Key, held: gtk::gdk::ModifierType) {
+    let controllers = dialog.observe_controllers();
+    let keys = (0..controllers.n_items())
+        .find_map(|i| {
+            controllers
+                .item(i)
+                .and_downcast::<gtk::EventControllerKey>()
+        })
+        .expect("the dialog's key controller");
+    let _: bool = keys.emit_by_name("key-pressed", &[&keyval, &0u32, &held]);
+    keys.emit_by_name::<()>("key-released", &[&keyval, &0u32, &held]);
+    iterate();
+}
+
+/// The switch row titled `title` under `root`, turned to `on`.
+fn turn(root: &gtk::Widget, title: &str, on: bool) {
+    let switch: adw::SwitchRow = row(root, title);
+    switch.set_active(on);
+    iterate();
+}
+
+/// A default's keys changed: the new keys do what it did, the old ones
+/// nothing (a default, `"none"`), and the page lists it so.
+fn shortcuts_change_keys() {
+    use gtk::gdk::{Key, ModifierType};
+    let page = Shown::page("shortcuts", "");
+    let root = page.root();
+    binding(&root, "Open a terminal", &["Super", "Enter"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    assert_eq!(edit.title(), "Shortcut");
+    press(edit.upcast_ref(), "Change");
+    key(&edit, Key::F6, ModifierType::SUPER_MASK);
+    let keys: adw::ActionRow = row(edit.upcast_ref(), "Keys");
+    assert_eq!(keycaps(keys.upcast_ref()), ["Super", "F6"]);
+    // Keys another shortcut has: it says which it replaces.
+    press(edit.upcast_ref(), "Change");
+    assert_eq!(
+        keys.subtitle().as_deref(),
+        Some("Press the keys; Esc to cancel")
+    );
+    assert!(
+        !find_button(edit.upcast_ref(), "Save").is_sensitive(),
+        "while listening"
+    );
+    key(&edit, Key::d, ModifierType::SUPER_MASK);
+    assert_eq!(
+        keys.subtitle().as_deref(),
+        Some("Replaces \u{201c}Open the launcher\u{201d}")
+    );
+    press(edit.upcast_ref(), "Change");
+    key(&edit, Key::F6, ModifierType::SUPER_MASK);
+    press(edit.upcast_ref(), "Save");
+    page.wait_file("Mod+F6 opening a terminal, Mod+Return nothing", |d| {
+        says(d, &["bindings", "Mod+F6"], "\"terminal\"")
+            && says(d, &["bindings", "Mod+Return"], "\"none\"")
+    });
+    no_dialog(&root);
+    binding(&root, "Open a terminal", &["Super", "F6"]);
+    // The old keys, taken out, are listed as turned off.
+    let off = group(&root, "Turned off");
+    binding(&off, "Open a terminal", &["Super", "Enter"]);
+}
+
+/// A new shortcut running a command: keys pressed at once (it listens as it
+/// opens), the command typed, on the lock screen too; Save waits for both.
+/// Then the shortcut removed.
+fn shortcuts_add_command() {
+    use gtk::gdk::{Key, ModifierType};
+    let page = Shown::page("shortcuts", "# Mine.\n");
+    let root = page.root();
+    press(&group(&root, "Apps and commands"), "Add a shortcut");
+    let add: adw::Dialog = dialog(&root);
+    assert_eq!(add.title(), "New shortcut");
+    key(
+        &add,
+        Key::F7,
+        ModifierType::SUPER_MASK | ModifierType::CONTROL_MASK,
+    );
+    assert!(
+        !find_button(add.upcast_ref(), "Save").is_sensitive(),
+        "no command yet"
+    );
+    type_in(add.upcast_ref(), "Command", "foot --server");
+    turn(add.upcast_ref(), "On the lock screen too", true);
+    press(add.upcast_ref(), "Save");
+    page.wait_file("the command, on the lock screen too", |d| {
+        says(
+            d,
+            &["bindings", "Mod+Ctrl+F7", "action"],
+            "\"spawn foot --server\"",
+        ) && says(d, &["bindings", "Mod+Ctrl+F7", "allow-when-locked"], "true")
+            && lacks(d, &["bindings", "Mod+Ctrl+F7", "repeat"])
+    });
+    assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
+
+    let title = "Run foot --server";
+    binding(&root, title, &["Super", "Ctrl", "F7"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    press(edit.upcast_ref(), "Remove the shortcut");
+    page.wait_file("the shortcut gone", |d| {
+        lacks(d, &["bindings", "Mod+Ctrl+F7"])
+    });
+    no_binding(&root, title, &["Super", "Ctrl", "F7"]);
+}
+
+/// "Repeat while held", for keys (a tap has none): written with the action,
+/// and taken out again when turned off, back to the plain default.
+fn shortcuts_repeat_while_held() {
+    let page = Shown::page("shortcuts", "");
+    let root = page.root();
+    binding(&root, "Minimize", &["Super", "N"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    turn(edit.upcast_ref(), "Repeat while held", true);
+    press(edit.upcast_ref(), "Save");
+    page.wait_file("repeating", |d| {
+        says(d, &["bindings", "Mod+N", "action"], "\"minimize\"")
+            && says(d, &["bindings", "Mod+N", "repeat"], "true")
+    });
+    binding(&root, "Minimize", &["Super", "N"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    turn(edit.upcast_ref(), "Repeat while held", false);
+    press(edit.upcast_ref(), "Save");
+    page.wait_file("the default again: no line", |d| {
+        lacks(d, &["bindings", "Mod+N"])
+    });
+
+    // A tap repeats nothing: no such row.
+    binding(&root, "Open the launcher", &["Super (tap)"]).emit_activate();
+    let tap: adw::Dialog = dialog(&root);
+    let repeat: adw::SwitchRow = all::<adw::SwitchRow>(tap.upcast_ref())
+        .into_iter()
+        .find(|r| r.title() == "Repeat while held")
+        .unwrap();
+    assert!(!repeat.is_visible());
+    press(tap.upcast_ref(), "Cancel");
+    no_dialog(&root);
+}
+
+/// A modifier pressed and let go alone is a tap: `Alt`; Shift alone is
+/// nothing, and a key pressed with a modifier held is a combo.
+fn shortcuts_tap_modifier() {
+    use gtk::gdk::{Key, ModifierType};
+    let page = Shown::page("shortcuts", "");
+    let root = page.root();
+    press(&group(&root, "Apps and commands"), "Add a shortcut");
+    let add: adw::Dialog = dialog(&root);
+    let keys: adw::ActionRow = row(add.upcast_ref(), "Keys");
+    key(&add, Key::Shift_L, ModifierType::empty());
+    assert!(keycaps(keys.upcast_ref()).is_empty(), "Shift alone");
+    key(&add, Key::Alt_L, ModifierType::empty());
+    assert_eq!(keycaps(keys.upcast_ref()), ["Alt (tap)"]);
+    type_in(add.upcast_ref(), "Command", "fuzzel");
+    press(add.upcast_ref(), "Save");
+    page.wait_file("Alt tapped", |d| {
+        says(d, &["bindings", "Alt"], "\"spawn fuzzel\"")
+    });
+}
+
+/// Esc while it listens keeps the keys it had; Cancel writes nothing.
+fn shortcuts_escape_keeps_keys() {
+    use gtk::gdk::{Key, ModifierType};
+    let page = Shown::page("shortcuts", "# Mine.\n");
+    let root = page.root();
+    binding(&root, "Maximize or restore", &["Super", "M"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    let keys: adw::ActionRow = row(edit.upcast_ref(), "Keys");
+    press(edit.upcast_ref(), "Change");
+    key(&edit, Key::Escape, ModifierType::empty());
+    assert_eq!(keycaps(keys.upcast_ref()), ["Super", "M"]);
+    assert!(find_button(edit.upcast_ref(), "Save").is_sensitive());
+    // Not listening: keys pressed now aren't taken.
+    key(&edit, Key::F8, ModifierType::SUPER_MASK);
+    assert_eq!(keycaps(keys.upcast_ref()), ["Super", "M"]);
+    pick(&row(edit.upcast_ref(), "Does"), "Minimize");
+    press(edit.upcast_ref(), "Cancel");
+    no_dialog(&root);
+    iterate();
+    assert_eq!(page.text(), "# Mine.\n");
+}
+
+/// A default the file takes out is listed as turned off, and turned back
+/// on its line goes; a default bound to something else, set back to what
+/// it did, loses its line too.
+fn shortcuts_turned_off_and_back() {
+    let page = Shown::page(
+        "shortcuts",
+        "[bindings]\n\"Mod+H\" = \"none\"\n\"Mod+C\" = \"minimize\"\n",
+    );
+    let root = page.root();
+    let off = group(&root, "Turned off");
+    binding(&off, "Show the desktop", &["Super", "H"]);
+    press(&off, "Turn back on");
+    page.wait_file("Mod+H back", |d| lacks(d, &["bindings", "Mod+H"]));
+    binding(&root, "Show the desktop", &["Super", "H"]);
+
+    binding(&root, "Minimize", &["Super", "C"]).emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    pick(&row(edit.upcast_ref(), "Does"), "Center the window");
+    press(edit.upcast_ref(), "Save");
+    page.wait_file("Mod+C its default again", |d| {
+        lacks(d, &["bindings", "Mod+C"])
+    });
+}
+
+/// The touchpad's swipes: an action picked is written to `[gestures]`;
+/// "Nothing" for a default writes `"none"`; the default picked again
+/// takes the line out.
+fn shortcuts_swipes() {
+    let page = Shown::page("shortcuts", "");
+    let root = page.root();
+    let swipes = group(&root, "Touchpad swipes");
+    let five: adw::ComboRow = row(&swipes, "5 fingers up");
+    assert_eq!(shown(&five), "Nothing");
+    pick(&five, "Open a terminal");
+    page.wait_file("5 up opens a terminal", |d| {
+        says(d, &["gestures", "swipe-5-up"], "\"terminal\"")
+    });
+    let swipes = group(&root, "Touchpad swipes");
+    let three: adw::ComboRow = row(&swipes, "3 fingers up");
+    pick(&three, "Nothing");
+    page.wait_file("3 up does nothing", |d| {
+        says(d, &["gestures", "swipe-3-up"], "\"none\"")
+    });
+    let swipes = group(&root, "Touchpad swipes");
+    let three: adw::ComboRow = row(&swipes, "3 fingers up");
+    pick(&three, "Maximize or restore");
+    page.wait_file("3 up its default again", |d| {
+        lacks(d, &["gestures", "swipe-3-up"])
+    });
+}
+
 const CASES: &[(&str, fn())] = &[
+    ("shortcuts_change_keys", shortcuts_change_keys),
+    ("shortcuts_add_command", shortcuts_add_command),
+    ("shortcuts_repeat_while_held", shortcuts_repeat_while_held),
+    ("shortcuts_tap_modifier", shortcuts_tap_modifier),
+    ("shortcuts_escape_keeps_keys", shortcuts_escape_keeps_keys),
+    (
+        "shortcuts_turned_off_and_back",
+        shortcuts_turned_off_and_back,
+    ),
+    ("shortcuts_swipes", shortcuts_swipes),
     ("search_finds_a_row", search_finds_a_row),
     ("search_every_page", search_every_page),
     ("search_nothing_found", search_nothing_found),

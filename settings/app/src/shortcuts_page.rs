@@ -889,5 +889,50 @@ mod tests {
         assert_eq!(caps("XF86AudioRaiseVolume", "super"), ["Volume up"]);
         assert_eq!(caps("XF86Calculator", "super"), ["Calculator"]);
         assert_eq!(caps("Mod+Page_Down", "super"), ["Super", "Page Down"]);
+        // Every name a file may give a modifier, in one order.
+        assert_eq!(
+            caps("Shift+Logo+Control+a", "alt"),
+            ["Super", "Ctrl", "Shift", "A"]
+        );
+        assert_eq!(caps("Win+Up", "alt"), ["Super", "↑"]);
+        assert_eq!(caps("Mod+Shift", "super"), ["Super", "Shift"]);
+        assert_eq!(caps("Ctrl", "super"), ["Ctrl (tap)"]);
+        assert_eq!(caps("", "super"), [""]);
+        for (wheel, arrow) in [
+            ("WheelScrollUp", "Wheel ↑"),
+            ("WheelScrollLeft", "Wheel ←"),
+            ("WheelScrollRight", "Wheel →"),
+        ] {
+            assert_eq!(caps(&format!("Mod+{wheel}"), "super"), ["Super", arrow]);
+        }
+        assert_eq!(caps("Mod+Return", "super"), ["Super", "Enter"]);
+        assert_eq!(caps("Mod+space", "super"), ["Super", "Space"]);
+    }
+
+    #[test]
+    fn every_modifier_key_has_its_name_and_others_none() {
+        use gdk::Key;
+        for (key, name) in [
+            (Key::Super_R, "super"),
+            (Key::Meta_L, "super"),
+            (Key::Hyper_R, "super"),
+            (Key::Control_R, "ctrl"),
+            (Key::ISO_Level3_Shift, "alt"),
+            (Key::Alt_R, "alt"),
+            (Key::Shift_R, "shift"),
+        ] {
+            assert_eq!(modifier_name(key), Some(name), "{key:?}");
+        }
+        assert_eq!(modifier_name(Key::a), None);
+        assert_eq!(modifier_name(Key::Caps_Lock), None);
+    }
+
+    /// An action the app has no words for is shown as the file writes it.
+    #[test]
+    fn an_action_it_doesnt_know_reads_as_written() {
+        assert_eq!(describe("no-such-action"), "no-such-action");
+        assert_eq!(describe("workspace 1 2"), "workspace 1 2");
+        assert_eq!(describe("spawn foot"), "Run foot");
+        assert_eq!(describe("workspace 3"), "Workspace 3");
     }
 }
