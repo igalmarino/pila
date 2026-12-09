@@ -185,7 +185,7 @@ where there's systemd, the user units). It builds `pila-settings` (`settings/`) 
 and libadwaita's development files are, and installs `settings_files` once it's built (a staged
 install for `pila`'s package is made before it's built: `packages.yml`). `scripts/uninstall` removes those files. Both scripts source
 `scripts/install-paths` (`PREFIX`, `BINDIR`, `DATADIR`, `SYSCONFDIR`, `SYSTEMDUSERUNITDIR`,
-`DESTDIR`, and the `install_files` and `removed_files` lists).
+`DESTDIR`, and the `install_files`, `settings_files` and `removed_files` lists).
 
 # scripts/report
 

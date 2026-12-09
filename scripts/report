@@ -7,7 +7,7 @@
 #
 #   scripts/report [file]       (default: pila-report.txt here)
 #
-# Installed as pila-report (scripts/install, or the AUR package).
+# Installed as pila-report (scripts/install and the packages).
 set -uo pipefail
 
 # How much of the log goes in.

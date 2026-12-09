@@ -62,11 +62,11 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 
 - CI (`.github/workflows/ci.yml`, every push to `main` and every PR) runs `cargo fmt --check`,
   then clippy, a release build and the tests (`cargo nextest`, in two halves on two runners;
-  `cargo test` locally runs the same) with `--locked` (a `Cargo.lock` or `fuzz/Cargo.lock`
-  out of date fails there, not locally), does a staged install, builds the AUR package, runs
+  `cargo test` locally runs the same), the same for `settings/`, with `--locked` (a stale
+  `Cargo.lock`, `fuzz/`'s or `settings/`'s, fails there, not locally), does a staged install, builds the AUR package, runs
   `scripts/apps` and `shellcheck --severity=warning --external-sources` on the scripts (and
   parses the Python ones): run that after editing one. The other workflows are in
-  `.github/workflows/` (fuzz, compat weekly; vkms weekly and on `src/udev/` changes; the package ones in the `release` skill);
+  `.github/workflows/` (fuzz weekly; compat weekly and on dependency or packaging changes; vkms weekly and on `src/udev/` changes; the package ones in the `release` skill);
   `aur.yml` publishes only once approved: a release's `pkgver` commit by Claude, any other
   change by the user.
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)
@@ -102,7 +102,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   `pila-check.log`) is for you: run it before asking the user to check anything; the user
   runs plain `scripts/check` from a TTY (log in `pila-tty.log`) for bare metal. What it
   checks and when a feature adds a scenario: `scripts/CLAUDE.md`.
-- Real apps: `scripts/apps [gtk4|foot|kitty|weston-terminal|xterm|switcher|overview ...]` drags, clicks,
+- Real apps: `scripts/apps [APP ...]` drags, clicks,
   maximizes and snaps real apps' windows with real input on a sealed headless Pila and checks
   they follow the pointer and leave no grab; `fcitx5-foot` and `fcitx5-gtk4` type Chinese
   through fcitx5 into a terminal and a GTK text field (`scripts/CLAUDE.md`): after changing
@@ -200,7 +200,7 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
     - the cursor hidden after `[cursor] hide-after-inactive-ms` without pointer input
       (`cursor_hide.rs`);
     - delays that pace no frame: the bell's flash, the switcher's and the hot corner's, a
-      binding's key repeat, a failed frame's retry (`udev/recovery.rs`).
+      binding's key repeat, a failed frame's retry (`udev/recovery.rs`); grep `Timer::` for the rest.
   - Redraws are per output: a change redraws only the outputs it shows on (`redraw.rs`).
     Idle callbacks inserted outside an event source come with a `Pila::wake` ping (see
     "Architecture").

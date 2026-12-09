@@ -2,10 +2,12 @@
 # Bare-metal smoke and performance run: real programs (a terminal, xterm, a
 # launcher, a bar, grim) drive a real pila (udev on a TTY, or nested)
 # through windows opening and closing, minimize, maximize, workspace
-# switches, a capture, a capture stream and a blurred window, while pila logs its frame
+# switches, the overview, a capture, a capture stream, a blurred and a
+# fullscreen window, and Noctalia's shell, while pila logs its frame
 # statistics. The checks (PASS/FAIL, exit status 1 if any failed): the
-# scenarios finished without a panic, animations ran, a bar's surfaces
-# follow a layer rule, grim got a picture, the stream got frames, and the
+# scenarios finished without a panic, animations ran, the overview glided,
+# swaybg's and the bars' surfaces mapped and follow their layer rules,
+# monitors were identified from their EDID (bare metal), grim got a picture, the stream got frames, and the
 # performance pillar holds (no missed refresh, CPU per frame on average within
 # 4 ms, for the outputs' frames and the captures').
 #

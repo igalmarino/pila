@@ -7,7 +7,7 @@
 //! it is, `tr_with` for one with `{name}` placeholders, `tr_later` in a
 //! constant. The model's texts (the config's keys and words, `schema`; what
 //! actions do, `actions`) go through `tr` too, and the template lists them
-//! with the marked ones: `PILA_UPDATE_POT=1 cargo test -p pila-settings i18n`
+//! with the marked ones: `PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n`
 //! writes `settings/po/pila-settings.pot`.
 
 use std::{collections::HashMap, sync::OnceLock};
@@ -222,7 +222,7 @@ mod tests {
     fn template(texts: &BTreeMap<String, Found>) -> String {
         let mut pot = String::from(
             "# The texts pila-settings shows, to translate into settings/po/<language>.po.\n\
-             # Written by the tests: PILA_UPDATE_POT=1 cargo test -p pila-settings i18n\n\
+             # Written by the tests: PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n\n\
              # A {name} in braces is filled in by the app: keep it as it is.\n\
              msgid \"\"\n\
              msgstr \"\"\n\
@@ -296,7 +296,7 @@ mod tests {
         let code: BTreeSet<String> = texts.keys().cloned().collect();
         panic!(
             "settings/po/pila-settings.pot isn't the app's texts: write it again with \
-             `PILA_UPDATE_POT=1 cargo test -p pila-settings i18n`.\n\
+             `PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n`.\n\
              In the app only: {:?}\nIn the template only: {:?}",
             code.difference(&listed).collect::<Vec<_>>(),
             listed.difference(&code).collect::<Vec<_>>(),

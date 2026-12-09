@@ -56,7 +56,7 @@ by `scripts/check`.
 - **`gamma` (bare metal, `udev/gamma.rs`):** One line per gamma change: the `ms` it held the event
   loop and `how` (a commit, which doesn't wait, or the blocking ioctl). `scripts/check` holds the
   commits to its budget and only reports the ioctls.
-- **`connector scan` (bare metal, `udev::scan_connectors`):** One line per scan (the udev change
+- **`connector scan` (bare metal, `udev/outputs.rs::scan_connectors`):** One line per scan (the udev change
   events of a GPU read in one loop iteration, startup, the session back; more than one event is
   said first: `udev change events, one connector scan`, `events`): `probe_ms` is the kernel
   probing every connector (EDID over DDC), `total_ms` adds setting outputs up or dropping them.

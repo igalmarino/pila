@@ -1,15 +1,15 @@
 # pila-settings
 
 Pila's settings app: GTK 4 and libadwaita (gtk4-rs with `v4_10`, libadwaita-rs with `v1_5`: the
-oldest the packages' distros have, Ubuntu 24.04's; no newer API), editing the user's config file in
-place. The one desktop program Pila ships of its own (CLAUDE.md, "Commands"). A cargo workspace of
-its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the compositor's build:
+API the app needs, which every distro it's packaged for has (Ubuntu 24.04: GTK 4.14, libadwaita
+1.5); no newer API), editing the user's config file in place. The one desktop program Pila ships of
+its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the compositor's build:
 
 - `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
   page shows: kind, range, label, page), `document.rs` (the file as `toml_edit`, with what an
   `include` and the example set: `Config::get` says where a value comes from), `save.rs`,
-  `ipc.rs`, `xkb.rs`, `cursors.rs`, `outputs.rs` (wlr-output-management, as a client),
-  `actions.rs`, `bindings.rs`.
+  `ipc.rs`, `xkb.rs`, `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs`
+  (wlr-output-management, as a client), `actions.rs`, `bindings.rs`.
 - `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
   application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
   of key), a module per page (`pages.rs` for Looks and the pointing devices, `keyboard_page.rs`,
@@ -49,23 +49,26 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   action offered is one; the same combos are the same keys; every layout and option offered makes
   a keymap. A key, action or range added to Pila fails here until the app has it.
   `model/tests/outputs.rs` checks the `[[output]]` the app writes is the one a headless Pila
-  applies to that monitor.
+  applies to that monitor, `model/tests/ipc.rs` the `pila msg` requests it makes (a headless Pila
+  from `model/tests/common/`). Its tests aren't in `tests/FEATURES.md`, whose inventory covers
+  Pila's crate alone: a page's case in `pages.rs` is its record. Its man page is
+  `docs/pila-settings.1`: keep it in step with `main.rs`'s usage (no test checks it).
 - **Page tests** (`app/tests/pages.rs`, a `main` of its own: GTK on the main thread, pointed at a
   headless Pila before it starts): each case builds a page on a config file of its own, changes
   its rows as a person would (a choice picked, a switch turned, a button pressed, a dialog
   answered) and checks what the file then says. A page's new behavior gets a case there; widgets
   are found by their titles, labels and tooltips, as shown in English.
-- **The file stays the user's:** comments, order and `include` lines stay; a table taken out
-  leaves the comments above it (`Config::reset`). Arrays of tables are reached by place,
+- **The file stays the user's:** comments, order and `include` lines stay; a key or table taken
+  out leaves the comments above it (`Config::reset`). Arrays of tables are reached by place,
   `["window-rule", "[1]", "app-id"]` (`document::at`); changing an included file's array writes
   the file's own copy (`Config::array_mut`).
 - **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences (but where a language puts its
   own word between pieces, as a list's separator, which a `// Translators:` comment above its
   statement explains: the template carries it as `#.`, and a note on no marked text fails; the
   extraction is Pila's `src/i18n/extract.rs`); the model's texts (key labels, actions) are listed
-  by the template test. `PILA_UPDATE_POT=1 cargo test -p pila-settings i18n` writes
-  `po/pila-settings.pot`; `po/es.po` and `po/zh_CN.po` must translate every text (a test fails
-  otherwise), in the terms of Pila's own catalogs.
+  by the template test. `PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p
+  pila-settings i18n` writes `settings/po/pila-settings.pot`; its `es.po` and `zh_CN.po` must
+  translate every text (a test fails otherwise), in the terms of Pila's own catalogs.
 - **Version and packages:** its version is Pila's (`tests/packaging.rs`). Its files are
   `scripts/install-paths`' `settings_files`, a package of its own in each format (the `release`
   skill).

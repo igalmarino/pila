@@ -95,7 +95,7 @@ approval.
 
 `packaging/nfpm.yaml` defines the `.deb` and `.rpm` packages built from `scripts/install`'s
 `PREFIX=/usr` staging tree (run on every release by `packages.yml` and on every push by CI's
-Packages build; `nfpm`'s version and checksum live in both workflows). Add any new directory from
+Packages build; `nfpm`'s version and checksum live in `ci.yml`, its arch and `settings` jobs, and `packages.yml`). Add any new directory from
 `install_files` to `contents`, and any newly linked library to `depends` (with Debian and Fedora
 package names).
 
@@ -103,7 +103,7 @@ Packages are built on the oldest supported Ubuntu (`24.04`) and oldest maintaine
 (`fedora:44`) so a single package covers newer releases, requiring their build-system `glibc`
 (`libc6 (>= 2.39)`, `glibc >= 2.43`). When Fedora 44 reaches EOL (2027-06-02; check
 `https://endoflife.date/api/fedora.json`), bump the RPM build image, install test, `repos.yml`'s
-`verify` image, the `glibc` dependency, and the version noted in `docs/INSTALL.md`.
+`verify` image, the `glibc` dependency (`nfpm.yaml`, `nfpm-settings.yaml`), and the version noted in `docs/INSTALL.md`.
 
 # APT and DNF repositories
 

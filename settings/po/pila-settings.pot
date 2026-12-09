@@ -1,5 +1,5 @@
 # The texts pila-settings shows, to translate into settings/po/<language>.po.
-# Written by the tests: PILA_UPDATE_POT=1 cargo test -p pila-settings i18n
+# Written by the tests: PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n
 # A {name} in braces is filled in by the app: keep it as it is.
 msgid ""
 msgstr ""

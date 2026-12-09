@@ -3,8 +3,9 @@
 # that reads wayland-sessions (GDM, SDDM, LightDM, greetd front ends, ...):
 # the release binary, the session wrapper, the session entry and its icon,
 # the systemd user units the wrapper runs it as where there's systemd, the
-# portal configs for screen sharing, and pila-settings (settings/) where GTK 4
-# and libadwaita are there to build it. Run it from your desktop session; sudo
+# portal configs for screen sharing, pila-check and pila-report, the man page,
+# Noctalia's color template, and pila-settings (settings/) where GTK 4 and
+# libadwaita are there to build it. Run it from your desktop session; sudo
 # asks once if the targets aren't writable. Afterwards log out and pick "pila"
 # in the login screen's session menu. After changing pila: run it again, then
 # log out and back in.
