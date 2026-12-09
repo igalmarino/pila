@@ -1121,10 +1121,7 @@ impl Pila {
                 let named = self
                     .cursor_theme
                     .get(*icon, crate::scale::buffer_scale(scale));
-                Some(at_scale(
-                    named.image,
-                    scale.x / f64::from(named.scale.max(1)),
-                ))
+                at_scale(named.image, scale.x / f64::from(named.scale.max(1)))
             }
             CursorImageStatus::Surface(surface) => {
                 let hotspot = crate::cursor::surface_position(&self.cursor_status, pointer)
@@ -1141,11 +1138,17 @@ impl Pila {
 }
 
 /// `image` `factor` times as big: itself if that's its size.
-fn at_scale(image: Arc<CursorPixels>, factor: f64) -> Arc<CursorPixels> {
-    if (factor - 1.0).abs() < 1e-6 {
-        return image;
+fn at_scale(image: Arc<CursorPixels>, factor: f64) -> Option<Arc<CursorPixels>> {
+    // Checked before scaling, as an app's (`shm_cursor`): a theme's image
+    // as big as any (its files say 0x7fff) isn't scaled, nor sent.
+    let fits = |n: i32| (f64::from(n) * factor).round() <= f64::from(CURSOR_META_MAX);
+    if !fits(image.width) || !fits(image.height) {
+        return None;
     }
-    Arc::new(image.scaled(factor))
+    if (factor - 1.0).abs() < 1e-6 {
+        return Some(image);
+    }
+    Some(Arc::new(image.scaled(factor)))
 }
 
 /// A client's cursor surface as an image at `scale`, if its buffer is shm
@@ -1296,11 +1299,17 @@ unsafe fn write_cursor_meta(buffer: *mut pw::sys::pw_buffer, frame: &CursorFrame
         };
         let header = std::mem::size_of::<spa_meta_cursor>();
         let bitmap_header = std::mem::size_of::<spa_meta_bitmap>();
-        let bytes = (width * height * 4) as usize;
-        if header + bitmap_header + bytes > room || pixels.len() < bytes {
+        let bytes = usize::try_from(width)
+            .ok()
+            .zip(usize::try_from(height).ok())
+            .and_then(|(w, h)| w.checked_mul(h)?.checked_mul(4));
+        let fits = bytes
+            .and_then(|bytes| (header + bitmap_header).checked_add(bytes))
+            .is_some_and(|total| total <= room);
+        let Some(bytes) = bytes.filter(|bytes| fits && pixels.len() >= *bytes) else {
             debug!(width, height, "portal: a cursor too big for its metadata");
             return;
-        }
+        };
         (*cursor).hotspot.x = hotspot.0;
         (*cursor).hotspot.y = hotspot.1;
         (*cursor).bitmap_offset = header as u32;
@@ -1755,6 +1764,25 @@ fn buffers_param(width: u32, height: u32, kind: Kind) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::screencast_buffers::{format_modifiers, Negotiated};
+
+    /// A theme's cursor image bigger than the cursor metadata takes (as
+    /// big as an Xcursor file may say) is left out, not scaled or sent;
+    /// one that fits once scaled is scaled.
+    #[test]
+    fn a_named_cursor_too_big_for_its_metadata_is_left_out() {
+        let image = |side: i32| {
+            Arc::new(CursorPixels {
+                pixels: vec![0; (side * side * 4) as usize],
+                width: side,
+                height: side,
+                hotspot: (0, 0),
+            })
+        };
+        assert!(at_scale(image(CURSOR_META_MAX + 1), 1.0).is_none());
+        assert!(at_scale(image(100), 3.0).is_none());
+        let scaled = at_scale(image(100), 2.0).unwrap();
+        assert_eq!((scaled.width, scaled.height), (200, 200));
+    }
 
     /// A multi-plane buffer's chunks: emptied (no picture, apps keep the
     /// last one) for every plane, not the first alone, and filled for every
