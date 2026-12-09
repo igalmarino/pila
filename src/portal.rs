@@ -184,7 +184,7 @@ pub enum Refused {
 
 /// Start serving the portal on the bus at `address`, on a thread: `send`
 /// gets `Request::Serving` (or `Failed`), then the requests.
-pub fn serve(address: String, send: calloop::channel::Sender<Request>) {
+pub fn serve(address: String, send: crate::channel::Sender<Request>) {
     let thread_send = send.clone();
     let spawned = std::thread::Builder::new()
         .name("pila-portal".into())
@@ -280,7 +280,7 @@ fn restore_data(id: &str) -> Variant<'static> {
 
 /// `org.freedesktop.impl.portal.ScreenCast`.
 struct ScreenCast {
-    send: calloop::channel::Sender<Request>,
+    send: crate::channel::Sender<Request>,
 }
 
 type Results = HashMap<String, OwnedVariant>;
@@ -289,7 +289,7 @@ type Results = HashMap<String, OwnedVariant>;
 /// for the answer: refused, the response the portal gives (cancelled, or
 /// another failure).
 async fn ask<T>(
-    send: &calloop::channel::Sender<Request>,
+    send: &crate::channel::Sender<Request>,
     make: impl FnOnce(Reply<Result<T, Refused>>) -> Request,
 ) -> Result<T, u32> {
     let (reply, answer) = reply_channel();
@@ -343,7 +343,7 @@ fn response_other() -> (u32, Results) {
 
 /// Serve a `Session` at `handle`; whether it's served.
 async fn serve_session(
-    send: &calloop::channel::Sender<Request>,
+    send: &crate::channel::Sender<Request>,
     server: &ObjectServer,
     handle: &OwnedObjectPath,
     selection: Option<Selection>,
@@ -544,7 +544,7 @@ impl ScreenCast {
 
 /// `org.freedesktop.impl.portal.GlobalShortcuts`.
 struct GlobalShortcuts {
-    send: calloop::channel::Sender<Request>,
+    send: crate::channel::Sender<Request>,
 }
 
 /// A shortcut as the portal describes it (`a(sa{sv})`).
@@ -781,7 +781,7 @@ pub fn shortcuts_changed(
 
 /// `org.freedesktop.impl.portal.Screenshot`.
 struct Screenshot {
-    send: calloop::channel::Sender<Request>,
+    send: crate::channel::Sender<Request>,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Screenshot")]
@@ -967,7 +967,7 @@ fn streams_result(streams: &[Stream]) -> zbus::Result<Results> {
 /// `org.freedesktop.impl.portal.Session`, one per screencast or shortcuts
 /// session.
 struct Session {
-    send: calloop::channel::Sender<Request>,
+    send: crate::channel::Sender<Request>,
     path: String,
     /// What `SelectSources` chose, for `Start`: a screencast session's.
     selection: Mutex<Option<Selection>>,

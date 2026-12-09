@@ -26,6 +26,7 @@ pub mod block_out;
 pub mod blur;
 pub mod capture;
 pub mod capture_indicator;
+pub mod channel;
 pub mod clients;
 pub mod color_pick;
 pub mod commit_pacing;

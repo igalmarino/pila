@@ -1234,7 +1234,10 @@ Key flows and invariants:
   (`Pila::draw_panels_text`, from the fonts' ping in `main.rs`, and on a config reload), or at
   once if they came while it was on its way; one that fails with them (`NoText::Failed`) stays
   pending, not asked again until what it says changes. Work off the event loop in general (a
-  thread, its result back through a channel) is `Pila::off_loop` (`off_loop.rs`).
+  thread, its result back through a channel) is `Pila::off_loop` (`off_loop.rs`). Its channels,
+  and every other one made past startup (the copy thread's, the tray's, the portal's), come from
+  `channel::channel`, which fails out of file descriptors where calloop's panics (clippy turns
+  calloop's away); the caller does without, as without the thread.
 - **Switcher** (`switcher_view.rs`): Pila's own window switcher, drawn by Pila, that only shows
   the switch `switcher.rs` does (see "Window switching"). `Pila::switch_changed` (and
   `cycle_focus` once the switch is in place) call `switcher_view_changed`: a new switch arms a
@@ -1560,7 +1563,8 @@ Key flows and invariants:
   - *Async fences and copy thread:* On bare metal and nested, `copy_frame` exports a native GPU
     fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (skipping
     buffers whose frame was already destroyed). Shm writes (`capture::Write::OffLoop`) go to a
-    dedicated ordered `copy_thread.rs` (`copies_off_loop` in state; fallback `then_later` on-loop)
+    dedicated ordered `copy_thread.rs` (`copies_off_loop` in state; fallback `then_later` on-loop,
+    also when the thread or its channel can't be made, out of file descriptors)
     to avoid ~9 ms page-fault stalls on first client shm writes; portal screenshots use this thread
     too, while reused portal-share buffers and color-picker pixels stay `Write::OnLoop`. `Pila`'s
     `Drop` joins the thread (`CopyThread::finish`) before any field goes, so the renderer (the

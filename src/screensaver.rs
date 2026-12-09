@@ -76,7 +76,7 @@ struct Cookies {
     held: BTreeMap<u32, Held>,
     /// The last cookie given.
     last: u32,
-    send: calloop::channel::Sender<Request>,
+    send: crate::channel::Sender<Request>,
 }
 
 impl Cookies {
@@ -252,7 +252,7 @@ async fn withdraw(server: &zbus::ObjectServer) {
 
 /// Serve the interface on `connection` (the portal's, on its thread) and
 /// take the name; a name someone else has already is left to them, logged.
-pub async fn serve(connection: &zbus::Connection, send: calloop::channel::Sender<Request>) {
+pub async fn serve(connection: &zbus::Connection, send: crate::channel::Sender<Request>) {
     let cookies = Arc::new(Mutex::new(Cookies {
         held: BTreeMap::new(),
         last: 0,

@@ -3,3 +3,10 @@
 # src/lib.rs and src/main.rs).
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+
+# calloop's channels expect the eventfd that wakes the loop, a panic out of
+# file descriptors: Pila makes them with `channel::channel`, which fails.
+disallowed-methods = [
+    { path = "calloop::channel::channel", reason = "panics out of file descriptors: use crate::channel::channel" },
+    { path = "calloop::channel::sync_channel", reason = "panics out of file descriptors: use crate::channel::channel" },
+]

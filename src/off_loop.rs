@@ -3,10 +3,12 @@
 //! text and asking X or D-Bus take milliseconds, which a frame can't wait
 //! for.
 
-use smithay::reexports::calloop::channel::{self, Event};
 use tracing::warn;
 
-use crate::Pila;
+use crate::{
+    channel::{self, Event},
+    Pila,
+};
 
 impl Pila {
     /// Run `work` on a thread named `thread`, then `done` on the event loop
@@ -18,7 +20,13 @@ impl Pila {
         work: impl FnOnce() -> T + Send + 'static,
         done: impl FnOnce(&mut Pila, T) + 'static,
     ) -> bool {
-        let (sender, results) = channel::channel();
+        let (sender, results) = match channel::channel() {
+            Ok(channel) => channel,
+            Err(err) => {
+                warn!(?err, thread, "can't wait for a thread");
+                return false;
+            }
+        };
         let spawned = std::thread::Builder::new()
             .name(thread.into())
             .spawn(move || {

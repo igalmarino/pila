@@ -1484,6 +1484,27 @@ fn x11_apps_see_the_primary_output() {
     wait_x11_primary(&mut pila, &x11, "A");
 }
 
+/// With every output gone X is told nothing (it has no output to make
+/// primary); the next one plugged in becomes X's primary.
+#[test]
+fn with_every_output_gone_x_gets_the_next_one_as_primary() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800".into()),
+        ..Default::default()
+    });
+    let Some(x11) = X11::connect(&mut pila) else {
+        return;
+    };
+    wait_x11_primary(&mut pila, &x11, "A");
+    pila.request(serde_json::json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("no output", |s| {
+        s["outputs"].as_array().is_some_and(|o| o.is_empty())
+    });
+    pila.request(serde_json::json!({ "cmd": "output_add", "spec": "B:800x600" }));
+    wait_x11_primary(&mut pila, &x11, "B");
+    assert!(pila.alive());
+}
+
 /// The XSETTINGS X serves (its manager's `_XSETTINGS_SETTINGS`), each
 /// setting's name and its value as text; empty while none.
 fn xsettings(x11: &X11) -> std::collections::HashMap<String, String> {

@@ -16,13 +16,14 @@
 
 use std::{collections::VecDeque, sync::mpsc, thread::JoinHandle};
 
-use smithay::reexports::calloop::{
-    channel::{self, Event},
-    RegistrationToken,
-};
+use smithay::reexports::calloop::RegistrationToken;
 use tracing::{trace, warn};
 
-use crate::{capture::CopyError, Pila};
+use crate::{
+    capture::CopyError,
+    channel::{self, Event},
+    Pila,
+};
 
 /// The rest of a copy, for the copy thread.
 pub(crate) type Job = Box<dyn FnOnce() -> Result<(), CopyError> + Send>;
@@ -103,7 +104,7 @@ impl Pila {
 
     fn start_copy_thread(&mut self) -> Result<(), String> {
         let (jobs, received) = mpsc::channel::<Job>();
-        let (results, channel) = channel::channel();
+        let (results, channel) = channel::channel().map_err(|err| err.to_string())?;
         let token = self
             .loop_handle
             .insert_source(channel, |event, _, state| match event {

@@ -907,6 +907,40 @@ fn spawned_commands_get_the_session_environment() {
     }
 }
 
+/// With no output left, a command gets no `PILA_OUTPUT`: not one Pila was
+/// started with, nor an output that's gone.
+#[test]
+fn a_command_spawned_with_no_output_gets_no_pila_output() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+x\" = \"spawn echo \\\"${PILA_OUTPUT-unset}\\\" > $XDG_RUNTIME_DIR/out\"\n"
+            .into(),
+        env: vec![("PILA_OUTPUT".into(), "stale".into())],
+        ..Options::default()
+    });
+    pila.request(json!({ "cmd": "output_remove", "name": "HEADLESS-1" }));
+    pila.wait("no output", |s| {
+        s["outputs"].as_array().is_some_and(|o| o.is_empty())
+    });
+    pila.combo("Super+x");
+    assert_eq!(pila.wait_file("out"), "unset\n");
+}
+
+/// A command whose shell can't start is logged, and Pila goes on.
+#[test]
+fn a_command_that_cant_start_leaves_pila_running() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+x\" = \"spawn true\"\n".into(),
+        env: vec![("PILA_HEADLESS_SHELL".into(), "/nonexistent/sh".into())],
+        ..Options::default()
+    });
+    pila.combo("Super+x");
+    pila.wait_log("failed to spawn");
+    let client = pila.client();
+    client.window("a").create();
+    pila.wait_window("a");
+    assert!(pila.alive());
+}
+
 /// `[environment]` reaches what Pila starts, a reload changes it for what
 /// starts next, and Pila's own variables stay Pila's.
 #[test]

@@ -269,7 +269,13 @@ impl Pila {
         let Some(bus) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
             return false;
         };
-        let (send, channel) = calloop::channel::channel();
+        let (send, channel) = match crate::channel::channel() {
+            Ok(channel) => channel,
+            Err(err) => {
+                warn!(?err, "portal: can't listen for requests");
+                return false;
+            }
+        };
         let inserted = self.loop_handle.insert_source(channel, |event, _, state| {
             if let Event::Msg(request) = event {
                 state.portal_request(request);

@@ -11,6 +11,10 @@
   ("English (intl., with AltGr dead keys)"), so one is added in one step, and a layout's list of
   variants says "Variant" under the layout's name.
 
+- **Fixed:** Pila no longer quits when it has run out of file descriptors (the limit reached)
+  as a screen capture, the capture's tray icon, the screen-sharing portal or work off the event
+  loop starts: it does without the thread or icon, and copies captures on the event loop.
+
 - **Fixed:** in Pila Settings, a long list's search (keyboard layouts and their variants, actions,
   cursor themes) finds a word anywhere in an item, not only at its start: "altgr" finds US's
   "English (intl., with AltGr dead keys)". With libadwaita 1.6 or newer; 1.5 still matches the start.

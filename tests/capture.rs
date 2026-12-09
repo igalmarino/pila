@@ -152,6 +152,42 @@ fn a_capture_into_shm_is_written_off_the_event_loop() {
     );
 }
 
+/// The first capture written off the event loop starts the copy thread,
+/// whose channel back to the loop takes a descriptor: out of them, Pila
+/// copies on the event loop instead, and doesn't crash.
+#[test]
+fn a_first_capture_with_no_file_descriptors_left_doesnt_crash_pila() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    let (x, y, ..) = pila.geometry("a");
+    pila.settle();
+    let source = client.output_source("HEADLESS-1");
+    let (session, size) = session(&client, &source, "session");
+    let frame = session.create_frame(&client.qh, "frame".into());
+    let (buffer, file) = client.capture_buffer(size, Format::Xrgb8888);
+    frame.attach_buffer(&buffer);
+    frame.damage_buffer(0, 0, size.0, size.1);
+    client.flush();
+    client.roundtrip();
+    pila.settle();
+    // To what it has open, again while it closes some (a thread's ending).
+    for _ in 0..5 {
+        pila.limit_open_files(0);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    frame.capture();
+    client.flush();
+    client.wait_logged("frame", "Ready");
+    pila.wait_log("capture: no copy thread; copying on the event loop");
+    assert!(pila.alive(), "{}", pila.log_tail());
+    assert_eq!(
+        read_pixel(&file, 1280, (x + 50) as i32, (y + 50) as i32),
+        [255, 0, 0]
+    );
+}
+
 #[test]
 fn a_window_its_client_fades_is_faded_in_a_capture() {
     let mut pila = TestPila::start();

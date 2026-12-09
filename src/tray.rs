@@ -130,9 +130,15 @@ impl Pila {
         if matches!(message, Message::Hide) {
             return;
         }
-        let (stops, channel) = calloop::channel::channel();
+        let (stops, channel) = match crate::channel::channel() {
+            Ok(channel) => channel,
+            Err(err) => {
+                warn!(?err, "tray: can't wait for its menu");
+                return;
+            }
+        };
         let inserted = self.loop_handle.insert_source(channel, |event, _, state| {
-            if let calloop::channel::Event::Msg(id) = event {
+            if let crate::channel::Event::Msg(id) = event {
                 state.tray_stop(id);
             }
         });
@@ -207,7 +213,7 @@ struct Shared {
 fn run(
     receiver: mpsc::Receiver<Message>,
     watcher: mpsc::Sender<Message>,
-    stops: calloop::channel::Sender<i32>,
+    stops: crate::channel::Sender<i32>,
 ) {
     let shared = Arc::new(Mutex::new(Shared::default()));
     let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
@@ -276,7 +282,7 @@ fn run(
 fn connect(
     address: &str,
     shared: &Arc<Mutex<Shared>>,
-    stops: &calloop::channel::Sender<i32>,
+    stops: &crate::channel::Sender<i32>,
     watcher: &mpsc::Sender<Message>,
 ) -> Result<Connection, String> {
     let connection = zbus::block_on(
@@ -470,7 +476,7 @@ impl StatusNotifierItem {
 /// `com.canonical.dbusmenu`: the item's menu, a Stop per capture.
 struct Menu {
     shared: Arc<Mutex<Shared>>,
-    stops: calloop::channel::Sender<i32>,
+    stops: crate::channel::Sender<i32>,
 }
 
 impl Menu {
