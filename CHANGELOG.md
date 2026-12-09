@@ -19,6 +19,10 @@
   Pila started, didn't reach the app: the portal answered, but the shortcut's press, its
   release and a change of its keys weren't sent.
 
+- **Fixed:** in Pila Settings, a setting set back to its default no longer takes the comment
+  lines above it out of the file (the file's own first comment, above its first key, too): they
+  stay above what came after it.
+
 - **Fixed:** in Pila Settings, a long list's search (keyboard layouts and their variants, actions,
   cursor themes) finds a word anywhere in an item, not only at its start: "altgr" finds US's
   "English (intl., with AltGr dead keys)". With libadwaita 1.6 or newer; 1.5 still matches the start.

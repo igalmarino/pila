@@ -149,9 +149,28 @@ impl Shown {
         Shown::show_with(name, config, &pila(), content)
     }
 
+    /// Page `id` on a config file holding `config`, with `files` (name,
+    /// text) beside it, for its includes.
+    fn page_with_files(id: &str, config: &str, files: &[(&str, &str)]) -> Shown {
+        let page = PAGES.iter().find(|p| p.id == id).unwrap();
+        Shown::show_files(id, config, files, &pila(), |store| {
+            (page.build)(&store).upcast()
+        })
+    }
+
     fn show_with(
         name: &str,
         config: &str,
+        pila: &Path,
+        content: impl FnOnce(Rc<Store>) -> gtk::Widget,
+    ) -> Shown {
+        Shown::show_files(name, config, &[], pila, content)
+    }
+
+    fn show_files(
+        name: &str,
+        config: &str,
+        files: &[(&str, &str)],
         pila: &Path,
         content: impl FnOnce(Rc<Store>) -> gtk::Widget,
     ) -> Shown {
@@ -164,6 +183,9 @@ impl Shown {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
         std::fs::write(&path, config).unwrap();
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).unwrap();
+        }
         let store: Rc<Store> = Store::open(&path, pila.to_path_buf()).unwrap();
         let window = adw::Window::new();
         window.set_default_size(800, 900);
@@ -1066,6 +1088,307 @@ fn search_nothing_found() {
     until("the pages' list again", || shows_pages(&shown));
 }
 
+/// The arrangement's drawing area under `root`, with its drag gesture.
+fn arrangement(root: &gtk::Widget) -> (gtk::DrawingArea, gtk::GestureDrag) {
+    let area = all::<gtk::DrawingArea>(&group(root, "Arrangement"))
+        .into_iter()
+        .next()
+        .expect("the arrangement");
+    until("the arrangement laid out", || area.width() > 0);
+    let controllers = area.observe_controllers();
+    let drag = (0..controllers.n_items())
+        .find_map(|i| controllers.item(i).and_downcast::<gtk::GestureDrag>())
+        .expect("its drag");
+    (area, drag)
+}
+
+/// A drag in the arrangement from `x`,`y` (widget pixels) by `dx`,`dy`, as
+/// the gesture tells it.
+fn drag_by(drag: &gtk::GestureDrag, (x, y): (f64, f64), (dx, dy): (f64, f64)) {
+    drag.emit_by_name::<()>("drag-begin", &[&x, &y]);
+    drag.emit_by_name::<()>("drag-update", &[&(dx / 2.0), &(dy / 2.0)]);
+    drag.emit_by_name::<()>("drag-update", &[&dx, &dy]);
+    drag.emit_by_name::<()>("drag-end", &[&dx, &dy]);
+    iterate();
+}
+
+/// A monitor dragged in the arrangement is placed beside the other, and
+/// both places written from 0,0; a drag that barely moves it, or that
+/// starts beside the monitors, writes nothing.
+fn displays_dragged_beside() {
+    let page = Shown::page("displays", "# Mine.\n");
+    let root = page.root();
+    let (area, drag) = arrangement(&root);
+    let (w, h) = (f64::from(area.width()), f64::from(area.height()));
+    // Side by side, the 1280 wide one left of the 1920 one: the second's
+    // middle is right of the area's.
+    let second = (w * 0.7, h / 2.0);
+    drag_by(&drag, second, (1.0, 0.0));
+    drag_by(&drag, (1.0, 1.0), (w / 2.0, 0.0));
+    iterate();
+    assert_eq!(page.text(), "# Mine.\n", "nothing moved");
+    // Dragged left and down: below the first.
+    drag_by(&drag, second, (-w * 0.5, h * 0.6));
+    page.wait_file("both places, the second below", |d| {
+        let place = |name| {
+            output(d, name)
+                .and_then(|t| t.get("position"))
+                .map(|p| p.to_string().trim().to_string())
+        };
+        let (Some(first), Some(second)) = (place(DESK), place(LAPTOP)) else {
+            return false;
+        };
+        let y = |p: &str| -> i64 {
+            p.trim_matches(['[', ']'])
+                .split(',')
+                .nth(1)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
+        };
+        (y(&first) == 0 && y(&second) >= 800) || (y(&second) == 0 && y(&first) >= 1080)
+    });
+}
+
+/// Variable refresh rate, where the monitor can: on writes it, off takes
+/// it out.
+fn displays_variable_refresh() {
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    let laptop = monitor(&root, "HEADLESS-2");
+    let vrr: adw::SwitchRow = row(&laptop, "Variable refresh rate");
+    assert!(!vrr.is_active());
+    vrr.set_active(true);
+    page.wait_file("on", |d| output_says(d, LAPTOP, "adaptive-sync", "true"));
+    let laptop = monitor(&root, "HEADLESS-2");
+    let vrr: adw::SwitchRow = row(&laptop, "Variable refresh rate");
+    vrr.set_active(false);
+    page.wait_file("taken out", |d| output_lacks(d, LAPTOP, "adaptive-sync"));
+}
+
+// Rows of any page.
+
+/// The widgets of type `T` in the row titled `title` under `root`.
+fn in_row<T: IsA<gtk::Widget>>(root: &gtk::Widget, title: &str) -> Vec<T> {
+    let found: adw::PreferencesRow = row(root, title);
+    all::<T>(found.upcast_ref())
+}
+
+/// "Back to the default" takes the key out of the file; it shows only for a
+/// value the file sets.
+fn rows_back_to_default() {
+    let page = Shown::page("looks", "# Mine.\ngaps = 5  # wide\n");
+    let root = page.root();
+    let reset = |root: &gtk::Widget| {
+        in_row::<gtk::Button>(root, "Gaps")
+            .into_iter()
+            .find(|b| b.tooltip_text().as_deref() == Some("Back to the default"))
+            .unwrap()
+    };
+    assert!(reset(&root).can_target());
+    reset(&root).emit_clicked();
+    page.wait_file("gaps taken out", |d| lacks(d, &["gaps"]));
+    assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
+    until("the button hidden", || !reset(&root).can_target());
+}
+
+/// A value an included file sets says so; changed here, the config gets
+/// its own, the include stays.
+fn rows_set_in_include() {
+    let page = Shown::page_with_files(
+        "looks",
+        "include = [\"extra.toml\"]\n",
+        &[("extra.toml", "gaps = 12\n")],
+    );
+    let root = page.root();
+    let gaps: adw::ActionRow = row(&root, "Gaps");
+    assert_eq!(
+        gaps.subtitle().as_deref(),
+        Some("Set in extra.toml; a change here overrides it")
+    );
+    let spin = in_row::<gtk::SpinButton>(&root, "Gaps").remove(0);
+    assert_eq!(spin.value(), 12.0);
+    spin.set_value(20.0);
+    page.wait_file("the config's own gaps", |d| {
+        says(d, &["gaps"], "20") && says(d, &["include"], "[\"extra.toml\"]")
+    });
+    let gaps: adw::ActionRow = row(&root, "Gaps");
+    until("no longer the include's", || {
+        gaps.subtitle().as_deref() == Some("")
+    });
+}
+
+/// A number nothing sets by default (a device's pointer speed): its switch
+/// sets one from the device's usual value, the spin changes it, the
+/// switch off takes it out.
+fn rows_optional_number() {
+    let page = Shown::page("input", "");
+    let root = page.root();
+    let mouse = group(&root, "Mouse");
+    let switch = in_row::<gtk::Switch>(&mouse, "Pointer speed").remove(0);
+    let spin = in_row::<gtk::SpinButton>(&mouse, "Pointer speed").remove(0);
+    assert!(!switch.is_active() && !spin.is_sensitive());
+    switch.set_active(true);
+    page.wait_file("the usual speed", |d| {
+        says(d, &["input", "mouse", "accel-speed"], "0.0")
+    });
+    let mouse = group(&root, "Mouse");
+    let spin = in_row::<gtk::SpinButton>(&mouse, "Pointer speed").remove(0);
+    assert!(spin.is_sensitive());
+    spin.set_value(0.5);
+    page.wait_file("faster", |d| {
+        says(d, &["input", "mouse", "accel-speed"], "0.5")
+    });
+    let mouse = group(&root, "Mouse");
+    in_row::<gtk::Switch>(&mouse, "Pointer speed")
+        .remove(0)
+        .set_active(false);
+    page.wait_file("the device's own", |d| {
+        lacks(d, &["input", "mouse", "accel-speed"])
+    });
+}
+
+/// An animation: off writes `false`, on again its length, which the spin
+/// changes; a file's `true` shows the default length.
+fn rows_animation_off() {
+    let page = Shown::page("looks", "[animations]\nminimize = true\n");
+    let root = page.root();
+    let minimize = in_row::<gtk::SpinButton>(&root, "Minimize").remove(0);
+    assert!(minimize.value() > 0.0 && minimize.is_sensitive());
+    let switch = in_row::<gtk::Switch>(&root, "Window opens").remove(0);
+    assert!(switch.is_active());
+    switch.set_active(false);
+    page.wait_file("off", |d| says(d, &["animations", "window-open"], "false"));
+    let spin = in_row::<gtk::SpinButton>(&root, "Window opens").remove(0);
+    until("its length greyed", || !spin.is_sensitive());
+    in_row::<gtk::Switch>(&root, "Window opens")
+        .remove(0)
+        .set_active(true);
+    let spin = in_row::<gtk::SpinButton>(&root, "Window opens").remove(0);
+    let length = spin.value_as_int().to_string();
+    page.wait_file("on, its length", |d| {
+        says(d, &["animations", "window-open"], &length)
+    });
+    let spin = in_row::<gtk::SpinButton>(&root, "Window opens").remove(0);
+    spin.set_value(310.0);
+    page.wait_file("longer", |d| says(d, &["animations", "window-open"], "310"));
+}
+
+/// Values the app doesn't offer, as the file has them, are shown and kept:
+/// a cursor theme not installed, a button layout of the user's own.
+fn rows_odd_file_values() {
+    let page = Shown::page(
+        "looks",
+        "button-layout = \"close:maximize\"\n\n[cursor]\ntheme = \"No-Such-Theme\"\n",
+    );
+    let root = page.root();
+    let theme: adw::ComboRow = row(&root, "Theme");
+    assert_eq!(shown(&theme), "No-Such-Theme");
+    let buttons: adw::ComboRow = row(&root, "Title bar buttons");
+    assert_eq!(shown(&buttons), "close:maximize");
+    pick(&theme, "The system's");
+    page.wait_file("the system's theme", |d| lacks(d, &["cursor", "theme"]));
+    assert!(page.text().contains("button-layout = \"close:maximize\""));
+}
+
+/// Rules from an included file: shown by what they match (a title, a
+/// tag, every window), said to come from it; a change makes the config's own
+/// copy, the include kept. In a rule's dialog: the monitor it opens on,
+/// picked from those connected and taken back, and its app id typed.
+fn rules_from_an_include() {
+    // The monitors, as the displays page hears of them (and keeps).
+    {
+        let displays = Shown::page("displays", "");
+        monitor(&displays.root(), "HEADLESS-2");
+    }
+    let page = Shown::page_with_files(
+        "rules",
+        "include = [\"rules.toml\"]\n",
+        &[(
+            "rules.toml",
+            "[[window-rule]]\ntitle = \"Picture-in-Picture\"\nalways-on-top = true\n\n\
+             [[window-rule]]\ntag = \"video\"\n\n\
+             [[window-rule]]\nopen-focused = false\n",
+        )],
+    );
+    let root = page.root();
+    let windows = group(&root, "Window rules")
+        .downcast::<adw::PreferencesGroup>()
+        .unwrap();
+    assert_eq!(
+        windows.description().as_deref(),
+        Some("From rules.toml: a change here makes your config's own copy of these rules.")
+    );
+    let windows: gtk::Widget = windows.upcast();
+    let title: adw::ActionRow = row(&windows, "Title: Picture-in-Picture");
+    assert_eq!(title.subtitle().as_deref(), Some("Always on top"));
+    let every: adw::ActionRow = row(&windows, "Every window");
+    assert_eq!(every.subtitle().as_deref(), Some("Focus when opened"));
+    row::<adw::ActionRow>(&windows, "Tag: video").emit_activate();
+
+    let edit: adw::Dialog = dialog(&root);
+    let monitor: adw::ComboRow = row(edit.upcast_ref(), "Open on monitor");
+    assert_eq!(shown(&monitor), "Not changed by the rule");
+    let second = items(&monitor)
+        .into_iter()
+        .find(|i| i.contains("HEADLESS-2"))
+        .expect("the second monitor");
+    pick(&monitor, &second);
+    page.wait_file("the config's own copy, on the second monitor", |d| {
+        says(d, &["window-rule", "[1]", "open-on-output"], LAPTOP)
+            && says(
+                d,
+                &["window-rule", "[0]", "title"],
+                "\"Picture-in-Picture\"",
+            )
+            && says(d, &["include"], "[\"rules.toml\"]")
+    });
+    let entry = in_row::<gtk::Entry>(edit.upcast_ref(), "App id").remove(0);
+    entry.set_text("mpv");
+    entry.emit_activate();
+    page.wait_file("its app id", |d| {
+        says(d, &["window-rule", "[1]", "app-id"], "\"mpv\"")
+    });
+    let monitor: adw::ComboRow = row(edit.upcast_ref(), "Open on monitor");
+    pick(&monitor, "Not changed by the rule");
+    page.wait_file("on no monitor", |d| {
+        lacks(d, &["window-rule", "[1]", "open-on-output"])
+    });
+    edit.close();
+    no_dialog(&root);
+}
+
+/// The last option taken out takes `options` out of the file.
+fn keyboard_last_option_taken_out() {
+    let page = Shown::page("input", "[keyboard]\noptions = \"compose:ralt\"\n");
+    let root = page.root();
+    let registry = xkb::registry().unwrap();
+    let title = registry
+        .option_group("compose")
+        .unwrap()
+        .description
+        .clone();
+    pick(&row(&root, &title), "The layout's own");
+    page.wait_file("no options", |d| lacks(d, &["keyboard", "options"]));
+}
+
+/// A variant the list doesn't know is shown as written, and kept until
+/// another is picked.
+fn keyboard_unknown_variant_kept() {
+    let page = Shown::page(
+        "input",
+        "[keyboard]\nlayout = \"us\"\nvariant = \"no-such-variant\"\n",
+    );
+    let root = page.root();
+    let us: adw::ComboRow = row(&root, &layout_label("us"));
+    assert_eq!(shown(&us), "no-such-variant");
+    pick(&us, "Standard");
+    page.wait_file("the standard variant", |d| {
+        lacks(d, &["keyboard", "variant"]) || says(d, &["keyboard", "variant"], "\"\"")
+    });
+}
+
 // The window's banner: what Pila said of a save.
 
 /// A `pila` answering `--check-config --config FILE` with the shell `body`
@@ -1475,6 +1798,22 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "keyboard_last_option_taken_out",
+        keyboard_last_option_taken_out,
+    ),
+    (
+        "keyboard_unknown_variant_kept",
+        keyboard_unknown_variant_kept,
+    ),
+    ("rules_from_an_include", rules_from_an_include),
+    ("rows_back_to_default", rows_back_to_default),
+    ("rows_set_in_include", rows_set_in_include),
+    ("rows_optional_number", rows_optional_number),
+    ("rows_animation_off", rows_animation_off),
+    ("rows_odd_file_values", rows_odd_file_values),
+    ("displays_dragged_beside", displays_dragged_beside),
+    ("displays_variable_refresh", displays_variable_refresh),
     ("window_refused_banner_undo", window_refused_banner_undo),
     ("window_warning_banner", window_warning_banner),
     ("window_failed_banner", window_failed_banner),

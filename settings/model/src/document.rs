@@ -255,21 +255,53 @@ impl Config {
     /// unless it has a comment of its own (`own_comment`). The comments
     /// above a table that goes stay, above what came next.
     pub fn reset(&mut self, path: &[&str]) {
+        let mut gone = Vec::new();
+        let mut comments = Vec::new();
         if let Some((name, index, rest)) = indexed(path) {
             let Some(table) = self.array_mut(name).and_then(|a| a.get_mut(index)) else {
                 return;
             };
-            remove(table as &mut dyn TableLike, rest, &mut Vec::new());
-            return;
+            let at = table.position().unwrap_or(0);
+            remove(
+                table as &mut dyn TableLike,
+                rest,
+                at,
+                &mut gone,
+                &mut comments,
+            );
+        } else {
+            remove(
+                self.doc.as_table_mut() as &mut dyn TableLike,
+                path,
+                0,
+                &mut gone,
+                &mut comments,
+            );
         }
-        let mut gone = Vec::new();
-        remove(
-            self.doc.as_table_mut() as &mut dyn TableLike,
-            path,
-            &mut gone,
-        );
+        // Each table's comments, then those of its keys that went with
+        // nothing after them in it, above what comes after it.
+        let mut moved: Vec<(String, isize)> = Vec::new();
         for table in gone {
-            self.keep_comments(&table);
+            let Some(after) = table.position() else {
+                continue;
+            };
+            let text = table
+                .decor()
+                .prefix()
+                .and_then(|p| p.as_str())
+                .filter(|p| p.contains('#'))
+                .map(str::to_string)
+                .unwrap_or_default();
+            moved.push((text, after));
+        }
+        for (text, after) in comments {
+            match moved.iter_mut().find(|(_, a)| *a == after) {
+                Some((above, _)) => above.push_str(&text),
+                None => moved.push((text, after)),
+            }
+        }
+        for (text, after) in moved {
+            self.keep_comments(&text, after);
         }
     }
 
@@ -293,26 +325,25 @@ impl Config {
             }
         }
         if let Some(gone) = gone {
-            self.keep_comments(&gone);
+            let text = gone
+                .decor()
+                .prefix()
+                .and_then(|p| p.as_str())
+                .filter(|p| p.contains('#'))
+                .map(str::to_string);
+            if let (Some(text), Some(after)) = (text, gone.position()) {
+                self.keep_comments(&text, after);
+            }
         }
     }
 
-    /// The comment lines above `gone`, a table taken out, put above the
-    /// table that came after it, else at the end (above all, in a file
-    /// left with nothing else).
-    fn keep_comments(&mut self, gone: &Table) {
-        let Some(text) = gone
-            .decor()
-            .prefix()
-            .and_then(|p| p.as_str())
-            .filter(|p| p.contains('#'))
-            .map(str::to_string)
-        else {
+    /// Comment lines (`text`) above what was taken out at `after` (a table's
+    /// position, 0 for the top keys) put above the table that comes after
+    /// it, else at the end (above all, in a file left with nothing else).
+    fn keep_comments(&mut self, text: &str, after: isize) {
+        if !text.contains('#') {
             return;
-        };
-        let Some(after) = gone.position() else {
-            return;
-        };
+        }
         let mut next = None;
         visit_tables(self.doc.as_table_mut(), &mut |table| {
             if let Some(p) = table.position().filter(|p| *p > after) {
@@ -330,7 +361,13 @@ impl Config {
                         .prefix()
                         .and_then(|p| p.as_str())
                         .unwrap_or("");
-                    let joined = format!("{text}{}", old.trim_start_matches('\n'));
+                    // One blank line between, whichever has it.
+                    let old = if text.ends_with("\n\n") {
+                        old.trim_start_matches('\n')
+                    } else {
+                        old
+                    };
+                    let joined = format!("{text}{old}");
                     table.decor_mut().set_prefix(joined);
                     done = true;
                 }
@@ -481,17 +518,59 @@ fn table_mut<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut dyn Tabl
 
 /// Remove `path` from `table`, and the tables left empty on the way
 /// (`gone` gets them); true if `table` is left empty.
-fn remove(table: &mut dyn TableLike, path: &[&str], gone: &mut Vec<Table>) -> bool {
+/// Take the key at `path` out of `table` (at position `at`, 0 for the
+/// top), and the tables it leaves empty, uncommented, into `gone`. The
+/// comment lines above a key that goes move above the next key of its
+/// table, else into `comments`, with its table's position.
+fn remove(
+    table: &mut dyn TableLike,
+    path: &[&str],
+    at: isize,
+    gone: &mut Vec<Table>,
+    comments: &mut Vec<(String, isize)>,
+) -> bool {
     let Some((first, rest)) = path.split_first() else {
         return false;
     };
     if rest.is_empty() {
-        if let Some(Item::Table(removed)) = table.remove(first) {
-            gone.push(removed);
+        let comment = table
+            .key(first)
+            .and_then(|k| k.leaf_decor().prefix())
+            .and_then(|p| p.as_str())
+            .filter(|p| p.contains('#'))
+            .map(str::to_string);
+        let keys: Vec<String> = table.iter().map(|(k, _)| k.to_string()).collect();
+        let next = keys
+            .iter()
+            .position(|k| k == first)
+            .and_then(|i| keys.get(i + 1));
+        match table.remove(first) {
+            Some(Item::Table(removed)) => gone.push(removed),
+            Some(_) => {
+                if let Some(comment) = comment {
+                    match next.and_then(|next| table.key_mut(next)) {
+                        Some(mut key) => {
+                            let old = key
+                                .leaf_decor()
+                                .prefix()
+                                .and_then(|p| p.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            key.leaf_decor_mut().set_prefix(format!("{comment}{old}"));
+                        }
+                        None => comments.push((comment, at)),
+                    }
+                }
+            }
+            None => {}
         }
     } else {
+        let inner_at = match table.get(first) {
+            Some(Item::Table(inner)) => inner.position().unwrap_or(at),
+            _ => at,
+        };
         let emptied = match table.get_mut(first).and_then(Item::as_table_like_mut) {
-            Some(inner) => remove(inner, rest, gone),
+            Some(inner) => remove(inner, rest, inner_at, gone, comments),
             None => false,
         };
         let commented = match table.get(first) {
@@ -599,6 +678,35 @@ mod tests {
         let mut c = config(text);
         c.reset(&["colors", "bar"]);
         assert_eq!(c.text(), "gaps = 4\n\n# Dark.\n[colors]\n");
+    }
+
+    /// A key taken out leaves the comment lines above it too: above the next
+    /// key of its table, else above what comes next (they were lost).
+    #[test]
+    fn a_key_taken_out_leaves_the_comments_above_it() {
+        let mut c = config("# Mine.\ngaps = 5  # wide\nworkspaces = 3\n");
+        c.reset(&["gaps"]);
+        assert_eq!(c.text(), "# Mine.\nworkspaces = 3\n");
+        // The last of the top keys: above the first table.
+        let mut c = config("# Mine.\ngaps = 5\n\n[colors]\nbar = \"#000000\"\n");
+        c.reset(&["gaps"]);
+        assert_eq!(c.text(), "# Mine.\n\n[colors]\nbar = \"#000000\"\n");
+        // Alone in the file: it stays.
+        let mut c = config("# Mine.\ngaps = 5\n");
+        c.reset(&["gaps"]);
+        assert_eq!(c.text(), "# Mine.\n");
+        // In a table: above its next key; its last, above the next table.
+        let mut c = config("[colors]\n# Dark.\nbar = \"#000000\"\nborder = \"#111111\"\n");
+        c.reset(&["colors", "bar"]);
+        assert_eq!(c.text(), "[colors]\n# Dark.\nborder = \"#111111\"\n");
+        let mut c = config(
+            "[colors]\nborder = \"#111111\"\n# Dark.\nbar = \"#000000\"\n\n[shadow]\nsize = 3\n",
+        );
+        c.reset(&["colors", "bar"]);
+        assert_eq!(
+            c.text(),
+            "[colors]\nborder = \"#111111\"\n# Dark.\n\n[shadow]\nsize = 3\n"
+        );
     }
 
     #[test]
