@@ -1,18 +1,38 @@
-//! The window: the pages in a sidebar, and a banner for what Pila says of
-//! the last save.
+//! The window: the pages in a sidebar, with a search of their rows, and a
+//! banner for what Pila says of the last save.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
+use gtk::glib;
 
 use crate::{
     i18n::{tr, tr_with},
     pages::PAGES,
+    search,
     store::{Status, Store},
 };
 
 /// The window, showing `store`'s config.
 pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow {
+    let window = adw::ApplicationWindow::new(app);
+    window.set_title(Some(&tr("Pila Settings")));
+    window.set_default_size(920, 720);
+    let split = contents(store);
+    window.set_content(Some(&split));
+    let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        600.0,
+        adw::LengthUnit::Sp,
+    ));
+    breakpoint.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(breakpoint);
+    window
+}
+
+/// What the window shows: the pages, the sidebar with its search, and the
+/// banner; apart from the window so the page tests can show it too.
+pub fn contents(store: Rc<Store>) -> adw::NavigationSplitView {
     let stack = gtk::Stack::new();
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     fill(&stack, &store);
@@ -35,11 +55,15 @@ pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow
         row.append(&gtk::Label::new(Some(&tr(page.title))));
         list.append(&row);
     }
-    let sidebar = adw::ToolbarView::new();
-    sidebar.add_top_bar(&adw::HeaderBar::new());
     let scrolled = gtk::ScrolledWindow::new();
     scrolled.set_child(Some(&list));
-    sidebar.set_content(Some(&scrolled));
+    let search = Search::new(&stack, &scrolled);
+    let header = adw::HeaderBar::new();
+    header.pack_end(&search.button);
+    let sidebar = adw::ToolbarView::new();
+    sidebar.add_top_bar(&header);
+    sidebar.add_top_bar(&search.bar);
+    sidebar.set_content(Some(&search.side));
     let split = adw::NavigationSplitView::new();
     split.set_sidebar(Some(&adw::NavigationPage::new(
         &sidebar,
@@ -58,6 +82,38 @@ pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow
         });
     }
     list.select_row(list.row_at_index(0).as_ref());
+    {
+        // Weak: the list and the split view hold this handler.
+        let (weak, list, split) = (Rc::downgrade(&search), list.downgrade(), split.downgrade());
+        search.results.connect_row_activated(move |_, row| {
+            let (Some(search), Some(list), Some(split)) =
+                (weak.upgrade(), list.upgrade(), split.upgrade())
+            else {
+                return;
+            };
+            search.show(row.index(), &list, &split);
+        });
+    }
+    {
+        // Ctrl+F: the search, from anywhere in the window but a dialog.
+        let (bar, entry) = (search.bar.downgrade(), search.entry.downgrade());
+        let controller = gtk::ShortcutController::new();
+        controller.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>f"),
+            Some(gtk::CallbackAction::new(move |split, _| {
+                let (Some(bar), Some(entry)) = (bar.upgrade(), entry.upgrade()) else {
+                    return glib::Propagation::Proceed;
+                };
+                bar.set_search_mode(true);
+                if let Some(split) = split.downcast_ref::<adw::NavigationSplitView>() {
+                    split.set_show_content(false);
+                }
+                entry.grab_focus();
+                glib::Propagation::Stop
+            })),
+        ));
+        split.add_controller(controller);
+    }
 
     {
         let shown = banner.clone();
@@ -72,25 +128,153 @@ pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow
     }
     {
         let (stack, weak) = (stack.clone(), Rc::downgrade(&store));
+        let search = search.clone();
         store.connect_reloaded(move || {
             if let Some(store) = weak.upgrade() {
                 fill(&stack, &store);
+                search.update();
             }
         });
     }
 
-    let window = adw::ApplicationWindow::new(app);
-    window.set_title(Some(&tr("Pila Settings")));
-    window.set_default_size(920, 720);
-    window.set_content(Some(&split));
-    let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        600.0,
-        adw::LengthUnit::Sp,
-    ));
-    breakpoint.add_setter(&split, "collapsed", Some(&true.to_value()));
-    window.add_breakpoint(breakpoint);
-    window
+    split
+}
+
+/// The sidebar's search (`search.rs`): a bar under its header, and in place
+/// of the pages' list, while something is asked, the rows found or "No
+/// results".
+struct Search {
+    pages: gtk::Stack,
+    button: gtk::ToggleButton,
+    bar: gtk::SearchBar,
+    entry: gtk::SearchEntry,
+    /// The sidebar's content: "pages", "results" or "none".
+    side: gtk::Stack,
+    results: gtk::ListBox,
+    /// What `results` shows, in its order.
+    hits: RefCell<Vec<search::Hit>>,
+}
+
+impl Search {
+    fn new(pages: &gtk::Stack, list: &gtk::ScrolledWindow) -> Rc<Search> {
+        let entry = gtk::SearchEntry::new();
+        entry.set_placeholder_text(Some(&tr("Search settings")));
+        entry.set_hexpand(true);
+        let bar = gtk::SearchBar::new();
+        bar.set_child(Some(&entry));
+        bar.connect_entry(&entry);
+        let button = gtk::ToggleButton::new();
+        button.set_icon_name("system-search-symbolic");
+        button.set_tooltip_text(Some(&tr("Search")));
+        button
+            .bind_property("active", &bar, "search-mode-enabled")
+            .bidirectional()
+            .sync_create()
+            .build();
+
+        let results = gtk::ListBox::new();
+        results.add_css_class("navigation-sidebar");
+        let found = gtk::ScrolledWindow::new();
+        found.set_child(Some(&results));
+        let none = adw::StatusPage::new();
+        none.set_icon_name(Some("edit-find-symbolic"));
+        none.set_title(&tr("No results"));
+        none.add_css_class("compact");
+        let side = gtk::Stack::new();
+        side.add_named(list, Some("pages"));
+        side.add_named(&found, Some("results"));
+        side.add_named(&none, Some("none"));
+
+        let search = Rc::new(Search {
+            pages: pages.clone(),
+            button,
+            bar,
+            entry,
+            side,
+            results,
+            hits: RefCell::new(Vec::new()),
+        });
+        let weak = Rc::downgrade(&search);
+        search.entry.connect_search_changed(move |_| {
+            if let Some(search) = weak.upgrade() {
+                search.update();
+            }
+        });
+        let weak = Rc::downgrade(&search);
+        search.bar.connect_search_mode_enabled_notify(move |_| {
+            if let Some(search) = weak.upgrade() {
+                search.update();
+            }
+        });
+        search
+    }
+
+    /// The results for what the entry asks now, or the pages' list when it
+    /// asks nothing.
+    fn update(&self) {
+        let query = if self.bar.is_search_mode() {
+            self.entry.text().to_string()
+        } else {
+            String::new()
+        };
+        let hits = search::hits(&self.pages, &query);
+        while let Some(row) = self.results.first_child() {
+            self.results.remove(&row);
+        }
+        for hit in &hits {
+            let row = adw::ActionRow::new();
+            row.set_title(&glib::markup_escape_text(&hit.title));
+            let page = tr(hit.page.title);
+            let place = match &hit.group {
+                // Translators: where a row found by the search is: its page,
+                // then its group ("Keyboard and mouse › Typing").
+                Some(group) => tr_with("{page} › {group}", &[("page", &page), ("group", group)]),
+                None => page,
+            };
+            row.set_subtitle(&glib::markup_escape_text(&place));
+            row.set_activatable(true);
+            self.results.append(&row);
+        }
+        self.side
+            .set_visible_child_name(if query.trim().is_empty() {
+                "pages"
+            } else if hits.is_empty() {
+                "none"
+            } else {
+                "results"
+            });
+        *self.hits.borrow_mut() = hits;
+    }
+
+    /// Result `index`'s page shown, and its row focused there, which
+    /// scrolls it into view; a row gone since (its page made again) asks
+    /// again.
+    fn show(self: &Rc<Self>, index: i32, list: &gtk::ListBox, split: &adw::NavigationSplitView) {
+        let hits = self.hits.borrow();
+        let Some(hit) = usize::try_from(index).ok().and_then(|i| hits.get(i)) else {
+            return;
+        };
+        let Some(page) = PAGES.iter().position(|p| p.id == hit.page.id) else {
+            return;
+        };
+        list.select_row(list.row_at_index(page as i32).as_ref());
+        split.set_show_content(true);
+        let (row, weak) = (hit.row.clone(), Rc::downgrade(self));
+        // Once the page is shown: a row on a hidden page can't take focus.
+        glib::idle_add_local_once(move || {
+            let shown = row.upgrade().filter(|row| row.root().is_some());
+            let Some(row) = shown else {
+                if let Some(search) = weak.upgrade() {
+                    search.update();
+                }
+                return;
+            };
+            row.grab_focus();
+            if let Some(window) = row.root().and_downcast::<gtk::Window>() {
+                window.set_focus_visible(true);
+            }
+        });
+    }
 }
 
 /// The pages, made again from the config as it is now; the page shown

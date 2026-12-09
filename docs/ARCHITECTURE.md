@@ -2575,7 +2575,12 @@ Key flows and invariants:
   (15 s). The Shortcuts page merges the bindings as Pila does (`bindings::effective`, with
   `bindings::same_keys` for spellings of the same keys) and writes the least it can
   (`bindings::Change`); taking keys, the window holds keyboard-shortcuts-inhibit, which Pila
-  grants. Nothing in Pila depends on the app.
+  grants. The search (`search.rs`, Ctrl+F) walks the pages' live widgets for each query, not the
+  schema: the hand-built pages' rows (monitors, shortcuts, rules) are found too, by their titles
+  as shown (so in the user's language), their group's and their own tooltip (a layout's "Variant"), case-folded and without accents; a
+  query never holds a row a refill or a reload replaced, and a hit whose row went since is asked
+  again. Picking one selects its page and focuses the row, which scrolls the page to it. Nothing
+  in Pila depends on the app.
 - **Maximize/fullscreen** (`fill.rs`): the state lives in the toplevel's *pending* xdg state
   (`fill_state` reads it). `set_fill_state` is the single entry point; it stores the pre-fill geometry in
   the window's user data (`RestoreGeometry`: its place and the size it was last asked for,

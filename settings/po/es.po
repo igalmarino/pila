@@ -446,6 +446,9 @@ msgstr "Pista siguiente"
 msgid "Next workspace"
 msgstr "Espacio de trabajo siguiente"
 
+msgid "No results"
+msgstr "Sin resultados"
+
 msgid "No scroll"
 msgstr "Sin desplazamiento"
 
@@ -689,6 +692,12 @@ msgstr "Método de desplazamiento"
 msgid "Scroll speed"
 msgstr "Velocidad de desplazamiento"
 
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Search settings"
+msgstr "Buscar en la configuración"
+
 msgid "Set a value of your own"
 msgstr "Fijar un valor propio"
 
@@ -920,6 +929,9 @@ msgstr "Cabeza abajo"
 msgid "Variable refresh rate"
 msgstr "Frecuencia de actualización variable"
 
+msgid "Variant"
+msgstr "Variante"
+
 msgid "Variants"
 msgstr "Variantes"
 
@@ -1000,6 +1012,9 @@ msgstr "{hz} Hz"
 
 msgid "{key} (tap)"
 msgstr "{key} (pulsar y soltar)"
+
+msgid "{page} › {group}"
+msgstr "{page} › {group}"
 
 msgid "{why}\n\nFix it in a text editor, then try again."
 msgstr "{why}\n\nCorrígelo en un editor de texto y vuelve a intentarlo."

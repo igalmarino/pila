@@ -593,6 +593,10 @@ msgstr ""
 msgid "Next workspace"
 msgstr ""
 
+#: app/src/window.rs
+msgid "No results"
+msgstr ""
+
 #: model/src/schema.rs
 msgid "No scroll"
 msgstr ""
@@ -917,6 +921,14 @@ msgstr ""
 msgid "Scroll speed"
 msgstr ""
 
+#: app/src/window.rs
+msgid "Search"
+msgstr ""
+
+#: app/src/window.rs
+msgid "Search settings"
+msgstr ""
+
 #: app/src/rows.rs
 msgid "Set a value of your own"
 msgstr ""
@@ -1225,6 +1237,10 @@ msgstr ""
 msgid "Variable refresh rate"
 msgstr ""
 
+#: app/src/keyboard_page.rs
+msgid "Variant"
+msgstr ""
+
 #: model/src/schema.rs
 msgid "Variants"
 msgstr ""
@@ -1331,6 +1347,11 @@ msgstr ""
 
 #: app/src/shortcuts_page.rs
 msgid "{key} (tap)"
+msgstr ""
+
+#. Translators: where a row found by the search is: its page, then its group ("Keyboard and mouse › Typing").
+#: app/src/window.rs
+msgid "{page} › {group}"
 msgstr ""
 
 #: app/src/main.rs

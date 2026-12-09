@@ -13,7 +13,8 @@ its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the 
 - `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
   application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
   of key), a module per page (`pages.rs` for Looks and the pointing devices, `keyboard_page.rs`,
-  `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`), `i18n.rs`.
+  `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`), `window.rs` (the sidebar, the banner)
+  with `search.rs` (the rows of the pages as shown, searched), `i18n.rs`.
 
 It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is
 `pila --check-config`, `pila msg` (the config's `path`, `windows`, `subscribe config`) and the

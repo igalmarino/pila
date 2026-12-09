@@ -793,6 +793,11 @@ says so; changing it writes your config file's own value, which wins.
   window), rules for bars, launchers and notifications, and which programs may capture the screen
   (`[permissions]`, `[[permission]]`).
 
+To find a setting without knowing its page, search (the button above the pages, or Ctrl+F): it
+lists the rows of every page whose title, group or tooltip holds each word you type, case and
+accents aside ("repeat rate", "trackpoint", "close the window" for its shortcut, "scale" for each
+monitor's, "variant" for each keyboard layout's variant). Picking one shows its page with that row focused.
+
 Keys the app has no row for (`autostart`, `[environment]`, `[xwayland]`, ...) stay in the file as
 they are: edit those in a text editor, as before. `man pila-settings` lists its options.
 

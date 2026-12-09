@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Added:** Pila Settings has a search (Ctrl+F, or the button above its pages): it lists the rows
+  of every page, shortcuts and monitors included, whose title, group or tooltip holds the words
+  typed, and picking one shows that row on its page. A keyboard layout's variant list says
+  "Variant" in its tooltip, so searching "variant" finds it.
+
 - **Fixed:** in Pila Settings, moving a keyboard layout up or taking one out after choosing a
   layout's variant wrote the layouts without the variant; choosing a second layout's variant lost
   the first's.

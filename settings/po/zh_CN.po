@@ -446,6 +446,9 @@ msgstr "下一曲"
 msgid "Next workspace"
 msgstr "下一个工作区"
 
+msgid "No results"
+msgstr "无结果"
+
 msgid "No scroll"
 msgstr "不滚动"
 
@@ -689,6 +692,12 @@ msgstr "滚动方式"
 msgid "Scroll speed"
 msgstr "滚动速度"
 
+msgid "Search"
+msgstr "搜索"
+
+msgid "Search settings"
+msgstr "搜索设置"
+
 msgid "Set a value of your own"
 msgstr "设置自定义值"
 
@@ -920,6 +929,9 @@ msgstr "上下颠倒"
 msgid "Variable refresh rate"
 msgstr "可变刷新率"
 
+msgid "Variant"
+msgstr "变体"
+
 msgid "Variants"
 msgstr "变体"
 
@@ -1000,6 +1012,9 @@ msgstr "{hz} Hz"
 
 msgid "{key} (tap)"
 msgstr "{key}（轻按）"
+
+msgid "{page} › {group}"
+msgstr "{page} › {group}"
 
 msgid "{why}\n\nFix it in a text editor, then try again."
 msgstr "{why}\n\n请在文本编辑器中修正，然后重试。"

@@ -9,6 +9,7 @@ pub mod keyboard_page;
 pub mod pages;
 pub mod rows;
 pub mod rules_page;
+pub mod search;
 pub mod shortcuts_page;
 pub mod store;
 pub mod window;

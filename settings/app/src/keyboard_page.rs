@@ -157,6 +157,8 @@ fn layout_row(
             .map(|l| localized(&l.description))
             .unwrap_or_else(|| layout.layout.clone()),
     );
+    // What the list is, said nowhere else: the search finds the rows by it.
+    row.set_tooltip_text(Some(&tr("Variant")));
     if let Some(selected) = variants
         .iter()
         .position(|(name, _)| *name == layout.variant)

@@ -22,7 +22,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use pila_settings::{pages::PAGES, store::Store};
+use pila_settings::{pages::PAGES, store::Store, window};
 use pila_settings_model::{keyboard, xkb};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -128,8 +128,19 @@ impl Drop for Shown {
 impl Shown {
     /// Page `id` on a config file holding `config`.
     fn page(id: &str, config: &str) -> Shown {
+        let page = PAGES.iter().find(|p| p.id == id).unwrap();
+        Shown::show(id, config, |store| (page.build)(&store).upcast())
+    }
+
+    /// The whole window, sidebar and search included, on a config file
+    /// holding `config`.
+    fn window(config: &str) -> Shown {
+        Shown::show("window", config, |store| window::contents(store).upcast())
+    }
+
+    fn show(name: &str, config: &str, content: impl FnOnce(Rc<Store>) -> gtk::Widget) -> Shown {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "page-{}-{id}-{}",
+            "page-{}-{name}-{}",
             std::process::id(),
             unique()
         ));
@@ -138,10 +149,9 @@ impl Shown {
         let path = dir.join("config.toml");
         std::fs::write(&path, config).unwrap();
         let store: Rc<Store> = Store::open(&path, pila()).unwrap();
-        let page = PAGES.iter().find(|p| p.id == id).unwrap();
         let window = adw::Window::new();
         window.set_default_size(800, 900);
-        window.set_content(Some(&(page.build)(&store)));
+        window.set_content(Some(&content(store)));
         window.present();
         let shown = Shown { window, path };
         until("the window mapped", || shown.window.is_mapped());
@@ -778,7 +788,199 @@ fn displays_main_monitor() {
     });
 }
 
+// The window's search.
+
+/// The window's split view: its sidebar, and the pages.
+fn split(shown: &Shown) -> adw::NavigationSplitView {
+    shown.window.content().and_downcast().unwrap()
+}
+
+/// Search for `text`: the search opened from its button, if it isn't yet,
+/// and `text` typed.
+fn search(shown: &Shown, text: &str) {
+    let sidebar: gtk::Widget = split(shown).sidebar().unwrap().upcast();
+    if !all::<gtk::SearchEntry>(&sidebar)
+        .iter()
+        .any(|e| e.is_mapped())
+    {
+        press(&sidebar, "Search");
+    }
+    until("the search entry", || {
+        all::<gtk::SearchEntry>(&sidebar)
+            .iter()
+            .any(|e| e.is_mapped())
+    });
+    let entry = all::<gtk::SearchEntry>(&sidebar)
+        .into_iter()
+        .next()
+        .unwrap();
+    entry.set_text(text);
+}
+
+/// The results shown in the sidebar, title and subtitle, once `done` takes
+/// them (the entry waits a moment after typing).
+fn results(shown: &Shown, done: impl Fn(&[(String, String)]) -> bool) -> Vec<(String, String)> {
+    let sidebar: gtk::Widget = split(shown).sidebar().unwrap().upcast();
+    let now = || -> Vec<(String, String)> {
+        all::<adw::ActionRow>(&sidebar)
+            .iter()
+            .filter(|r| r.is_mapped())
+            .map(|r| {
+                (
+                    r.title().to_string(),
+                    r.subtitle().unwrap_or_default().to_string(),
+                )
+            })
+            .collect()
+    };
+    let started = Instant::now();
+    loop {
+        iterate();
+        let found = now();
+        if done(&found) {
+            return found;
+        }
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "not the results wanted: {found:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Whether the sidebar says "No results".
+fn says_no_results(shown: &Shown) -> bool {
+    let sidebar: gtk::Widget = split(shown).sidebar().unwrap().upcast();
+    all::<adw::StatusPage>(&sidebar)
+        .iter()
+        .any(|p| p.is_mapped() && p.title() == "No results")
+}
+
+/// Whether the sidebar shows the pages' list.
+fn shows_pages(shown: &Shown) -> bool {
+    let sidebar: gtk::Widget = split(shown).sidebar().unwrap().upcast();
+    all::<gtk::Label>(&sidebar)
+        .iter()
+        .any(|l| l.is_mapped() && l.label() == "Rules")
+}
+
+/// Pick result `title` with subtitle `place`; then its row, on the page
+/// shown, holds the focus.
+fn pick_result(shown: &Shown, title: &str, place: &str) -> adw::PreferencesRow {
+    let sidebar: gtk::Widget = split(shown).sidebar().unwrap().upcast();
+    let result = all::<adw::ActionRow>(&sidebar)
+        .into_iter()
+        .find(|r| r.is_mapped() && r.title() == title && r.subtitle().as_deref() == Some(place))
+        .unwrap_or_else(|| panic!("no result {title:?} in {place:?}"));
+    result.emit_activate();
+    let pages: gtk::Widget = split(shown).content().unwrap().upcast();
+    let focused = || {
+        let focus = GtkWindowExt::focus(&shown.window)?;
+        all::<adw::PreferencesRow>(&pages).into_iter().find(|r| {
+            r.title() == title && (focus == *r.upcast_ref::<gtk::Widget>() || focus.is_ancestor(r))
+        })
+    };
+    until("the row found focused", || focused().is_some());
+    focused().unwrap()
+}
+
+fn search_finds_a_row() {
+    let shown = Shown::window("");
+    search(&shown, "repeat rate");
+    let found = results(&shown, |r| !r.is_empty());
+    assert_eq!(
+        found,
+        [(
+            "Repeat rate (per second)".to_string(),
+            "Keyboard and mouse \u{203a} Typing".to_string()
+        )]
+    );
+    pick_result(
+        &shown,
+        "Repeat rate (per second)",
+        "Keyboard and mouse \u{203a} Typing",
+    );
+
+    // Far down its page: the page scrolls to it.
+    search(&shown, "trackpoint left");
+    results(&shown, |r| r.len() == 1);
+    let row = pick_result(
+        &shown,
+        "Left-handed",
+        "Keyboard and mouse \u{203a} Trackpoint",
+    );
+    let scrolled: gtk::ScrolledWindow = row
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast()
+        .unwrap();
+    until("the page scrolled to the row", || {
+        scrolled.vadjustment().value() > 0.0
+    });
+}
+
+fn search_every_page() {
+    let shown = Shown::window("[keyboard]\nlayout = \"us,de\"\n");
+    // By a group's title: the Trackpoint's rows, and the touchpad's row
+    // that names it.
+    search(&shown, "trackpoint");
+    let found = results(&shown, |r| !r.is_empty());
+    let trackpoint = "Keyboard and mouse \u{203a} Trackpoint";
+    assert!(found.contains(&("Left-handed".to_string(), trackpoint.to_string())));
+    assert!(found.contains(&(
+        "Off while the trackpoint is used".to_string(),
+        "Keyboard and mouse \u{203a} Touchpad".to_string()
+    )));
+    // A shortcut, by what it does.
+    search(&shown, "close the window");
+    let found = results(&shown, |r| r.iter().any(|(t, _)| t == "Close the window"));
+    assert!(
+        found
+            .iter()
+            .any(|(t, p)| t == "Close the window" && p.starts_with("Shortcuts \u{203a} ")),
+        "{found:?}"
+    );
+    // A layout's variant, by its row's tooltip.
+    search(&shown, "variant");
+    let found = results(&shown, |r| r.iter().any(|(t, _)| t == "German"));
+    let layouts = "Keyboard and mouse \u{203a} Layouts".to_string();
+    assert_eq!(
+        found,
+        [
+            ("English (US)".to_string(), layouts.clone()),
+            ("German".to_string(), layouts)
+        ]
+    );
+    // Each monitor's rows.
+    search(&shown, "scale");
+    let found = results(&shown, |r| {
+        r.iter().filter(|(t, _)| t == "Scale").count() == 2
+    });
+    assert!(
+        found
+            .iter()
+            .filter(|(t, _)| t == "Scale")
+            .all(|(_, p)| p.starts_with("Displays \u{203a} ")),
+        "{found:?}"
+    );
+}
+
+fn search_nothing_found() {
+    let shown = Shown::window("");
+    search(&shown, "zzzz");
+    until("\"No results\"", || says_no_results(&shown));
+    search(&shown, "");
+    until("the pages' list again", || shows_pages(&shown));
+    search(&shown, "repeat rate");
+    results(&shown, |r| r.len() == 1);
+    // Closed: the pages' list.
+    press(&split(&shown).sidebar().unwrap().upcast(), "Search");
+    until("the pages' list again", || shows_pages(&shown));
+}
+
 const CASES: &[(&str, fn())] = &[
+    ("search_finds_a_row", search_finds_a_row),
+    ("search_every_page", search_every_page),
+    ("search_nothing_found", search_nothing_found),
     ("keyboard_layouts", keyboard_layouts),
     ("keyboard_options", keyboard_options),
     ("rules_window_rules", rules_window_rules),
