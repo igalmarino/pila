@@ -184,22 +184,25 @@ pub const CHOICES: &[(&str, &str)] = &[
     ("quit", "Quit Pila at once"),
 ];
 
-/// The names Pila also takes for some actions with an argument.
-const ALIASES: &[(&str, &str)] = &[
-    ("workspace-next", "workspace next"),
-    ("workspace-prev", "workspace prev"),
-    ("move-to-workspace-next", "move-to-workspace next"),
-    ("move-to-workspace-prev", "move-to-workspace prev"),
+/// The actions whose argument Pila also takes after a dash
+/// (`workspace-3`, `focus-output-next`: `Action::parse`'s `after`).
+const DASHED: [&str; 4] = [
+    "move-to-workspace",
+    "workspace",
+    "move-to-output",
+    "focus-output",
 ];
 
-/// `action` as `CHOICES` writes it: its words separated by one space, an
-/// alias by the name it stands for.
+/// `action` as `CHOICES` writes it: its words separated by one space, the
+/// argument after a space where Pila also takes a dash.
 pub fn normal(action: &str) -> String {
     let words = action.split_whitespace().collect::<Vec<_>>().join(" ");
-    ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == words)
-        .map_or(words, |(_, name)| name.to_string())
+    for name in DASHED {
+        if let Some(rest) = words.strip_prefix(name).and_then(|r| r.strip_prefix('-')) {
+            return format!("{name} {rest}");
+        }
+    }
+    words
 }
 
 /// The sentences `describe` fills in, for the app's translations.
@@ -263,6 +266,18 @@ mod tests {
             assert_eq!(normal(action), *action);
         }
         assert_eq!(describe("workspace-next"), describe("workspace  next"));
+        // Every form Pila's Action::parse takes with a dash for the space.
+        for (dashed, spaced) in [
+            ("workspace-3", "workspace 3"),
+            ("workspace-back", "workspace back"),
+            ("move-to-workspace-2 follow", "move-to-workspace 2 follow"),
+            ("move-to-workspace-next", "move-to-workspace next"),
+            ("focus-output-next", "focus-output next"),
+            ("move-to-output-prev", "move-to-output prev"),
+        ] {
+            assert_eq!(normal(dashed), spaced, "{dashed}");
+        }
+        assert_eq!(normal("spawn workspace-3"), "spawn workspace-3");
         assert_eq!(
             describe("spawn grim -g \"$(slurp)\""),
             Some((
