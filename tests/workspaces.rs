@@ -332,6 +332,39 @@ fn a_window_being_dragged_comes_along() {
     assert_eq!(window_in(&state, "a").unwrap()["mapped"], false);
 }
 
+/// A window dragged to another workspace brings its dialogs along, as
+/// sending it there does (`move_window_to_workspace`): none is left parked
+/// on the workspace it left.
+#[test]
+fn a_window_being_dragged_brings_its_dialogs_along() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    let toplevel = client.toplevel(parent);
+    client
+        .window("palette")
+        .size(100, 80)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    pila.wait_focus("palette");
+    let (x, y, _, h) = pila.geometry("a");
+    // A corner of a clear of the palette (centered over it).
+    pila.click_at((x + 10) as f64, (y + h - 10) as f64);
+    pila.wait_focus("a");
+    pila.move_to((x + 10) as f64, (y + h - 10) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.key("2");
+    let state = pila.wait("workspace 2", |s| s["workspace"] == 2);
+    pila.release("left");
+    pila.key_release("Super");
+    let palette = window_in(&state, "palette").unwrap();
+    assert_eq!(palette["workspace"], 2, "{state}");
+    assert_eq!(palette["mapped"], true);
+}
+
 #[test]
 fn a_dragged_window_cant_be_sent_away() {
     let mut pila = TestPila::start();

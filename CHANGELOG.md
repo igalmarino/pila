@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** a window dragged to another workspace (Mod+number during the drag) left its
+  dialogs behind on the workspace it came from; they come along now, as when it's sent there.
+
 - **Fixed:** an app's `org.freedesktop.ScreenSaver` inhibit stayed for good if the session bus
   went away (its daemon restarted or gone): the monitors never turned off or locked by idling.
 

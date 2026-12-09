@@ -255,11 +255,17 @@ impl Pila {
         self.end_switch();
         self.dismiss_popup_grab();
         let grabbed = self.grabbed_window();
+        // The window dragged comes along with its family, as one sent there
+        // does (`move_window_to_workspace`): no dialog is left behind.
+        let family = grabbed
+            .as_ref()
+            .map(|window| self.transient_family(window))
+            .unwrap_or_default();
         // They stay where they are, in their order, as the others change.
         let staying: Vec<Window> = self
             .space
             .elements()
-            .filter(|w| is_on_all_workspaces(w) || Some(*w) == grabbed.as_ref())
+            .filter(|w| is_on_all_workspaces(w) || family.contains(w))
             .cloned()
             .collect();
         // Each output's picture of the windows leaving, for the slide; the
