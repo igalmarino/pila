@@ -309,7 +309,8 @@ async fn set_up(
     Ok(departures)
 }
 
-/// Drop the cookies of each app that leaves the bus.
+/// Drop the cookies of each app that leaves the bus, and all of them when
+/// the bus goes away.
 async fn watch_departures(
     mut departures: fdo::NameOwnerChangedStream,
     cookies: Arc<Mutex<Cookies>>,
@@ -336,5 +337,14 @@ async fn watch_departures(
         if told {
             cookies.changed();
         }
+    }
+    // The bus is gone, and every app with it: no cookie may keep the screen
+    // on for ever.
+    let mut cookies = cookies.locked();
+    let told = cookies.held.values().any(|held| held.confirmed);
+    cookies.held.clear();
+    if told {
+        info!("idle: the session bus went away with the apps' inhibitors");
+        cookies.changed();
     }
 }

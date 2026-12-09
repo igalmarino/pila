@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** an app's `org.freedesktop.ScreenSaver` inhibit stayed for good if the session bus
+  went away (its daemon restarted or gone): the monitors never turned off or locked by idling.
+
 - **Fixed:** an app could open a grabbing menu with no input of the user's behind it, from a
   window that wasn't focused, and take the keyboard (and the clipboard's offers) from the focused
   window, a launcher or Pila's own panels. A menu's grab now needs a key or click the app got

@@ -2188,7 +2188,7 @@ Key flows and invariants:
   locked (`portal::Request::ScreenSaverActive`); the rest of the interface isn't served. A cookie counts
   wherever its app is (no surface) but not while locked; only the app that got it can give
   it back, and an app's cookies go when it leaves the bus (`NameOwnerChanged`, on a thread of
-  its own); its leaving can be seen before a call it made just before is served, so `Inhibit`
+  its own), all of them when the bus itself goes away (the watch's stream ends); its leaving can be seen before a call it made just before is served, so `Inhibit`
   asks the bus whether the caller is still there once the cookie is in, and drops it if not
   (`still_on_the_bus`). Until that answer the cookie is unconfirmed (`Held.confirmed`): in, so
   the leaving finds it, but left out of what the event loop is told (`changed`, which another

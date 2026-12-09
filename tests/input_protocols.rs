@@ -203,6 +203,22 @@ fn a_dbus_inhibit_ends_when_its_app_leaves_the_bus() {
     client.wait_logged("idle", "Idled");
 }
 
+/// The session bus going away (its daemon gone) takes every app's inhibit
+/// with it: none is left keeping the screen on forever.
+#[test]
+fn a_dbus_inhibit_ends_when_the_bus_goes_away() {
+    let (mut pila, bus, client) = on_a_bus();
+    let app = app_on(&bus);
+    inhibit(&app, "/org/freedesktop/ScreenSaver");
+    pila.wait("inhibited", |s| s["idle_inhibited"] == true);
+    drop(bus);
+    pila.wait("not inhibited", |s| {
+        s["idle_inhibited"] == false && s["idle_inhibitors"] == serde_json::json!([])
+    });
+    let _n = idle_notification(&client);
+    client.wait_logged("idle", "Idled");
+}
+
 #[test]
 fn a_dbus_inhibit_cookie_is_given_back_only_by_its_app() {
     let (mut pila, bus, _client) = on_a_bus();
