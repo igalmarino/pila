@@ -1,5 +1,6 @@
-# The .deb and .rpm of a release, pila's and pila-desktop's (a metapackage: the
-# tools of the default configuration): built when one is published, installed on
+# The .deb and .rpm of a release, pila's, pila-settings' (its settings app) and
+# pila-desktop's (a metapackage: the app and the tools of the default
+# configuration): built when one is published, installed on
 # clean systems and started there, then attached to it, with the crates it builds
 # from for building offline (pila-<version>-vendor.tar.xz, for distro packagers:
 # the Smithay fork is a git dependency). By hand (gh workflow run
@@ -41,6 +42,7 @@ jobs:
               libseat-dev libinput-dev libudev-dev libgbm-dev libxkbcommon-dev
               libpipewire-0.3-dev libclang-dev
               libegl1 xwayland pkg-config
+              libgtk-4-dev libadwaita-1-dev
           # The oldest Fedora maintained, likewise (raised when it reaches its end of life).
           - packager: rpm
             image: fedora:44
@@ -50,6 +52,7 @@ jobs:
               libxkbcommon-devel pipewire-devel clang-devel
               mesa-libEGL xorg-x11-server-Xwayland
               pkgconf-pkg-config
+              gtk4-devel libadwaita-devel
     steps:
       - name: Packages
         run: ${{ matrix.install }}
@@ -88,6 +91,12 @@ jobs:
           mkdir dist
           ./nfpm package --config packaging/nfpm.yaml --packager "${{ matrix.packager }}" --target dist/
           ./nfpm package --config packaging/nfpm-desktop.yaml --packager "${{ matrix.packager }}" --target dist/
+      # Built once pila's stage is made: scripts/install stages pila-settings
+      # too when it's there, which would put it in `pila`.
+      - run: cargo build --release --locked --manifest-path settings/Cargo.toml
+      - name: Package pila-settings
+        run: |
+          ./nfpm package --config packaging/nfpm-settings.yaml --packager "${{ matrix.packager }}" --target dist/
           ls -l dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -132,21 +141,25 @@ jobs:
             packager: deb
             install: >-
               apt-get update && apt-get install -y --no-install-recommends ./dist/pila_*.deb
+            settings: apt-get install -y --no-install-recommends ./dist/pila-settings_*.deb
             desktop: apt-get install -y --no-install-recommends ./dist/pila-desktop_*.deb
           - image: debian:trixie
             packager: deb
             install: >-
               apt-get update && apt-get install -y --no-install-recommends ./dist/pila_*.deb
+            settings: apt-get install -y --no-install-recommends ./dist/pila-settings_*.deb
             desktop: apt-get install -y --no-install-recommends ./dist/pila-desktop_*.deb
           - image: fedora:44
             packager: rpm
             install: >-
               dnf install -y --setopt=install_weak_deps=False ./dist/pila-[0-9]*.rpm
+            settings: dnf install -y --setopt=install_weak_deps=False ./dist/pila-settings-*.rpm
             desktop: dnf install -y --setopt=install_weak_deps=False ./dist/pila-desktop-*.rpm
           - image: fedora:latest
             packager: rpm
             install: >-
               dnf install -y --setopt=install_weak_deps=False ./dist/pila-[0-9]*.rpm
+            settings: dnf install -y --setopt=install_weak_deps=False ./dist/pila-settings-*.rpm
             desktop: dnf install -y --setopt=install_weak_deps=False ./dist/pila-desktop-*.rpm
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -178,6 +191,14 @@ jobs:
           grep -F "Xwayland isn't installed" pila.log
           # Pila alone: the default autostart's tools are skipped, not run.
           grep -F "not starting the example's autostart command" pila.log
+      # The settings app: installed with what it depends on, it loads its
+      # libraries (--version runs before GTK opens a display).
+      - name: pila-settings
+        run: |
+          ${{ matrix.settings }}
+          pila-settings --version
+          pila-settings --help >/dev/null
+          test -f /usr/share/applications/io.github.igalmarino.pila.Settings.desktop
       - name: pila-desktop
         run: ${{ matrix.desktop }}
       # Every program the default configuration runs (config.example.toml).

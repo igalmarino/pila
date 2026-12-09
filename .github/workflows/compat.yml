@@ -15,6 +15,9 @@ on:
       - Cargo.lock
       - build.rs
       - package.nix
+      - package-settings.nix
+      - settings/Cargo.toml
+      - settings/Cargo.lock
       - flake.nix
       - flake.lock
       - scripts/install
@@ -27,6 +30,9 @@ on:
       - Cargo.lock
       - build.rs
       - package.nix
+      - package-settings.nix
+      - settings/Cargo.toml
+      - settings/Cargo.lock
       - flake.nix
       - flake.lock
       - scripts/install
@@ -142,9 +148,13 @@ jobs:
       - run: ./result/bin/pila-report --help
       - run: ./result/bin/pila-check --help && test -f result/share/pila/check/capture-stream
       - run: nix develop --command cargo --version
-      # The metapackage: Pila and the default configuration's tools.
+      # The settings app, its wrapper pointing at the package's Pila.
+      - run: nix build .#pila-settings --out-link settings-app --print-build-logs
+      - run: ./settings-app/bin/pila-settings --version
+      - run: grep -F "$(readlink -f result)/bin/pila" settings-app/bin/pila-settings
+      # The metapackage: Pila, its settings app and the default configuration's tools.
       - run: nix build .#pila-desktop --out-link desktop --print-build-logs
-      - run: for program in pila swaybg waybar fuzzel mako swayidle swaylock kitty wpctl; do test -x "desktop/bin/$program"; done
+      - run: for program in pila pila-settings swaybg waybar fuzzel mako swayidle swaylock kitty wpctl; do test -x "desktop/bin/$program"; done
       # EGL's drivers, which a NixOS system provides, come from Mesa here. If
       # it starts, it's still running when its time is up. An X client
       # connecting starts the package's Xwayland (on demand), which refuses

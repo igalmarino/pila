@@ -118,7 +118,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
             seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland \
-            pipewire gtk4 libadwaita xkeyboard-config
+            pipewire gtk4 libadwaita xkeyboard-config desktop-file-utils
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -126,10 +126,30 @@ jobs:
             . -> target
             settings -> target
       - run: cargo build --locked
+      - run: desktop-file-validate resources/settings/io.github.igalmarino.pila.Settings.desktop
       - run: cargo fmt --check --manifest-path settings/Cargo.toml
       - run: cargo clippy --all-targets --locked --manifest-path settings/Cargo.toml -- -D warnings
       - run: cargo test --locked --manifest-path settings/Cargo.toml
       - run: cargo build --release --locked --manifest-path settings/Cargo.toml
+      - run: settings/target/release/pila-settings --version
+      # Its .deb and .rpm as packages.yml builds them at a release (nfpm's
+      # version and checksum those of the Arch job); tests/packaging.rs holds
+      # their files to scripts/install's.
+      - name: Packages build
+        env:
+          NFPM_VERSION: 2.48.0
+          NFPM_SHA256: 6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/nfpm.tar.gz" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP" nfpm
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          export VERSION
+          for packager in deb rpm; do
+            "$RUNNER_TEMP/nfpm" package --config packaging/nfpm-settings.yaml --packager "$packager" --target "$RUNNER_TEMP/"
+          done
+          ls -l "$RUNNER_TEMP"/*.deb "$RUNNER_TEMP"/*.rpm
 
   # The AUR package built as its users build it, with makepkg's defaults
   # (its LTO flags too), from this commit rather than GitHub's main. A job of
@@ -164,7 +184,7 @@ jobs:
           (cd "$dir" && runuser -u builder -- makepkg --nodeps)
           ls -l "$dir"/*.pkg.tar.zst
 
-  # Real apps (foot, kitty, weston-terminal, xterm, GTK 4, fcitx5 typing
+  # Real apps (foot, kitty, weston-terminal, xterm, GTK 4, Pila's settings app, fcitx5 typing
   # into them) driven with real input on a sealed headless Pila
   # (scripts/apps, scripts/CLAUDE.md): what the tests' synthetic client
   # can't show. A job of its own, beside the tests rather than after them.
@@ -178,12 +198,14 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
             seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire python dbus foot kitty weston gtk4-demos xterm grim wl-clipboard \
+            pipewire python dbus foot kitty weston gtk4-demos libadwaita xterm grim wl-clipboard \
             fcitx5 fcitx5-rime rime-luna-pinyin wqy-microhei noctalia libnotify
           dbus-uuidgen --ensure=/etc/machine-id
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked
+      # Pila's settings app, the `settings` run.
+      - run: cargo build --release --locked --manifest-path settings/Cargo.toml
       - run: scripts/apps
       # Each app's log, Pila's log and screenshots, to see what failed.
       - if: failure()

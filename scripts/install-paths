@@ -51,6 +51,16 @@ install_files=(
     "resources/noctalia-template.toml:$DATADIR/pila/noctalia-template.toml:644"
 )
 
+# pila-settings (settings/, its own cargo workspace): installed with Pila when
+# it's built (scripts/install builds it when GTK 4 and libadwaita's development
+# files are there), and its own package: packaging/aur/pila-settings-git,
+# packaging/nfpm-settings.yaml, package-settings.nix.
+settings_files=(
+    "settings/target/release/pila-settings:$BINDIR/pila-settings:755"
+    "resources/settings/io.github.igalmarino.pila.Settings.desktop:$DATADIR/applications/io.github.igalmarino.pila.Settings.desktop:644"
+    "docs/pila-settings.1:$DATADIR/man/man1/pila-settings.1:644"
+)
+
 # What an older install put there and Pila no longer has: scripts/install and
 # scripts/uninstall remove them.
 removed_files=(
@@ -70,6 +80,7 @@ install_dirs=(
     "$CHECKDIR"
     "$(dirname "$CHECKDIR")"
     "$DATADIR/pila"
+    "$DATADIR/applications"
     "$DATADIR/wayland-sessions"
     "$SYSTEMDUSERUNITDIR"
     "$SYSCONFDIR/xdg/xdg-desktop-portal"

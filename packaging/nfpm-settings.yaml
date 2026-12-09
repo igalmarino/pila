@@ -1,0 +1,54 @@
+# pila-settings' .deb and .rpm (.github/workflows/packages.yml): Pila's settings
+# app, a package of its own so that `pila` pulls in no GTK. Its files are
+# scripts/install-paths' settings_files, from the tree once
+# `cargo build --release --manifest-path settings/Cargo.toml` has built it.
+name: pila-settings
+version: ${VERSION}
+release: "1"
+arch: amd64
+section: x11
+priority: optional
+maintainer: Ignacio Galmarino <igalmarino@gmail.com>
+description: |-
+  Pila's settings in a window
+  A GTK 4 and libadwaita app that edits the config file of the stacking
+  Wayland compositor Pila in place: looks, keyboard and pointing devices,
+  displays, shortcuts and rules, each change checked by Pila first.
+homepage: https://github.com/igalmarino/pila
+license: GPL-3.0-or-later
+
+contents:
+  - src: settings/target/release/pila-settings
+    dst: /usr/bin/pila-settings
+    file_info:
+      mode: 0755
+  - src: resources/settings/io.github.igalmarino.pila.Settings.desktop
+    dst: /usr/share/applications/io.github.igalmarino.pila.Settings.desktop
+  - src: docs/pila-settings.1
+    dst: /usr/share/man/man1/pila-settings.1
+
+overrides:
+  # Built where `pila` is (Ubuntu 24.04, Fedora 44), with GTK 4.14 and
+  # libadwaita 1.5 there, the oldest the app takes.
+  deb:
+    depends:
+      - pila (= ${VERSION}-1)
+      - libc6 (>= 2.39)
+      - libgcc-s1
+      - libglib2.0-0t64
+      - libcairo2
+      - libpango-1.0-0
+      - libpangocairo-1.0-0
+      - libgtk-4-1
+      - libadwaita-1-0 (>= 1.5)
+      - xkb-data
+  rpm:
+    depends:
+      - pila = ${VERSION}-1
+      - glibc >= 2.43
+      - glib2
+      - cairo
+      - pango
+      - gtk4
+      - libadwaita >= 1.5
+      - xkeyboard-config

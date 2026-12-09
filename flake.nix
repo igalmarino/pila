@@ -18,8 +18,10 @@
           pila = pkgs.callPackage ./package.nix {
             commit = self.shortRev or self.dirtyShortRev or null;
           };
+          # Pila's settings app, a package of its own: Pila alone pulls in no GTK.
+          pila-settings = pkgs.callPackage ./package-settings.nix { inherit pila; };
           default = pila;
-          # Pila and the standard tools its default configuration runs (the
+          # Pila, its settings app and the standard tools its default configuration runs (the
           # same list as packaging/nfpm-desktop.yaml's): `pila` alone is the
           # compositor alone, whose defaults that aren't installed are skipped.
           # swaylock needs `security.pam.services.swaylock = { };` on NixOS.
@@ -27,6 +29,7 @@
             name = "pila-desktop-${pila.version}";
             paths = [
               pila
+              pila-settings
               pkgs.swaybg
               pkgs.kitty
               pkgs.waybar
@@ -45,7 +48,7 @@
             # For `services.displayManager.sessionPackages`, as `pila`.
             passthru.providedSessions = [ "pila" ];
             meta = pila.meta // {
-              description = "Pila with the wallpaper, bar, launcher, notifications, lock and keys of its default configuration";
+              description = "Pila with its settings app and the wallpaper, bar, launcher, notifications, lock and keys of its default configuration";
             };
           };
         }

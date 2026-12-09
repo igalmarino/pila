@@ -2,8 +2,9 @@
 # Install pila as a login session, on any distro and with any display manager
 # that reads wayland-sessions (GDM, SDDM, LightDM, greetd front ends, ...):
 # the release binary, the session wrapper, the session entry and its icon,
-# the systemd user units the wrapper runs it as where there's systemd, and the
-# portal configs for screen sharing. Run it from your desktop session; sudo
+# the systemd user units the wrapper runs it as where there's systemd, the
+# portal configs for screen sharing, and pila-settings (settings/) where GTK 4
+# and libadwaita are there to build it. Run it from your desktop session; sudo
 # asks once if the targets aren't writable. Afterwards log out and pick "pila"
 # in the login screen's session menu. After changing pila: run it again, then
 # log out and back in.
@@ -104,10 +105,25 @@ check_build_deps() {
     exit 1
 }
 
+# pila-settings needs GTK 4 and libadwaita: without their development files
+# Pila is installed alone, and the app can be added later.
+settings_libraries="gtk4 >= 4.10 libadwaita-1 >= 1.5"
+settings_skipped() {
+    echo "pila-settings not built: it needs GTK 4 (4.10 or newer) and libadwaita (1.5 or" >&2
+    echo "newer) with their development files (gtk4 and libadwaita, libgtk-4-dev and" >&2
+    echo "libadwaita-1-dev, or gtk4-devel and libadwaita-devel). Pila is installed without it." >&2
+}
+
 case "$build" in
     native)
         check_build_deps
         cargo build --release
+        # shellcheck disable=SC2086 # each word an argument, as pkg-config takes them
+        if command -v pkg-config >/dev/null && pkg-config --exists $settings_libraries; then
+            cargo build --release --manifest-path settings/Cargo.toml
+        else
+            settings_skipped
+        fi
         ;;
     container)
         if [ -z "${DEVCONTAINER:-}" ]; then
@@ -116,6 +132,7 @@ case "$build" in
             echo "on the host instead, see docs/INSTALL.md)." >&2
         fi
         scripts/dev cargo build --release
+        scripts/dev cargo build --release --manifest-path settings/Cargo.toml || settings_skipped
         ;;
 esac
 if [ ! -x target/release/pila ]; then
@@ -165,6 +182,16 @@ for entry in "${install_files[@]}"; do
     as_owner_of "$target" install -D -m "$mode" "$source" "$target"
     echo "installed $target"
 done
+# pila-settings, when it's built (with --no-build: when settings/target/release
+# has it).
+if [ -x settings/target/release/pila-settings ]; then
+    for entry in "${settings_files[@]}"; do
+        IFS=: read -r source target mode <<<"$entry"
+        target="$DESTDIR$target"
+        as_owner_of "$target" install -D -m "$mode" "$source" "$target"
+        echo "installed $target"
+    done
+fi
 # Programs an older install put there that Pila no longer has.
 for target in "${removed_files[@]}"; do
     target="$DESTDIR$target"

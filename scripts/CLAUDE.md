@@ -76,7 +76,7 @@ rendering load; visual checks stay with the user.
 
 # scripts/apps
 
-`scripts/apps [gtk4|foot|kitty|weston-terminal|xterm|switcher|overview|fcitx5-foot|fcitx5-gtk4|noctalia ...]`
+`scripts/apps [gtk4|settings|foot|kitty|weston-terminal|xterm|switcher|overview|fcitx5-foot|fcitx5-gtk4|noctalia ...]`
 runs real applications one at a time inside a sealed headless Pila (temporary `HOME`, runtime
 directory, and private D-Bus session bus, on one 1920x1080 output with
 `PILA_HEADLESS_CHECK_INVARIANTS`) and drives them with real input over the control socket. Results
@@ -93,7 +93,10 @@ run.
 `PILA_APPS_RUST_LOG` sets the `RUST_LOG` of the Pila it runs (default
 `info,pila=debug,pila::frames=info`), as `PILA_TEST_LOG` does for the tests.
 
-- **Window drag/click checks (`gtk4`, `foot`, `kitty`, `weston-terminal`, `xterm`):** verifies
+- **Window drag/click checks (`gtk4`, `settings`, `foot`, `kitty`, `weston-terminal`, `xterm`):**
+  `settings` is Pila's settings app (`settings/target/release/pila-settings`, or
+  `PILA_SETTINGS_BIN`; skipped where it isn't built), whose libadwaita split view has a header bar
+  over each pane. Verifies
   title-bar drags (Pila's or the app's own) and `Mod` + drags move windows by the exact pointer
   delta, clicks on the title bar don't move the window, and dragging a maximized or snapped window
   restores its size under the pointer—leaving no active grab, keyboard focus on the window, and no
@@ -178,7 +181,9 @@ bare-metal frame figures (`PERF`, from a `scripts/check` TTY run: update it with
 checking system build dependencies with `check_build_deps`—keep in sync with `docs/INSTALL.md`),
 else in the container (`--container` forces it; `--no-build` reuses an existing binary), and installs everything listed in `install_files` (see
 `docs/INSTALL.md`), including `resources/session/` (`pila-session`, `wayland-sessions` entry, and,
-where there's systemd, the user units). `scripts/uninstall` removes those files. Both scripts source
+where there's systemd, the user units). It builds `pila-settings` (`settings/`) too where GTK 4
+and libadwaita's development files are, and installs `settings_files` once it's built (a staged
+install for `pila`'s package is made before it's built: `packages.yml`). `scripts/uninstall` removes those files. Both scripts source
 `scripts/install-paths` (`PREFIX`, `BINDIR`, `DATADIR`, `SYSCONFDIR`, `SYSTEMDUSERUNITDIR`,
 `DESTDIR`, and the `install_files` and `removed_files` lists).
 

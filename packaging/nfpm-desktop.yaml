@@ -12,9 +12,9 @@ section: x11
 priority: optional
 maintainer: Ignacio Galmarino <igalmarino@gmail.com>
 description: |-
-  Pila with a desktop's tools: wallpaper, bar, launcher, notifications, lock
-  The stacking Wayland compositor Pila with the programs its default
-  configuration runs: swaybg (Pila's wallpaper), waybar, fuzzel, mako,
+  Pila with a desktop's tools: settings, wallpaper, bar, launcher, notifications, lock
+  The stacking Wayland compositor Pila with its settings app and the programs
+  its default configuration runs: swaybg (Pila's wallpaper), waybar, fuzzel, mako,
   swayidle and swaylock, kitty, and what the volume, brightness, media and
   screenshot keys use.
 homepage: https://github.com/igalmarino/pila
@@ -24,6 +24,8 @@ overrides:
   deb:
     depends:
       - pila
+      # Pila's settings app (nfpm-settings.yaml).
+      - pila-settings
       # The wallpaper (Pila's, drawn by swaybg), terminal, bar, launcher and
       # notifications.
       - swaybg
@@ -46,6 +48,7 @@ overrides:
   rpm:
     depends:
       - pila
+      - pila-settings
       - swaybg
       - kitty
       - waybar

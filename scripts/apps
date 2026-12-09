@@ -75,13 +75,14 @@ Then it judges Pila's log (no panic, no client disconnected for a protocol
 error) and prints PASS/FAIL per check; exits 1 if any failed.
 
   scripts/apps                       every app that's installed
-  scripts/apps gtk4 foot ...         some of them (gtk4, foot, kitty,
+  scripts/apps gtk4 foot ...         some of them (gtk4, settings, foot, kitty,
                                      weston-terminal, xterm, switcher, overview,
                                      fcitx5-foot, fcitx5-gtk4, noctalia)
 
 Results go to pila-apps/<app>/: Pila's log (pila.log), the app's
 (app.log) and a screenshot at the end (grim, if installed). Uses
-target/release/pila, or PILA_BIN. Needs python3 and dbus-run-session
+target/release/pila, or PILA_BIN; settings (Pila's settings app) uses
+settings/target/release/pila-settings, or PILA_SETTINGS_BIN. Needs python3 and dbus-run-session
 (package dbus); xterm needs Xwayland; fcitx5-gtk4 reads the text back with
 wl-paste (package wl-clipboard), and noctalia too; switcher and overview
 need foot. Standard library only.
@@ -103,10 +104,17 @@ import tomllib
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import pila_control  # noqa: E402
 
+REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+# Pila's settings app (settings/): its release build, or PILA_SETTINGS_BIN.
+SETTINGS_BIN = os.environ.get("PILA_SETTINGS_BIN") or os.path.join(
+    REPO, "settings/target/release/pila-settings")
+
 # name: (command, how it decorates itself: "pila" draws the title bar, "app"
 # draws its own)
 APPS = {
     "gtk4": (["gtk4-widget-factory"], "app"),
+    # libadwaita's split view: a header bar over each pane, both its own.
+    "settings": ([SETTINGS_BIN], "app"),
     "foot": (["foot"], "pila"),
     "kitty": (["kitty"], "pila"),
     "weston-terminal": (["weston-terminal"], "app"),
@@ -921,6 +929,9 @@ def data_file(relative):
 
 def missing_for(app):
     """What `app`'s run needs and the system lacks, if anything."""
+    if app == "settings":
+        return "" if os.access(SETTINGS_BIN, os.X_OK) else (
+            f"no {SETTINGS_BIN}: cargo build --release --manifest-path settings/Cargo.toml")
     if app in APPS:
         command = APPS[app][0]
         return "" if shutil.which(command[0]) else f"{command[0]} not installed"

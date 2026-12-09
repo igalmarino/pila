@@ -1,0 +1,81 @@
+.TH PILA-SETTINGS 1 "" "Pila" "User Commands"
+.SH NAME
+pila-settings \- Pila's settings in a window
+.SH SYNOPSIS
+.B pila-settings
+.RB [ \-c | \-\-config
+.IR FILE ]
+.br
+.B pila-settings
+.BR \-h | \-\-help | \-V | \-\-version
+.SH DESCRIPTION
+.B pila-settings
+is a GTK 4 and libadwaita app that edits Pila's config file in place: its comments, the order of
+its sections and its
+.B include
+lines stay as they are, and a row's "back to the default" takes its key out of the file. Each change
+is checked with
+.B pila \-\-check\-config
+before it's written, so Pila's live reload applies it; one Pila refuses is not saved, and the
+window says why.
+.PP
+Its pages:
+.TP
+.B Looks
+colors, corners, gaps, title bar buttons, shadows, animations, the pointer and the overview.
+.TP
+.B Keyboard and mouse
+keyboard layouts and their variants, the options to switch between them, key repeat, and the
+touchpad's, mouse's and trackpoint's settings.
+.TP
+.B Displays
+the monitors connected, as Pila reports them (wlr-output-management): resolution, refresh rate,
+scale, rotation, variable refresh rate and the main monitor for X11 apps, written as an
+.B [[output]]
+section by make, model and serial number (by connector without a serial), and an arrangement to
+drag them into place. A change of resolution, scale, rotation or a monitor turned off asks to
+be kept, and goes back after 15 seconds otherwise.
+.TP
+.B Shortcuts
+every key binding in effect (the defaults, an included file's, the config's own), each to change,
+turn off or turn back on; a new one's keys are taken as they're pressed, Pila's own shortcuts too;
+the touchpad's swipes.
+.TP
+.B Rules
+window rules (a new one from the windows open), rules for desktop tools' surfaces, and which
+programs may capture the screen.
+.PP
+What an included file sets is shown as such, and changing it writes the config file's own value,
+which Pila applies instead. Keys the app has no row for stay as they are; edit them in a text
+editor, as with any Pila config.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-config " " \fIFILE\fR
+The config file to edit. By default the one the running Pila reads (as
+.B pila msg config
+says), else
+.IR $XDG_CONFIG_HOME/pila/config.toml .
+.TP
+.BR \-h ", " \-\-help
+Show the usage and exit.
+.TP
+.BR \-V ", " \-\-version
+Show the version and exit.
+.SH ENVIRONMENT
+.TP
+.B PILA_BIN
+The
+.B pila
+that checks each change. By default the one installed beside
+.BR pila-settings ,
+else
+.B pila
+on
+.BR PATH .
+.TP
+.B PILA_SOCKET
+Pila's IPC socket, as for
+.BR "pila msg" :
+the running Pila's config path, its windows (for a new window rule) and its reloads.
+.SH SEE ALSO
+.BR pila (1)

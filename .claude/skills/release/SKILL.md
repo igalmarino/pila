@@ -13,10 +13,11 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
 0. **Pre-release checks:** Run `gh workflow run compat.yml` and wait for it to pass (it does not
    run on every push). Verify CI is green on the target commit (including the *Real apps* job
    running `scripts/apps`), and obtain bare-metal `scripts/check` numbers from the user on a TTY.
-1. **Version bump commit (`Release X`):** Update `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`, and
-   `fuzz/Cargo.lock` (refresh only Pila's version in `fuzz/Cargo.lock` with
-   `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null`, since
-   `cargo update -p pila` may bump other crates too). Have the user push `main`, then verify the
+1. **Version bump commit (`Release X`):** Update `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`,
+   `fuzz/Cargo.lock`, `settings/Cargo.toml` and `settings/Cargo.lock` (pila-settings has Pila's
+   version: `tests/packaging.rs` checks). Refresh only Pila's crates in the other locks with
+   `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null` (and
+   `settings/Cargo.toml`), since `cargo update -p pila` may bump other crates too. Have the user push `main`, then verify the
    commit SHA on GitHub (`gh api repos/igalmarino/pila/commits/main --jq .sha`).
 2. **Annotated tag `vX`:** Create an annotated tag pointing to `<sha>` with message `pila X` (the
    tag must match `v` + `Cargo.toml`'s version, which `packages.yml` checks):
@@ -31,7 +32,8 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
      Confirm it passes.
    - Its completion triggers `repos.yml`, which rebuilds and verifies the APT and DNF repositories
      (its `verify` jobs retry while GitHub Pages' cache refreshes). Confirm it passes too.
-4. **AUR `pkgver` bump (`pila-git: pkgver for vX`):** Update `PKGBUILD` and `.SRCINFO`. Compute
+4. **AUR `pkgver` bump (`pila-git: pkgver for vX`):** Update `PKGBUILD` and `.SRCINFO` of both
+   `pila-git` and `pila-settings-git` (the same `pkgver`). Compute
    `pkgver` as `X.r<commits>.g<7-char-hash>` using the commit (`vX^{commit}`), **not** the
    annotated tag object (`git rev-list --count <sha>`).
 5. **AUR publish approval:** Pushing the `pkgver` commit starts `aur.yml`, which pauses for manual
@@ -45,9 +47,19 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    - Any other `PKGBUILD` change still requires the user's approval.
    - The Nix flake (`flake.nix`) reads its version from `Cargo.toml` automatically.
 
+# `pila-settings` package
+
+Pila's settings app (`settings/`, a cargo workspace of its own, GTK 4 and libadwaita) is a package
+of its own, so that `pila` pulls in no GTK; `pila-desktop` depends on it. Its files are
+`scripts/install-paths`' `settings_files` (which `scripts/install` installs when it's built), and
+each package lists them: `packaging/aur/pila-settings-git/PKGBUILD`, `packaging/nfpm-settings.yaml`
+(built by `packages.yml` after `pila`'s stage, and by CI's `settings` job), `package-settings.nix`
+(the flake's `pila-settings`). `tests/packaging.rs` checks they agree. Keep its `depends` aligned
+with `readelf -d settings/target/release/pila-settings`.
+
 # `pila-desktop` metapackage
 
-`pila-desktop` owns no files; it pulls in `pila` plus the standard desktop tools referenced by
+`pila-desktop` owns no files; it pulls in `pila`, `pila-settings` and the standard desktop tools referenced by
 `config.example.toml`'s defaults (terminal, bar, launcher, notifications, idle/lock, and the
 programs the default bindings run: media, brightness, screenshots), keeping `pila` itself compositor-only. When a default tool changes, update all four places
 together:
