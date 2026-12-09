@@ -666,7 +666,7 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
 ```toml
 [bindings]
 "Mod+Shift+Return" = "spawn foot -e htop"
-"XF86AudioRaiseVolume" = { action = "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%", repeat = true }
+"XF86AudioRaiseVolume" = { action = "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%", repeat = true, allow-when-locked = true }
 "XF86AudioPlay" = "none"  # pass key through to apps instead
 "Mod+J" = "none"          # remove a default binding
 ```
@@ -681,8 +681,9 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
   regular keys, not scroll notches or modifier taps.
 - A `spawn` binding with `allow-when-locked = true` also runs on the lock screen, as the default
   volume, brightness and media keys do: `"XF86AudioMute" = { action = "spawn wpctl set-mute
-  @DEFAULT_AUDIO_SINK@ toggle", allow-when-locked = true }`. Other actions can't: they would act on
-  what the lock hides.
+  @DEFAULT_AUDIO_SINK@ toggle", allow-when-locked = true }`. `allow-when-locked` is for `spawn`
+  bindings only (Pila refuses it on others, which would act on what the lock hides);
+  `switch-layout`, `power-off-monitors` and `power-on-monitors` run while locked without it.
 - Key names use XKB keysyms (`Return`, `Tab`, `q`, `F5`, `XF86AudioMute`), or mouse wheel
   directions (`WheelScrollUp`, `WheelScrollDown`, `WheelScrollLeft`, `WheelScrollRight`, governed
   by `[input] wheel-binding-cooldown` and never triggered by touchpad scrolling).
@@ -719,7 +720,7 @@ Programs and session:
   (counting from 1), or the next or previous one (wrapping around); works while locked, to type
   the password in another layout.
 - `power-off-monitors`: turn every monitor off until any input; works while locked.
-- `power-on-monitors`: turn the monitors back on.
+- `power-on-monitors`: turn the monitors back on; works while locked.
 - `confirm-quit`: quit Pila after asking.
 - `quit`: quit Pila at once.
 
@@ -764,7 +765,7 @@ libadwaita, in English, Spanish or Simplified Chinese as the locale asks. It com
 `pila-settings` package (`pila-settings-git` in the AUR), which `pila-desktop` pulls in;
 `scripts/install` builds and installs it where GTK 4 and libadwaita's development files are.
 
-It's a **preview** in 0.13.0: Pila checks everything it writes before it's saved, but some of its
+It's a **preview**: Pila checks everything it writes before it's saved, but some of its
 pages are tested less than Pila itself. Keep a copy of your config, and report what goes wrong.
 
 It edits the file Pila reads (`pila msg config` names it; `--config FILE` for another) in place:
@@ -778,7 +779,7 @@ says so; changing it writes your config file's own value, which wins.
   and the overview's hot corner.
 - **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start; "Add
   a layout" lists each variant too, as "English (intl., with AltGr dead keys)", and a layout's
-  "Variant" list changes it later), the options to switch between them and for Caps Lock and Compose, key repeat, Num Lock, and the
+  "Variant" list changes it later), the options to switch between them and for Caps Lock, Compose and the third level (AltGr), key repeat, Num Lock, and the
   touchpad, mouse and trackpoint (bare metal only, as for the config).
 - **Displays:** each monitor connected: resolution and refresh rate, scale, rotation, variable
   refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place.
@@ -911,7 +912,7 @@ comes from Pila's defaults, and your own settings go below it. It:
 - turns Pila's layer animations off for `noctalia-*` (Noctalia animates its own panels);
 - gives Noctalia's settings window (`dev.noctalia.Noctalia`) Pila's title bar with `title-bar =
   true`, for its resize edges and maximize button (it draws a header of its own without them);
-- lets `/usr/bin/noctalia` capture without asking when `[permissions] enforce = true`: its lock
+- lets `/usr/bin/noctalia` (and Nix's, `/nix/store/*/bin/noctalia`) capture without asking when `[permissions] enforce = true`: its lock
   screen takes a picture of the desktop each time the session locks, and a prompt would come up
   just then. Without that rule, a Noctalia screenshot reports that it failed while Pila's prompt
   waits for your answer; once you allow it, take the screenshot again (see Prompts, under
@@ -1088,7 +1089,9 @@ the mouse wheel, and confirm with **Share** (Enter) or **Cancel** (Escape). **Sh
 **Remember** below) only become active half a second after the picker appears, and look dimmed until
 then, so keys typed into an app as it pops up can't share the screen. Nothing streams until you confirm,
 locking the screen cancels an open picker and pauses updates to active window shares, and the
-cursor is included according to the app's request. Requires `xdg-desktop-portal`, `pipewire`, and a
+cursor is included according to the app's request. An app with a picker already waiting (for a
+share or a screenshot) can't queue another, and at most 8 wait in all: past that, its requests fail.
+Requires `xdg-desktop-portal`, `pipewire`, and a
 session D-Bus bus (set up by your login manager or `pila-session`; not available in nested mode).
 
 **Remembering a share:** When an app asks the portal to remember its share (recorders such as Kooha
@@ -1274,7 +1277,8 @@ Apps can keep the session awake in two ways:
   current workspace and not minimized).
 - **D-Bus (`org.freedesktop.ScreenSaver`):** used by Firefox, Chromium, `mpv`, video-call apps, and
   Flatpaks via the portal; keeps the session awake regardless of where the window is. Apps calling
-  `SimulateUserActivity` over D-Bus also reset the idle timer just like real input.
+  `SimulateUserActivity` over D-Bus also reset the idle timer just like real input, while the screen
+  is unlocked (it doesn't keep a locked screen awake).
 
 Run `pila msg idle-inhibitors` to see which apps are currently keeping the screen awake (handy for
 spotting a forgotten browser tab playing video); Pila also logs each inhibitor request (`an app
@@ -1517,7 +1521,7 @@ sending even when everything passed. Run `pila-check --nested` to test inside a 
 | Pila session won't start | Log into another desktop session and check `~/.local/state/pila/pila.log`. Run `pila --check-config` to rule out config errors. |
 | Notification says the config is invalid | Fix the reported line and save again, or run `pila --check-config`. Remember that keybindings must be under `[bindings]`. |
 | Config edits don't take effect | The saved file has an error, so Pila kept the last valid config. `pila msg config` or `pila --check-config` shows the exact line and error (notifications require a running notification daemon). |
-| Holding volume or brightness keys only steps once | Use table syntax with `repeat = true`: `"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", repeat = true }`. |
+| Holding volume or brightness keys only steps once | Use table syntax with `repeat = true`: `"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", repeat = true, allow-when-locked = true }` (the defaults already repeat; a binding of yours replaces the whole default, so keep `allow-when-locked = true` to use it on the lock screen). |
 | Volume, brightness, or media keys do nothing | Defaults use `wpctl` (`wireplumber`), `brightnessctl`, and `playerctl`. Install them or rebind the keys (e.g., `pactl` on PulseAudio). Media keys require an MPRIS-compatible player. Pila shows a one-time notification when a bound program is missing (default `autostart` tools are skipped quietly). |
 | `Mod+Shift+S` or `Mod+Ctrl+S` does nothing | Install `grim` (plus `slurp` and `wl-clipboard` for region capture). Pila notifies you of a missing `wl-copy`, or of `grim` on `Mod+Ctrl+S`; in the `Mod+Shift+S` pipeline a missing `grim` or `slurp` shows only in the log. |
 | Clicking links in the terminal does nothing | Install `xdg-utils` (provides `xdg-open`). |
@@ -1525,10 +1529,10 @@ sending even when everything passed. Run `pila-check --nested` to test inside a 
 | Administrator password prompts fail (`pkexec` exits immediately) | Start a polkit authentication agent from `autostart` (see [Portals, polkit, and the keyring](#portals-polkit-and-the-keyring)). |
 | Screen sharing or app screenshots fail, or no picker appears | Install `xdg-desktop-portal` and `pipewire`, and launch via your login manager or `pila-session` (not nested). If you have a custom `~/.config/xdg-desktop-portal/pila-portals.conf`, ensure it sets `ScreenCast=pila`, `Screenshot=pila`, and `GlobalShortcuts=pila` (not `wlr`). |
 | Desktop shell fails to turn off monitors on idle | Some shells run `wlr-randr --off` without an output name. Use `pila msg action power-off-monitors` instead. |
-| X11 apps won't start | Install `Xwayland`; check the log for startup errors. |
+| X11 apps won't start | Install `Xwayland`; check the log for startup errors. If it says the X11 socket directory isn't root's or yours, fix `/tmp/.X11-unix` (owned by root, mode `1777`, not a symlink). |
 | Title bars show no text | Install at least one TrueType or OpenType font. |
 | Stuck on a locked screen after locker crashed | See [Locking the screen and idling](#locking-the-screen-and-idling). |
-| `Mod+D` or tapping `Mod` does nothing | `launcher` is empty (`""`) or the configured launcher (`fuzzel` by default) isn't installed. |
+| `Mod+D` or tapping `Mod` does nothing | `launcher` is empty (`""`) or the configured launcher (`fuzzel` by default) isn't installed (Pila shows a one-time notification naming it). |
 | No bar or terminal at login | Pila only launches programs in `autostart` and never auto-opens a terminal (`Mod+Return` opens one). Install `waybar` or add your preferred bar/terminal to `autostart`. |
 | App needs `Mod` + mouse wheel | Unbind it with `"Mod+WheelScrollDown" = "none"` and `"Mod+WheelScrollUp" = "none"` under `[bindings]` (in nested mode, `Mod` is `Alt`). |
 | Tapping `Mod` opens the launcher unexpectedly | Disable it with `"Mod" = "none"` under `[bindings]` (in nested mode, `Mod` is `Alt`). |

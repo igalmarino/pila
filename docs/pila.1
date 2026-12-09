@@ -157,8 +157,8 @@ communicates with a running Pila instance:
 .BR "pila msg " [ \-\-json ] " windows" | outputs | workspaces | keyboard | colors | switch | focused | version | config
 Query windows, enabled monitors, workspaces, keyboard layouts,
 .B [colors]
-values, active window-switcher state, the focused window, Pila's version, or whether the
-config file is in use (and why not) with its warnings.
+values, active window-switcher state, the focused window, Pila's version, or the config file
+Pila reads, whether it is in use (and why not), and its warnings.
 .TP
 .BR "pila msg " [ \-\-json ] " subscribe " [ windows | workspaces | outputs | keyboard | colors | switch | captures | config ...]
 Stream full state snapshots whenever any subscribed category changes, until Pila exits.
@@ -452,7 +452,9 @@ On first start without a config file (and without
 Pila writes the example file there.
 Its
 .B include
-key names other files merged under it (relative to its directory), whose changes reload it too.
+key names other files merged under it (relative to its directory, or starting with ~/), whose
+changes reload it too; each must be a regular file of yours (or root's) that no one else can write
+to, or the config fails to load.
 .TP
 .I /usr/share/doc/pila/noctalia.toml
 A config for Noctalia as the desktop shell, to copy to
@@ -535,10 +537,14 @@ Portal configuration routing ScreenCast, Screenshot, and GlobalShortcuts to Pila
 to xdg\-desktop\-portal\-gtk.
 .SH EXIT STATUS
 .B pila
-exits with 2 for invalid arguments and non-zero if startup fails.
+exits with 2 for invalid arguments and non-zero if startup fails. With
+.BR \-\-quit\-with\-command ,
+it exits with the command's status (128 plus the signal number if a signal ended it; 127 if it
+couldn't start).
 .B pila \-\-check\-config
 exits with 0 if valid and 1 if invalid.
 .SH SEE ALSO
+.BR pila\-settings (1),
 .BR Xwayland (1),
 .BR xkeyboard\-config (7)
 .PP

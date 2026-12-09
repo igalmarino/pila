@@ -31,7 +31,8 @@ Options:
   -c, --command <CMD>   Shell command to run at startup, instead of the
                         config's autostart
   --quit-with-command   Quit when that command exits, with its exit status
-                        (128 and the signal's number if a signal ended it):
+                        (128 and the signal's number if a signal ended it;
+                        127 if it can't start):
                         for a kiosk or a greeter
   --config <FILE>       Config file (default: $XDG_CONFIG_HOME/pila/config.toml
                         or ~/.config/pila/config.toml, written from

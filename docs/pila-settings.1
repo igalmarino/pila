@@ -18,14 +18,16 @@ is checked with
 .B pila \-\-check\-config
 before it's written, so Pila's live reload applies it; one Pila refuses is not saved, and the
 window says why.
+It is a preview: keep a copy of your config, and report what goes wrong.
 .PP
 Its pages:
 .TP
 .B Looks
-colors, corners, gaps, title bar buttons, shadows, animations, the pointer and the overview.
+the number of workspaces, colors, corners, gaps, title bar buttons, shadows, animations, the pointer
+and the overview.
 .TP
 .B Keyboard and mouse
-keyboard layouts and their variants (each variant also in the list a layout is added from), the options to switch between them, key repeat, and the
+keyboard layouts and their variants (each variant also in the list a layout is added from), the options to switch between them and for Caps Lock, Compose and the third level (AltGr), key repeat, and the
 touchpad's, mouse's and trackpoint's settings.
 .TP
 .B Displays
@@ -58,7 +60,9 @@ editor, as with any Pila config.
 The config file to edit. By default the one the running Pila reads (as
 .B pila msg config
 says), else
-.IR $XDG_CONFIG_HOME/pila/config.toml .
+.I $XDG_CONFIG_HOME/pila/config.toml
+.RI ( ~/.config/pila/config.toml
+without it).
 .TP
 .BR \-h ", " \-\-help
 Show the usage and exit.
