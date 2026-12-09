@@ -177,10 +177,10 @@ fn the_settings_app_has_pilas_version() {
     assert_eq!(version("settings/Cargo.toml"), version("Cargo.toml"));
 }
 
-/// The AUR packages carry one version, `pila-git`'s, set at each release:
-/// `pila-desktop` (epoch 1, as its versions were 1 to 3 before, which pacman
-/// takes as newer than 0.x) and `pila-settings-git` too, in the `PKGBUILD`
-/// and the `.SRCINFO` alike.
+/// The AUR packages carry one version, `pila-git`'s, set at each release,
+/// with epoch 1 (`pila-desktop` needs it, as its versions were 1 to 3 before,
+/// which pacman takes as newer than 0.x; the others have it to show the same
+/// version), in the `PKGBUILD` and the `.SRCINFO` alike.
 #[test]
 fn the_aur_packages_have_one_version() {
     let field = |text: &str, name: &str| {
@@ -194,13 +194,17 @@ fn the_aur_packages_have_one_version() {
     let version = |dir: &str| {
         let pkgbuild = read(&format!("packaging/aur/{dir}/PKGBUILD"));
         let srcinfo = read(&format!("packaging/aur/{dir}/.SRCINFO"));
-        let pkgver = field(&pkgbuild, "pkgver");
-        assert_eq!(field(&srcinfo, "pkgver"), pkgver, "{dir}: .SRCINFO");
-        pkgver
+        let version = format!(
+            "{}:{}",
+            field(&pkgbuild, "epoch"),
+            field(&pkgbuild, "pkgver")
+        );
+        let listed = format!("{}:{}", field(&srcinfo, "epoch"), field(&srcinfo, "pkgver"));
+        assert_eq!(listed, version, "{dir}: .SRCINFO");
+        version
     };
     let pila = version("pila-git");
     assert_eq!(version("pila-settings-git"), pila, "pila-settings-git");
     assert_eq!(version("pila-desktop"), pila, "pila-desktop");
-    let desktop = read("packaging/aur/pila-desktop/PKGBUILD");
-    assert_eq!(field(&desktop, "epoch"), "1", "pila-desktop's epoch");
+    assert!(pila.starts_with("1:"), "epoch 1: {pila}");
 }
