@@ -26,9 +26,6 @@
 # all: comment them out there).
 include = ["noctalia-colors.toml"]
 
-# Space around maximized and snapped windows, as around Noctalia's bar.
-gaps = 12
-
 # Mod+D and tapping Mod alone open Noctalia's launcher.
 launcher = "noctalia msg panel-toggle launcher"
 

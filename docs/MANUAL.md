@@ -197,13 +197,13 @@ restore (or `Mod+Down` from maximized). By default,
 maximized and fullscreen windows have square corners and no shadow. A fullscreen window that
 stays smaller than the monitor (a game at a lower resolution) is centered on black.
 
-**Gaps.** Setting `gaps` adds spacing (in logical pixels) around maximized windows and around and
-between snapped halves and quarters. When `gaps` is non-zero, maximized windows keep their rounded
-corners and shadow like floating windows; fullscreen windows still cover the full monitor. Default
-is `0`:
+**Gaps.** `gaps` is the spacing (in logical pixels, 12 by default) around maximized windows and
+around and between snapped halves and quarters. While it's non-zero, maximized windows keep their
+rounded corners and shadow like floating windows; fullscreen windows still cover the full monitor.
+For maximized windows that fill the monitor, square and without a shadow:
 
 ```toml
-gaps = 12
+gaps = 0
 ```
 
 **Keyboard movement and resizing.** `Mod+Shift` + arrows moves the focused window, `Mod+Ctrl` +
@@ -348,7 +348,7 @@ equivalent `swaybg` command.
 bottom corners square, matching GTK windows. Set `corner-radius` from `0` (square) to `64` (clamped
 to half the window's shorter side, or the 28 px title bar height when decorated), and set
 `rounded-corners = "all"` to round all four corners instead of `"top"`. Maximized and fullscreen
-windows stay square (unless `gaps` is set), and apps that draw their own shadows (such as GTK)
+windows stay square (with `gaps = 0`), and apps that draw their own shadows (such as GTK)
 handle their own rounding so they don't get double corners. You can override the radius per app in
 a window rule. Shadows, background blur, bell flashes, and snap previews all follow the window's
 corner shape.
@@ -917,8 +917,7 @@ comes from Pila's defaults, and your own settings go below it. It:
   just then. Without that rule, a Noctalia screenshot reports that it failed while Pila's prompt
   waits for your answer; once you allow it, take the screenshot again (see Prompts, under
   [Screenshots and screen sharing](#screenshots-and-screen-sharing));
-- includes `noctalia-colors.toml` (`include`), where Noctalia's template writes Pila's colors;
-- sets `gaps = 12`, space around maximized and snapped windows like that around Noctalia's bar.
+- includes `noctalia-colors.toml` (`include`), where Noctalia's template writes Pila's colors.
 
 Pila's title bars, window switcher and panels take Noctalia's palette once you enable its template
 for Pila in Noctalia's own config (`~/.config/noctalia/config.toml`). Packages install it in

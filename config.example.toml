@@ -109,8 +109,8 @@ button-layout = ":minimize,maximize,close"
 # Outer and inner gaps (logical pixels, 0 to 128) around maximized and snapped
 # windows. When non-zero, maximized windows keep their shadow and rounded
 # corners; fullscreen windows still cover the entire monitor.
-# gaps = 12                        # e.g.
-gaps = 0
+# gaps = 0                         # e.g. maximized windows fill the monitor
+gaps = 12
 
 # Enable monitors wired to secondary GPUs (such as dGPU ports on hybrid laptops
 # or DisplayLink/GPU docks). Rendered on the primary GPU and copied across.
