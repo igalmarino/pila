@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** in Pila Settings, moving a keyboard layout up or taking one out after choosing a
+  layout's variant wrote the layouts without the variant; choosing a second layout's variant lost
+  the first's.
+
 ## 0.13.0 (2026-12-08)
 
 - **Changed (breaking):** an included config file is read only if it's a regular file of yours

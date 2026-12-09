@@ -10,9 +10,10 @@ its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the 
   `include` and the example set: `Config::get` says where a value comes from), `save.rs`,
   `ipc.rs`, `xkb.rs`, `cursors.rs`, `outputs.rs` (wlr-output-management, as a client),
   `actions.rs`, `bindings.rs`.
-- `app/` (`pila-settings`): `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row
-  per kind of key), a module per page (`pages.rs` for Looks and the pointing devices,
-  `keyboard_page.rs`, `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`), `i18n.rs`.
+- `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
+  application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
+  of key), a module per page (`pages.rs` for Looks and the pointing devices, `keyboard_page.rs`,
+  `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`), `i18n.rs`.
 
 It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is
 `pila --check-config`, `pila msg` (the config's `path`, `windows`, `subscribe config`) and the
@@ -48,6 +49,11 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   a keymap. A key, action or range added to Pila fails here until the app has it.
   `model/tests/outputs.rs` checks the `[[output]]` the app writes is the one a headless Pila
   applies to that monitor.
+- **Page tests** (`app/tests/pages.rs`, a `main` of its own: GTK on the main thread, pointed at a
+  headless Pila before it starts): each case builds a page on a config file of its own, changes
+  its rows as a person would (a choice picked, a switch turned, a button pressed, a dialog
+  answered) and checks what the file then says. A page's new behavior gets a case there; widgets
+  are found by their titles, labels and tooltips, as shown in English.
 - **The file stays the user's:** comments, order and `include` lines stay; a table taken out
   leaves the comments above it (`Config::reset`). Arrays of tables are reached by place,
   `["window-rule", "[1]", "app-id"]` (`document::at`); changing an included file's array writes

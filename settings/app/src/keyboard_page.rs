@@ -116,12 +116,12 @@ fn fill_layouts(
         rows.borrow_mut().push(row.upcast());
     }
     for (index, layout) in layouts.iter().enumerate() {
-        let row = layout_row(store, registry, &layouts, index, layout, &refill);
+        let row = layout_row(store, registry, index, layout, &refill);
         group.add(&row);
         rows.borrow_mut().push(row.upcast());
     }
     if layouts.len() < keyboard::MAX_LAYOUTS {
-        let row = add_layout_row(store, registry, &layouts, &refill);
+        let row = add_layout_row(store, registry, &refill);
         group.add(&row);
         rows.borrow_mut().push(row.upcast());
     }
@@ -132,7 +132,6 @@ fn fill_layouts(
 fn layout_row(
     store: &Rc<Store>,
     registry: &Registry,
-    layouts: &[Layout],
     index: usize,
     layout: &Layout,
     refill: &Rc<dyn Fn()>,
@@ -164,13 +163,15 @@ fn layout_row(
     {
         row.set_selected(selected as u32);
     }
+    // Each change starts from the layouts as they are now, not as they were
+    // when the row was made: a variant chosen doesn't make the rows again.
     {
-        let (store, layouts) = (store.clone(), layouts.to_vec());
+        let store = store.clone();
         row.connect_selected_notify(move |row| {
             let Some((variant, _)) = variants.get(row.selected() as usize) else {
                 return;
             };
-            let mut layouts = layouts.clone();
+            let mut layouts = current_layouts(&store);
             if let Some(layout) = layouts.get_mut(index) {
                 layout.variant = variant.clone();
             }
@@ -189,18 +190,24 @@ fn layout_row(
     up.set_sensitive(index > 0);
     let remove = button("list-remove-symbolic", tr_later("Take out"));
     {
-        let (store, layouts, refill) = (store.clone(), layouts.to_vec(), refill.clone());
+        let (store, refill) = (store.clone(), refill.clone());
         up.connect_clicked(move |_| {
-            let mut layouts = layouts.clone();
+            let mut layouts = current_layouts(&store);
+            if index >= layouts.len() {
+                return;
+            }
             layouts.swap(index, index - 1);
             write_layouts(&store, &layouts);
             refill();
         });
     }
     {
-        let (store, layouts, refill) = (store.clone(), layouts.to_vec(), refill.clone());
+        let (store, refill) = (store.clone(), refill.clone());
         remove.connect_clicked(move |_| {
-            let mut layouts = layouts.clone();
+            let mut layouts = current_layouts(&store);
+            if index >= layouts.len() {
+                return;
+            }
             layouts.remove(index);
             write_layouts(&store, &layouts);
             refill();
@@ -210,12 +217,7 @@ fn layout_row(
 }
 
 /// The row adding a layout: every installed one, searched by name.
-fn add_layout_row(
-    store: &Rc<Store>,
-    registry: &Registry,
-    layouts: &[Layout],
-    refill: &Rc<dyn Fn()>,
-) -> adw::ComboRow {
+fn add_layout_row(store: &Rc<Store>, registry: &Registry, refill: &Rc<dyn Fn()>) -> adw::ComboRow {
     let mut choices: Vec<(String, String)> = registry
         .layouts
         .iter()
@@ -228,7 +230,7 @@ fn add_layout_row(
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
     let row = combo_row(&labels);
     row.set_title(&tr("Add a layout"));
-    let (store, layouts, refill) = (store.clone(), layouts.to_vec(), refill.clone());
+    let (store, refill) = (store.clone(), refill.clone());
     row.connect_selected_notify(move |row| {
         let Some(index) = (row.selected() as usize).checked_sub(1) else {
             return;
@@ -236,7 +238,7 @@ fn add_layout_row(
         let Some((name, _)) = choices.get(index) else {
             return;
         };
-        let mut layouts = layouts.clone();
+        let mut layouts = current_layouts(&store);
         layouts.push(Layout {
             layout: name.clone(),
             variant: String::new(),

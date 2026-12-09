@@ -1,0 +1,868 @@
+//! The pages against a headless Pila (`$PILA_BIN`, else the compositor's
+//! debug build): each case builds a page on a config file of its own,
+//! changes its rows as a person would (a choice picked, a switch turned, a
+//! button pressed, a dialog answered) and checks what the file then says,
+//! as Pila checked and took it.
+//!
+//! GTK runs on one thread and finds Pila through `WAYLAND_DISPLAY`, set
+//! before it starts: so this test has its own `main` (`harness = false`),
+//! which starts Pila, points GTK at it and runs the cases in turn. An
+//! argument runs only the cases whose name holds it.
+
+// A failed test is meant to panic, its helpers too.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::{Path, PathBuf},
+    process::{Child, Command, ExitCode, Stdio},
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use adw::prelude::*;
+use gtk::glib;
+use pila_settings::{pages::PAGES, store::Store};
+use pila_settings_model::{keyboard, xkb};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+fn pila() -> PathBuf {
+    if let Some(bin) = std::env::var_os("PILA_BIN") {
+        return bin.into();
+    }
+    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pila");
+    assert!(
+        built.is_file(),
+        "no {}: run `cargo build` at the repository's root, or set PILA_BIN",
+        built.display()
+    );
+    built
+}
+
+/// The headless Pila the window shows on, stopped when dropped.
+struct Headless {
+    child: Child,
+    dir: PathBuf,
+    /// Its Wayland display's name, in `dir`.
+    display: String,
+}
+
+impl Drop for Headless {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Headless {
+    fn start(outputs: &str) -> Headless {
+        let dir =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("pages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("pila.toml");
+        std::fs::write(&config, "# Pila's own, not the pages'.\n").unwrap();
+        let log = std::fs::File::create(dir.join("pila.log")).unwrap();
+        let child = Command::new(pila())
+            .args(["--backend", "headless", "--headless-outputs", outputs])
+            .args(["-c", "true", "--config"])
+            .arg(&config)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &dir)
+            .env("XDG_RUNTIME_DIR", &dir)
+            .env("XDG_CONFIG_HOME", dir.join("xdg-config"))
+            .env("XDG_STATE_HOME", dir.join("state"))
+            .env("LANG", "C.UTF-8")
+            .env("RUST_LOG", "info")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("start pila");
+        let mut pila = Headless {
+            child,
+            dir: dir.clone(),
+            display: String::new(),
+        };
+        // The control socket appears once Pila is set up.
+        let started = Instant::now();
+        pila.display = loop {
+            let display = std::fs::read_dir(&dir).unwrap().flatten().find_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                name.strip_suffix(".control").map(str::to_string)
+            });
+            if let Some(display) = display {
+                break display;
+            }
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "pila didn't start:\n{}",
+                pila.log()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        pila
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.dir.join("pila.log")).unwrap_or_default()
+    }
+}
+
+/// A page shown in a window of its own, on a config file of its own.
+struct Shown {
+    window: adw::Window,
+    path: PathBuf,
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        self.window.destroy();
+        let _ = std::fs::remove_dir_all(self.path.parent().unwrap());
+    }
+}
+
+impl Shown {
+    /// Page `id` on a config file holding `config`.
+    fn page(id: &str, config: &str) -> Shown {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "page-{}-{id}-{}",
+            std::process::id(),
+            unique()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, config).unwrap();
+        let store: Rc<Store> = Store::open(&path, pila()).unwrap();
+        let page = PAGES.iter().find(|p| p.id == id).unwrap();
+        let window = adw::Window::new();
+        window.set_default_size(800, 900);
+        window.set_content(Some(&(page.build)(&store)));
+        window.present();
+        let shown = Shown { window, path };
+        until("the window mapped", || shown.window.is_mapped());
+        shown
+    }
+
+    fn root(&self) -> gtk::Widget {
+        self.window.clone().upcast()
+    }
+
+    fn text(&self) -> String {
+        std::fs::read_to_string(&self.path).unwrap()
+    }
+
+    /// Wait until the file holds `wanted` (TOML of its own, compared by
+    /// value: the file's comments and spacing don't matter).
+    fn wait_file(&self, what: &str, wanted: impl Fn(&toml_edit::DocumentMut) -> bool) {
+        let started = Instant::now();
+        loop {
+            iterate();
+            let text = self.text();
+            if text
+                .parse::<toml_edit::DocumentMut>()
+                .is_ok_and(|doc| wanted(&doc))
+            {
+                return;
+            }
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "the file never said {what}; it says:\n{text}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The file's value at `path` (`[i]` for an array's table).
+    fn value(&self, path: &[&str]) -> Option<String> {
+        let doc: toml_edit::DocumentMut = self.text().parse().ok()?;
+        lookup(doc.as_item(), path).map(|item| item.to_string().trim().to_string())
+    }
+}
+
+fn unique() -> u32 {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The item at `path` in `item`: keys, or `[i]` for an array of tables'
+/// (a path ending there: the array, if it has that table).
+fn lookup<'a>(item: &'a toml_edit::Item, path: &[&str]) -> Option<&'a toml_edit::Item> {
+    let Some((first, rest)) = path.split_first() else {
+        return Some(item);
+    };
+    let index = first
+        .strip_prefix('[')
+        .and_then(|i| i.strip_suffix(']'))
+        .and_then(|i| i.parse::<usize>().ok());
+    let Some(index) = index else {
+        return lookup(item.get(first)?, rest);
+    };
+    let table = item.as_array_of_tables()?.get(index)?;
+    match rest.split_first() {
+        Some((key, rest)) => lookup(table.get(key)?, rest),
+        None => Some(item),
+    }
+}
+
+/// Whether `doc` says `value` (TOML, as written) at `path`.
+fn says(doc: &toml_edit::DocumentMut, path: &[&str], value: &str) -> bool {
+    lookup(doc.as_item(), path).is_some_and(|item| item.to_string().trim() == value)
+}
+
+/// Whether `doc` has nothing at `path`.
+fn lacks(doc: &toml_edit::DocumentMut, path: &[&str]) -> bool {
+    lookup(doc.as_item(), path).is_none()
+}
+
+/// Run what's pending in the main loop.
+fn iterate() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+fn until(what: &str, done: impl Fn() -> bool) {
+    let started = Instant::now();
+    loop {
+        iterate();
+        if done() {
+            return;
+        }
+        assert!(started.elapsed() < TIMEOUT, "no {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// `widget` and every widget under it, dialogs presented over it included.
+fn descendants(widget: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut all = vec![widget.clone()];
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        all.extend(descendants(&c));
+        child = c.next_sibling();
+    }
+    all
+}
+
+/// Every widget of type `T` under `root`.
+fn all<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<T> {
+    descendants(root)
+        .into_iter()
+        .filter_map(|w| w.downcast::<T>().ok())
+        .collect()
+}
+
+/// The titles of the rows under `root`, for a failure's message.
+fn titles(root: &gtk::Widget) -> Vec<String> {
+    all::<adw::PreferencesRow>(root)
+        .iter()
+        .map(|r| r.title().to_string())
+        .collect()
+}
+
+/// The one row of type `T` titled `title` under `root`, once it's there.
+fn row<T: IsA<adw::PreferencesRow> + IsA<gtk::Widget>>(root: &gtk::Widget, title: &str) -> T {
+    let started = Instant::now();
+    loop {
+        iterate();
+        let found: Vec<T> = all::<T>(root)
+            .into_iter()
+            .filter(|r| r.title() == title && r.is_mapped())
+            .collect();
+        match found.len() {
+            1 => return found.into_iter().next().unwrap(),
+            0 if started.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(5)),
+            n => panic!("{n} rows titled {title:?}; the rows: {:?}", titles(root)),
+        }
+    }
+}
+
+/// The group under `root` whose title holds `title`.
+fn group(root: &gtk::Widget, title: &str) -> gtk::Widget {
+    let started = Instant::now();
+    loop {
+        iterate();
+        let found = all::<adw::PreferencesGroup>(root)
+            .into_iter()
+            .find(|g| g.title().contains(title) && g.is_mapped());
+        if let Some(group) = found {
+            return group.upcast();
+        }
+        let groups: Vec<String> = all::<adw::PreferencesGroup>(root)
+            .iter()
+            .map(|g| g.title().to_string())
+            .collect();
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "no group titled {title:?}; the groups: {groups:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The items of a combo row, as shown.
+fn items(row: &adw::ComboRow) -> Vec<String> {
+    let model = row.model().unwrap();
+    (0..model.n_items())
+        .map(|i| {
+            model
+                .item(i)
+                .and_downcast::<gtk::StringObject>()
+                .unwrap()
+                .string()
+                .to_string()
+        })
+        .collect()
+}
+
+/// Pick `item` in `row`, as a person does from its list.
+fn pick(row: &adw::ComboRow, item: &str) {
+    let items = items(row);
+    let index = items
+        .iter()
+        .position(|i| i == item)
+        .unwrap_or_else(|| panic!("no {item:?} in {:?}: {items:?}", row.title()));
+    row.set_selected(index as u32);
+    iterate();
+}
+
+/// The item shown in `row`.
+fn shown(row: &adw::ComboRow) -> String {
+    items(row)[row.selected() as usize].clone()
+}
+
+/// The button under `root` whose label or tooltip is `name`, sensitive:
+/// pressed.
+fn press(root: &gtk::Widget, name: &str) {
+    let button = find_button(root, name);
+    assert!(button.is_sensitive(), "{name:?} can't be pressed");
+    button.emit_clicked();
+    iterate();
+}
+
+fn find_button(root: &gtk::Widget, name: &str) -> gtk::Button {
+    let started = Instant::now();
+    loop {
+        iterate();
+        let found = all::<gtk::Button>(root).into_iter().find(|b| {
+            b.is_mapped()
+                && (b.label().as_deref() == Some(name)
+                    || b.tooltip_text().as_deref() == Some(name)
+                    || all::<adw::ButtonContent>(b.upcast_ref())
+                        .iter()
+                        .any(|c| c.label() == name)
+                    || all::<gtk::Label>(b.upcast_ref())
+                        .iter()
+                        .any(|l| l.label() == name))
+        });
+        if let Some(button) = found {
+            return button;
+        }
+        assert!(started.elapsed() < TIMEOUT, "no button {name:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The dialog of type `T` shown now, once it is.
+fn dialog<T: IsA<adw::Dialog> + IsA<gtk::Widget>>(root: &gtk::Widget) -> T {
+    let started = Instant::now();
+    loop {
+        iterate();
+        if let Some(dialog) = all::<T>(root).into_iter().find(|d| d.is_mapped()) {
+            return dialog;
+        }
+        assert!(started.elapsed() < TIMEOUT, "no dialog");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn no_dialog(root: &gtk::Widget) {
+    until("the dialog closed", || {
+        all::<adw::Dialog>(root).iter().all(|d| !d.is_mapped())
+    });
+}
+
+/// Type `text` in the entry row titled `title` under `root`.
+fn type_in(root: &gtk::Widget, title: &str, text: &str) {
+    let entry: adw::EntryRow = row(root, title);
+    entry.set_text(text);
+    iterate();
+}
+
+// The keyboard and mouse page.
+
+fn layout_label(name: &str) -> String {
+    let registry = xkb::registry().unwrap();
+    registry.layout(name).unwrap().description.clone()
+}
+
+/// Layouts added, a variant chosen, one moved up, then each taken out:
+/// `layout` and `variant` follow, as Pila takes them (the keymap made).
+fn keyboard_layouts() {
+    let page = Shown::page("input", "# Mine.\n");
+    let root = page.root();
+    row::<adw::ActionRow>(&root, "None chosen");
+    let (german, french) = (layout_label("de"), layout_label("fr"));
+
+    pick(&row(&root, "Add a layout"), &german);
+    page.wait_file("layout de", |d| {
+        says(d, &["keyboard", "layout"], "\"de\"") && lacks(d, &["keyboard", "variant"])
+    });
+    pick(&row(&root, "Add a layout"), &french);
+    page.wait_file("layouts de,fr", |d| {
+        says(d, &["keyboard", "layout"], "\"de,fr\"")
+    });
+
+    // A variant of the first: the second's stays its standard one.
+    let first: adw::ComboRow = row(&root, &german);
+    assert_eq!(shown(&first), "Standard");
+    let variant = items(&first)[1].clone();
+    pick(&first, &variant);
+    page.wait_file("de's variant", |d| {
+        lookup(d.as_item(), &["keyboard", "variant"]).is_some_and(|v| {
+            let v = v.as_str().unwrap_or_default();
+            v.ends_with(',') && v.len() > 1
+        })
+    });
+    let variant_name = page.value(&["keyboard", "variant"]).unwrap();
+    let variant_name = variant_name.trim_matches('"').trim_end_matches(',');
+
+    // French first: the variant goes with German.
+    let second = row::<adw::ComboRow>(&root, &french);
+    press(second.upcast_ref(), "First, for Pila's start");
+    page.wait_file("fr first", |d| {
+        says(d, &["keyboard", "layout"], "\"fr,de\"")
+            && says(d, &["keyboard", "variant"], &format!("\",{variant_name}\""))
+    });
+
+    // A variant of French's too: German's stays.
+    let french_row: adw::ComboRow = row(&root, &french);
+    let french_variant = items(&french_row)[1].clone();
+    pick(&french_row, &french_variant);
+    page.wait_file("both variants", |d| {
+        lookup(d.as_item(), &["keyboard", "variant"]).is_some_and(|v| {
+            let v = v.as_str().unwrap_or_default();
+            let (fr, de) = v.split_once(',').unwrap_or_default();
+            !fr.is_empty() && de == variant_name
+        })
+    });
+
+    let french_row = row::<adw::ComboRow>(&root, &french);
+    press(french_row.upcast_ref(), "Take out");
+    page.wait_file("de alone, its variant kept", |d| {
+        says(d, &["keyboard", "layout"], "\"de\"")
+            && says(d, &["keyboard", "variant"], &format!("\"{variant_name}\""))
+    });
+    let german_row = row::<adw::ComboRow>(&root, &german);
+    press(german_row.upcast_ref(), "Take out");
+    page.wait_file("no layout", |d| {
+        lacks(d, &["keyboard", "layout"]) && lacks(d, &["keyboard", "variant"])
+    });
+    row::<adw::ActionRow>(&root, "None chosen");
+    assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
+}
+
+/// An option chosen in one group keeps the others' and the file's own;
+/// "The layout's own" takes a group's out.
+fn keyboard_options() {
+    let page = Shown::page(
+        "input",
+        "[keyboard]\noptions = \"compose:ralt,terminate:ctrl_alt_bksp\"\n",
+    );
+    let root = page.root();
+    let registry = xkb::registry().unwrap();
+    let title = |prefix: &str| registry.option_group(prefix).unwrap().description.clone();
+    let description = |name: &str| {
+        registry
+            .option_group(name.split(':').next().unwrap())
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.name == name)
+            .unwrap()
+            .description
+            .clone()
+    };
+    assert!(keyboard::SHOWN_OPTION_GROUPS.contains(&"grp"));
+
+    let compose: adw::ComboRow = row(&root, &title("compose"));
+    assert_eq!(shown(&compose), description("compose:ralt"));
+    let switching: adw::ComboRow = row(&root, &title("grp"));
+    assert_eq!(shown(&switching), "The layout's own");
+
+    pick(&switching, &description("grp:alt_shift_toggle"));
+    page.wait_file("a switching option added", |d| {
+        let options = lookup(d.as_item(), &["keyboard", "options"])
+            .and_then(|v| v.as_str())
+            .map(|v| keyboard::options(Some(v)))
+            .unwrap_or_default();
+        let mut options: Vec<&str> = options.iter().map(String::as_str).collect();
+        options.sort_unstable();
+        options
+            == [
+                "compose:ralt",
+                "grp:alt_shift_toggle",
+                "terminate:ctrl_alt_bksp",
+            ]
+    });
+    pick(&compose, "The layout's own");
+    page.wait_file("compose taken out", |d| {
+        let options = lookup(d.as_item(), &["keyboard", "options"])
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        !options.contains("compose:") && options.contains("grp:alt_shift_toggle")
+    });
+}
+
+// The rules page.
+
+/// A window rule added from an app id, given something to do, shown in the
+/// list as it is, then removed: by its own place, when another follows.
+fn rules_window_rules() {
+    let page = Shown::page("rules", "# Mine.\n");
+    let root = page.root();
+    let windows = group(&root, "Window rules");
+    row::<adw::ActionRow>(&windows, "None");
+
+    for app_id in ["foot", "kitty"] {
+        // Made again after each change.
+        let windows = group(&root, "Window rules");
+        press(&windows, "Add a window rule");
+        let ask: adw::AlertDialog = dialog(&root);
+        assert!(
+            !find_button(ask.upcast_ref(), "Add").is_sensitive(),
+            "Add before anything is typed"
+        );
+        type_in(ask.upcast_ref(), "App id", app_id);
+        press(ask.upcast_ref(), "Add");
+        let index = if app_id == "foot" { "[0]" } else { "[1]" };
+        page.wait_file(app_id, |d| {
+            says(
+                d,
+                &["window-rule", index, "app-id"],
+                &format!("\"{app_id}\""),
+            )
+        });
+        // The rule's own dialog opens on it.
+        let edit: adw::Dialog = dialog(&root);
+        assert_eq!(edit.title(), "Window rule");
+        if app_id == "foot" {
+            pick(&row(edit.upcast_ref(), "Open maximized"), "On");
+            page.wait_file("foot opens maximized", |d| {
+                says(d, &["window-rule", "[0]", "open-maximized"], "true")
+            });
+        }
+        edit.close();
+        no_dialog(&root);
+    }
+
+    let windows = group(&root, "Window rules");
+    let foot: adw::ActionRow = row(&windows, "foot");
+    assert_eq!(foot.subtitle().as_deref(), Some("Open maximized"));
+    let kitty: adw::ActionRow = row(&windows, "kitty");
+    assert_eq!(kitty.subtitle().as_deref(), Some("Does nothing yet"));
+
+    // The first removed: the second, now first, is the one left.
+    foot.emit_activate();
+    let edit: adw::Dialog = dialog(&root);
+    press(edit.upcast_ref(), "Remove the rule");
+    page.wait_file("kitty's rule alone", |d| {
+        says(d, &["window-rule", "[0]", "app-id"], "\"kitty\"")
+            && lacks(d, &["window-rule", "[1]"])
+            && lacks(d, &["window-rule", "[0]", "open-maximized"])
+    });
+    no_dialog(&root);
+    let windows = group(&root, "Window rules");
+    row::<adw::ActionRow>(&windows, "kitty");
+    assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
+}
+
+/// A rule for a desktop tool, by its namespace.
+fn rules_layer_rule() {
+    let page = Shown::page("rules", "");
+    let root = page.root();
+    let layers = group(&root, "Bars, launchers and notifications");
+    press(&layers, "Add a rule for a desktop tool");
+    let ask: adw::AlertDialog = dialog(&root);
+    type_in(ask.upcast_ref(), "Namespace", "waybar");
+    press(ask.upcast_ref(), "Add");
+    page.wait_file("waybar's rule", |d| {
+        says(d, &["layer-rule", "[0]", "namespace"], "\"waybar\"")
+    });
+    let edit: adw::Dialog = dialog(&root);
+    edit.close();
+    no_dialog(&root);
+    let layers = group(&root, "Bars, launchers and notifications");
+    row::<adw::ActionRow>(&layers, "waybar");
+}
+
+/// A program allowed by its full path (a name alone can't be), then
+/// refused, then taken out of the list.
+fn rules_programs() {
+    let page = Shown::page("rules", "");
+    let root = page.root();
+    let programs = group(&root, "Programs");
+    press(&programs, "Add a program");
+    let ask: adw::AlertDialog = dialog(&root);
+    type_in(ask.upcast_ref(), "Program", "grim");
+    assert!(
+        !find_button(ask.upcast_ref(), "Allow").is_sensitive(),
+        "Allow for a name without its path"
+    );
+    type_in(ask.upcast_ref(), "Program", "/usr/bin/grim");
+    press(ask.upcast_ref(), "Allow");
+    page.wait_file("grim allowed", |d| {
+        says(d, &["permission", "[0]", "executable"], "\"/usr/bin/grim\"")
+            && says(d, &["permission", "[0]", "access"], "\"allow\"")
+    });
+    no_dialog(&root);
+
+    let programs = group(&root, "Programs");
+    let grim: adw::ComboRow = row(&programs, "/usr/bin/grim");
+    assert_eq!(shown(&grim), "Allow");
+    pick(&grim, "Refuse");
+    page.wait_file("grim refused", |d| {
+        says(d, &["permission", "[0]", "access"], "\"deny\"")
+    });
+    let programs = group(&root, "Programs");
+    let grim: adw::ComboRow = row(&programs, "/usr/bin/grim");
+    press(grim.upcast_ref(), "Remove");
+    page.wait_file("no program", |d| lacks(d, &["permission"]));
+}
+
+// The displays page: two monitors, one known by make, model and serial,
+// the other by its connector alone.
+
+const DESK: &str = "\"GSM 27GL850 A1\"";
+const LAPTOP: &str = "\"HEADLESS-2\"";
+
+/// The `[[output]]` section named `name` in `doc`.
+fn output<'a>(doc: &'a toml_edit::DocumentMut, name: &str) -> Option<&'a toml_edit::Table> {
+    doc.get("output")?
+        .as_array_of_tables()?
+        .iter()
+        .find(|t| t.get("name").is_some_and(|n| n.to_string().trim() == name))
+}
+
+fn output_says(doc: &toml_edit::DocumentMut, name: &str, key: &str, value: &str) -> bool {
+    output(doc, name)
+        .and_then(|t| t.get(key))
+        .is_some_and(|v| v.to_string().trim() == value)
+}
+
+fn output_lacks(doc: &toml_edit::DocumentMut, name: &str, key: &str) -> bool {
+    output(doc, name).is_none_or(|t| t.get(key).is_none())
+}
+
+fn monitor(root: &gtk::Widget, name: &str) -> gtk::Widget {
+    group(root, name)
+}
+
+/// The keep-or-go-back question, answered.
+fn answer(root: &gtk::Widget, keep: bool) {
+    let ask: adw::AlertDialog = dialog(root);
+    assert_eq!(
+        ask.heading().as_deref(),
+        Some("Keep these display settings?")
+    );
+    press(ask.upcast_ref(), if keep { "Keep" } else { "Go back" });
+    no_dialog(root);
+}
+
+/// A scale and a mode kept: written in the monitor's own section, by make,
+/// model and serial.
+fn displays_kept() {
+    let page = Shown::page("displays", "# Mine.\n");
+    let root = page.root();
+    let desk = monitor(&root, "27GL850");
+    pick(&row(&desk, "Scale"), "150%");
+    page.wait_file("the desk's scale", |d| output_says(d, DESK, "scale", "1.5"));
+    answer(&root, true);
+
+    let laptop = monitor(&root, "HEADLESS-2");
+    let resolution: adw::ComboRow = row(&laptop, "Resolution");
+    let size = items(&resolution)
+        .into_iter()
+        .skip(1)
+        .find(|s| s != "1920 × 1080")
+        .expect("another size");
+    pick(&resolution, &size);
+    let (w, h) = size.split_once(" × ").unwrap();
+    let mode = format!("\"{w}x{h}\"");
+    page.wait_file("the laptop's size", |d| {
+        output_says(d, LAPTOP, "mode", &mode)
+    });
+    answer(&root, true);
+    // A rate of that size: the mode with it.
+    let laptop = monitor(&root, "HEADLESS-2");
+    let refresh: adw::ComboRow = row(&laptop, "Refresh rate");
+    let rate = items(&refresh)[1].clone();
+    pick(&refresh, &rate);
+    let hz = rate.trim_end_matches(" Hz").to_string();
+    let with_rate = format!("\"{w}x{h}@{hz}\"");
+    page.wait_file("the laptop's rate", |d| {
+        output_says(d, LAPTOP, "mode", &with_rate)
+    });
+    answer(&root, true);
+
+    // Kept: still there a while later, the desk's scale too.
+    for _ in 0..40 {
+        iterate();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let doc: toml_edit::DocumentMut = page.text().parse().unwrap();
+    assert!(output_says(&doc, DESK, "scale", "1.5"), "{doc}");
+    assert!(output_says(&doc, LAPTOP, "mode", &with_rate), "{doc}");
+    assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
+}
+
+/// Two risky changes, then "Go back": both taken back, the file as it was.
+fn displays_gone_back() {
+    let before = "# Mine.\n[[output]]\nname = \"HEADLESS-2\"\nscale = 2\n";
+    let page = Shown::page("displays", before);
+    let root = page.root();
+    let laptop = monitor(&root, "HEADLESS-2");
+    assert_eq!(shown(&row(&laptop, "Scale")), "200%");
+    pick(&row(&laptop, "Rotation"), "Turned left");
+    page.wait_file("turned", |d| output_says(d, LAPTOP, "transform", "\"90\""));
+    // Asked again, the same question: one answer for both.
+    let laptop = monitor(&root, "HEADLESS-2");
+    pick(&row(&laptop, "Scale"), "100%");
+    page.wait_file("scale 1", |d| output_lacks(d, LAPTOP, "scale"));
+    answer(&root, false);
+    page.wait_file("both back", |d| {
+        output_says(d, LAPTOP, "scale", "2") && output_lacks(d, LAPTOP, "transform")
+    });
+}
+
+/// Left unanswered: closing the question, as its countdown does at 0, takes
+/// the change back.
+fn displays_unanswered() {
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    let desk = monitor(&root, "27GL850");
+    let on: adw::SwitchRow = row(&desk, "On");
+    on.set_active(false);
+    iterate();
+    page.wait_file("the desk off", |d| output_says(d, DESK, "enabled", "false"));
+    let ask: adw::AlertDialog = dialog(&root);
+    ask.close();
+    no_dialog(&root);
+    page.wait_file("the desk on again", |d| output_lacks(d, DESK, "enabled"));
+}
+
+/// One main monitor: choosing another takes the first's choice out.
+fn displays_main_monitor() {
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    let main = "Main monitor for X11 apps";
+    let desk = monitor(&root, "27GL850");
+    row::<adw::SwitchRow>(&desk, main).set_active(true);
+    page.wait_file("the desk main", |d| output_says(d, DESK, "primary", "true"));
+    let laptop = monitor(&root, "HEADLESS-2");
+    row::<adw::SwitchRow>(&laptop, main).set_active(true);
+    page.wait_file("the laptop main alone", |d| {
+        output_says(d, LAPTOP, "primary", "true") && output_lacks(d, DESK, "primary")
+    });
+    let desk = monitor(&root, "27GL850");
+    assert!(!row::<adw::SwitchRow>(&desk, main).is_active());
+    let laptop = monitor(&root, "HEADLESS-2");
+    row::<adw::SwitchRow>(&laptop, main).set_active(false);
+    page.wait_file("none main", |d| {
+        output_lacks(d, LAPTOP, "primary") && output_lacks(d, DESK, "primary")
+    });
+}
+
+const CASES: &[(&str, fn())] = &[
+    ("keyboard_layouts", keyboard_layouts),
+    ("keyboard_options", keyboard_options),
+    ("rules_window_rules", rules_window_rules),
+    ("rules_layer_rule", rules_layer_rule),
+    ("rules_programs", rules_programs),
+    ("displays_kept", displays_kept),
+    ("displays_gone_back", displays_gone_back),
+    ("displays_unanswered", displays_unanswered),
+    ("displays_main_monitor", displays_main_monitor),
+];
+
+fn main() -> ExitCode {
+    let filter: Option<String> = std::env::args().skip(1).find(|a| !a.starts_with('-'));
+    if std::env::args().any(|a| a == "--list") {
+        for (name, _) in CASES {
+            println!("{name}: test");
+        }
+        return ExitCode::SUCCESS;
+    }
+    let cases: Vec<&(&str, fn())> = CASES
+        .iter()
+        .filter(|(name, _)| filter.as_ref().is_none_or(|f| name.contains(f.as_str())))
+        .collect();
+    if cases.is_empty() {
+        println!("\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed\n");
+        return ExitCode::SUCCESS;
+    }
+    let pila = Headless::start("HEADLESS-1:1280x800@60=GSM/27GL850/A1,HEADLESS-2:1920x1080@60");
+    // Before GTK starts, and before any thread does: the window on Pila,
+    // in English, with nothing of the session's.
+    for (name, value) in [
+        ("WAYLAND_DISPLAY", pila.display.as_str()),
+        ("XDG_RUNTIME_DIR", pila.dir.to_str().unwrap()),
+        ("GDK_BACKEND", "wayland"),
+        ("GSK_RENDERER", "cairo"),
+        ("GTK_A11Y", "none"),
+        ("NO_AT_BRIDGE", "1"),
+        ("GSETTINGS_BACKEND", "memory"),
+        ("LANG", "C.UTF-8"),
+        ("LC_ALL", "C.UTF-8"),
+    ] {
+        std::env::set_var(name, value);
+    }
+    for name in [
+        "LANGUAGE",
+        "LC_MESSAGES",
+        "DISPLAY",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "PILA_SOCKET",
+    ] {
+        std::env::remove_var(name);
+    }
+    adw::init().expect("GTK on the headless Pila");
+
+    let ran = cases.len();
+    println!("\nrunning {ran} tests");
+    let mut failed = Vec::new();
+    for (name, case) in cases {
+        let result = catch_unwind(AssertUnwindSafe(case));
+        // What a failed case left: its window and dialogs gone.
+        for window in gtk::Window::list_toplevels() {
+            if let Ok(window) = window.downcast::<gtk::Window>() {
+                window.destroy();
+            }
+        }
+        iterate();
+        match result {
+            Ok(()) => println!("test {name} ... ok"),
+            Err(_) => {
+                println!("test {name} ... FAILED");
+                failed.push(*name);
+            }
+        }
+    }
+    let passed = ran - failed.len();
+    if failed.is_empty() {
+        println!("\ntest result: ok. {passed} passed; 0 failed\n");
+        ExitCode::SUCCESS
+    } else {
+        println!(
+            "\nfailures: {failed:?}\npila's log:\n{}\ntest result: FAILED. {} failed\n",
+            pila.log(),
+            failed.len()
+        );
+        ExitCode::FAILURE
+    }
+}

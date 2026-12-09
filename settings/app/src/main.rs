@@ -4,23 +4,15 @@
 //! is saved. The keys, the file and the checks are the `pila-settings-model`
 //! crate's; this is the window.
 
-mod displays_page;
-mod i18n;
-mod keyboard_page;
-mod pages;
-mod rows;
-mod rules_page;
-mod shortcuts_page;
-mod store;
-mod window;
-
 use std::{path::PathBuf, process::ExitCode};
 
 use adw::prelude::*;
 use gtk::glib;
+use pila_settings::{
+    i18n::{tr, tr_with},
+    store, window,
+};
 use pila_settings_model::{ipc, save};
-
-use crate::i18n::{tr, tr_with};
 
 const APP_ID: &str = "io.github.igalmarino.pila.Settings";
 

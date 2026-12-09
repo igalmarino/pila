@@ -24,5 +24,11 @@ async-channel = "2"
 # Pila embeds its own (`src/i18n.rs` there).
 polib = "0.3"
 
+# GTK on the main thread, on a headless Pila started first: a main of its
+# own (tests/pages.rs).
+[[test]]
+name = "pages"
+harness = false
+
 [lints]
 workspace = true
