@@ -16,6 +16,7 @@ on a TTY with `scripts/check` or manually by the user) or it is purely visual. K
 | The docs name only code that exists (files, and paths into Pila's modules and types, in `docs/ARCHITECTURE.md`, `docs/MULTI_GPU.md`, the `CLAUDE.md`s, `CONTRIBUTING.md` and `src/`'s comments) | `docs_names::the_docs_name_only_code_that_exists` |
 | `AGENTS.md` (other agents' instructions: `CLAUDE.md` inlined) fits Antigravity's 24,000-byte limit for a rule file, which truncates past it | `docs_names::agents_md_with_claude_md_inlined_fits_antigravity_rule_limit` |
 | `pila-desktop` pulls in the settings app and the same tools in the AUR's PKGBUILD, the .deb, the .rpm and the Nix flake, and the install guide's commands install them (with the recommended portal and xdg-utils) | `packaging::the_desktop_packages_pull_in_the_same_tools` |
+| Pila's .deb/.rpm (nfpm, a staged install) and Nix package install every file `scripts/install` does (`install_files`); the AUR package runs it | `packaging::the_packages_install_the_files_scripts_install_does` |
 | `pila-settings`' AUR PKGBUILD, .deb/.rpm (nfpm) and Nix package install the files `scripts/install` does (`settings_files`), where it does | `packaging::the_settings_packages_install_the_files_scripts_install_does` |
 | `pila-settings` has Pila's version | `packaging::the_settings_app_has_pilas_version` |
 | The AUR packages (`pila-git`, `pila-settings-git`, `pila-desktop`) carry one version, with epoch 1, in the PKGBUILD and the .SRCINFO alike | `packaging::the_aur_packages_have_one_version` |

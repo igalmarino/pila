@@ -162,6 +162,54 @@ fn the_settings_packages_install_the_files_scripts_install_does() {
     }
 }
 
+/// Pila's .deb/.rpm (nfpm, from a staged scripts/install) and Nix package
+/// install every file of `scripts/install-paths`' `install_files` (the AUR
+/// package runs scripts/install itself): one added there, and not to them,
+/// fails here.
+#[test]
+fn the_packages_install_the_files_scripts_install_does() {
+    let paths = read("scripts/install-paths");
+    let files: Vec<(String, String)> = lines_after(&paths, "install_files=(", |l| l == ")")
+        .into_iter()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let entry = line.trim_matches('"');
+            let mut parts = entry.split(':');
+            let (source, target) = (parts.next().unwrap(), parts.next().unwrap());
+            let target = target
+                .replace("$BINDIR", "/usr/bin")
+                .replace("$CHECKDIR", "/usr/share/pila/check")
+                .replace("$DATADIR", "/usr/share")
+                .replace("$SYSTEMDUSERUNITDIR", "/usr/lib/systemd/user")
+                .replace("$SYSCONFDIR", "/etc");
+            (source.to_string(), target)
+        })
+        .collect();
+    assert!(files.len() >= 15, "{files:?}");
+    let nfpm = read("packaging/nfpm.yaml");
+    let destinations: Vec<&str> = nfpm
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("dst: "))
+        .collect();
+    let nix = read("package.nix");
+    let pkgbuild = read("packaging/aur/pila-git/PKGBUILD");
+    assert!(pkgbuild.contains("scripts/install --no-build"));
+    for (source, target) in &files {
+        assert!(
+            !target.contains('$'),
+            "{target}: a directory this test doesn't know"
+        );
+        assert!(
+            destinations.iter().any(|d| target.starts_with(d)),
+            "nfpm.yaml installs nothing at {target}"
+        );
+        // The binary is the build's own there.
+        if source != "target/release/pila" {
+            assert!(nix.contains(source.as_str()), "package.nix: no {source}");
+        }
+    }
+}
+
 /// pila-settings is released with Pila, at its version: the packages take
 /// Pila's, the app says its own (`pila-settings --version`).
 #[test]

@@ -53,7 +53,8 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   applies to that monitor, `model/tests/ipc.rs` the `pila msg` requests it makes (a headless Pila
   from `model/tests/common/`). Its tests aren't in `tests/FEATURES.md`, whose inventory covers
   Pila's crate alone: a page's case in `pages.rs` is its record. Its man page is
-  `docs/pila-settings.1`: keep it in step with `main.rs`'s usage (no test checks it).
+  `docs/pila-settings.1`: keep it in step with `main.rs`'s usage (`app/tests/cli.rs` compares
+  their options and variables).
 - **Page tests** (`app/tests/pages.rs`, a `main` of its own: GTK on the main thread, pointed at a
   headless Pila before it starts): each case builds a page on a config file of its own, changes
   its rows as a person would (a choice picked, a switch turned, a button pressed, a dialog
