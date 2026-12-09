@@ -5,7 +5,9 @@ use std::rc::Rc;
 use adw::prelude::*;
 use pila_settings_model::schema::{self, Table};
 
-use crate::{displays_page, i18n::tr, keyboard_page, rows, shortcuts_page, store::Store};
+use crate::{
+    displays_page, i18n::tr, keyboard_page, rows, rules_page, shortcuts_page, store::Store,
+};
 
 /// A page of the window: its name in the sidebar, its icon and how it's
 /// made.
@@ -41,6 +43,12 @@ pub const PAGES: &[Page] = &[
         title: "Shortcuts",
         icon: "preferences-desktop-keyboard-shortcuts-symbolic",
         build: shortcuts_page::page,
+    },
+    Page {
+        id: "rules",
+        title: "Rules",
+        icon: "view-list-symbolic",
+        build: rules_page::page,
     },
 ];
 

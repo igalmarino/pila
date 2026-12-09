@@ -36,6 +36,8 @@ pub enum Change {
     Output(Monitor, String, Option<Value>),
     /// A binding or a gesture (`bindings::Change`).
     Binding(bindings::Change),
+    /// The table at a place of an array (a rule) taken out.
+    RemoveFromArray(String, usize),
 }
 
 impl Change {
@@ -47,6 +49,7 @@ impl Change {
                 outputs::set(config, monitor, key, value.clone());
             }
             Change::Binding(change) => change.apply(config),
+            Change::RemoveFromArray(name, index) => config.remove_from_array(name, *index),
         }
     }
 }
@@ -125,6 +128,11 @@ impl Store {
     /// Set `key` of `monitor`'s section, or take it out (`None`).
     pub fn set_output(self: &Rc<Self>, monitor: &Monitor, key: &str, value: Option<Value>) {
         self.change(Change::Output(monitor.clone(), key.to_string(), value));
+    }
+
+    /// Take out the table at `index` of the array `name`.
+    pub fn remove_from_array(self: &Rc<Self>, name: &str, index: usize) {
+        self.change(Change::RemoveFromArray(name.to_string(), index));
     }
 
     /// Change a binding or a gesture.

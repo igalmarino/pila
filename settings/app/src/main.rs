@@ -9,6 +9,7 @@ mod i18n;
 mod keyboard_page;
 mod pages;
 mod rows;
+mod rules_page;
 mod shortcuts_page;
 mod store;
 mod window;

@@ -43,19 +43,33 @@ struct Editor {
 
 /// The row for `key` of `table`.
 pub fn key_row(store: &Rc<Store>, table: &Table, key: &'static Key) -> adw::ActionRow {
-    let mut path = table.path();
-    path.push(key.name);
-    let editor = editor(store, &path, key);
+    let mut path: Vec<String> = table.path().iter().map(|p| p.to_string()).collect();
+    path.push(key.name.to_string());
+    row_at(store, path, key)
+}
+
+/// The row for `key` at `path`: in a table of an array, one of whose
+/// tables is named by its place (`document::at`).
+pub fn row_at(store: &Rc<Store>, path: Vec<String>, key: &'static Key) -> adw::ActionRow {
+    let editor = editor(store, &strs(&path), key);
     bind(store, Rc::new(path), &tr(key.label), editor)
 }
 
+fn strs(path: &[String]) -> Vec<&str> {
+    path.iter().map(String::as_str).collect()
+}
+
+/// Whether `path` is in a rule (a window's, a layer surface's): what it
+/// leaves unset is as for anything else.
+fn in_rule(path: &[&str]) -> bool {
+    matches!(
+        path.first(),
+        Some(&("window-rule" | "layer-rule" | "permission"))
+    )
+}
+
 /// `editor`'s row titled `title`, showing and changing the value at `path`.
-fn bind(
-    store: &Rc<Store>,
-    path: Rc<Vec<&'static str>>,
-    title: &str,
-    editor: Editor,
-) -> adw::ActionRow {
+fn bind(store: &Rc<Store>, path: Rc<Vec<String>>, title: &str, editor: Editor) -> adw::ActionRow {
     let row = editor.row.clone();
     row.set_title(title);
     let updating = Rc::new(std::cell::Cell::new(false));
@@ -70,7 +84,7 @@ fn bind(
     let meta = {
         let (store, path, row, reset) = (store.clone(), path.clone(), row.clone(), reset.clone());
         Rc::new(move || {
-            let (_, source) = store.get(&path);
+            let (_, source) = store.get(&strs(&path));
             // Hidden, its place kept: the controls don't move under the
             // pointer as it comes and goes (a second click on "+" would hit
             // it).
@@ -91,7 +105,7 @@ fn bind(
             meta.clone(),
         );
         Rc::new(move || {
-            let (value, _) = store.get(&path);
+            let (value, _) = store.get(&strs(&path));
             updating.set(true);
             show(value.as_ref());
             updating.set(false);
@@ -102,7 +116,7 @@ fn bind(
         let (store, path, updating) = (store.clone(), path.clone(), updating.clone());
         Rc::new(move |value| {
             if !updating.get() {
-                store.set(&path, value);
+                store.set(&strs(&path), value);
                 meta();
             }
         })
@@ -111,7 +125,7 @@ fn bind(
         let (store, path, refresh) = (store.clone(), path.clone(), refresh.clone());
         Rc::new(move || {
             if !updating.get() {
-                store.reset(&path);
+                store.reset(&strs(&path));
                 refresh();
             }
         })
@@ -153,16 +167,24 @@ fn neutral(path: &[&str], min: f64, max: f64) -> f64 {
     usual.clamp(min, max)
 }
 
-fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor {
-    // Nothing set by default: the device's or the system's own.
+fn editor(store: &Rc<Store>, path: &[&str], key: &'static Key) -> Editor {
+    // Nothing set by default: the device's or the system's own; in a rule,
+    // as for what the rule doesn't match.
     let optional = Config::default_value(path).is_none();
+    let unset = || {
+        if in_rule(path) {
+            tr("Not changed by the rule")
+        } else {
+            tr("The device's default")
+        }
+    };
     match key.kind {
         Kind::Bool if optional => choice_editor(
             vec![
                 (Value::from(true), tr("On")),
                 (Value::from(false), tr("Off")),
             ],
-            Some(tr("The device's default")),
+            Some(unset()),
         ),
         Kind::Bool => switch_editor(),
         Kind::Int { min, max } => {
@@ -193,7 +215,12 @@ fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor
                 .0
                 .and_then(|v| v.as_integer())
                 .unwrap_or(1);
-            spin_editor(Range::new(1.0, workspaces as f64, 1.0, 0))
+            let range = Range::new(1.0, workspaces as f64, 1.0, 0);
+            if optional {
+                optional_spin_editor(range, 1.0)
+            } else {
+                spin_editor(range)
+            }
         }
         Kind::Choice(words) if path == ["mod"] => choice_editor(
             words
@@ -207,11 +234,11 @@ fn editor(store: &Rc<Store>, path: &[&'static str], key: &'static Key) -> Editor
                 .iter()
                 .map(|w| (Value::from(*w), word_label(w)))
                 .collect(),
-            optional.then(|| tr("The device's default")),
+            optional.then(unset),
         ),
         Kind::ButtonLayout => choice_editor(button_layouts(store, path), None),
         Kind::Color { alpha } => color_editor(alpha),
-        Kind::Pair { min, max } => pair_editor(min as f64, max as f64),
+        Kind::Pair { min, max } => pair_editor(min as f64, max as f64, optional),
         Kind::Animation => {
             animation_editor(Config::default_value(path).and_then(Value::as_integer))
         }
@@ -499,41 +526,80 @@ fn color_editor(alpha: bool) -> Editor {
     }
 }
 
-fn pair_editor(min: f64, max: f64) -> Editor {
+fn pair_editor(min: f64, max: f64, optional: bool) -> Editor {
     let row = adw::ActionRow::new();
     let spins: Vec<gtk::SpinButton> = (0..2)
         .map(|_| {
             let spin = gtk::SpinButton::with_range(min, max, 1.0);
             spin.set_valign(gtk::Align::Center);
+            // As wide as a size in pixels, not as the range's ends.
+            spin.set_width_chars(5);
             row.add_suffix(&spin);
             spin
         })
         .collect();
+    // Unset (optional): off, the numbers at a usual start.
+    let switch = optional.then(|| {
+        let switch = gtk::Switch::new();
+        switch.set_valign(gtk::Align::Center);
+        switch.set_tooltip_text(Some(&tr("Set a value of your own")));
+        row.add_suffix(&switch);
+        switch
+    });
+    let neutral = if min >= 1.0 {
+        [800.0, 600.0]
+    } else {
+        [0.0, 0.0]
+    };
     let spins = Rc::new(spins);
+    let pair = |spins: &[gtk::SpinButton]| {
+        let mut array = toml_edit::Array::new();
+        for spin in spins {
+            array.push(spin.value_as_int() as i64);
+        }
+        Value::Array(array)
+    };
     Editor {
         row,
         show: Box::new({
-            let spins = spins.clone();
+            let (spins, switch) = (spins.clone(), switch.clone());
             move |value| {
-                let Some(array) = value.and_then(Value::as_array) else {
-                    return;
-                };
-                for (spin, item) in spins.iter().zip(array.iter()) {
-                    if let Some(n) = item.as_integer() {
-                        spin.set_value(n as f64);
+                let array = value.and_then(Value::as_array);
+                if let Some(switch) = &switch {
+                    switch.set_active(array.is_some());
+                }
+                for (i, spin) in spins.iter().enumerate() {
+                    spin.set_sensitive(array.is_some() || switch.is_none());
+                    let n = array
+                        .and_then(|a| a.get(i))
+                        .and_then(Value::as_integer)
+                        .map(|n| n as f64);
+                    if let Some(n) = n.or(switch.as_ref().map(|_| neutral[i])) {
+                        spin.set_value(n);
                     }
                 }
             }
         }),
-        connect: Box::new(move |set, _| {
-            for spin in spins.iter() {
+        connect: Box::new(move |set, unset| {
+            if let Some(switch) = &switch {
                 let (spins, set) = (spins.clone(), set.clone());
-                spin.connect_value_changed(move |_| {
-                    let mut array = toml_edit::Array::new();
+                switch.connect_active_notify(move |switch| {
                     for spin in spins.iter() {
-                        array.push(spin.value_as_int() as i64);
+                        spin.set_sensitive(switch.is_active());
                     }
-                    set(Value::Array(array));
+                    if switch.is_active() {
+                        set(pair(&spins));
+                    } else {
+                        unset();
+                    }
+                });
+            }
+            for spin in spins.iter() {
+                let (spins, set, switch) = (spins.clone(), set.clone(), switch.clone());
+                spin.connect_value_changed(move |_| {
+                    if switch.as_ref().is_none_or(|s| s.is_active()) {
+                        set(pair(&spins));
+                    }
                 });
             }
         }),

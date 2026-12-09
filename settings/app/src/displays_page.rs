@@ -153,6 +153,23 @@ fn heads() -> Vec<Head> {
     seen().and_then(Result::ok).unwrap_or_default()
 }
 
+/// The monitors connected, as a rule names one (by make, model and
+/// serial where there's a serial, else by connector), and what to call
+/// them. None until Pila has told of them.
+pub fn monitor_names() -> Vec<(String, String)> {
+    heads()
+        .into_iter()
+        .map(|h| {
+            let label = if h.description.is_empty() {
+                h.monitor.connector.clone()
+            } else {
+                h.description.clone()
+            };
+            (h.monitor.section_name(), label)
+        })
+        .collect()
+}
+
 /// A key of `monitor`'s section, as shown.
 fn value(store: &Store, monitor: &Monitor, key: &str) -> Option<Value> {
     store.read(|config| {

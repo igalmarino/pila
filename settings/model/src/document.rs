@@ -168,7 +168,17 @@ impl Config {
     }
 
     /// The value at `path` (`["colors", "bar"]`) and where it comes from.
+    /// A path through a table of an array names it by its place:
+    /// `["window-rule", "[2]", "app-id"]` (`at`); an array comes whole
+    /// from one file.
     pub fn get(&self, path: &[&str]) -> (Option<&Item>, Source) {
+        if let Some((name, index, rest)) = indexed(path) {
+            let (tables, source) = self.array(name);
+            return match tables.get(index).and_then(|t| lookup(t, rest)) {
+                Some(item) => (Some(item), source),
+                None => (None, Source::Unset),
+            };
+        }
         if let Some(item) = lookup(self.doc.as_table(), path) {
             return (Some(item), Source::File);
         }
@@ -202,11 +212,29 @@ impl Config {
 
     /// Set the value at `path` in the config file, keeping the comment
     /// beside an old value; the tables on the way are made as needed.
+    /// A path through an array's table (`at`) sets it in the file's array
+    /// (made from where it comes from now, if the file has none), one past
+    /// its last table adding one.
     pub fn set(&mut self, path: &[&str], value: impl Into<Value>) {
         let Some((name, tables)) = path.split_last() else {
             return;
         };
-        let Some(table) = table_mut(self.doc.as_table_mut(), tables) else {
+        let table = match indexed(tables) {
+            Some((array, index, rest)) => {
+                let Some(array) = self.array_mut(array) else {
+                    return;
+                };
+                if index == array.len() {
+                    array.push(Table::new());
+                }
+                let Some(inner) = array.get_mut(index) else {
+                    return;
+                };
+                table_mut(inner, rest)
+            }
+            None => table_mut(self.doc.as_table_mut(), tables),
+        };
+        let Some(table) = table else {
             return;
         };
         let mut value = value.into();
@@ -227,6 +255,13 @@ impl Config {
     /// unless it has a comment of its own (`own_comment`). The comments
     /// above a table that goes stay, above what came next.
     pub fn reset(&mut self, path: &[&str]) {
+        if let Some((name, index, rest)) = indexed(path) {
+            let Some(table) = self.array_mut(name).and_then(|a| a.get_mut(index)) else {
+                return;
+            };
+            remove(table as &mut dyn TableLike, rest, &mut Vec::new());
+            return;
+        }
         let mut gone = Vec::new();
         remove(
             self.doc.as_table_mut() as &mut dyn TableLike,
@@ -241,11 +276,7 @@ impl Config {
     /// Take the table at `index` out of the array `name` (the array too if
     /// it's left empty), keeping the comments above it.
     pub fn remove_from_array(&mut self, name: &str, index: usize) {
-        let Some(array) = self
-            .doc
-            .get_mut(name)
-            .and_then(Item::as_array_of_tables_mut)
-        else {
+        let Some(array) = self.array_mut(name) else {
             return;
         };
         if index >= array.len() {
@@ -255,6 +286,11 @@ impl Config {
         array.remove(index);
         if array.is_empty() {
             self.doc.remove(name);
+            // An included file's would apply again: none, said so.
+            if !self.array(name).0.is_empty() {
+                self.doc
+                    .insert(name, Item::Value(Value::Array(toml_edit::Array::new())));
+            }
         }
         if let Some(gone) = gone {
             self.keep_comments(&gone);
@@ -393,6 +429,21 @@ impl Config {
     }
 }
 
+/// The path segment naming an array's table by its place: `"[2]"`.
+pub fn at(index: usize) -> String {
+    format!("[{index}]")
+}
+
+/// A path through an array's table: the array, the table's place, and
+/// the path in it.
+fn indexed<'a, 'b>(path: &'a [&'b str]) -> Option<(&'b str, usize, &'a [&'b str])> {
+    let [name, place, rest @ ..] = path else {
+        return None;
+    };
+    let index = place.strip_prefix('[')?.strip_suffix(']')?.parse().ok()?;
+    Some((name, index, rest))
+}
+
 fn parse(path: &Path, text: &str) -> Result<DocumentMut, ParseError> {
     text.parse()
         .map_err(|err: toml_edit::TomlError| ParseError {
@@ -498,6 +549,39 @@ mod tests {
 
     fn config(text: &str) -> Config {
         Config::from_text(Path::new("/nonexistent/config.toml"), text).unwrap()
+    }
+
+    #[test]
+    fn a_tables_keys_are_reached_by_its_place_in_the_array() {
+        let mut c = config(
+            "[[window-rule]]\napp-id = \"foot\"\nopen-maximized = true # big\n\n\
+             [[window-rule]]\napp-id = \"kitty\"\n",
+        );
+        let path = |i: usize, key: &'static str| (at(i), key);
+        let (second, key) = path(1, "app-id");
+        assert_eq!(
+            c.value(&["window-rule", &second, key])
+                .0
+                .and_then(Value::as_str),
+            Some("kitty")
+        );
+        assert_eq!(
+            c.get(&["window-rule", &second, "open-maximized"]).1,
+            Source::Unset
+        );
+        c.set(&["window-rule", &at(0), "open-maximized"], false);
+        c.set(&["window-rule", &second, "always-on-top"], true);
+        // One past the last: a new rule.
+        c.set(&["window-rule", &at(2), "app-id"], "mpv");
+        c.reset(&["window-rule", &at(1), "app-id"]);
+        assert_eq!(
+            c.text(),
+            "[[window-rule]]\napp-id = \"foot\"\nopen-maximized = false # big\n\n\
+             [[window-rule]]\nalways-on-top = true\n\n[[window-rule]]\napp-id = \"mpv\"\n"
+        );
+        // Past that: nothing.
+        c.set(&["window-rule", &at(9), "app-id"], "x");
+        assert_eq!(c.array("window-rule").0.len(), 3);
     }
 
     #[test]

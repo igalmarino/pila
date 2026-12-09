@@ -16,7 +16,7 @@ use std::{
 
 use pila_settings_model::{
     actions,
-    document::{Config, EXAMPLE},
+    document::{at, Config, EXAMPLE},
     save::{self, SaveError},
     schema::{self, Kind, Table},
 };
@@ -395,6 +395,45 @@ fn a_saved_config_is_checked_with_its_includes() {
     .unwrap();
     assert_eq!(checked.warnings.len(), 1, "{checked:?}");
     assert!(!path.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Rules from an included file, changed and removed in the app: the
+/// config file gets its own copy, which Pila takes and applies instead
+/// (no rule left is `window-rule = []`, not the included file's again).
+#[test]
+fn rules_changed_from_an_included_file_are_the_files_own() {
+    let dir = scratch();
+    std::fs::write(
+        dir.join("rules.toml"),
+        "[[window-rule]]\napp-id = \"foot\"\nopen-maximized = true\n\n\
+         [[window-rule]]\napp-id = \"mpv\"\n",
+    )
+    .unwrap();
+    let path = dir.join("config.toml");
+    let text = "include = [\"rules.toml\"]\n";
+    std::fs::write(&path, text).unwrap();
+    let mut config = Config::open(&path).unwrap();
+    assert_eq!(config.array("window-rule").0.len(), 2);
+    config.set(&["window-rule", &at(1), "always-on-top"], true);
+    config.remove_from_array("window-rule", 0);
+    let (rules, _) = config.array("window-rule");
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].get("app-id").and_then(|v| v.as_str()), Some("mpv"));
+    let checked = save::check(&path, &config.text(), &pila()).unwrap();
+    // Pila says the included rules are overridden: what the app shows.
+    assert!(
+        checked.warnings.iter().any(|w| w.contains("window-rule")),
+        "{checked:?}"
+    );
+    config.remove_from_array("window-rule", 0);
+    assert!(config.array("window-rule").0.is_empty());
+    assert!(
+        config.text().contains("window-rule = []"),
+        "{}",
+        config.text()
+    );
+    save::check(&path, &config.text(), &pila()).unwrap();
     std::fs::remove_dir_all(&dir).ok();
 }
 
