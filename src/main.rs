@@ -324,6 +324,16 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     text::init(matches!(backend, Some(BackendKind::Headless)), move || {
         fonts_ready.ping()
     });
+    // A title bar, label or caption that found the fonts taken by a thread
+    // (`text::render_title` never waits on the loop) is drawn once they're
+    // free: every output, as the fonts arriving.
+    let (fonts_free, fonts_free_source) = calloop::ping::make_ping()?;
+    event_loop
+        .handle()
+        .insert_source(fonts_free_source, |_, _, state: &mut Pila| {
+            state.queue_redraw();
+        })?;
+    text::on_fonts_free(move || fonts_free.ping());
 
     // Nested if there's a host session to be a window in.
     let backend = backend.unwrap_or_else(|| {

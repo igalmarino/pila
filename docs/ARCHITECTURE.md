@@ -2702,6 +2702,10 @@ Key flows and invariants:
   or `PILA_HEADLESS_NO_FONTS=1` for the tests; both variables read on the headless backend
   alone, `init`'s `tests`) `text::unavailable` is set and the ping asks for
   nothing but to hide a shortcuts panel shown meanwhile, which isn't shown then: it's all text.
+  On the loop `render_title` never waits for the fonts: while a thread has them (a panel's text,
+  `text::measure`, maybe loading a fallback font from disk) it returns `None` (a title bar keeps
+  its last texture that fits) and, once that thread lets them go (`ThreadFonts`), a ping asks for a
+  redraw of every output (`text::on_fonts_free`, `main.rs`).
   The title texture is at most `MAX_TITLE_WIDTH` (8192 px) wide, however wide
   the window, and `render_with` returns `None` on sizes that overflow.
 - **Rounded corners** (`rounded.rs`, `corner-radius`, default 8, and `rounded-corners`, `"top"`

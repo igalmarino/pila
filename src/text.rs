@@ -27,6 +27,59 @@ struct Fonts {
 
 static FONTS: OnceLock<Mutex<Fonts>> = OnceLock::new();
 
+/// A title drawn on the loop found the fonts taken by a thread (a panel's
+/// text, `measure`): it's drawn once they're free (`ThreadFonts`).
+static TITLE_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What wakes the loop to draw the titles that waited (`on_fonts_free`).
+static FONTS_FREE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// `wake` runs, on the thread that had the fonts, once they're free again
+/// after a title on the loop found them taken: it asks for the redraw that
+/// draws it (`render_title`).
+pub fn on_fonts_free(wake: impl Fn() + Send + Sync + 'static) {
+    let _ = FONTS_FREE.set(Box::new(wake));
+}
+
+/// The fonts, taken by a thread: when let go, a title that found them taken
+/// meanwhile is drawn (`on_fonts_free`).
+struct ThreadFonts<'a>(Option<std::sync::MutexGuard<'a, Fonts>>);
+
+impl ThreadFonts<'_> {
+    fn take(fonts: &Mutex<Fonts>) -> ThreadFonts<'_> {
+        ThreadFonts(Some(fonts.locked()))
+    }
+}
+
+impl std::ops::Deref for ThreadFonts<'_> {
+    type Target = Fonts;
+    fn deref(&self) -> &Fonts {
+        self.0
+            .as_deref()
+            .unwrap_or_else(|| unreachable!("taken until dropped"))
+    }
+}
+
+impl std::ops::DerefMut for ThreadFonts<'_> {
+    fn deref_mut(&mut self) -> &mut Fonts {
+        self.0
+            .as_deref_mut()
+            .unwrap_or_else(|| unreachable!("taken until dropped"))
+    }
+}
+
+impl Drop for ThreadFonts<'_> {
+    fn drop(&mut self) {
+        // Free first: the redraw it asks for takes them.
+        drop(self.0.take());
+        if TITLE_WAITING.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            if let Some(wake) = FONTS_FREE.get() {
+                wake();
+            }
+        }
+    }
+}
+
 /// The widths the texts of Pila's panels take in the language in use, by
 /// font (size, bold) and text, in logical pixels: measured off the loop
 /// (`measure`), read by the panels' layouts (`width`) so that they fit them.
@@ -260,8 +313,10 @@ pub fn unavailable() -> bool {
 
 /// `title` in `color` as one line at most `max_width` wide (ending in "…" if
 /// it doesn't fit), vertically centered in `height` (both logical), drawn
-/// at `scale` physical pixels per logical one. `None` until the fonts have
-/// loaded.
+/// at `scale` physical pixels per logical one. On the event loop: `None`
+/// until the fonts have loaded, or while a thread has them (shaping a panel,
+/// maybe loading a fallback font from disk), never waiting for them; the
+/// redraw that draws it is asked for when they're free (`on_fonts_free`).
 pub fn render_title(
     title: &str,
     color: [f32; 3],
@@ -269,7 +324,32 @@ pub fn render_title(
     height: i32,
     scale: i32,
 ) -> Option<Title> {
-    render_text(title, color, max_width, height, scale, Style::default())
+    use std::sync::{atomic::Ordering, TryLockError};
+    let fonts = FONTS.get()?;
+    let try_take = || match fonts.try_lock() {
+        Ok(fonts) => Some(fonts),
+        Err(TryLockError::Poisoned(_)) => Some(fonts.locked()),
+        Err(TryLockError::WouldBlock) => None,
+    };
+    let mut taken = match try_take() {
+        Some(taken) => taken,
+        None => {
+            TITLE_WAITING.store(true, Ordering::Release);
+            // Let go between the two tries: nothing would wake the loop.
+            let taken = try_take()?;
+            TITLE_WAITING.store(false, Ordering::Release);
+            taken
+        }
+    };
+    render_with(
+        &mut taken,
+        title,
+        color,
+        max_width,
+        height,
+        scale,
+        Style::default(),
+    )
 }
 
 /// How `render_text` draws: the font's size in logical pixels and whether
@@ -289,7 +369,9 @@ impl Default for Style {
     }
 }
 
-/// `render_title` in `style`.
+/// `render_title` in `style`, off the event loop (a panel's text): it
+/// waits for the fonts, and once it lets them go a title that found them
+/// taken is drawn.
 pub fn render_text(
     text: &str,
     color: [f32; 3],
@@ -299,7 +381,7 @@ pub fn render_text(
     style: Style,
 ) -> Option<Title> {
     let fonts = FONTS.get()?;
-    let mut fonts = fonts.locked();
+    let mut fonts = ThreadFonts::take(fonts);
     render_with(&mut fonts, text, color, max_width, height, scale, style)
 }
 
@@ -470,7 +552,7 @@ pub fn measure(texts: &[(String, u8, bool)]) -> Widths {
         return widths;
     };
     for (text, size, bold) in texts {
-        let mut fonts = fonts.locked();
+        let mut fonts = ThreadFonts::take(fonts);
         let style = Style {
             size: f32::from(*size),
             bold: *bold,

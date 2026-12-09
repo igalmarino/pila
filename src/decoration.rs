@@ -596,7 +596,15 @@ pub fn title_bar_elements(
                 key: key.clone(),
             })
         };
-        if let Some(texture) = variant(title, fits, TITLE_LOOKS, make) {
+        // Not drawn now (the fonts taken by a thread): the last one that fits
+        // until it is, rather than none for a frame.
+        let drawn = variant(title, fits, TITLE_LOOKS, make).is_some();
+        let shown = if drawn {
+            title.last()
+        } else {
+            title.iter().rev().find(|t| t.width <= title_width)
+        };
+        if let Some(texture) = shown {
             let x = title_x(rect.loc.x, rect.size.w, texture.width, buttons);
             let loc = Point::from((x, rect.loc.y));
             elements.extend(upload(renderer, &texture.buffer, loc).map(Into::into));
