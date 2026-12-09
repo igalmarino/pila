@@ -224,6 +224,7 @@ jobs:
           merge-multiple: true
       # The packages' (repos.yml checks them); the vendored crates have their own.
       - run: (cd dist && sha256sum -- *.deb *.rpm > SHA256SUMS)
-      - run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY"
+      # --clobber: a run again (a job that failed after uploading) replaces them.
+      - run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}

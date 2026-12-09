@@ -55,7 +55,7 @@ jobs:
           workspaces: |
             . -> target
             fuzz -> target
-      - run: cargo install cargo-fuzz --locked
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
       # The protocol target runs a headless Pila (a debug build: debug
       # assertions catch more), rendering on llvmpipe.
       - if: matrix.target == 'protocol'
