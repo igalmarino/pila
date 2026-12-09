@@ -189,6 +189,16 @@ impl Pila {
         if inside(to) {
             return to;
         }
+        // A rectangle (the surface, or a region of one rectangle in it, as
+        // games ask): the bisection below would find `to` clamped to it, axis
+        // by axis; checked once, instead of some sixty hit tests per motion
+        // while the pointer pushes against the edge. Covered, or another shape:
+        // the bisection.
+        if let Some(clamped) = self.clamped_into(surface, origin, region, to) {
+            if inside(clamped) {
+                return clamped;
+            }
+        }
         // The farthest point from `a` toward `b` that's inside, within a
         // sixty-fourth of a pixel on a whole screen's way.
         let farthest = |a: Point<f64, Logical>, b: Point<f64, Logical>| {
@@ -209,6 +219,39 @@ impl Pila {
         let edge = farthest(from, to);
         let along_x = farthest(edge, Point::from((to.x, edge.y)));
         farthest(along_x, Point::from((along_x.x, to.y)))
+    }
+
+    /// `to` clamped into what `surface` (at `origin`) shows, within
+    /// `region` if it's one rectangle; `None` for a region of another shape.
+    fn clamped_into(
+        &self,
+        surface: &WlSurface,
+        origin: Point<f64, Logical>,
+        region: Option<&RegionAttributes>,
+        to: Point<f64, Logical>,
+    ) -> Option<Point<f64, Logical>> {
+        use smithay::wayland::compositor::RectangleKind;
+        let (_, shown) = self.surface_origin(surface)?;
+        let area = match region.map(|r| r.rects.as_slice()) {
+            None => shown,
+            Some([(RectangleKind::Add, rect)]) => rect.intersection(shown)?,
+            Some(_) => return None,
+        };
+        if area.is_empty() {
+            return None;
+        }
+        // Just inside the far edges, as close as the bisection gets.
+        let clamp = |v: f64, start: i32, len: i32| {
+            v.clamp(f64::from(start), f64::from(start + len) - 1.0 / 64.0)
+        };
+        let local = to - origin;
+        Some(
+            origin
+                + Point::from((
+                    clamp(local.x, area.loc.x, area.size.w),
+                    clamp(local.y, area.loc.y, area.size.h),
+                )),
+        )
     }
 
     /// Where the pointer at `pos` goes back to when the surface whose

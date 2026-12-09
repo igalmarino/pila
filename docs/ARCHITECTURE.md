@@ -2214,7 +2214,9 @@ Key flows and invariants:
   move, a resize, a menu; a button held on the surface, Smithay's click grab, is none): a
   constraint asked for then activates with the first motion after it. The motion path checks the active
   constraint before moving the pointer: a confined pointer that would leave goes as far as the
-  edge and slides along it (`confined_motion`, by bisection: a region may be any shape). A
+  edge and slides along it (`confined_motion`: clamped into the surface, or a region of one
+  rectangle, and checked with one hit test, `clamped_into`; by bisection, some sixty hit tests,
+  where that's covered or the region has another shape). A
   pointer the active constraint's surface left behind (its window shrank: a game leaving
   fullscreen) is brought back to the nearest point of it on the next motion
   (`pull_into_constraint`), not left free while the client believes it's held. Nested, relative motion is derived from the host
