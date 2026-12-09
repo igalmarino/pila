@@ -136,7 +136,7 @@ Key flows and invariants:
   - *Scroll-wheel bindings:* `on_pointer_axis` forwards scrolls (`value120` 120 + 15 px for wheels,
     pixel deltas + stop for touchpads) after checking `wheel_bindings` (`Trigger::Wheel`). Wheel
     `value120` accumulates in `InputState::wheel_v120` (reversing resets it) to support hi-res
-    wheels. Each notch triggers once unless within `wheel-binding-cooldown` on that axis
+    wheels, capped at `WHEEL_STEPS_PER_EVENT` notches (a huge value must not spin the loop). Each notch triggers once unless within `wheel-binding-cooldown` on that axis
     (`InputState::wheel_ran`, an `Instant`, not the event's time), suppressing the bound axis from the client and obeying
     lock/menu/inhibitor filters.
   - *Priority and filters:* The filter runs before any input method's keyboard grab so Pila's keys

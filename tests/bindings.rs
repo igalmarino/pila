@@ -1145,6 +1145,27 @@ fn the_screenshot_bindings_run_grim() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// However far one event turns the wheel (a device or a nested host's
+/// scroll reporting a huge value), it runs a bounded number of steps: Pila
+/// doesn't spin through them, and keeps answering.
+#[test]
+fn a_huge_wheel_turn_runs_a_bounded_number_of_steps() {
+    let (mut pila, client, _, (x, y, ..)) = one_window(
+        r#"
+[bindings]
+"Ctrl+WheelScrollRight" = "maximize"
+"#,
+    );
+    pila.move_to((x + 50) as f64, (y + 50) as f64);
+    client.wait("pointer enter", |s| s.pointer_name.is_some());
+    pila.key_press("Control_L");
+    pila.scroll("wheel", 1e12, 0.0);
+    pila.key_release("Control_L");
+    pila.wait("maximized", |s| {
+        window_in(s, "a").unwrap()["maximized"] == true
+    });
+}
+
 /// Wheel steps are bound like keys: other modifiers and directions, and
 /// "none" gives a default back to the apps. A touchpad's scrolling is never
 /// a wheel step.

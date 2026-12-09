@@ -35,6 +35,9 @@ use crate::{
 pub(crate) const BTN_LEFT: u32 = 0x110;
 pub(crate) const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+/// The most wheel steps a binding runs for one event: a fast flick of a
+/// free-spinning wheel reports a few notches at once, never dozens.
+const WHEEL_STEPS_PER_EVENT: f64 = 8.0;
 
 /// A key pressed while a modal panel is shown (`Pila::modal_panel_key`):
 /// the keysym it types, the keymap's latin one, and the modifiers.
@@ -1465,6 +1468,12 @@ impl Pila {
                 *sum = 0.0;
             }
             *sum += v120;
+            // A huge turn in one event (a device's or a nested host's odd
+            // value) runs a few steps, not one per notch: the rest is
+            // dropped, and the loop is bounded.
+            if !sum.is_finite() || sum.abs() >= 120.0 * WHEEL_STEPS_PER_EVENT {
+                *sum = (120.0 * WHEEL_STEPS_PER_EVENT).copysign(v120);
+            }
             while sum.abs() >= 120.0 {
                 *sum -= 120.0f64.copysign(*sum);
                 let ran = &mut self.input.wheel_ran[i];
