@@ -37,15 +37,21 @@ pub struct Effective {
     pub off: Vec<Binding>,
 }
 
-/// The modifier `Mod` is: the config's `mod`, else Super (Pila's default on
-/// a TTY; nested, it's Alt).
+/// The modifier `Mod` is: the config's `mod` by its name (`win` and `logo`
+/// are Super, `control` Ctrl, as Pila takes them), else Super (Pila's
+/// default on a TTY; nested, it's Alt).
 pub fn mod_key(config: &Config) -> String {
-    config
+    let written = config
         .value(&["mod"])
         .0
         .and_then(Value::as_str)
         .unwrap_or("super")
-        .to_ascii_lowercase()
+        .to_ascii_lowercase();
+    match written.as_str() {
+        "win" | "logo" => "super".to_string(),
+        "control" => "ctrl".to_string(),
+        _ => written,
+    }
 }
 
 /// What makes two combos the same keys, whatever their spelling: their
@@ -272,6 +278,18 @@ mod tests {
 
     fn find<'a>(e: &'a Effective, combo: &str) -> Option<&'a Binding> {
         e.bound.iter().find(|b| b.combo == combo)
+    }
+
+    /// `mod`'s other spellings Pila takes are its names: `Mod+Q` and
+    /// `Super+Q` are the same keys with `mod = "win"`.
+    #[test]
+    fn mods_other_spellings_are_its_names() {
+        for (written, name) in [("win", "super"), ("Logo", "super"), ("control", "ctrl")] {
+            let key = mod_key(&config(&format!("mod = \"{written}\"\n")));
+            assert_eq!(key, name, "{written}");
+        }
+        let key = mod_key(&config("mod = \"win\"\n"));
+        assert_eq!(same_keys("Mod+Q", &key), same_keys("Super+Q", &key));
     }
 
     #[test]
