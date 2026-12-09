@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** an `[environment]` variable whose name systemd doesn't take (`my-var`) made
+  `systemd --user` refuse the whole session environment, `WAYLAND_DISPLAY` included, so the portals
+  it starts couldn't find Pila; it's now left out for systemd alone.
+
 - **Fixed:** a `pila msg` subscriber that's done sending (a script's here-document, `socat -u`) was
   disconnected at once instead of getting its events.
 

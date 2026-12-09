@@ -2048,8 +2048,9 @@ Key flows and invariants:
   - *Bus export and portals:* On a TTY, before launching startup commands, `export_environment`
     exports `SESSION_ENV` and `spawned_env` over D-Bus via `session_bus::export`
     (`UpdateActivationEnvironment`, plus `systemd --user` `SetEnvironment` on the user bus—never on
-    private `dbus-run-session` buses like `scripts/tty`) on a background thread so a hung bus never
-    stalls Pila. Startup commands proceed once export finishes and Pila's portal backend
+    private `dbus-run-session` buses like `scripts/tty`; a variable systemd refuses, which would fail
+    the whole batch, is left out for it alone: `systemd_takes`) on a background thread so a hung bus
+    never stalls Pila. Startup commands proceed once export finishes and Pila's portal backend
     (`resources/portals/pila.portal`, `resources/xdg/xdg-desktop-portal/pila-portals.conf`;
     `scripts/tty` overrides `XDG_DESKTOP_PORTAL_DIR`) is registered (`startup_step_done`), or after
     `EXPORT_TIMEOUT`. A config reload that changes `[environment]` or the
