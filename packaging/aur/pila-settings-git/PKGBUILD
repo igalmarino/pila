@@ -9,7 +9,7 @@
 # pull in GTK. The files are scripts/install-paths' settings_files.
 
 pkgname=pila-settings-git
-pkgver=0.12.1.r1566.gf237eaa
+pkgver=0.13.0.r1630.gd0b3ca9
 pkgrel=1
 pkgdesc="Pila's settings in a window: its config file, edited in place"
 arch=(x86_64 aarch64)
