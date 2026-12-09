@@ -265,6 +265,9 @@ pub fn section<'a>(config: &'a Config, monitor: &Monitor) -> (Option<&'a Table>,
 /// with its name alone goes too, unless it has a comment of its own
 /// (`document::own_comment`).
 pub fn set(config: &mut Config, monitor: &Monitor, key: &str, value: Option<Value>) {
+    if value.is_some() {
+        config.to_add_to(ARRAY);
+    }
     let Some(array) = config.array_mut(ARRAY) else {
         return;
     };

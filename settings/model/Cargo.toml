@@ -9,6 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Config files opened without blocking (a FIFO named by `include`).
+libc = "0.2"
 # The user's config edited in place: comments, order and spacing kept.
 toml_edit = "0.25"
 # xkeyboard-config's list of layouts, variants and options (evdev.xml).

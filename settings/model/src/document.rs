@@ -74,11 +74,29 @@ pub struct Config {
     includes: Vec<(PathBuf, DocumentMut)>,
 }
 
+/// The text of the file at `path`, as Pila reads a config: opened without
+/// blocking, and refused if it isn't a regular file (a FIFO or a device
+/// would block the app for good, or never end).
+fn read_file(path: &Path) -> io::Result<String> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    let mut text = String::new();
+    file.read_to_string(&mut text)?;
+    Ok(text)
+}
+
 impl Config {
     /// The config at `path` and what it includes; a file not there yet is
     /// an empty one (Pila's defaults).
     pub fn open(path: &Path) -> Result<Config, OpenError> {
-        let text = match std::fs::read_to_string(path) {
+        let text = match read_file(path) {
             Ok(text) => text,
             Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
             Err(err) => return Err(OpenError::Io(path.to_path_buf(), err)),
@@ -112,7 +130,7 @@ impl Config {
     pub fn read_includes(&mut self) -> Result<(), OpenError> {
         let mut includes = Vec::new();
         for path in self.include_paths() {
-            let text = match std::fs::read_to_string(&path) {
+            let text = match read_file(&path) {
                 Ok(text) => text,
                 // Pila skips one that isn't there (yet) too.
                 Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
@@ -221,6 +239,9 @@ impl Config {
         };
         let table = match indexed(tables) {
             Some((array, index, rest)) => {
+                if index == 0 {
+                    self.to_add_to(array);
+                }
                 let Some(array) = self.array_mut(array) else {
                     return;
                 };
@@ -413,6 +434,20 @@ impl Config {
         self.doc
             .get_mut(name)
             .and_then(Item::as_array_of_tables_mut)
+    }
+
+    /// Before adding to the array `name`: the file's `name = []` (an
+    /// included file's all taken out, `remove_from_array`) made an array of
+    /// tables again, for `array_mut` to give.
+    pub fn to_add_to(&mut self, name: &str) {
+        let empty = matches!(
+            self.doc.get(name),
+            Some(Item::Value(Value::Array(array))) if array.is_empty()
+        );
+        if empty {
+            self.doc
+                .insert(name, Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
+        }
     }
 
     /// Take the array `name` out of the config file: the included file's or
@@ -825,6 +860,73 @@ mod tests {
         assert_eq!(source, Source::Include(dir.join("a.toml")));
         let (_, source) = config.value(&["colors", "icon"]);
         assert_eq!(source, Source::File);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The rules an included file has, all taken out (`name = []`, so the
+    /// included ones don't apply again): one can still be added after.
+    #[test]
+    fn a_rule_is_added_after_the_included_ones_are_all_taken_out() {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-doc-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("rules.toml"),
+            "[[window-rule]]\napp-id = \"foot\"\n",
+        )
+        .unwrap();
+        let path = dir.join("config.toml");
+        let mut config = Config::from_text(&path, "include = [\"rules.toml\"]\n").unwrap();
+        config.remove_from_array("window-rule", 0);
+        assert!(
+            config.text().contains("window-rule = []"),
+            "{}",
+            config.text()
+        );
+        assert!(config.array("window-rule").0.is_empty());
+        config.set(&["window-rule", "[0]", "app-id"], "kitty");
+        let (rules, source) = config.array("window-rule");
+        assert_eq!(
+            (rules.len(), source),
+            (1, Source::File),
+            "{}",
+            config.text()
+        );
+        assert_eq!(rules[0].get("app-id").and_then(Item::as_str), Some("kitty"));
+        // Taken out again: none, still.
+        config.remove_from_array("window-rule", 0);
+        assert!(
+            config.text().contains("window-rule = []"),
+            "{}",
+            config.text()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An include that isn't a file (a FIFO, a device) is refused at once,
+    /// as Pila refuses it: reading it would block the app for good.
+    #[test]
+    fn an_include_that_isnt_a_file_is_refused_at_once() {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-doc-fifo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("fifo.toml");
+        assert!(std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success());
+        let path = dir.join("config.toml");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let opened = Config::from_text(&path, "include = [\"fifo.toml\"]\n");
+            let _ = sender.send(opened.is_err());
+        });
+        let refused = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the FIFO read without blocking");
+        assert!(refused);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
