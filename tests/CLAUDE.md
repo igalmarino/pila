@@ -7,9 +7,9 @@ Integration tests (`tests/*.rs`, harness in `tests/common/`) each launch an isol
 instance (`--backend headless`; see *Backends* in `docs/ARCHITECTURE.md`) in parallel:
 
 - **`TestPila`:** Starts Pila in private runtime, config, and state directories with a minimal test
-  config (animations, shadows, and shake-to-find off, square corners, no gaps, US layout, and empty
+  config (animations, shadows, and shake-to-find off, square corners, US layout, and empty
   `autostart` unless the test configures `[animations]`, `[shadow]`, `[cursor]`, top-level
-  `corner-radius` or `gaps`, `[keyboard]`, or `autostart`, so the default `waybar` doesn't skew `children`
+  `corner-radius`, `[keyboard]`, or `autostart`, so the default `waybar` doesn't skew `children`
   counts). Strips host display, keymap, cursor theme (named cursors fall back to the built-in
   arrow), Pila's overrides (`PILA_MOD`, `PILA_TERMINAL`, `PILA_LAUNCHER`), locale
   (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`: Pila's text stays English unless a test sets `LANG`),

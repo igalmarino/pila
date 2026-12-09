@@ -36,8 +36,7 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Options {
     /// The config file (TOML). `[animations]` defaults to off, so results
     /// don't depend on timing; `[shadow]` to off and `corner-radius` to 0, so
-    /// pixels near a window are its own; `gaps` to 0, so a maximized or
-    /// snapped window fills its area; `[cursor]` to no shake to find, so a
+    /// pixels near a window are its own; `[cursor]` to no shake to find, so a
     /// test's moves never grow the cursor; `[keyboard]` to the US layout;
     /// `autostart` to nothing, so the example's `waybar` is never one of the
     /// children a test counts.
@@ -97,14 +96,6 @@ fn full_config(config: &str) -> String {
         .any(|line| line.trim_start().starts_with("corner-radius"))
     {
         text = format!("corner-radius = 0\n{text}");
-    }
-    // No gaps, so a maximized or snapped window's place is the work
-    // area's, unless the test sets them.
-    if !top_level
-        .lines()
-        .any(|line| line.trim_start().starts_with("gaps"))
-    {
-        text = format!("gaps = 0\n{text}");
     }
     if !config.contains("[animations]") {
         text.push_str("\n[animations]\nenabled = false\n");
