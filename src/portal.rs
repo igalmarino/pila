@@ -194,7 +194,10 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
         .name("pila-portal".into())
         .spawn(move || {
             let send = thread_send;
-            let screencast = ScreenCast { send: send.clone() };
+            let screencast = ScreenCast {
+                send: send.clone(),
+                sessions: SessionCounts::default(),
+            };
             let screenshot = Screenshot { send: send.clone() };
             let shortcuts = GlobalShortcuts { send: send.clone() };
             // What was confirmed before, read here: off the event loop.
@@ -244,9 +247,10 @@ pub fn end_session(connection: &zbus::Connection, session: String) {
         zbus::block_on(async {
             let server = connection.object_server();
             let iface = server.interface::<_, Session>(session.as_str()).await?;
-            Session::closed(iface.signal_emitter()).await?;
+            // Taken down even if the app can't be told.
+            let told = Session::closed(iface.signal_emitter()).await;
             server.remove::<Session, _>(session.as_str()).await?;
-            Ok(())
+            told
         })
     });
 }
@@ -291,6 +295,57 @@ fn restore_data(id: &str) -> Variant<'static> {
 /// `org.freedesktop.impl.portal.ScreenCast`.
 struct ScreenCast {
     send: crate::channel::Sender<Request>,
+    /// The screencast sessions served, by the app id they were created with.
+    sessions: SessionCounts,
+}
+
+/// An app's screencast sessions at once (`SessionCounts`), as of shortcuts
+/// sessions (`app_shortcuts::MAX_SESSIONS`): each is kept until the app's
+/// portal closes it, and an app looping would grow Pila's memory without
+/// end. Apps with no app id (outside a sandbox) share a larger bound.
+const MAX_SCREENCAST_SESSIONS: usize = 16;
+const MAX_UNNAMED_SCREENCAST_SESSIONS: usize = 64;
+
+type SessionCounts = Arc<Mutex<HashMap<String, usize>>>;
+
+/// A screencast session's place in its app's count, given back when the
+/// session is dropped (closed, ended, or never served).
+struct SessionSlot {
+    counts: SessionCounts,
+    app_id: String,
+}
+
+impl SessionSlot {
+    /// A place for one more of `app_id`'s sessions, if it has room.
+    fn take(counts: &SessionCounts, app_id: &str) -> Option<SessionSlot> {
+        let most = if app_id.is_empty() {
+            MAX_UNNAMED_SCREENCAST_SESSIONS
+        } else {
+            MAX_SCREENCAST_SESSIONS
+        };
+        let mut held = counts.locked();
+        let count = held.entry(app_id.to_string()).or_default();
+        if *count >= most {
+            return None;
+        }
+        *count += 1;
+        Some(SessionSlot {
+            counts: counts.clone(),
+            app_id: app_id.to_string(),
+        })
+    }
+}
+
+impl Drop for SessionSlot {
+    fn drop(&mut self) {
+        let mut held = self.counts.locked();
+        if let Some(count) = held.get_mut(&self.app_id) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                held.remove(&self.app_id);
+            }
+        }
+    }
 }
 
 type Results = HashMap<String, OwnedVariant>;
@@ -351,23 +406,32 @@ fn response_other() -> (u32, Results) {
     (RESPONSE_OTHER, Results::new())
 }
 
-/// Serve a `Session` at `handle`; whether it's served.
+/// Serve a `Session` at `handle`; whether it's served. A path served
+/// already (an app reusing its token) isn't: the session there stays.
 async fn serve_session(
     send: &crate::channel::Sender<Request>,
     server: &ObjectServer,
     handle: &OwnedObjectPath,
     selection: Option<Selection>,
+    slot: Option<SessionSlot>,
 ) -> bool {
     let session = Session {
         send: send.clone(),
         path: handle.to_string(),
         selection: Mutex::new(selection),
+        _slot: slot,
     };
-    if let Err(err) = server.at(handle.as_ref(), session).await {
-        warn!(%err, "portal: can't serve a session");
-        return false;
+    match server.at(handle.as_ref(), session).await {
+        Ok(None) => true,
+        Ok(Some(_)) => {
+            debug!(session = %handle, "portal: a session already served there; refused");
+            false
+        }
+        Err(err) => {
+            warn!(%err, "portal: can't serve a session");
+            false
+        }
     }
-    true
 }
 
 /// Run `change` on the selection of the screencast session at `path`, while
@@ -437,7 +501,19 @@ impl ScreenCast {
             persist: crate::screen_grants::PERSIST_NONE,
             restore: None,
         };
-        if !serve_session(&self.send, server, &session_handle, Some(selection)).await {
+        let Some(slot) = SessionSlot::take(&self.sessions, &app_id) else {
+            warn!(app_id, "portal: too many screencast sessions; refused");
+            return response_other();
+        };
+        let served = serve_session(
+            &self.send,
+            server,
+            &session_handle,
+            Some(selection),
+            Some(slot),
+        )
+        .await;
+        if !served {
             return response_other();
         }
         (RESPONSE_SUCCESS, Results::new())
@@ -596,7 +672,7 @@ impl GlobalShortcuts {
         }
         let server = bus.object_server();
         let path = session_handle.to_string();
-        if !serve_session(&self.send, server, &session_handle, None).await {
+        if !serve_session(&self.send, server, &session_handle, None, None).await {
             return response_other();
         }
         let (reply, answer) = reply_channel();
@@ -981,6 +1057,8 @@ struct Session {
     path: String,
     /// What `SelectSources` chose, for `Start`: a screencast session's.
     selection: Mutex<Option<Selection>>,
+    /// A screencast session's place in its app's count.
+    _slot: Option<SessionSlot>,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Session")]

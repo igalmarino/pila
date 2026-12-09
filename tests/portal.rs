@@ -2142,6 +2142,55 @@ fn an_apps_shortcuts_sessions_are_bounded() {
     portal.shortcuts_session("host65", "");
 }
 
+/// A session asked for at a path already served (the same app reusing its
+/// token) is refused, and the one served stays: neither replaced nor
+/// counted twice, nor taken down when the second is refused.
+#[test]
+fn a_session_at_a_path_already_served_is_refused_and_the_first_stays() {
+    let (_pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s", "org.example.Dup");
+    assert_eq!(portal.try_shortcuts_session("s", "org.example.Dup"), 2);
+    for i in 1..16 {
+        portal.shortcuts_session(&format!("s{i}"), "org.example.Dup");
+    }
+    // At the bound: refused, and "s" still served (closing it frees a place).
+    assert_eq!(portal.try_shortcuts_session("s", "org.example.Dup"), 2);
+    portal.close("s");
+    portal.shortcuts_session("s16", "org.example.Dup");
+    assert_eq!(portal.try_screencast_session("cast", "org.example.Dup"), 0);
+    assert_eq!(portal.try_screencast_session("cast", "org.example.Dup"), 2);
+    portal.close("cast");
+}
+
+/// An app holds a bounded number of screencast sessions at once, as of
+/// shortcuts sessions: past 16 a new one is refused until one closes; apps
+/// with no app id share 64.
+#[test]
+fn an_apps_screencast_sessions_are_bounded() {
+    let (_pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    for i in 0..16 {
+        assert_eq!(
+            portal.try_screencast_session(&format!("c{i}"), "org.example.Many"),
+            0
+        );
+    }
+    assert_eq!(portal.try_screencast_session("c16", "org.example.Many"), 2);
+    assert_eq!(
+        portal.try_screencast_session("other", "org.example.Other"),
+        0
+    );
+    portal.close("c0");
+    assert_eq!(portal.try_screencast_session("c17", "org.example.Many"), 0);
+    for i in 0..64 {
+        assert_eq!(portal.try_screencast_session(&format!("host{i}"), ""), 0);
+    }
+    assert_eq!(portal.try_screencast_session("host64", ""), 2);
+    portal.close("host0");
+    assert_eq!(portal.try_screencast_session("host65", ""), 0);
+}
+
 /// The next shortcut signal within the timeout.
 /// The shortcuts panel once its text is drawn and Save takes input
 /// (`ALLOW_DELAY` after it's seen).

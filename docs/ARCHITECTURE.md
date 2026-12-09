@@ -1655,8 +1655,11 @@ Key flows and invariants:
     (`portal::from_frontend`, asking the bus on each call): xdg-desktop-portal knows which app
     asks and has asked its permission store; anyone else gets response 2 (`Close`: an
     `AccessDenied` error) and is shown nothing. zbus's thread handles `CreateSession` and
-    `SelectSources` (stored on `Session`), while `Start` sends a `portal::Request` to the event
-    loop and awaits `portal::Reply`.
+    `SelectSources` (stored on `Session`): an app holds at most `MAX_SCREENCAST_SESSIONS` at once
+    (`MAX_UNNAMED_SCREENCAST_SESSIONS` shared by apps with no app id; `SessionSlot`, given back
+    when the session is dropped), and a session at a path already served (a session of either
+    interface) is refused, the one there left alone (`serve_session`). `Start` sends a
+    `portal::Request` to the event loop and awaits `portal::Reply`.
     Monitors and windows are advertised (`AvailableSourceTypes`, `portal::Sources`,
     `portal::SourceType`). PipeWire is warmed on the portal thread (`screencast::warm_pipewire`), after
     the connection to the bus is handed to the event loop (`portal::Request::Serving`: the
