@@ -36,7 +36,10 @@ fn the_binding_asks_and_escape_keeps_pila_running() {
     assert_eq!(state["quit_dialog"]["shown"]["output"], "HEADLESS-1");
 
     // Modal: keys and clicks off its buttons never reach the focused window,
-    // and do nothing.
+    // and do nothing. The combo's own keys reach it before the dialog
+    // opens: let them arrive before clearing, or a slow run sees them after.
+    pila.settle();
+    client.roundtrip();
     client.clear_events();
     pila.key("a");
     pila.key("q");

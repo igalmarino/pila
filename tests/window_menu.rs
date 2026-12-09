@@ -669,6 +669,10 @@ fn enter_with_nothing_selected_and_other_keys_do_nothing() {
     pila.combo("Alt+space");
     let state = pila.wait("the menu", |s| !menu(s).is_null());
     assert!(menu(&state)["hover"].is_null());
+    // Alt+space's own keys reach the app before the menu opens: let them
+    // arrive before clearing, or a slow run sees them after.
+    pila.settle();
+    client.roundtrip();
     client.clear_events();
     pila.key("Return");
     pila.key("a");
