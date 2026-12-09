@@ -115,13 +115,17 @@ impl From<&ModifiersState> for Mods {
 /// The keysym a tap of the modifier key `sym` is bound by (both sides are
 /// the same tap), or `None` if `sym` isn't Alt, Super or Ctrl.
 pub fn tap_sym(sym: Keysym) -> Option<Keysym> {
-    let key = match sym {
-        Keysym::Alt_L | Keysym::Alt_R | Keysym::Meta_L | Keysym::Meta_R => ModKey::Alt,
-        Keysym::Super_L | Keysym::Super_R => ModKey::Super,
-        Keysym::Control_L | Keysym::Control_R => ModKey::Ctrl,
-        _ => return None,
-    };
-    Some(key.tap_sym())
+    tap_modifier(sym).map(ModKey::tap_sym)
+}
+
+/// The modifier whose key `sym` is, if a tap of it can be bound.
+fn tap_modifier(sym: Keysym) -> Option<ModKey> {
+    match sym {
+        Keysym::Alt_L | Keysym::Alt_R | Keysym::Meta_L | Keysym::Meta_R => Some(ModKey::Alt),
+        Keysym::Super_L | Keysym::Super_R => Some(ModKey::Super),
+        Keysym::Control_L | Keysym::Control_R => Some(ModKey::Ctrl),
+        _ => None,
+    }
 }
 
 /// A key binding of `[bindings]` (or a default one).
@@ -233,6 +237,23 @@ impl KeyCombo {
         let sym = key_by_name(key);
         if sym.raw() == 0 {
             return Err(format!("unknown key {key:?} in {text:?}"));
+        }
+        // A press of one of these alone waits to be a tap (`tap_sym`), and
+        // is never looked up as a key: "Alt+Alt_R" is the tap "Alt", any
+        // other combo with it would never fire.
+        if let Some(modifier) = tap_modifier(sym) {
+            let mut tap = Mods::default();
+            tap.add(modifier);
+            if mods != tap {
+                return Err(format!(
+                    "{key:?} in {text:?} is a modifier, which never fires as a binding's key; \
+                     bind \"Alt\", \"Super\" or \"Ctrl\" alone for a tap of one"
+                ));
+            }
+            return Ok(KeyCombo {
+                mods,
+                trigger: Trigger::Key(modifier.tap_sym()),
+            });
         }
         Ok(KeyCombo {
             mods,

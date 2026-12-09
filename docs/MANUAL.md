@@ -689,7 +689,8 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
   by `[input] wheel-binding-cooldown` and never triggered by touchpad scrolling).
 - A modifier alone (`"Mod"`, `"Super"`, `"Alt"`, `"Ctrl"`) is a tap: it runs when that key is
   pressed and released with no other key, click, scroll, or gesture in between, as the default
-  `"Mod" = "launcher"` does.
+  `"Mod" = "launcher"` does. A modifier's own key as a binding's key (`"Alt_L"`, `"Ctrl+Super_R"`)
+  never fires, so Pila refuses it: bind the tap instead.
 - Modifiers (`Mod`, `Shift`, `Ctrl`, `Alt`, `Super`) must match exactly.
 - `spawn` runs its command through `sh` with `PILA_OUTPUT` set to the monitor under the pointer.
   Every action is listed under [Actions](#actions) below.
@@ -708,7 +709,8 @@ Programs and session:
   the pointer and an activation token in `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`: an app
   that is already running and gets the launch handed over (a single-instance app) brings its window
   to the front.
-- `terminal`: open the terminal (`terminal`, or the first one found: `kitty`, `foot`, ...).
+- `terminal`: open the terminal (`terminal`, or the first one found: `kitty`, `foot`, ...;
+  nothing with `terminal = ""`).
 - `launcher`: open the launcher (`launcher`, default `fuzzel`).
 - `show-shortcuts`: toggle the shortcuts cheatsheet.
 - `reload-config`: read the config file again now, as saving it does (`pila msg action

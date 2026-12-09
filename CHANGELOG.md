@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Changed (breaking):** a binding whose key is Alt's, Super's or Ctrl's own key (`"Alt_L"`,
+  `"Ctrl+Super_R"`) is a config error naming the tap to bind instead; such a binding never fired.
+  With its own modifier alone it's that tap, either side (`"Alt+Alt_R"` is `"Alt"`).
+- **Fixed:** `terminal = ""` is no terminal, as `launcher = ""` is no launcher: Mod+Return does
+  nothing, instead of running an empty command.
+
 - **Fixed:** a pointer locked by a subsurface (a game's or a browser's drawing area inside its
   window) didn't follow the app's cursor hint, and an app couldn't warp the pointer onto one.
 

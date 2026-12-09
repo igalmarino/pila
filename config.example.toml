@@ -32,7 +32,7 @@ include = []
 
 # Terminal launched by Mod+Return. When unset, Pila uses kitty, or falls back
 # to the first installed of foot, alacritty, ghostty, wezterm, konsole,
-# gnome-terminal, and xterm.
+# gnome-terminal, and xterm ("" for none).
 # terminal = "foot"                # e.g.
 
 # App launcher for Mod+D and tapping Mod alone (set "" to disable). Any Wayland

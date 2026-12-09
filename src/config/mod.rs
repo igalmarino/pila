@@ -1425,8 +1425,9 @@ impl Config {
     /// The terminal to run: the configured one, else the first of
     /// `TERMINALS` that is installed (`None` if none is).
     pub fn terminal_command(&self) -> Option<String> {
+        // "" (or blank) is none, like `launcher`.
         if let Some(terminal) = &self.terminal {
-            return Some(terminal.clone());
+            return (!terminal.trim().is_empty()).then(|| terminal.clone());
         }
         let found = TERMINALS.iter().find(|t| in_path(t)).map(|t| t.to_string());
         if found.is_none() {
@@ -1510,9 +1511,18 @@ impl Config {
 
     fn binding(&self, combo: KeyCombo) -> Option<&Binding> {
         let binding = self.bindings.iter().find(|b| b.combo == combo)?;
-        // Mod+D does nothing without a launcher (and isn't swallowed).
+        // Mod+D does nothing without a launcher (and isn't swallowed), nor
+        // Mod+Return with `terminal = ""`.
         match binding.action {
             Action::Launcher if self.launcher.is_none() => None,
+            Action::Terminal
+                if self
+                    .terminal
+                    .as_deref()
+                    .is_some_and(|t| t.trim().is_empty()) =>
+            {
+                None
+            }
             _ => Some(binding),
         }
     }

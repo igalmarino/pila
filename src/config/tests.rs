@@ -2331,3 +2331,38 @@ fn an_empty_or_relative_home_is_none() {
         Some(std::path::PathBuf::from("/home/me"))
     );
 }
+
+/// `terminal = ""` is no terminal, like `launcher = ""`: Mod+Return does
+/// nothing (and isn't swallowed), and no installed one is looked for.
+#[test]
+fn an_empty_terminal_is_none() {
+    let config = Config::from_toml("terminal = \"  \"\n", &no_env).unwrap();
+    assert_eq!(config.terminal_command(), None);
+    let alt = mods(false, true, false, false);
+    assert_eq!(config.action_for(Keysym::Return, &alt), None);
+}
+
+/// Alt's, Super's or Ctrl's own key as a binding's key (`Alt_L`,
+/// `Super+Alt_L`) never fires, since a press of one alone waits to be a tap:
+/// refused, naming the tap to bind instead. With its own modifier alone it
+/// is that tap, whichever side.
+#[test]
+fn a_modifier_key_as_a_bindings_key_is_refused() {
+    let alt = mods(false, true, false, false);
+    let config = Config::from_toml("[bindings]\n\"Alt+Alt_R\" = \"maximize\"\n", &no_env).unwrap();
+    assert_eq!(
+        config.tap_action(Keysym::Alt_R, &alt),
+        Some(Action::ToggleMaximize)
+    );
+    for key in [
+        "Alt_L",
+        "Super+Alt_L",
+        "Super_R",
+        "Shift+Control_L",
+        "Meta_R",
+    ] {
+        let err = Config::from_toml(&format!("[bindings]\n\"{key}\" = \"terminal\"\n"), &no_env)
+            .unwrap_err();
+        assert!(err.contains("is a modifier"), "{key}: {err}");
+    }
+}
