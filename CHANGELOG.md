@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fixed:** with `other-gpus` on, a monitor on a second device that renders with the main GPU (a
+  DisplayLink dock, a display-only device) stayed set up after the device was unplugged, and
+  turning `other-gpus` off again didn't take it away.
+
+- **Fixed:** a title bar, label or overview caption drawn while Pila was loading a fallback font
+  (for CJK or emoji text) held the frame until the font was ready; it's drawn a frame later now.
+
 - **Fixed:** a program's output starting `<0>` (or any `<N>`) reached the journal as an emergency
   (or that level) of the system's; every line Pila's session logs now carries its own level, info
   for a program's. Stopping the session also ended its loggers along with Pila, losing what Pila
