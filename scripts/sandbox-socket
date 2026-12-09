@@ -49,7 +49,10 @@ def running(pid):
 def stop(listen):
     holder = read_holder(listen)
     if holder and running(holder[0]):
-        os.kill(holder[0], signal.SIGTERM)
+        try:
+            os.kill(holder[0], signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # Gone since.
     try:
         os.unlink(holder_path(listen))
     except FileNotFoundError:
@@ -190,7 +193,10 @@ def main():
     ready_read, ready_write = os.pipe()
     if os.fork():
         os.close(ready_write)
-        os.read(ready_read, 1)
+        # A byte once it's ready; none if it died before.
+        if os.read(ready_read, 1) != b"1":
+            print("sandbox-socket: the holder ended before the socket was ready", file=sys.stderr)
+            os._exit(1)
         os._exit(0)
     os.close(ready_read)
     os.setsid()
@@ -202,6 +208,7 @@ def main():
     with open(temporary, "w") as file:
         file.write(f"{os.getpid()} {inode}\n")
     os.replace(temporary, holder_path(listen))
+    os.write(ready_write, b"1")
     os.close(ready_write)
 
     def finish(*_):

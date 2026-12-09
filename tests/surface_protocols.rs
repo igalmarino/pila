@@ -217,6 +217,21 @@ fn the_dev_containers_socket_is_sandboxed() {
     assert!(seen.contains(&"xdg_wm_base".to_string()), "{seen:?}");
 }
 
+/// A holder that dies before it's ready (its file can't be written) is a
+/// failure, not a socket made: `scripts/dev` would go on with none.
+#[test]
+fn the_dev_containers_socket_fails_when_its_holder_does() {
+    let pila = TestPila::start();
+    let path = pila.dir.join("broken");
+    // Where the holder writes its pid first: a directory, it can't.
+    std::fs::create_dir_all(pila.dir.join("broken.holder.tmp")).unwrap();
+    let Some(status) = sandbox_socket(&pila, &path) else {
+        eprintln!("no python3: skipped");
+        return;
+    };
+    assert!(!status.success(), "scripts/sandbox-socket: {status}");
+}
+
 // --- Bell -----------------------------------------------------------------------
 
 #[test]
