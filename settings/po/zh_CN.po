@@ -11,6 +11,9 @@ msgstr ""
 msgid "* stands for any characters."
 msgstr "* 代表任意字符。"
 
+msgid ", "
+msgstr "、"
+
 msgid "180"
 msgstr "180"
 
@@ -24,7 +27,7 @@ msgid "A number of fingers with something bound is Pila's; apps get the others."
 msgstr "已绑定操作的手指数由 Pila 处理，其余的交给应用。"
 
 msgid "Acceleration"
-msgstr "加速"
+msgstr "加速方式"
 
 msgid "Adaptive"
 msgstr "自适应"
@@ -126,7 +129,7 @@ msgid "Brightness up"
 msgstr "提高亮度"
 
 msgid "Button areas"
-msgstr "按键区域"
+msgstr "按钮区域"
 
 msgid "Button under the pointer"
 msgstr "指针下的按钮"
@@ -153,7 +156,7 @@ msgid "Click method"
 msgstr "点击方式"
 
 msgid "Clickfinger"
-msgstr "按手指数"
+msgstr "按手指数点击"
 
 msgid "Close button in the overview"
 msgstr "概览中的关闭按钮"
@@ -201,7 +204,7 @@ msgid "Displays"
 msgstr "显示器"
 
 msgid "Does"
-msgstr "操作"
+msgstr "执行"
 
 msgid "Does nothing yet"
 msgstr "尚无任何作用"
@@ -216,7 +219,7 @@ msgid "Edge"
 msgstr "边缘"
 
 msgid "End the window's app"
-msgstr "结束窗口所属的应用"
+msgstr "强制结束窗口所属的应用"
 
 msgid "Enter"
 msgstr "Enter"
@@ -231,19 +234,19 @@ msgid "First, for Pila's start"
 msgstr "设为首个，Pila 启动时使用"
 
 msgid "Flat"
-msgstr "平直"
+msgstr "平坦"
 
 msgid "Flipped"
-msgstr "翻转"
+msgstr "镜像"
 
 msgid "Flipped 180"
-msgstr "翻转 180"
+msgstr "镜像 180"
 
 msgid "Flipped 270"
-msgstr "翻转 270"
+msgstr "镜像 270"
 
 msgid "Flipped 90"
-msgstr "翻转 90"
+msgstr "镜像 90"
 
 msgid "Focus when opened"
 msgstr "打开时获得焦点"
@@ -258,7 +261,7 @@ msgid "Fullscreen"
 msgstr "全屏"
 
 msgid "Gaps"
-msgstr "间距"
+msgstr "间隙"
 
 msgid "Go back"
 msgstr "恢复"
@@ -372,7 +375,7 @@ msgid "Mirrored, upside down"
 msgstr "镜像，上下颠倒"
 
 msgid "Mod is the modifier key Pila's shortcuts are written with."
-msgstr "Mod 是书写 Pila 快捷键所用的修饰键。"
+msgstr "Pila 的快捷键中，Mod 代表此修饰键。"
 
 msgid "Model"
 msgstr "型号"
@@ -456,7 +459,7 @@ msgid "Normal"
 msgstr "正常"
 
 msgid "Not changed by the rule"
-msgstr "规则不更改"
+msgstr "不更改"
 
 msgid "Not saved: Pila refuses it. {why}"
 msgstr "未保存：Pila 拒绝了它。{why}"
@@ -471,7 +474,7 @@ msgid "Num Lock on at start"
 msgstr "启动时开启数字锁定"
 
 msgid "Off"
-msgstr "关"
+msgstr "停用"
 
 msgid "Off while a mouse is plugged in"
 msgstr "插入鼠标时关闭"
@@ -486,13 +489,13 @@ msgid "Offset"
 msgstr "偏移"
 
 msgid "On"
-msgstr "开"
+msgstr "启用"
 
 msgid "On all workspaces"
 msgstr "在所有工作区显示"
 
 msgid "On button down"
-msgstr "按住按键时"
+msgstr "按住按钮时"
 
 msgid "On the lock screen too"
 msgstr "锁屏时也生效"
@@ -591,7 +594,7 @@ msgid "Quit Pila, asking first"
 msgstr "退出 Pila（先确认）"
 
 msgid "Read the config again"
-msgstr "重新读取配置"
+msgstr "重新加载配置"
 
 msgid "Refresh rate"
 msgstr "刷新率"
@@ -678,7 +681,7 @@ msgid "Screen capture"
 msgstr "屏幕捕获"
 
 msgid "Scroll button"
-msgstr "滚动按键"
+msgstr "滚动按钮"
 
 msgid "Scroll method"
 msgstr "滚动方式"
@@ -705,7 +708,7 @@ msgid "Shake magnification"
 msgstr "晃动放大倍数"
 
 msgid "Shake to find"
-msgstr "晃动以定位"
+msgstr "晃动定位指针"
 
 msgid "Shortcut"
 msgstr "快捷键"
@@ -729,7 +732,7 @@ msgid "Size when opened"
 msgstr "打开时的大小"
 
 msgid "Slowness"
-msgstr "慢速倍数"
+msgstr "放慢倍数"
 
 msgid "Smoother games and video where the monitor can"
 msgstr "在显示器支持时让游戏和视频更流畅"
@@ -906,7 +909,7 @@ msgid "Two finger"
 msgstr "双指"
 
 msgid "Typing"
-msgstr "输入"
+msgstr "键入"
 
 msgid "Undo"
 msgstr "撤销"
@@ -990,7 +993,7 @@ msgid "up"
 msgstr "向上"
 
 msgid "{fingers} fingers {direction}"
-msgstr "{fingers} 指{direction}"
+msgstr "{fingers} 指滑动：{direction}"
 
 msgid "{hz} Hz"
 msgstr "{hz} Hz"

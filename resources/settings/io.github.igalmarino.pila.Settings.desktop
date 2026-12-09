@@ -10,4 +10,6 @@ Exec=pila-settings
 Icon=pila
 Categories=Settings;DesktopSettings;GTK;
 Keywords=pila;settings;config;shortcuts;keyboard;displays;monitors;rules;
+Keywords[es]=pila;configuración;ajustes;atajos;teclado;pantallas;monitores;reglas;
+Keywords[zh_CN]=pila;设置;配置;快捷键;键盘;显示器;规则;
 StartupNotify=true

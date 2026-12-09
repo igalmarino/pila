@@ -12,6 +12,10 @@ msgstr ""
 msgid "* stands for any characters."
 msgstr ""
 
+#: app/src/rules_page.rs
+msgid ", "
+msgstr ""
+
 #: model/src/schema.rs
 msgid "180"
 msgstr ""

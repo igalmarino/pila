@@ -56,6 +56,10 @@ const LAYERS: Kind = Kind {
     everything: tr_later("Every bar, launcher and notification"),
 };
 
+/// Between the items of a list said on one line ("Open maximized, Opacity"):
+/// a language has its own (Chinese's 、).
+const LIST_SEPARATOR: &str = tr_later(", ");
+
 struct View {
     page: glib::WeakRef<adw::PreferencesPage>,
     store: Rc<Store>,
@@ -168,12 +172,12 @@ impl View {
             row.set_title(&glib::markup_escape_text(&if matched.is_empty() {
                 tr(kind.everything)
             } else {
-                matched.join(", ")
+                matched.join(&tr(LIST_SEPARATOR))
             }));
             row.set_subtitle(&glib::markup_escape_text(&if does.is_empty() {
                 tr("Does nothing yet")
             } else {
-                does.join(", ")
+                does.join(&tr(LIST_SEPARATOR))
             }));
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             row.set_activatable(true);

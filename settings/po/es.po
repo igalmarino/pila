@@ -11,6 +11,9 @@ msgstr ""
 msgid "* stands for any characters."
 msgstr "* vale por cualquier texto."
 
+msgid ", "
+msgstr ", "
+
 msgid "180"
 msgstr "180"
 
