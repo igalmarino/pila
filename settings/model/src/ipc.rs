@@ -3,7 +3,7 @@
 
 use std::{
     ffi::OsString,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
     time::Duration,
@@ -13,6 +13,9 @@ use serde_json::{json, Value};
 
 /// How long to wait for a Pila that doesn't answer.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The longest answer read (bytes).
+const MAX_ANSWER: usize = 1 << 20;
 
 /// `PILA_SOCKET`, or the socket of the Pila on `WAYLAND_DISPLAY`.
 pub fn socket_path() -> Option<PathBuf> {
@@ -54,10 +57,17 @@ pub fn request_at(socket: &Path, request: &Value) -> io::Result<Value> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     writeln!(stream, "{request}")?;
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line)?;
-    let answer: Value = serde_json::from_str(&line).map_err(io::Error::other)?;
-    if answer["ok"] == false {
+    let mut line = Vec::new();
+    // One past the most: a line that long has no end in time.
+    BufReader::new(stream)
+        .take(MAX_ANSWER as u64 + 1)
+        .read_until(b'\n', &mut line)?;
+    if line.len() > MAX_ANSWER {
+        return Err(io::Error::other("Pila's answer is too long"));
+    }
+    let answer: Value = serde_json::from_slice(&line).map_err(io::Error::other)?;
+    // Every answer of Pila's says whether it did it (docs/IPC.md).
+    if answer["ok"] != true {
         let error = answer["error"].as_str().unwrap_or("refused").to_string();
         return Err(io::Error::other(error));
     }
@@ -225,5 +235,50 @@ mod tests {
         assert_eq!(socket_path_from(None, some(""), some("/run/u")), None);
         assert_eq!(socket_path_from(None, some("wayland-1"), None), None);
         assert_eq!(socket_path_from(None, None, some("/run/u")), None);
+    }
+
+    /// A socket at a path of its own answering one request with `answer`.
+    fn answering(name: &str, answer: Vec<u8>) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("pila-settings-ipc-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let _ = stream.write_all(&answer);
+        });
+        path
+    }
+
+    /// Only an answer saying it's done (`"ok": true`) is one: anything else
+    /// is Pila (or what's on the socket) not doing it.
+    #[test]
+    fn an_answer_is_taken_only_when_it_says_ok() {
+        let request = json!({ "request": "windows" });
+        let ok = answering("ok", b"{\"ok\":true,\"windows\":[]}\n".to_vec());
+        assert!(request_at(&ok, &request).is_ok());
+        for (name, answer) in [
+            ("no-ok", "{\"windows\":[]}"),
+            ("text", "{\"ok\":\"false\"}"),
+        ] {
+            let socket = answering(name, format!("{answer}\n").into_bytes());
+            assert!(request_at(&socket, &request).is_err(), "{answer}");
+            let _ = std::fs::remove_file(&socket);
+        }
+        let _ = std::fs::remove_file(&ok);
+    }
+
+    /// An answer past any Pila gives (a line of megabytes) is refused, not
+    /// read into memory whole.
+    #[test]
+    fn an_answer_too_long_is_refused() {
+        let mut answer = b"{\"ok\":true,\"x\":\"".to_vec();
+        answer.extend(std::iter::repeat_n(b'a', 2 * MAX_ANSWER));
+        answer.extend(b"\"}\n");
+        let socket = answering("long", answer);
+        assert!(request_at(&socket, &json!({ "request": "windows" })).is_err());
+        let _ = std::fs::remove_file(&socket);
     }
 }
