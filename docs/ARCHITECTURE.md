@@ -452,8 +452,10 @@ Key flows and invariants:
     (`GpuManager`) and lent per use via `primary_renderer` (outside the backend, `Backend::renderer`
     returns `Option<RendererRef>`). When `other-gpus = true` (`secondary.rs`, `docs/MULTI_GPU.md`;
     off by default and toggled live via `apply_other_gpus`), secondary GPUs open at startup, on
-    `UdevEvent::Added`, and after VT resume (`add_gpu`; dropped on `Removed` with outputs
-    unplugged; its render node leaves the GPU manager, unless another device shares it, and its
+    `UdevEvent::Added`, and after VT resume (`add_gpu`; dropped on `Removed` or `other-gpus = false`
+    with outputs unplugged, any display device but the one Pila started on, told by its own DRM
+    events and not its render node, which a DisplayLink or KMS-only device shares with the
+    primary: `is_primary_device`; its render node leaves the GPU manager, unless another device shares it, and its
     "no renderer" warning is logged again if it comes back failing: `UdevData::release_render_node`;
     a GPU whose renderer or DRM event source can't be made as it's added, `try_add_gpu`, is taken
     out the same way, and a renderer the manager can't lend is logged once per GPU). Secondary outputs draw via a `MultiRenderer` from the primary (`setup_renderer`,

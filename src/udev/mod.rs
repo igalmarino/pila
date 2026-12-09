@@ -190,6 +190,24 @@ fn render_node_in_use<T: PartialEq>(
     node == primary || others.into_iter().any(|other| other == node)
 }
 
+/// Whether a display device is the primary one, the one Pila started on:
+/// the only one whose DRM events aren't a source of its own
+/// (`GpuDevice::events`). Not by its render node: another device may render
+/// with the primary GPU's (`render_node_in_use`).
+fn is_primary_device<T>(events: Option<&T>) -> bool {
+    events.is_none()
+}
+
+/// The display devices besides the primary one, from each device and its
+/// DRM events.
+fn other_devices<N, T>(devices: impl IntoIterator<Item = (N, Option<T>)>) -> Vec<N> {
+    devices
+        .into_iter()
+        .filter(|(_, events)| !is_primary_device(events.as_ref()))
+        .map(|(node, _)| node)
+        .collect()
+}
+
 /// An output: a CRTC of a GPU's DRM device (two GPUs may number their
 /// CRTCs alike).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1773,6 +1791,22 @@ mod tests {
         failure_over(dev);
         assert!(first_failure(dev), "lent again, then failing");
         failure_over(dev);
+    }
+
+    /// The devices besides the primary are told by their own DRM events, not
+    /// by their render node: one rendering with the primary GPU (a
+    /// DisplayLink or KMS-only device) is one of them, to drop with
+    /// `other-gpus = false` or when it's unplugged.
+    #[test]
+    fn a_device_sharing_the_primarys_render_node_is_another() {
+        // (device, its events): 1 the primary, 2 and 3 others, 2 rendering
+        // with the primary's render node.
+        let devices = [(1, None), (2, Some("events")), (3, Some("events"))];
+        let mut others = other_devices(devices);
+        others.sort();
+        assert_eq!(others, [2, 3]);
+        assert!(!is_primary_device(Some(&"events")));
+        assert!(is_primary_device::<()>(None));
     }
 
     /// A render node two display devices share stays while one of them does.

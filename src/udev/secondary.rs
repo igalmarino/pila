@@ -210,7 +210,8 @@ pub(super) fn remove_gpu(state: &mut Pila, device_id: u64) {
 }
 
 /// Stop using the GPU `node`: its monitors as unplugged, its device, DRM
-/// events and renderer dropped. Not the primary: it draws everything.
+/// events and renderer dropped (the renderer kept while another device
+/// renders with it). Not the primary display device: Pila started on it.
 fn drop_gpu(state: &mut Pila, node: DrmNode) {
     let Some(Backend::Udev(data)) = &mut state.backend else {
         return;
@@ -218,7 +219,7 @@ fn drop_gpu(state: &mut Pila, node: DrmNode) {
     let Some(device) = data.devices.get(&node) else {
         return;
     };
-    if device.render_node == data.primary {
+    if super::is_primary_device(device.events.as_ref()) {
         warn!(%node, "the primary GPU went away: its monitors stay as they were");
         return;
     }
@@ -258,12 +259,13 @@ pub fn apply_other_gpus(state: &mut Pila) {
         }
         return;
     }
-    let others: Vec<DrmNode> = data
-        .devices
-        .iter()
-        .filter(|(_, device)| device.render_node != data.primary)
-        .map(|(node, _)| *node)
-        .collect();
+    // Those rendering with the primary GPU too (a DisplayLink or KMS-only
+    // device): by their own DRM events, not their render node.
+    let others: Vec<DrmNode> = super::other_devices(
+        data.devices
+            .iter()
+            .map(|(node, device)| (*node, device.events.as_ref())),
+    );
     if others.is_empty() {
         // Nothing open: say which GPUs are left alone, and how to use them.
         let open: Vec<u64> = data.devices.keys().map(|node| node.dev_id()).collect();
