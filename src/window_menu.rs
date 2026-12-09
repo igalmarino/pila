@@ -429,6 +429,12 @@ impl Pila {
     }
 
     fn run_menu_item(&mut self, window: &Window, item: Item) {
+        // Clicked just before the screen locked (run after the click's
+        // callback): nothing changes behind the lock screen.
+        if self.is_locked() {
+            debug!(?item, "window menu item after locking: not run");
+            return;
+        }
         let window = window.clone();
         debug!(?item, "window menu item");
         match item {
@@ -567,6 +573,10 @@ impl PointerGrab<Pila> for WindowMenuGrab {
                 data.input.menu_press_replay = Some(false);
                 data.loop_handle.insert_idle(|state| {
                     let released = state.input.menu_press_replay.take() == Some(true);
+                    // Locked meanwhile: the press was for what's behind.
+                    if state.is_locked() {
+                        return;
+                    }
                     state.refresh_pointer_focus();
                     let time = smithay::backend::input::InputTime::now();
                     state.pointer_button(crate::input::BTN_RIGHT, ButtonState::Pressed, time);

@@ -217,6 +217,11 @@ impl WaylandDndGrabHandler for Pila {
         serial: Serial,
         type_: GrabType,
     ) {
+        // Nothing is dragged behind the lock screen (Smithay's grab check
+        // already holds: locking ends the pointer's grab).
+        if self.is_locked() {
+            return source.cancel();
+        }
         let dh = self.display_handle.clone();
         // A drag's source is a `WlDataSource` here, or Xwayland's.
         let wayland_source = (&source as &dyn std::any::Any)
