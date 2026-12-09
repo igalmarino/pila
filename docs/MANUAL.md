@@ -776,8 +776,9 @@ says so; changing it writes your config file's own value, which wins.
 
 - **Looks:** colors, corners, gaps, title bar buttons, workspaces, shadows, animations, the pointer
   and the overview's hot corner.
-- **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start), the
-  options to switch between them and for Caps Lock and Compose, key repeat, Num Lock, and the
+- **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start; "Add
+  a layout" lists each variant too, as "English (intl., with AltGr dead keys)", and a layout's
+  "Variant" list changes it later), the options to switch between them and for Caps Lock and Compose, key repeat, Num Lock, and the
   touchpad, mouse and trackpoint (bare metal only, as for the config).
 - **Displays:** each monitor connected: resolution and refresh rate, scale, rotation, variable
   refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place.

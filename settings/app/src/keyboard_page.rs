@@ -157,7 +157,9 @@ fn layout_row(
             .map(|l| localized(&l.description))
             .unwrap_or_else(|| layout.layout.clone()),
     );
-    // What the list is, said nowhere else: the search finds the rows by it.
+    // What the list is: shown under the layout's name, and the search
+    // finds the rows by the tooltip.
+    row.set_subtitle(&tr("Variant"));
     row.set_tooltip_text(Some(&tr("Variant")));
     if let Some(selected) = variants
         .iter()
@@ -218,12 +220,24 @@ fn layout_row(
     row
 }
 
-/// The row adding a layout: every installed one, searched by name.
+/// The row adding a layout: every installed one and each of its variants,
+/// searched by name ("English (intl., with AltGr dead keys)" among the
+/// "English" ones), as one list.
 fn add_layout_row(store: &Rc<Store>, registry: &Registry, refill: &Rc<dyn Fn()>) -> adw::ComboRow {
-    let mut choices: Vec<(String, String)> = registry
+    let mut choices: Vec<(Layout, String)> = registry
         .layouts
         .iter()
-        .map(|l| (l.name.clone(), localized(&l.description)))
+        .flat_map(|l| {
+            let layout = |variant: &str| Layout {
+                layout: l.name.clone(),
+                variant: variant.to_string(),
+            };
+            std::iter::once((layout(""), localized(&l.description))).chain(
+                l.variants
+                    .iter()
+                    .map(move |v| (layout(&v.name), localized(&v.description))),
+            )
+        })
         .collect();
     choices.sort_by_key(|(_, label)| label.to_lowercase());
     let labels: Vec<String> = std::iter::once(tr("Choose…"))
@@ -237,14 +251,11 @@ fn add_layout_row(store: &Rc<Store>, registry: &Registry, refill: &Rc<dyn Fn()>)
         let Some(index) = (row.selected() as usize).checked_sub(1) else {
             return;
         };
-        let Some((name, _)) = choices.get(index) else {
+        let Some((layout, _)) = choices.get(index) else {
             return;
         };
         let mut layouts = current_layouts(&store);
-        layouts.push(Layout {
-            layout: name.clone(),
-            variant: String::new(),
-        });
+        layouts.push(layout.clone());
         write_layouts(&store, &layouts);
         refill();
     });

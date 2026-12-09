@@ -7,6 +7,10 @@
   typed, and picking one shows that row on its page. A keyboard layout's variant list says
   "Variant" in its tooltip, so searching "variant" finds it.
 
+- **Changed:** in Pila Settings, "Add a layout" lists every keyboard layout's variants too
+  ("English (intl., with AltGr dead keys)"), so one is added in one step, and a layout's list of
+  variants says "Variant" under the layout's name.
+
 - **Fixed:** in Pila Settings, a long list's search (keyboard layouts and their variants, actions,
   cursor themes) finds a word anywhere in an item, not only at its start: "altgr" finds US's
   "English (intl., with AltGr dead keys)". With libadwaita 1.6 or newer; 1.5 still matches the start.

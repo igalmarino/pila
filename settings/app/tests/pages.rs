@@ -516,6 +516,41 @@ fn keyboard_variant_search() {
     });
 }
 
+/// A variant added straight from "Add a layout", its row then saying it's
+/// the variant; a plain layout after it keeps the variants paired.
+fn keyboard_add_variant() {
+    let page = Shown::page("input", "# Mine.\n");
+    let root = page.root();
+    let registry = xkb::registry().unwrap();
+    let altgr = registry
+        .layout("us")
+        .unwrap()
+        .variants
+        .iter()
+        .find(|v| v.name == "altgr-intl")
+        .unwrap()
+        .description
+        .clone();
+    let add: adw::ComboRow = row(&root, "Add a layout");
+    pick(&add, &altgr);
+    page.wait_file("us with its AltGr variant", |d| {
+        says(d, &["keyboard", "layout"], "\"us\"")
+            && says(d, &["keyboard", "variant"], "\"altgr-intl\"")
+    });
+    let us: adw::ComboRow = row(&root, &layout_label("us"));
+    assert_eq!(shown(&us), altgr);
+    assert_eq!(us.subtitle().as_deref(), Some("Variant"));
+
+    let add: adw::ComboRow = row(&root, "Add a layout");
+    pick(&add, &layout_label("de"));
+    page.wait_file("us's variant, then de's standard one", |d| {
+        says(d, &["keyboard", "layout"], "\"us,de\"")
+            && says(d, &["keyboard", "variant"], "\"altgr-intl,\"")
+    });
+    let de: adw::ComboRow = row(&root, &layout_label("de"));
+    assert_eq!(shown(&de), "Standard");
+}
+
 fn keyboard_options() {
     let page = Shown::page(
         "input",
@@ -1021,6 +1056,7 @@ const CASES: &[(&str, fn())] = &[
     ("search_nothing_found", search_nothing_found),
     ("keyboard_layouts", keyboard_layouts),
     ("keyboard_variant_search", keyboard_variant_search),
+    ("keyboard_add_variant", keyboard_add_variant),
     ("keyboard_options", keyboard_options),
     ("rules_window_rules", rules_window_rules),
     ("rules_layer_rule", rules_layer_rule),
