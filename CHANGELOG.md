@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** Pila Settings checked a change with the session's `PILA_MOD`, `PILA_TERMINAL` and
+  `PILA_LAUNCHER` in force, so a file Pila would refuse without them was saved; and a `pila` that
+  never answered the check held every later save. The check is of the file alone now, and gives up
+  after 10 s.
+
 - **Fixed:** Pila Settings closed right after a change (before it's saved, 400 ms later) lost it;
   it now saves it first, and shows the window again if Pila refuses it. A change made after
   dropping refused ones while a save was under way was lost too.

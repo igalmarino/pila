@@ -8,11 +8,12 @@
 
 use std::{
     ffi::OsString,
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::atomic::{AtomicU32, Ordering},
+    time::{Duration, Instant},
 };
 
 /// What Pila said of a config it takes.
@@ -161,15 +162,96 @@ fn write_beside(path: &Path, text: &str) -> Result<PathBuf, SaveError> {
     Ok(tmp)
 }
 
-/// `pila --check-config` on `tmp`, its messages naming `path`.
-fn run_check(tmp: &Path, path: &Path, pila: &Path) -> Result<Checked, SaveError> {
-    let out = Command::new(pila)
+/// How long `pila --check-config` may take: it reads a few files and
+/// makes a keymap, in well under a second.
+const CHECK_WITHIN: Duration = Duration::from_secs(10);
+
+/// The environment variables Pila reads as overrides of the config's
+/// values (`USAGE` in its `main.rs`): left out of the check, which is of
+/// the file alone.
+const OVERRIDES: [&str; 3] = ["PILA_MOD", "PILA_TERMINAL", "PILA_LAUNCHER"];
+
+/// `pila --check-config --config tmp`, with none of the environment's
+/// overrides (any `PILA_` variable) or logging.
+fn check_command(pila: &Path, tmp: &Path) -> Command {
+    let mut command = Command::new(pila);
+    command
         .arg("--check-config")
         .arg("--config")
         .arg(tmp)
-        .env_remove("RUST_LOG")
-        .output()
-        .map_err(|err| SaveError::NoPila(pila.to_path_buf(), err))?;
+        .env_remove("RUST_LOG");
+    for name in OVERRIDES {
+        command.env_remove(name);
+    }
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"PILA_") {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
+/// `pila --check-config` on `tmp`, its messages naming `path`.
+fn run_check(tmp: &Path, path: &Path, pila: &Path) -> Result<Checked, SaveError> {
+    run_check_within(tmp, path, pila, CHECK_WITHIN)
+}
+
+/// `run_check`, giving up after `within` (`pila` killed).
+fn run_check_within(
+    tmp: &Path,
+    path: &Path,
+    pila: &Path,
+    within: Duration,
+) -> Result<Checked, SaveError> {
+    let no_pila = |err| SaveError::NoPila(pila.to_path_buf(), err);
+    let mut child = check_command(pila, tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(no_pila)?;
+    // Read as it writes: a full pipe would stop it.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    };
+    let stdout = drain(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let stderr = drain(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(no_pila)? {
+            break status;
+        }
+        if started.elapsed() >= within {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(no_pila(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("no answer in {} s", within.as_secs_f32()),
+            )));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let out = std::process::Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    };
     let said = String::from_utf8_lossy(&out.stdout).replace(
         tmp.to_string_lossy().as_ref(),
         path.to_string_lossy().as_ref(),
@@ -234,6 +316,37 @@ mod tests {
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
+    }
+
+    /// The check is of the file alone: the environment's overrides of it
+    /// (`PILA_MOD`, ...) aren't given to `pila`, or a file Pila refuses
+    /// at the next login would pass.
+    #[test]
+    fn the_check_leaves_out_the_environments_overrides() {
+        let command = check_command(Path::new("pila"), Path::new("/tmp/x.toml"));
+        let removed: Vec<_> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect();
+        for name in ["PILA_MOD", "PILA_TERMINAL", "PILA_LAUNCHER", "RUST_LOG"] {
+            assert!(removed.iter().any(|r| r == name), "{name}: {removed:?}");
+        }
+    }
+
+    /// A `pila` that never answers ends the check, after a while: a save
+    /// can't wait for it for good.
+    #[test]
+    fn a_check_that_hangs_gives_up() {
+        let dir = dir("hang");
+        let pila = fake_pila(&dir, "pila", "sleep 30");
+        let path = dir.join("config.toml");
+        let tmp = write_beside(&path, "").unwrap();
+        let started = std::time::Instant::now();
+        let checked = run_check_within(&tmp, &path, &pila, Duration::from_millis(300));
+        assert!(matches!(checked, Err(SaveError::NoPila(..))), "{checked:?}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A save keeps the file's read and write bits alone: never set-id,
