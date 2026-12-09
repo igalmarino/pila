@@ -1050,10 +1050,23 @@ impl Pila {
         match copied {
             Ok(copied) => {
                 let wanted = cast.buffers.clone();
+                let ours = cast.buffers.clone();
                 self.when_copied(
                     copied,
                     move || wanted.get() == generation,
-                    move |_, result| queue(result.is_ok()),
+                    move |state, result| {
+                        // The change it carried wasn't sent: drawn whole
+                        // next time, as for a failure now (below).
+                        if result.is_err() {
+                            let casts = &mut state.screencast.casts;
+                            if let Some(cast) =
+                                casts.iter_mut().find(|c| Rc::ptr_eq(&c.buffers, &ours))
+                            {
+                                cast.tracker = None;
+                            }
+                        }
+                        queue(result.is_ok())
+                    },
                 );
             }
             Err(err) => {
