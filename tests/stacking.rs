@@ -985,7 +985,9 @@ fn showing_the_desktop_minimizes_the_windows_and_again_brings_them_back() {
 
 /// The window focused when the desktop was shown unmaps itself meanwhile
 /// (its client still there): showing the windows again gives the keyboard
-/// to one of those shown, not to it.
+/// to one of those shown, not to it. The configure showing the desktop sent
+/// it is acked only after it unmapped (as it came on a slow CI runner): an
+/// app that unmapped doesn't draw again before it maps anew.
 #[test]
 fn the_desktop_shown_again_doesnt_focus_a_window_unmapped_meanwhile() {
     let mut pila = TestPila::start();
@@ -994,9 +996,15 @@ fn the_desktop_shown_again_doesnt_focus_a_window_unmapped_meanwhile() {
     pila.wait_focus("a");
     let b = client.window("b").size(300, 200).create();
     pila.wait_focus("b");
+    client.set_auto_ack(b, false);
     pila.combo("Super+h");
     pila.wait("nothing shown", |s| stacking(s).is_empty());
+    client.wait("b's configure", |s| s.windows[b.0].unacked.is_some());
     client.unmap(b);
+    client.set_auto_ack(b, true);
+    client.ack(b);
+    pila.settle();
+    client.roundtrip();
     pila.wait("b unmapped", |s| {
         window_in(s, "b").is_none_or(|w| w["mapped"] == false)
     });

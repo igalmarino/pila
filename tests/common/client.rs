@@ -866,6 +866,10 @@ impl Client {
             w.surface.attach(None, 0, 0);
             w.surface.commit();
             w.size = (0, 0);
+            // Not drawn again on a configure (one sent before the unmap, or
+            // the one answering a late ack of it) until `remap`: as an app
+            // that unmapped its window, since drawing would map it again.
+            w.auto_draw = false;
         });
         self.flush();
     }
