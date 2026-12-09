@@ -52,10 +52,12 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   leaves the comments above it (`Config::reset`). Arrays of tables are reached by place,
   `["window-rule", "[1]", "app-id"]` (`document::at`); changing an included file's array writes
   the file's own copy (`Config::array_mut`).
-- **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences; the model's texts (key
-  labels, actions) are listed by the template test. `PILA_UPDATE_POT=1 cargo test -p
-  pila-settings i18n` writes `po/pila-settings.pot`; `po/es.po` and `po/zh_CN.po` must translate
-  every text (a test fails otherwise), in the terms of Pila's own catalogs.
+- **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences (but where a language puts its
+  own word between pieces, as a list's separator, which a `// Translators:` comment just above
+  explains: the template carries it as `#.`); the model's texts (key labels, actions) are listed
+  by the template test. `PILA_UPDATE_POT=1 cargo test -p pila-settings i18n` writes
+  `po/pila-settings.pot`; `po/es.po` and `po/zh_CN.po` must translate every text (a test fails
+  otherwise), in the terms of Pila's own catalogs.
 - **Version and packages:** its version is Pila's (`tests/packaging.rs`). Its files are
   `scripts/install-paths`' `settings_files`, a package of its own in each format (the `release`
   skill).

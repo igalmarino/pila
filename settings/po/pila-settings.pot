@@ -12,6 +12,7 @@ msgstr ""
 msgid "* stands for any characters."
 msgstr ""
 
+#. Translators: what goes between the items of a list on one line ("Open maximized, Opacity"): your language's own (Chinese's is 、).
 #: app/src/rules_page.rs
 msgid ", "
 msgstr ""

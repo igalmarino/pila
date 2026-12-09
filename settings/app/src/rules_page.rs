@@ -56,8 +56,8 @@ const LAYERS: Kind = Kind {
     everything: tr_later("Every bar, launcher and notification"),
 };
 
-/// Between the items of a list said on one line ("Open maximized, Opacity"):
-/// a language has its own (Chinese's 、).
+// Translators: what goes between the items of a list on one line ("Open
+// maximized, Opacity"): your language's own (Chinese's is 、).
 const LIST_SEPARATOR: &str = tr_later(", ");
 
 struct View {

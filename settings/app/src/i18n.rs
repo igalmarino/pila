@@ -151,44 +151,47 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
+    /// Where a text is, and what a comment says of it to translators.
+    #[derive(Default)]
+    struct Found {
+        files: BTreeSet<String>,
+        notes: BTreeSet<String>,
+    }
+
     /// Every text the app shows, by the files it's in: those marked in the
     /// app's code, and the model's.
-    fn texts() -> BTreeMap<String, BTreeSet<String>> {
-        let mut texts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        let mut add = |text: String, file: &str| {
-            texts.entry(text).or_default().insert(file.to_string());
+    fn texts() -> BTreeMap<String, Found> {
+        let mut texts: BTreeMap<String, Found> = BTreeMap::new();
+        let mut add = |text: String, file: &str, note: Option<String>| {
+            let found = texts.entry(text).or_default();
+            found.files.insert(file.to_string());
+            found.notes.extend(note);
         };
         let mut files = Vec::new();
         rust_files(&root().join("app/src"), &mut files);
         files.sort();
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap();
-            let code: String = source
-                .lines()
-                .take_while(|line| line.trim() != "#[cfg(test)]")
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .map(|line| format!("{line}\n"))
-                .collect();
             let name = file.strip_prefix(root()).unwrap().display().to_string();
-            for text in literals_marked(&code) {
-                add(text, &name);
+            for (text, note) in marked_in(&source) {
+                add(text, &name, note);
             }
         }
         for table in schema::TABLES {
             for key in table.keys {
-                add(key.label.to_string(), "model/src/schema.rs");
+                add(key.label.to_string(), "model/src/schema.rs", None);
                 if let schema::Kind::Choice(words) = key.kind {
                     for word in words {
-                        add(crate::rows::word_text(word), "model/src/schema.rs");
+                        add(crate::rows::word_text(word), "model/src/schema.rs", None);
                     }
                 }
             }
         }
         for (_, text) in actions::CHOICES {
-            add(text.to_string(), "model/src/actions.rs");
+            add(text.to_string(), "model/src/actions.rs", None);
         }
         for text in actions::TEMPLATES {
-            add(text.to_string(), "model/src/actions.rs");
+            add(text.to_string(), "model/src/actions.rs", None);
         }
         texts
     }
@@ -204,7 +207,47 @@ mod tests {
         }
     }
 
-    fn literals_marked(code: &str) -> Vec<String> {
+    /// The texts marked in a file's code (before its tests), each with what
+    /// a comment starting `Translators:` just above its line says, as
+    /// xgettext's `--add-comments=Translators:` takes: for a text that says
+    /// little on its own, like a list's separator.
+    fn marked_in(source: &str) -> Vec<(String, Option<String>)> {
+        let mut code = String::new();
+        let mut notes = BTreeMap::new();
+        let mut comment: Vec<&str> = Vec::new();
+        for (line, text) in source
+            .lines()
+            .take_while(|line| line.trim() != "#[cfg(test)]")
+            .enumerate()
+        {
+            // Comments are left out of the code, but their lines kept, so a
+            // text's line is the source's.
+            if let Some(said) = text.trim_start().strip_prefix("//") {
+                comment.push(said.trim_start_matches(['/', '!']).trim());
+                code.push('\n');
+                continue;
+            }
+            if let Some(start) = comment
+                .iter()
+                .position(|said| said.starts_with("Translators:"))
+            {
+                notes.insert(line, comment[start..].join(" "));
+            }
+            comment.clear();
+            code.push_str(text);
+            code.push('\n');
+        }
+        literals_marked(&code)
+            .into_iter()
+            .map(|(at, text)| {
+                let line = code[..at].matches('\n').count();
+                (text, notes.get(&line).cloned())
+            })
+            .collect()
+    }
+
+    /// The marked literals, with where their marker is in the code.
+    fn literals_marked(code: &str) -> Vec<(usize, String)> {
         let mut found = Vec::new();
         for marker in ["tr(", "tr_with(", "tr_later("] {
             for (at, _) in code.match_indices(marker) {
@@ -214,10 +257,11 @@ mod tests {
                 }
                 let rest = code[at + marker.len()..].trim_start();
                 if let Some(literal) = rest.strip_prefix('"') {
-                    found.push(unescape(literal));
+                    found.push((at, unescape(literal)));
                 }
             }
         }
+        found.sort();
         found
     }
 
@@ -261,7 +305,7 @@ mod tests {
             .replace('\n', "\\n")
     }
 
-    fn template(texts: &BTreeMap<String, BTreeSet<String>>) -> String {
+    fn template(texts: &BTreeMap<String, Found>) -> String {
         let mut pot = String::from(
             "# The texts pila-settings shows, to translate into settings/po/<language>.po.\n\
              # Written by the tests: PILA_UPDATE_POT=1 cargo test -p pila-settings i18n\n\
@@ -273,10 +317,14 @@ mod tests {
              \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
              \"Content-Transfer-Encoding: 8bit\\n\"\n",
         );
-        for (text, files) in texts {
-            let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        for (text, found) in texts {
+            pot.push('\n');
+            for note in &found.notes {
+                pot.push_str(&format!("#. {note}\n"));
+            }
+            let files: Vec<&str> = found.files.iter().map(String::as_str).collect();
             pot.push_str(&format!(
-                "\n#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
+                "#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
                 files.join(" "),
                 po_escape(text)
             ));
@@ -311,6 +359,13 @@ mod tests {
         ] {
             assert!(texts.contains_key(marked), "{marked}");
         }
+        assert!(
+            texts[", "]
+                .notes
+                .iter()
+                .any(|note| note.starts_with("Translators:")),
+            "the list separator says to translators what it is"
+        );
         let path = root().join("po/pila-settings.pot");
         let expected = template(&texts);
         let current = std::fs::read_to_string(&path).unwrap_or_default();
@@ -331,6 +386,29 @@ mod tests {
              In the app only: {:?}\nIn the template only: {:?}",
             code.difference(&listed).collect::<Vec<_>>(),
             listed.difference(&code).collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn a_translators_comment_goes_with_the_text_on_the_line_after_it() {
+        let source = "// Translators: between two items\n\
+                      // of a list.\n\
+                      const A: &str = tr_later(\", \");\n\
+                      // Translators: not for B, a line comes between.\n\
+                      let x = 1;\n\
+                      let b = tr(\"B\");\n\
+                      /// A doc comment, not to translators.\n\
+                      let c = tr_with(\n    \"C {n}\",\n    &[]);\n";
+        assert_eq!(
+            marked_in(source),
+            [
+                (
+                    ", ".to_string(),
+                    Some("Translators: between two items of a list.".to_string())
+                ),
+                ("B".to_string(), None),
+                ("C {n}".to_string(), None),
+            ]
         );
     }
 
