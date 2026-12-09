@@ -196,7 +196,7 @@ pub fn prepare(dir: &Path, icon_font: bool, colors: &Colors) -> std::io::Result<
 pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty())?;
     let dir = Path::new(&runtime).join("pila-tools");
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::config::home();
     let icon_font = icon_font_installed(&font_dirs(home.as_deref()));
     match prepare(&dir, icon_font, colors) {
         Ok(()) => {
@@ -254,7 +254,7 @@ fn has_config(tool: &Tool, config_home: Option<&Path>, home: Option<&Path>) -> b
 
 /// `has_config` in the user's directories (`XDG_CONFIG_HOME`, `HOME`).
 pub fn user_has_config(tool: &Tool) -> bool {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::config::home();
     has_config(
         tool,
         crate::config::config_home().as_deref(),

@@ -832,10 +832,20 @@ pub fn create_default_file(path: &Path) -> std::io::Result<bool> {
 
 /// The user's configuration directory: `$XDG_CONFIG_HOME`, else `~/.config`.
 pub fn config_home() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    absolute_dir(std::env::var_os("XDG_CONFIG_HOME"))
+        .or_else(|| home().map(|home| home.join(".config")))
+}
+
+/// The home directory, `$HOME`; `None` if it's unset, empty or relative,
+/// which would make `~` wherever Pila started.
+pub fn home() -> Option<PathBuf> {
+    absolute_dir(std::env::var_os("HOME"))
+}
+
+/// A directory a variable names, if it's an absolute path (the XDG base
+/// directory rules: a relative one is ignored).
+fn absolute_dir(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 /// The directory a config's relative `include` paths start from: the config
@@ -851,8 +861,8 @@ fn config_dir(path: Option<&Path>) -> PathBuf {
 /// path is in `dir`, the config's directory.
 fn resolve_include(dir: &Path, name: &str) -> PathBuf {
     if let Some(rest) = name.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(rest);
+        if let Some(home) = home() {
+            return home.join(rest);
         }
     }
     dir.join(name)

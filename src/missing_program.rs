@@ -147,8 +147,8 @@ pub fn missing(command: &str, path: Option<&str>) -> Vec<String> {
         .filter(|program| {
             if program.contains('/') {
                 let file = match program.strip_prefix("~/") {
-                    Some(rest) => match std::env::var_os("HOME") {
-                        Some(home) => Path::new(&home).join(rest),
+                    Some(rest) => match crate::config::home() {
+                        Some(home) => home.join(rest),
                         None => return false,
                     },
                     None => program.into(),

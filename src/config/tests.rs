@@ -2317,3 +2317,17 @@ fn an_include_is_trusted_only_as_the_users_own() {
     assert!(trusted_include(true, 1000, 100, 0o664, me).is_err());
     assert!(trusted_include(true, 0, 0, 0o664, me).is_err());
 }
+
+/// An empty or relative `HOME` is no home: `~` paths and the directories
+/// under it aren't made relative to wherever Pila started.
+#[test]
+fn an_empty_or_relative_home_is_none() {
+    use std::ffi::OsString;
+    assert_eq!(super::absolute_dir(Some(OsString::from(""))), None);
+    assert_eq!(super::absolute_dir(Some(OsString::from("home/me"))), None);
+    assert_eq!(super::absolute_dir(None), None);
+    assert_eq!(
+        super::absolute_dir(Some(OsString::from("/home/me"))),
+        Some(std::path::PathBuf::from("/home/me"))
+    );
+}

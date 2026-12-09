@@ -542,8 +542,8 @@ fn columns(sections: &[Section]) -> [Vec<Section>; 2] {
 
 /// `path` with the home directory as "~".
 fn home_relative(path: &std::path::Path) -> String {
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty());
-    match home.and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_owned())) {
+    match crate::config::home().and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_owned()))
+    {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
