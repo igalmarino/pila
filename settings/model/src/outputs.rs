@@ -175,10 +175,11 @@ pub struct Rect {
 
 impl Rect {
     fn overlaps(&self, other: &Rect) -> bool {
-        self.x < other.x + other.w
-            && other.x < self.x + self.w
-            && self.y < other.y + other.h
-            && other.y < self.y + self.h
+        let end = |at: i32, size: i32| i64::from(at) + i64::from(size);
+        i64::from(self.x) < end(other.x, other.w)
+            && i64::from(other.x) < end(self.x, self.w)
+            && i64::from(self.y) < end(other.y, other.h)
+            && i64::from(other.y) < end(self.y, self.h)
     }
 }
 
@@ -187,12 +188,22 @@ impl Rect {
 /// with that monitor's when it's close. `rect`'s own place when there's no
 /// other monitor or no room.
 pub fn snap(rect: Rect, others: &[Rect]) -> (i32, i32) {
+    // In i64: monitors far off (or with no size yet) mustn't overflow.
+    let clamp32 = |v: i64| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
     let mut best: Option<((i32, i32), i64)> = None;
     for o in others {
-        let near = (rect.w.max(rect.h).max(o.w).max(o.h) / 10).max(1);
+        let near = i64::from((rect.w.max(rect.h).max(o.w).max(o.h) / 10).max(1));
         // Along an edge: overlapping it, lined up with its ends if close.
         let along = |at: i32, size: i32, start: i32, length: i32| {
-            let at = at.clamp(start - size + 1, start + length - 1);
+            let (at, size, start, length) = (
+                i64::from(at),
+                i64::from(size),
+                i64::from(start),
+                i64::from(length),
+            );
+            let (low, high) = (start - size + 1, start + length - 1);
+            // No range (a size of 0): where it is.
+            let at = if low <= high { at.clamp(low, high) } else { at };
             if (at - start).abs() <= near {
                 start
             } else if (at + size - (start + length)).abs() <= near {
@@ -203,12 +214,15 @@ pub fn snap(rect: Rect, others: &[Rect]) -> (i32, i32) {
         };
         let y = along(rect.y, rect.h, o.y, o.h);
         let x = along(rect.x, rect.w, o.x, o.w);
-        for place in [
-            (o.x - rect.w, y),
-            (o.x + o.w, y),
-            (x, o.y - rect.h),
-            (x, o.y + o.h),
-        ] {
+        let (ox, oy, ow, oh) = (
+            i64::from(o.x),
+            i64::from(o.y),
+            i64::from(o.w),
+            i64::from(o.h),
+        );
+        let (rw, rh) = (i64::from(rect.w), i64::from(rect.h));
+        for place in [(ox - rw, y), (ox + ow, y), (x, oy - rh), (x, oy + oh)] {
+            let place = (clamp32(place.0), clamp32(place.1));
             let moved = Rect {
                 x: place.0,
                 y: place.1,
@@ -217,8 +231,11 @@ pub fn snap(rect: Rect, others: &[Rect]) -> (i32, i32) {
             if others.iter().any(|other| moved.overlaps(other)) {
                 continue;
             }
-            let (dx, dy) = (i64::from(place.0 - rect.x), i64::from(place.1 - rect.y));
-            let distance = dx * dx + dy * dy;
+            let (dx, dy) = (
+                i64::from(place.0) - i64::from(rect.x),
+                i64::from(place.1) - i64::from(rect.y),
+            );
+            let distance = dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy));
             if best.is_none_or(|(_, d)| distance < d) {
                 best = Some((place, distance));
             }
@@ -657,6 +674,30 @@ mod tests {
             "{side:?}"
         );
         assert_eq!(snap(desk(5, 5), &[]), (5, 5));
+        // A monitor with no size yet (no mode), or far off: a place all the
+        // same, never a panic or an overflow.
+        let none = Rect {
+            x: 0,
+            y: 0,
+            w: 0,
+            h: 0,
+        };
+        let _ = snap(none, &[none]);
+        let far = Rect {
+            x: i32::MAX - 10,
+            y: i32::MIN + 10,
+            w: 5,
+            h: 5,
+        };
+        let _ = snap(
+            Rect {
+                x: i32::MIN + 10,
+                y: i32::MAX - 10,
+                w: 5,
+                h: 5,
+            },
+            &[far],
+        );
         let mut places = [(1536, -480), (0, 0)];
         from_origin(&mut places);
         assert_eq!(places, [(1536, 0), (0, 480)]);
