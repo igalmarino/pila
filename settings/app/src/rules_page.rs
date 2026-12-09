@@ -3,7 +3,9 @@
 //! through its place in the array (`document::at`); a new window rule
 //! starts from the windows open (`ipc::windows`), a new one of anything
 //! from what it matches, never from nothing: a rule that matches nothing
-//! in particular applies to everything.
+//! in particular applies to everything. The screen shares apps had the
+//! portal remember are Pila's to list and forget (`ipc::screen_shares`),
+//! not the file's.
 
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
@@ -118,6 +120,7 @@ impl View {
             self.rules_group(&LAYERS),
             self.capture_group(),
             self.programs_group(),
+            shares_group(),
         ];
         for group in groups {
             page.add(&group);
@@ -497,6 +500,125 @@ impl View {
         });
         dialog.present(Some(&page));
         entry.grab_focus();
+    }
+}
+
+/// The screen shares apps remembered (Remember in Pila's picker), each
+/// with a button that forgets it; asked of Pila as the page is made (for
+/// the search) and each time it's shown.
+fn shares_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    group.set_title(&tr("Remembered screen shares"));
+    group.set_description(Some(&tr(
+        "What apps share again without asking, since Remember was on in the picker. \
+         Forget one and its app asks again.",
+    )));
+    let rows: Rc<RefCell<Vec<adw::ActionRow>>> = Rc::default();
+    load_shares(&group, &rows);
+    group.connect_map(move |group| load_shares(group, &rows));
+    group
+}
+
+/// Ask Pila for the shares, then show them in `group` in place of `rows`.
+fn load_shares(group: &adw::PreferencesGroup, rows: &Rc<RefCell<Vec<adw::ActionRow>>>) {
+    let (group, rows) = (group.downgrade(), rows.clone());
+    glib::spawn_future_local(async move {
+        let found = gio::spawn_blocking(ipc::screen_shares).await;
+        let Some(group) = group.upgrade() else {
+            return;
+        };
+        for row in rows.borrow_mut().drain(..) {
+            group.remove(&row);
+        }
+        let shares = match found {
+            Ok(Ok(shares)) => shares,
+            _ => {
+                let row = adw::ActionRow::new();
+                row.set_title(&tr("Pila doesn't answer"));
+                row.add_css_class("dim-label");
+                group.add(&row);
+                rows.borrow_mut().push(row);
+                return;
+            }
+        };
+        if shares.is_empty() {
+            let row = adw::ActionRow::new();
+            row.set_title(&tr("None"));
+            row.add_css_class("dim-label");
+            group.add(&row);
+            rows.borrow_mut().push(row);
+        }
+        for share in shares {
+            let row = adw::ActionRow::new();
+            let app = [&share.app, &share.app_id]
+                .into_iter()
+                .find(|name| !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| tr("An app"));
+            row.set_title(&glib::markup_escape_text(&app));
+            let shared = shared_label(&share.shared);
+            row.set_subtitle(&glib::markup_escape_text(&if share.persistent {
+                shared
+            } else {
+                tr_with("{shared}, while the app runs", &[("shared", &shared)])
+            }));
+            let forget = gtk::Button::from_icon_name("user-trash-symbolic");
+            forget.set_tooltip_text(Some(&tr("Forget")));
+            forget.add_css_class("flat");
+            forget.set_valign(gtk::Align::Center);
+            {
+                let (group, rows, id) = (group.downgrade(), rows.clone(), share.id.clone());
+                forget.connect_clicked(move |button| {
+                    button.set_sensitive(false);
+                    let (group, rows, id) = (group.clone(), rows.clone(), id.clone());
+                    glib::spawn_future_local(async move {
+                        let forgotten =
+                            gio::spawn_blocking(move || ipc::forget_screen_share(&id)).await;
+                        let Some(group) = group.upgrade() else {
+                            return;
+                        };
+                        if let Ok(Err(err)) = forgotten {
+                            group.set_description(Some(&glib::markup_escape_text(&tr_with(
+                                "Pila didn't forget it: {error}",
+                                &[("error", &err.to_string())],
+                            ))));
+                        }
+                        load_shares(&group, &rows);
+                    });
+                });
+            }
+            row.add_suffix(&forget);
+            group.add(&row);
+            rows.borrow_mut().push(row);
+        }
+    });
+}
+
+/// What a remembered share shares, as its row says it.
+fn shared_label(shared: &ipc::Shared) -> String {
+    match shared {
+        ipc::Shared::Output { output } => tr_with("Monitor {output}", &[("output", output)]),
+        ipc::Shared::Region {
+            output,
+            x,
+            y,
+            width,
+            height,
+        } => tr_with(
+            "A part of {output}: {width}×{height} at {x}, {y}",
+            &[
+                ("output", output),
+                ("width", &width.to_string()),
+                ("height", &height.to_string()),
+                ("x", &x.to_string()),
+                ("y", &y.to_string()),
+            ],
+        ),
+        ipc::Shared::Window { app_id, title } => {
+            let name = if title.is_empty() { app_id } else { title };
+            tr_with("Window: {name}", &[("name", name)])
+        }
+        ipc::Shared::Other => tr("Something this version doesn't know"),
     }
 }
 

@@ -26,6 +26,9 @@ msgstr "90"
 msgid "A number of fingers with something bound is Pila's; apps get the others."
 msgstr "已绑定操作的手指数由 Pila 处理，其余的交给应用。"
 
+msgid "A part of {output}: {width}×{height} at {x}, {y}"
+msgstr "{output} 的一部分：{width}×{height}，位于 {x}, {y}"
+
 msgid "Acceleration"
 msgstr "加速方式"
 
@@ -61,6 +64,9 @@ msgstr "Alt"
 
 msgid "Always on top"
 msgstr "始终置顶"
+
+msgid "An app"
+msgstr "某个应用"
 
 msgid "An option at “The device's default” is left to libinput."
 msgstr "设为“设备默认值”的选项由 libinput 决定。"
@@ -254,6 +260,9 @@ msgstr "打开时获得焦点"
 msgid "For the windows an app id, title or tag matches (* stands for anything). A later rule overrides an earlier one."
 msgstr "适用于应用 ID、标题或标签匹配的窗口（* 代表任意内容）。后面的规则覆盖前面的规则。"
 
+msgid "Forget"
+msgstr "忘记"
+
 msgid "From {file}: a change here makes your config's own copy of these rules."
 msgstr "来自 {file}：在此更改会在你的配置中创建这些规则的副本。"
 
@@ -385,6 +394,9 @@ msgstr "修饰键"
 
 msgid "Monitor"
 msgstr "显示器"
+
+msgid "Monitor {output}"
+msgstr "显示器 {output}"
 
 msgid "Mouse and trackball"
 msgstr "鼠标和轨迹球"
@@ -548,6 +560,12 @@ msgstr "Pila 设置"
 msgid "Pila and the session"
 msgstr "Pila 和会话"
 
+msgid "Pila didn't forget it: {error}"
+msgstr "Pila 未能忘记它：{error}"
+
+msgid "Pila doesn't answer"
+msgstr "Pila 没有响应"
+
 msgid "Pila doesn't tell this app about the monitors"
 msgstr "Pila 没有向此应用提供显示器信息"
 
@@ -604,6 +622,9 @@ msgstr "刷新率"
 
 msgid "Refuse"
 msgstr "拒绝"
+
+msgid "Remembered screen shares"
+msgstr "已记住的屏幕共享"
 
 msgid "Remove"
 msgstr "移除"
@@ -760,6 +781,9 @@ msgstr "向右贴靠：先半屏，再四分之一"
 
 msgid "Snap up: maximize"
 msgstr "向上贴靠：最大化"
+
+msgid "Something this version doesn't know"
+msgstr "此版本无法识别的内容"
 
 msgid "Space"
 msgstr "空格"
@@ -944,6 +968,9 @@ msgstr "提高音量"
 msgid "What a program may do without asking, by its executable's full path."
 msgstr "程序无需询问即可执行的操作，按其可执行文件的完整路径指定。"
 
+msgid "What apps share again without asking, since Remember was on in the picker. Forget one and its app asks again."
+msgstr "因为在选择器中开启了“记住”，这些应用再次共享时不会询问。忘记其中一项后，其应用会重新询问。"
+
 msgid "What it applies to"
 msgstr "适用对象"
 
@@ -976,6 +1003,9 @@ msgstr "窗口规则"
 
 msgid "Window rules"
 msgstr "窗口规则"
+
+msgid "Window: {name}"
+msgstr "窗口：{name}"
 
 msgid "Windows"
 msgstr "窗口"
@@ -1015,6 +1045,9 @@ msgstr "{key}（轻按）"
 
 msgid "{page} › {group}"
 msgstr "{page} › {group}"
+
+msgid "{shared}, while the app runs"
+msgstr "{shared}，仅在应用运行期间"
 
 msgid "{why}\n\nFix it in a text editor, then try again."
 msgstr "{why}\n\n请在文本编辑器中修正，然后重试。"

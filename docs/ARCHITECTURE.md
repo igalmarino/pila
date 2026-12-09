@@ -2597,7 +2597,11 @@ Key flows and invariants:
   `bindings::same_keys` for spellings of the same keys) and writes the least it can
   (`bindings::Change`); taking keys, the window holds keyboard-shortcuts-inhibit, which Pila
   grants. The Rules page starts a rule from a window open now (`pila msg windows`' `app_id` and
-  `title`, `ipc::windows`). The search (`search.rs`, Ctrl+F) walks the pages' live widgets for each query, not the
+  `title`, `ipc::windows`) and lists the screen shares apps remembered (`ipc::screen_shares`,
+  asked each time the group is shown; `ipc::forget_screen_share`): Pila's state, not the file's.
+  The window opens at the size it was closed at (`window_size.rs`, in
+  `$XDG_STATE_HOME/pila-settings/window.json`, written on close), else `window_size::DEFAULT`,
+  either made to fit the smallest monitor (`Size::fit`). The search (`search.rs`, Ctrl+F) walks the pages' live widgets for each query, not the
   schema: the hand-built pages' rows (monitors, shortcuts, rules) are found too, by their titles
   as shown (so in the user's language), their group's and their own tooltip (a layout's "Variant"), case-folded and without accents; a
   query never holds a row a refill or a reload replaced, and a hit whose row went since is asked

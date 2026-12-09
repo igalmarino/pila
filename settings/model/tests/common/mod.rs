@@ -45,10 +45,27 @@ impl Drop for Headless {
 impl Headless {
     /// One named `name` (its directory's), with `outputs` and `config`.
     pub fn start(name: &str, outputs: &str, config: &str) -> Headless {
+        Headless::start_with(name, outputs, config, &[], &[])
+    }
+
+    /// `start`, with `files` (a path in its directory, their text) written
+    /// first and `env` set for it.
+    pub fn start_with(
+        name: &str,
+        outputs: &str,
+        config: &str,
+        files: &[(&str, &str)],
+        env: &[(&str, &str)],
+    ) -> Headless {
         let dir =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        for (file, text) in files {
+            let file = dir.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
         let path = dir.join("config.toml");
         std::fs::write(&path, config).unwrap();
         let log = std::fs::File::create(dir.join("pila.log")).unwrap();
@@ -71,6 +88,7 @@ impl Headless {
             .env("XDG_STATE_HOME", dir.join("state"))
             .env("LANG", "C.UTF-8")
             .env("RUST_LOG", "info")
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(log.try_clone().unwrap())
             .stderr(log)
@@ -102,5 +120,39 @@ impl Headless {
 
     pub fn log(&self) -> String {
         std::fs::read_to_string(self.dir.join("pila.log")).unwrap_or_default()
+    }
+}
+
+/// A session bus of its own (`dbus-daemon`), stopped when dropped: given
+/// one, a headless Pila serves the desktop portal on it.
+pub struct Bus {
+    daemon: Child,
+    pub address: String,
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+}
+
+impl Bus {
+    pub fn start() -> Bus {
+        use std::io::BufRead;
+        let mut daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("dbus-daemon (package dbus)");
+        let mut address = String::new();
+        std::io::BufReader::new(daemon.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        Bus {
+            daemon,
+            address: address.trim().to_string(),
+        }
     }
 }

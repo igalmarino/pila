@@ -44,8 +44,9 @@ turn off or turn back on; a new one's keys are taken as they're pressed, Pila's 
 the touchpad's swipes.
 .TP
 .B Rules
-window rules (a new one from the windows open), rules for desktop tools' surfaces, and which
-programs may capture the screen.
+window rules (a new one from the windows open), rules for desktop tools' surfaces, which
+programs may capture the screen, and the screen shares apps remembered through the portal, each to
+forget.
 .PP
 The search (its button above the pages, or Ctrl+F) lists the rows of every page whose title, group
 or tooltip holds each word typed, case and accents aside; picking one shows its page with the
@@ -84,6 +85,14 @@ on
 .B PILA_SOCKET
 Pila's IPC socket, as for
 .BR "pila msg" :
-the running Pila's config path, its windows (for a new window rule) and its reloads.
+the running Pila's config path, its windows (for a new window rule), the screen shares apps
+remembered and its reloads.
+.SH FILES
+.TP
+.I $XDG_STATE_HOME/pila-settings/window.json
+The window's size when last closed, and whether it was maximized
+.RI ( ~/.local/state
+without
+.BR XDG_STATE_HOME ).
 .SH SEE ALSO
 .BR pila (1)

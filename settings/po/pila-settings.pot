@@ -33,6 +33,10 @@ msgstr ""
 msgid "A number of fingers with something bound is Pila's; apps get the others."
 msgstr ""
 
+#: app/src/rules_page.rs
+msgid "A part of {output}: {width}×{height} at {x}, {y}"
+msgstr ""
+
 #: model/src/schema.rs
 msgid "Acceleration"
 msgstr ""
@@ -79,6 +83,10 @@ msgstr ""
 
 #: model/src/actions.rs model/src/schema.rs
 msgid "Always on top"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "An app"
 msgstr ""
 
 #: app/src/pages.rs
@@ -338,6 +346,10 @@ msgid "For the windows an app id, title or tag matches (* stands for anything). 
 msgstr ""
 
 #: app/src/rules_page.rs
+msgid "Forget"
+msgstr ""
+
+#: app/src/rules_page.rs
 msgid "From {file}: a change here makes your config's own copy of these rules."
 msgstr ""
 
@@ -511,6 +523,10 @@ msgstr ""
 
 #: model/src/schema.rs
 msgid "Monitor"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Monitor {output}"
 msgstr ""
 
 #: app/src/pages.rs
@@ -729,6 +745,14 @@ msgstr ""
 msgid "Pila and the session"
 msgstr ""
 
+#: app/src/rules_page.rs
+msgid "Pila didn't forget it: {error}"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Pila doesn't answer"
+msgstr ""
+
 #: app/src/displays_page.rs
 msgid "Pila doesn't tell this app about the monitors"
 msgstr ""
@@ -803,6 +827,10 @@ msgstr ""
 
 #: app/src/rules_page.rs
 msgid "Refuse"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Remembered screen shares"
 msgstr ""
 
 #: app/src/rules_page.rs
@@ -1011,6 +1039,10 @@ msgstr ""
 
 #: model/src/actions.rs
 msgid "Snap up: maximize"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Something this version doesn't know"
 msgstr ""
 
 #: app/src/shortcuts_page.rs
@@ -1258,6 +1290,10 @@ msgid "What a program may do without asking, by its executable's full path."
 msgstr ""
 
 #: app/src/rules_page.rs
+msgid "What apps share again without asking, since Remember was on in the picker. Forget one and its app asks again."
+msgstr ""
+
+#: app/src/rules_page.rs
 msgid "What it applies to"
 msgstr ""
 
@@ -1299,6 +1335,10 @@ msgstr ""
 
 #: app/src/rules_page.rs
 msgid "Window rules"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Window: {name}"
 msgstr ""
 
 #: app/src/pages.rs app/src/shortcuts_page.rs
@@ -1352,6 +1392,10 @@ msgstr ""
 #. Translators: where a row found by the search is: its page, then its group ("Keyboard and mouse › Typing").
 #: app/src/window.rs
 msgid "{page} › {group}"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "{shared}, while the app runs"
 msgstr ""
 
 #: app/src/main.rs

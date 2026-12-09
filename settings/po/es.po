@@ -26,6 +26,9 @@ msgstr "90"
 msgid "A number of fingers with something bound is Pila's; apps get the others."
 msgstr "Un número de dedos con algo asignado es de Pila; los demás llegan a las aplicaciones."
 
+msgid "A part of {output}: {width}×{height} at {x}, {y}"
+msgstr "Una parte de {output}: {width}×{height} en {x}, {y}"
+
 msgid "Acceleration"
 msgstr "Aceleración"
 
@@ -61,6 +64,9 @@ msgstr "Alt"
 
 msgid "Always on top"
 msgstr "Siempre encima"
+
+msgid "An app"
+msgstr "Una aplicación"
 
 msgid "An option at “The device's default” is left to libinput."
 msgstr "Una opción en «El valor del dispositivo» queda a cargo de libinput."
@@ -254,6 +260,9 @@ msgstr "Darle el foco al abrirse"
 msgid "For the windows an app id, title or tag matches (* stands for anything). A later rule overrides an earlier one."
 msgstr "Para las ventanas que coinciden con un ID de aplicación, un título o una etiqueta (* vale por cualquier texto). Una regla posterior se impone a una anterior."
 
+msgid "Forget"
+msgstr "Olvidar"
+
 msgid "From {file}: a change here makes your config's own copy of these rules."
 msgstr "De {file}: un cambio aquí crea en tu configuración una copia propia de estas reglas."
 
@@ -385,6 +394,9 @@ msgstr "Tecla modificadora"
 
 msgid "Monitor"
 msgstr "Monitor"
+
+msgid "Monitor {output}"
+msgstr "Monitor {output}"
 
 msgid "Mouse and trackball"
 msgstr "Mouse y trackball"
@@ -548,6 +560,12 @@ msgstr "Configuración de Pila"
 msgid "Pila and the session"
 msgstr "Pila y la sesión"
 
+msgid "Pila didn't forget it: {error}"
+msgstr "Pila no la olvidó: {error}"
+
+msgid "Pila doesn't answer"
+msgstr "Pila no responde"
+
 msgid "Pila doesn't tell this app about the monitors"
 msgstr "Pila no le informa a esta aplicación sobre los monitores"
 
@@ -604,6 +622,9 @@ msgstr "Frecuencia de actualización"
 
 msgid "Refuse"
 msgstr "Rechazar"
+
+msgid "Remembered screen shares"
+msgstr "Pantallas compartidas recordadas"
 
 msgid "Remove"
 msgstr "Quitar"
@@ -760,6 +781,9 @@ msgstr "Ajustar a la derecha: mitades, luego cuartos"
 
 msgid "Snap up: maximize"
 msgstr "Ajustar arriba: maximizar"
+
+msgid "Something this version doesn't know"
+msgstr "Algo que esta versión no conoce"
 
 msgid "Space"
 msgstr "Espacio"
@@ -944,6 +968,9 @@ msgstr "Subir el volumen"
 msgid "What a program may do without asking, by its executable's full path."
 msgstr "Lo que un programa puede hacer sin preguntar, según la ruta completa de su ejecutable."
 
+msgid "What apps share again without asking, since Remember was on in the picker. Forget one and its app asks again."
+msgstr "Lo que las aplicaciones vuelven a compartir sin preguntar, porque Recordar estaba activado en el selector. Olvida una y su aplicación volverá a preguntar."
+
 msgid "What it applies to"
 msgstr "A qué se aplica"
 
@@ -976,6 +1003,9 @@ msgstr "Regla de ventanas"
 
 msgid "Window rules"
 msgstr "Reglas de ventanas"
+
+msgid "Window: {name}"
+msgstr "Ventana: {name}"
 
 msgid "Windows"
 msgstr "Ventanas"
@@ -1015,6 +1045,9 @@ msgstr "{key} (pulsar y soltar)"
 
 msgid "{page} › {group}"
 msgstr "{page} › {group}"
+
+msgid "{shared}, while the app runs"
+msgstr "{shared}, mientras la aplicación siga abierta"
 
 msgid "{why}\n\nFix it in a text editor, then try again."
 msgstr "{why}\n\nCorrígelo en un editor de texto y vuelve a intentarlo."

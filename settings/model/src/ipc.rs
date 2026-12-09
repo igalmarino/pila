@@ -104,6 +104,104 @@ pub struct Window {
     pub title: String,
 }
 
+/// The screen shares apps have remembered through the portal (Remember in
+/// Pila's picker), by app.
+pub fn screen_shares() -> io::Result<Vec<ScreenShare>> {
+    screen_shares_at(&socket_path().ok_or_else(not_in_pila)?)
+}
+
+/// The screen shares remembered in the Pila at `socket`.
+pub fn screen_shares_at(socket: &Path) -> io::Result<Vec<ScreenShare>> {
+    let answer = request_at(socket, &json!({ "request": "screen-shares" }))?;
+    let text = |value: &Value, name: &str| value[name].as_str().unwrap_or_default().to_string();
+    let number = |value: &Value, name: &str| {
+        value[name]
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .unwrap_or_default()
+    };
+    Ok(answer["screen_shares"]
+        .as_array()
+        .map(|shares| {
+            shares
+                .iter()
+                .map(|share| {
+                    let shared = &share["shares"];
+                    ScreenShare {
+                        id: text(share, "id"),
+                        app: text(share, "app"),
+                        app_id: text(share, "app_id"),
+                        shared: match shared["kind"].as_str() {
+                            Some("output") => Shared::Output {
+                                output: text(shared, "output"),
+                            },
+                            Some("region") => Shared::Region {
+                                output: text(shared, "output"),
+                                x: number(shared, "x"),
+                                y: number(shared, "y"),
+                                width: number(shared, "width"),
+                                height: number(shared, "height"),
+                            },
+                            Some("window") => Shared::Window {
+                                app_id: text(shared, "app_id"),
+                                title: text(shared, "title"),
+                            },
+                            _ => Shared::Other,
+                        },
+                        persistent: share["persistent"].as_bool().unwrap_or(true),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Forget the screen share remembered as `id`: its app is asked again.
+pub fn forget_screen_share(id: &str) -> io::Result<()> {
+    forget_screen_share_at(&socket_path().ok_or_else(not_in_pila)?, id)
+}
+
+/// Forget screen share `id` in the Pila at `socket`.
+pub fn forget_screen_share_at(socket: &Path, id: &str) -> io::Result<()> {
+    request_at(
+        socket,
+        &json!({ "request": "forget-screen-share", "id": id }),
+    )
+    .map(drop)
+}
+
+/// A screen share an app remembered, as `screen-shares` lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenShare {
+    /// What forgets it (a secret between Pila and the portal: not shown).
+    pub id: String,
+    /// The app, as the picker named it.
+    pub app: String,
+    pub app_id: String,
+    pub shared: Shared,
+    /// Kept until forgotten, or only while the app runs.
+    pub persistent: bool,
+}
+
+/// What a remembered share shares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shared {
+    /// A monitor, by name.
+    Output { output: String },
+    /// A part of a monitor, local to it, in logical pixels.
+    Region {
+        output: String,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
+    /// A window, by its app id and title.
+    Window { app_id: String, title: String },
+    /// A kind this app doesn't know yet.
+    Other,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

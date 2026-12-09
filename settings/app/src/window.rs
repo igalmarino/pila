@@ -1,10 +1,11 @@
 //! The window: the pages in a sidebar, with a search of their rows, and a
 //! banner for what Pila says of the last save.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use adw::prelude::*;
 use gtk::glib;
+use pila_settings_model::window_size::{self, Size};
 
 use crate::{
     i18n::{tr, tr_with},
@@ -17,7 +18,7 @@ use crate::{
 pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::new(app);
     window.set_title(Some(&tr("Pila Settings")));
-    window.set_default_size(920, 720);
+    keep_size(&window, window_size::path());
     let split = contents(store);
     window.set_content(Some(&split));
     let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -28,6 +29,50 @@ pub fn build(app: &adw::Application, store: Rc<Store>) -> adw::ApplicationWindow
     breakpoint.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(breakpoint);
     window
+}
+
+/// Open `window` at the size it had when last closed (kept in `file`), else
+/// at `window_size::DEFAULT`, made to fit the monitors; keep its size in
+/// `file` as it closes.
+pub fn keep_size(window: &impl IsA<gtk::Window>, file: Option<PathBuf>) {
+    let window = window.as_ref();
+    let kept = file.as_deref().and_then(window_size::read);
+    let size = kept.unwrap_or(window_size::DEFAULT).fit(&monitors(window));
+    window.set_default_size(size.width, size.height);
+    if size.maximized {
+        window.maximize();
+    }
+    let Some(file) = file else {
+        return;
+    };
+    window.connect_close_request(move |window| {
+        // The size it goes back to when maximized: GTK keeps it there.
+        let (width, height) = window.default_size();
+        let size = Size {
+            width,
+            height,
+            maximized: window.is_maximized(),
+        };
+        if let Err(err) = window_size::write(&file, size) {
+            eprintln!(
+                "pila-settings: can't keep the window's size in {}: {err}",
+                file.display()
+            );
+        }
+        glib::Propagation::Proceed
+    });
+}
+
+/// The logical sizes of the monitors `window`'s display has.
+fn monitors(window: &gtk::Window) -> Vec<(i32, i32)> {
+    let monitors = WidgetExt::display(window).monitors();
+    (0..monitors.n_items())
+        .filter_map(|i| monitors.item(i).and_downcast::<gtk::gdk::Monitor>())
+        .map(|m| {
+            let geometry = m.geometry();
+            (geometry.width(), geometry.height())
+        })
+        .collect()
 }
 
 /// What the window shows: the pages, the sidebar with its search, and the

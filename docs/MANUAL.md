@@ -792,8 +792,12 @@ says so; changing it writes your config file's own value, which wins.
   its action, or the command it runs; remove one, turn a default back on, or add one. A default
   removed is written as `"none"`. The touchpad's swipes are at the end.
 - **Rules:** [window rules](#window-and-layer-rules) (a new one starts from the app id of an open
-  window), rules for bars, launchers and notifications, and which programs may capture the screen
-  (`[permissions]`, `[[permission]]`).
+  window), rules for bars, launchers and notifications, which programs may capture the screen
+  (`[permissions]`, `[[permission]]`), and the [screen shares apps remembered](#screenshots-and-screen-sharing),
+  each with a button that forgets it (those are Pila's, not the config's).
+
+The window opens at the size it had when you last closed it (maximized, if it was), made smaller
+if your monitors are now; the size is kept in `~/.local/state/pila-settings/window.json`.
 
 To find a setting without knowing its page, search (the button above the pages, or Ctrl+F): it
 lists the rows of every page whose title, group or tooltip holds each word you type, case and
@@ -1103,7 +1107,8 @@ picker reopens with **Remember** enabled; turning it off forgets the saved grant
 never start while the screen is locked. An app shares at most 4 things at a time (16 for all apps
 together); a share past that fails, until one of its others ends. Persistent grants are saved in
 `~/.local/state/pila/screen-shares.json`, while per-run grants stay in memory. List saved grants
-with `pila msg screen-shares`, and revoke them with `pila msg forget-screen-share <id>` (or `all`).
+with `pila msg screen-shares`, and revoke them with `pila msg forget-screen-share <id>` (or `all`),
+or on the Rules page of [the settings app](#the-settings-app).
 
 **Direct screen capture permissions:** Unsandboxed Wayland tools such as `grim`, `wf-recorder`, and
 screen lockers that blur a screenshot capture the screen directly via `wlr-screencopy` or

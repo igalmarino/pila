@@ -40,9 +40,12 @@ fn pila() -> PathBuf {
     built
 }
 
-/// The headless Pila the window shows on, stopped when dropped.
+/// The headless Pila the window shows on, stopped when dropped; with a
+/// session bus of its own, on which it serves the portal (and so reads the
+/// screen shares apps remembered: `SHARES`).
 struct Headless {
     child: Child,
+    bus: Child,
     dir: PathBuf,
     /// Its Wayland display's name, in `dir`.
     display: String,
@@ -50,18 +53,40 @@ struct Headless {
 
 impl Drop for Headless {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        for child in [&mut self.child, &mut self.bus] {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
+/// The screen shares apps remembered before Pila started.
+const SHARES: &str = r#"{"grants": {
+    "00aa": {"app_id": "org.example.Recorder", "app": "Recorder",
+             "shared": {"kind": "output", "output": "HEADLESS-1"}},
+    "00bb": {"app_id": "", "app": "Browser",
+             "shared": {"kind": "window", "app_id": "org.example.Editor", "title": "notes.txt"}}
+}}"#;
+
 impl Headless {
     fn start(outputs: &str) -> Headless {
+        use std::io::BufRead;
         let dir =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("pages-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("state/pila")).unwrap();
+        std::fs::write(dir.join("state/pila/screen-shares.json"), SHARES).unwrap();
+        let mut bus = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("dbus-daemon (package dbus)");
+        let mut address = String::new();
+        std::io::BufReader::new(bus.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
         let config = dir.join("pila.toml");
         std::fs::write(&config, "# Pila's own, not the pages'.\n").unwrap();
         let log = std::fs::File::create(dir.join("pila.log")).unwrap();
@@ -77,6 +102,7 @@ impl Headless {
             .env("XDG_STATE_HOME", dir.join("state"))
             .env("LANG", "C.UTF-8")
             .env("RUST_LOG", "info")
+            .env("DBUS_SESSION_BUS_ADDRESS", address.trim())
             .stdin(Stdio::null())
             .stdout(log.try_clone().unwrap())
             .stderr(log)
@@ -84,6 +110,7 @@ impl Headless {
             .expect("start pila");
         let mut pila = Headless {
             child,
+            bus,
             dir: dir.clone(),
             display: String::new(),
         };
@@ -754,6 +781,97 @@ fn rules_programs() {
     let grim: adw::ComboRow = row(&programs, "/usr/bin/grim");
     press(grim.upcast_ref(), "Remove");
     page.wait_file("no program", |d| lacks(d, &["permission"]));
+}
+
+/// A remembered share is found by the search before its page is shown.
+fn search_remembered_share() {
+    let shown = Shown::window("");
+    search(&shown, "browser");
+    results(&shown, |found| {
+        found
+            .iter()
+            .any(|(title, place)| title == "Browser" && place.contains("Remembered screen shares"))
+    });
+}
+
+/// The screen shares apps remembered, listed by app with what they share;
+/// one forgotten is gone from the list, and from Pila's.
+fn rules_screen_shares() {
+    let page = Shown::page("rules", "");
+    let root = page.root();
+    let shares = group(&root, "Remembered screen shares");
+    let browser: adw::ActionRow = row(&shares, "Browser");
+    assert_eq!(browser.subtitle().as_deref(), Some("Window: notes.txt"));
+    let recorder: adw::ActionRow = row(&shares, "Recorder");
+    assert_eq!(recorder.subtitle().as_deref(), Some("Monitor HEADLESS-1"));
+    press(recorder.upcast_ref(), "Forget");
+    until("the recorder's share gone", || {
+        all::<adw::ActionRow>(&shares)
+            .iter()
+            .all(|r| r.title() != "Recorder")
+    });
+    row::<adw::ActionRow>(&shares, "Browser");
+    let left: Vec<String> = pila_settings_model::ipc::screen_shares()
+        .unwrap()
+        .into_iter()
+        .map(|s| s.app)
+        .collect();
+    assert_eq!(left, ["Browser"]);
+    assert!(page.text().is_empty(), "the file changed: {}", page.text());
+}
+
+// The window's size.
+
+/// A window kept at `file`'s size, shown: once it's mapped.
+fn sized_window(file: &Path) -> adw::Window {
+    let window = adw::Window::new();
+    window::keep_size(&window, Some(file.to_path_buf()));
+    window.present();
+    until("the window mapped", || window.is_mapped());
+    window
+}
+
+/// The first time, the window opens at the size that fits the monitors;
+/// closed, its size is kept and it opens at it again, maximized if it was;
+/// a size kept on a larger monitor is made to fit these.
+fn window_size_kept() {
+    let dir =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("window-size-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("window.json");
+
+    let window = sized_window(&file);
+    assert_eq!(window.default_size(), (860, 620));
+    window.set_default_size(700, 500);
+    window.close();
+    iterate();
+    let window = sized_window(&file);
+    assert_eq!(window.default_size(), (700, 500));
+    assert!(!window.is_maximized());
+    window.maximize();
+    until("maximized", || window.is_maximized());
+    window.close();
+    iterate();
+    let window = sized_window(&file);
+    until("maximized again", || window.is_maximized());
+    assert_eq!(
+        window.default_size(),
+        (700, 500),
+        "the size it goes back to"
+    );
+    window.destroy();
+
+    // Kept on a larger monitor: made to fit the smaller of these
+    // (1280×800), a bar's room left.
+    std::fs::write(
+        &file,
+        r#"{"width": 2400, "height": 1300, "maximized": false}"#,
+    )
+    .unwrap();
+    let window = sized_window(&file);
+    assert_eq!(window.default_size(), (1280 - 64, 800 - 96));
+    window.destroy();
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // The displays page: two monitors, one known by make, model and serial,
@@ -1838,6 +1956,9 @@ const CASES: &[(&str, fn())] = &[
     ("rules_window_rules", rules_window_rules),
     ("rules_layer_rule", rules_layer_rule),
     ("rules_programs", rules_programs),
+    ("rules_screen_shares", rules_screen_shares),
+    ("search_remembered_share", search_remembered_share),
+    ("window_size_kept", window_size_kept),
     ("displays_kept", displays_kept),
     ("displays_gone_back", displays_gone_back),
     ("displays_unanswered", displays_unanswered),

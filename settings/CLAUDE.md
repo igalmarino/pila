@@ -8,7 +8,7 @@ its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Carg
 - `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
   page shows: kind, range, label, page), `document.rs` (the file as `toml_edit`, with what an
   `include` and the example set: `Config::get` says where a value comes from), `save.rs`,
-  `ipc.rs`, `xkb.rs`, `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs`
+  `ipc.rs`, `window_size.rs` (the window's first size and the one kept), `xkb.rs`, `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs`
   (wlr-output-management, as a client), `actions.rs`, `bindings.rs`.
 - `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
   application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
@@ -17,7 +17,8 @@ its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Carg
   with `search.rs` (the rows of the pages as shown, searched), `i18n.rs`.
 
 It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is
-`pila --check-config`, `pila msg` (the config's `path`, `windows`) and the
+`pila --check-config`, `pila msg` (the config's `path`, `windows`, `screen-shares` and
+`forget-screen-share`) and the
 protocols Pila serves, held by tests against Pila itself.
 
 ## Commands

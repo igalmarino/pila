@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Added:** Pila Settings lists the screen shares apps remembered (Remember in the share picker)
+  on its Rules page, each with a button that forgets it, so its app asks again.
+
+- **Fixed:** Pila Settings opened too large for a small screen (taller than 1920×1080 at scale
+  1.5); it now opens smaller, made to fit the monitors, and at the size it had when last closed
+  (maximized, if it was).
+
 ## 0.14.0 (2026-12-09)
 
 - **Added:** Pila Settings has a search (Ctrl+F, or the button above its pages): it lists the rows
