@@ -328,3 +328,19 @@ fn one_line(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pila's message on one line: its lines joined, the snippet of the
+    /// file (`|` lines) and blank lines left out.
+    #[test]
+    fn pilas_message_reads_on_one_line() {
+        let said =
+            "line 3: no such key\n\n  3 | gapz = 1\n    |   ^\n| also\n  did you mean gaps?  \n";
+        assert_eq!(one_line(said), "line 3: no such key did you mean gaps?");
+        assert_eq!(one_line(""), "");
+        assert_eq!(one_line("a|b"), "a|b", "a bar in a word stays");
+    }
+}

@@ -46,11 +46,15 @@ impl std::fmt::Display for SaveError {
 /// The `pila` to check configs with: `$PILA_BIN`, else the one installed
 /// beside this program, else the first on `PATH`.
 pub fn pila_command() -> PathBuf {
-    if let Some(bin) = std::env::var_os("PILA_BIN").filter(|b| !b.is_empty()) {
+    pila_from(std::env::var_os("PILA_BIN"), std::env::current_exe().ok())
+}
+
+/// `pila_command` for `PILA_BIN`'s value and this program's path.
+fn pila_from(bin: Option<OsString>, exe: Option<PathBuf>) -> PathBuf {
+    if let Some(bin) = bin.filter(|b| !b.is_empty()) {
         return PathBuf::from(bin);
     }
-    if let Some(beside) = std::env::current_exe()
-        .ok()
+    if let Some(beside) = exe
         .and_then(|exe| exe.parent().map(|dir| dir.join("pila")))
         .filter(|p| p.is_file())
     {
@@ -193,5 +197,174 @@ fn run_check(tmp: &Path, path: &Path, pila: &Path) -> Result<Checked, SaveError>
                 String::from_utf8_lossy(&out.stderr).trim()
             )),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// A directory of its own for a test.
+    fn dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("pila-settings-save-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The files in `dir` but `keep`: what a save left behind.
+    fn left_in(dir: &Path, keep: &[&str]) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !keep.contains(&n.as_str()))
+            .collect()
+    }
+
+    /// A `pila` that answers `--check-config --config FILE` with the shell
+    /// `body` (`$3` the file it checks).
+    fn fake_pila(dir: &Path, name: &str, body: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    /// What each answer of `pila --check-config` comes to. The fake pilas
+    /// run one after another, in one test: a script written while another
+    /// thread starts a process may be busy for it (ETXTBSY).
+    #[test]
+    fn what_pila_says_decides_the_save() {
+        let dir = dir("answers");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "old = true\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+
+        // Taken, with warnings naming the config, not the file checked.
+        let ok = fake_pila(
+            &bin,
+            "ok",
+            r#"echo "$3: OK"; echo "warning: $3 has an odd key"; echo "not a warning""#,
+        );
+        let checked = save(&path, "new = true\n", &ok).unwrap();
+        assert_eq!(
+            checked.warnings,
+            [format!("{} has an odd key", path.display())]
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new = true\n");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "its permissions kept");
+        assert!(left_in(&dir, &["config.toml", "bin"]).is_empty());
+
+        // Refused: why, the file untouched.
+        let refused = fake_pila(
+            &bin,
+            "refused",
+            r#"echo "$3: invalid"; echo "line 1: no such key"; echo "in $3"; exit 1"#,
+        );
+        match save(&path, "bad = true\n", &refused) {
+            Err(SaveError::Invalid(why)) => {
+                assert_eq!(why, format!("line 1: no such key\nin {}", path.display()))
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new = true\n");
+        assert!(left_in(&dir, &["config.toml", "bin"]).is_empty());
+
+        // Refused with no reasons: its first line.
+        let terse = fake_pila(&bin, "terse", r#"echo "$3: invalid"; exit 1"#);
+        match check(&path, "bad = true\n", &terse) {
+            Err(SaveError::Invalid(why)) => assert_eq!(why, format!("{}: invalid", path.display())),
+            other => panic!("{other:?}"),
+        }
+
+        // Crashed (not a refusal), or not there: Pila couldn't say.
+        let crashed = fake_pila(&bin, "crashed", r#"echo "oops" >&2; exit 3"#);
+        match save(&path, "x = 1\n", &crashed) {
+            Err(err @ SaveError::NoPila(..)) => {
+                let text = err.to_string();
+                assert!(text.contains("oops") && text.contains("crashed"), "{text}");
+            }
+            other => panic!("{other:?}"),
+        }
+        match save(&path, "x = 1\n", &bin.join("missing")) {
+            Err(SaveError::NoPila(pila, _)) => assert_eq!(pila, bin.join("missing")),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new = true\n");
+        assert!(left_in(&dir, &["config.toml", "bin"]).is_empty());
+
+        // A symlinked config: the file it points to is replaced, the link
+        // stays.
+        let real = dir.join("dotfiles");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("pila.toml"), "old = true\n").unwrap();
+        let link = dir.join("linked.toml");
+        std::os::unix::fs::symlink(real.join("pila.toml"), &link).unwrap();
+        save(&link, "linked = true\n", &ok).unwrap();
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            std::fs::read_to_string(real.join("pila.toml")).unwrap(),
+            "linked = true\n"
+        );
+        assert!(left_in(&real, &["pila.toml"]).is_empty());
+
+        // A config that is a directory, or under a file: an error, and
+        // nothing left.
+        let directory = dir.join("a-directory");
+        std::fs::create_dir_all(directory.join("inside")).unwrap();
+        assert!(matches!(
+            save(&directory, "x = 1\n", &ok),
+            Err(SaveError::Io(..))
+        ));
+        assert!(left_in(
+            &dir,
+            &[
+                "config.toml",
+                "bin",
+                "dotfiles",
+                "linked.toml",
+                "a-directory"
+            ]
+        )
+        .is_empty());
+        let under_a_file = path.join("config.toml");
+        assert!(matches!(
+            save(&under_a_file, "x = 1\n", &ok),
+            Err(SaveError::Io(..))
+        ));
+        // A new config, in a directory not made yet: made, 0644.
+        let new = dir.join("new/pila/config.toml");
+        save(&new, "x = 1\n", &ok).unwrap();
+        let mode = std::fs::metadata(&new).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o644);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_pila_to_run_is_pila_bin_then_the_one_beside_then_paths() {
+        let dir = dir("which");
+        std::fs::write(dir.join("pila"), "").unwrap();
+        let exe = Some(dir.join("pila-settings"));
+        assert_eq!(
+            pila_from(Some("/opt/pila".into()), exe.clone()),
+            PathBuf::from("/opt/pila")
+        );
+        assert_eq!(pila_from(Some("".into()), exe.clone()), dir.join("pila"));
+        assert_eq!(pila_from(None, exe), dir.join("pila"));
+        assert_eq!(
+            pila_from(None, Some(dir.join("elsewhere/pila-settings"))),
+            PathBuf::from("pila")
+        );
+        assert_eq!(pila_from(None, None), PathBuf::from("pila"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

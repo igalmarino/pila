@@ -514,6 +514,75 @@ mod tests {
         });
     }
 
+    /// A change made while a save is under way waits for it, then saves:
+    /// both are in the file, each told.
+    #[test]
+    fn a_change_made_while_saving_is_saved_after_it() {
+        use std::os::unix::fs::PermissionsExt;
+        with_loop(|context| {
+            let dir = dir("while-saving");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            // A pila slow to check: a save is under way a while.
+            let slow = dir.join("slow-pila");
+            std::fs::write(&slow, "#!/bin/sh\nsleep 1\necho \"$3: OK\"\n").unwrap();
+            std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // Past any process another test thread started as it was
+            // written (it would find the script busy).
+            std::thread::sleep(Duration::from_millis(100));
+            let store = Store::open(&path, slow).unwrap();
+            let told = statuses(&store);
+            store.set(&["gaps"], Value::from(2));
+            let started = Instant::now();
+            until(context, "the save under way", || {
+                started.elapsed() > SAVE_AFTER + Duration::from_millis(200)
+            });
+            assert!(told.borrow().is_empty(), "{told:?}");
+            store.set(&["workspaces"], Value::from(3));
+            until(context, "two saves", || told.borrow().len() == 2);
+            assert!(
+                told.borrow().iter().all(|s| matches!(s, Status::Saved(_))),
+                "{told:?}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "gaps = 2\nworkspaces = 3\n"
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    /// A file someone else leaves invalid isn't shown (what was stays),
+    /// until it's valid again.
+    #[test]
+    fn a_file_made_invalid_elsewhere_keeps_what_is_shown() {
+        with_loop(|context| {
+            let dir = dir("invalid-elsewhere");
+            let path = dir.join("config.toml");
+            std::fs::write(&path, "gaps = 1\n").unwrap();
+            let store = Store::open(&path, pila()).unwrap();
+            let reloaded = Rc::new(Cell::new(0));
+            let count = reloaded.clone();
+            store.connect_reloaded(move || count.set(count.get() + 1));
+            let replace = |text: &str| {
+                let tmp = dir.join("config.toml.tmp");
+                std::fs::write(&tmp, text).unwrap();
+                std::fs::rename(&tmp, &path).unwrap();
+            };
+            replace("gaps = [\n");
+            let started = Instant::now();
+            until(context, "a while", || {
+                started.elapsed() > Duration::from_millis(500)
+            });
+            assert_eq!(reloaded.get(), 0);
+            assert_eq!(store.get(&["gaps"]).0.and_then(|v| v.as_integer()), Some(1));
+            replace("gaps = 7\n");
+            until(context, "the valid file shown", || reloaded.get() == 1);
+            assert_eq!(store.get(&["gaps"]).0.and_then(|v| v.as_integer()), Some(7));
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
     #[test]
     fn a_change_back_to_the_file_writes_nothing() {
         with_loop(|context| {

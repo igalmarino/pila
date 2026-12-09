@@ -138,7 +138,23 @@ impl Shown {
         Shown::show("window", config, |store| window::contents(store).upcast())
     }
 
+    /// The whole window on `config`, its changes checked by `pila`.
+    fn window_with(config: &str, pila: &Path) -> Shown {
+        Shown::show_with("window", config, pila, |store| {
+            window::contents(store).upcast()
+        })
+    }
+
     fn show(name: &str, config: &str, content: impl FnOnce(Rc<Store>) -> gtk::Widget) -> Shown {
+        Shown::show_with(name, config, &pila(), content)
+    }
+
+    fn show_with(
+        name: &str,
+        config: &str,
+        pila: &Path,
+        content: impl FnOnce(Rc<Store>) -> gtk::Widget,
+    ) -> Shown {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "page-{}-{name}-{}",
             std::process::id(),
@@ -148,7 +164,7 @@ impl Shown {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
         std::fs::write(&path, config).unwrap();
-        let store: Rc<Store> = Store::open(&path, pila()).unwrap();
+        let store: Rc<Store> = Store::open(&path, pila.to_path_buf()).unwrap();
         let window = adw::Window::new();
         window.set_default_size(800, 900);
         window.set_content(Some(&content(store)));
@@ -1050,6 +1066,135 @@ fn search_nothing_found() {
     until("the pages' list again", || shows_pages(&shown));
 }
 
+// The window's banner: what Pila said of a save.
+
+/// A `pila` answering `--check-config --config FILE` with the shell `body`
+/// (`$3` the file), in a directory of its own (gone with the process's
+/// temporary files).
+fn fake_pila(name: &str, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("fake-pila-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pila");
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+/// The window's banner, once it shows.
+fn banner(root: &gtk::Widget) -> adw::Banner {
+    let banner = all::<adw::Banner>(root).into_iter().next().unwrap();
+    until("the banner shown", || banner.is_revealed());
+    banner
+}
+
+/// "Shake to find" turned, on the looks page the window opens on.
+fn shake(root: &gtk::Widget) -> adw::SwitchRow {
+    let row: adw::SwitchRow = row(root, "Shake to find");
+    row.set_active(!row.is_active());
+    iterate();
+    row
+}
+
+/// Pila refuses a change: the banner says why on one line (its snippet of
+/// the file left out), the file stays; Undo drops the change and shows the
+/// file again.
+fn window_refused_banner_undo() {
+    let refuses = fake_pila(
+        "refuses",
+        r#"echo "$3: invalid"; echo "  3 | shake-to-find = false"; echo "  |   ^"; echo "a reason"; echo "and another"; exit 1"#,
+    );
+    let shown = Shown::window_with("# Mine.\n", &refuses);
+    let root = shown.root();
+    let before = row::<adw::SwitchRow>(&root, "Shake to find").is_active();
+    shake(&root);
+    let banner = banner(&root);
+    assert_eq!(
+        banner.title(),
+        "Not saved: Pila refuses it. a reason and another"
+    );
+    assert_eq!(banner.button_label().as_deref(), Some("Undo"));
+    assert_eq!(shown.text(), "# Mine.\n");
+    banner.emit_by_name::<()>("button-clicked", &[]);
+    until("the banner gone", || !banner.is_revealed());
+    until("the switch as the file has it", || {
+        row::<adw::SwitchRow>(&root, "Shake to find").is_active() == before
+    });
+    assert_eq!(shown.text(), "# Mine.\n");
+}
+
+/// Pila takes a change with a warning: saved, and the banner says the
+/// warning, with nothing to undo.
+fn window_warning_banner() {
+    let warns = fake_pila(
+        "warns",
+        r#"echo "$3: OK"; echo "warning: an odd thing"; echo "warning: and another""#,
+    );
+    let shown = Shown::window_with("", &warns);
+    let root = shown.root();
+    let on = shake(&root).is_active();
+    shown.wait_file("shake-to-find written", |d| {
+        says(d, &["cursor", "shake-to-find"], &on.to_string())
+    });
+    let banner = banner(&root);
+    assert_eq!(
+        banner.title(),
+        "Saved; Pila warns: an odd thing and another"
+    );
+    assert_eq!(banner.button_label(), None);
+}
+
+/// No `pila` to check with: nothing is written, and the banner says so.
+fn window_failed_banner() {
+    let missing = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-such-dir/pila");
+    let shown = Shown::window_with("# Mine.\n", &missing);
+    let root = shown.root();
+    shake(&root);
+    let banner = banner(&root);
+    let title = banner.title().to_string();
+    assert!(
+        title.starts_with(&format!("Not saved: can't run {}", missing.display())),
+        "{title}"
+    );
+    assert_eq!(banner.button_label().as_deref(), Some("Undo"));
+    assert_eq!(shown.text(), "# Mine.\n");
+}
+
+/// Ctrl+F opens the search from anywhere in the window.
+fn search_by_ctrl_f() {
+    let shown = Shown::window("");
+    let split = split(&shown);
+    let bar = all::<gtk::SearchBar>(shown.root().upcast_ref())
+        .into_iter()
+        .next()
+        .unwrap();
+    assert!(!bar.is_search_mode());
+    let controllers = split.observe_controllers();
+    let shortcuts = (0..controllers.n_items())
+        .find_map(|i| {
+            controllers
+                .item(i)
+                .and_downcast::<gtk::ShortcutController>()
+        })
+        .expect("the window's shortcuts");
+    let ctrl_f = shortcuts
+        .item(0)
+        .and_downcast::<gtk::Shortcut>()
+        .expect("Ctrl+F");
+    assert_eq!(
+        ctrl_f.trigger().map(|t| t.to_str().to_string()).as_deref(),
+        Some("<Control>f")
+    );
+    ctrl_f
+        .action()
+        .unwrap()
+        .activate(gtk::ShortcutActionFlags::empty(), &split, None);
+    iterate();
+    assert!(bar.is_search_mode());
+}
+
 // The shortcuts page.
 
 /// The keycaps shown under `widget`.
@@ -1330,6 +1475,10 @@ fn shortcuts_swipes() {
 }
 
 const CASES: &[(&str, fn())] = &[
+    ("window_refused_banner_undo", window_refused_banner_undo),
+    ("window_warning_banner", window_warning_banner),
+    ("window_failed_banner", window_failed_banner),
+    ("search_by_ctrl_f", search_by_ctrl_f),
     ("shortcuts_change_keys", shortcuts_change_keys),
     ("shortcuts_add_command", shortcuts_add_command),
     ("shortcuts_repeat_while_held", shortcuts_repeat_while_held),
