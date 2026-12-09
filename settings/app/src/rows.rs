@@ -145,11 +145,10 @@ fn subtitle(source: &Source) -> String {
                 .map(|f| f.to_string_lossy().into_owned())
                 .unwrap_or_default();
             // The subtitle is markup.
-            glib::markup_escape_text(&tr_with(
+            tr_with(
                 "Set in {file}; a change here overrides it",
-                &[("file", &file)],
-            ))
-            .to_string()
+                &[("file", &glib::markup_escape_text(&file))],
+            )
         }
         _ => String::new(),
     }
