@@ -7,7 +7,7 @@ members = ["model", "app"]
 resolver = "2"
 
 [workspace.package]
-version = "0.14.0"
+version = "0.15.0"
 edition = "2021"
 # gtk4-rs 0.11's, for the app (Pila itself builds with 1.89).
 rust-version = "1.92"

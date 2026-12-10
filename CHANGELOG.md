@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 (2026-12-09)
+
 - **Fixed:** with `other-gpus` on, a monitor on a second device that renders with the main GPU (a
   DisplayLink dock, a display-only device) stayed set up after the device was unplugged, and
   turning `other-gpus` off again didn't take it away.
