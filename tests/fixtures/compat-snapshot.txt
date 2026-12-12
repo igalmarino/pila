@@ -210,6 +210,16 @@ ipc colors icon_inactive
 ipc colors snap_preview
 ipc config error
 ipc config warnings
+ipc layer exclusive_zone
+ipc layer focused
+ipc layer height
+ipc layer keyboard_interactivity
+ipc layer layer
+ipc layer namespace
+ipc layer output
+ipc layer width
+ipc layer x
+ipc layer y
 ipc layout active
 ipc layout index
 ipc layout name

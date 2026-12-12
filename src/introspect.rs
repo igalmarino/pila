@@ -11,7 +11,7 @@ use smithay::{
     wayland::{
         input_method::{InputMethodKeyboardGrab, InputMethodSeat},
         seat::WaylandFocus,
-        shell::wlr_layer::{ExclusiveZone, KeyboardInteractivity, Layer},
+        shell::wlr_layer::{ExclusiveZone, KeyboardInteractivity},
         text_input::TextInputSeat,
     },
 };
@@ -21,15 +21,6 @@ use crate::{backend::Backend, decoration, fill::fill_state, foreign_toplevel, ru
 /// A rectangle as the state dump has it.
 pub(crate) fn rect(r: Rectangle<i32, Logical>) -> Value {
     json!({ "x": r.loc.x, "y": r.loc.y, "w": r.size.w, "h": r.size.h })
-}
-
-fn layer_name(layer: Layer) -> &'static str {
-    match layer {
-        Layer::Background => "background",
-        Layer::Bottom => "bottom",
-        Layer::Top => "top",
-        Layer::Overlay => "overlay",
-    }
 }
 
 impl Pila {
@@ -246,7 +237,7 @@ impl Pila {
                 layers.push(json!({
                     "namespace": layer.namespace(),
                     "output": output.name(),
-                    "layer": layer_name(layer.layer()),
+                    "layer": crate::layers::layer_name(layer.layer()),
                     "geometry": geometry,
                     "exclusive_zone": match cached.exclusive_zone {
                         ExclusiveZone::Exclusive(n) => n as i64,

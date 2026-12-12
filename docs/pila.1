@@ -160,13 +160,15 @@ Print usage summary and exit.
 .B pila msg
 communicates with a running Pila instance:
 .TP
-.BR "pila msg " [ \-\-json ] " windows" | outputs | workspaces | keyboard | colors | switch | focused | version | config
-Query windows, enabled monitors, workspaces, keyboard layouts,
+.BR "pila msg " [ \-\-json ] " windows" | layers | outputs | workspaces | keyboard | colors | switch | focused | version | config
+Query windows, the layer surfaces shown (bars, launchers, notifications, by the namespace
+.B [[layer\-rule]]
+matches), enabled monitors, workspaces, keyboard layouts,
 .B [colors]
 values, active window-switcher state, the focused window, Pila's version, or the config file
 Pila reads, whether it is in use (and why not), and its warnings.
 .TP
-.BR "pila msg " [ \-\-json ] " subscribe " [ windows | workspaces | outputs | keyboard | colors | switch | captures | config ...]
+.BR "pila msg " [ \-\-json ] " subscribe " [ windows | workspaces | outputs | keyboard | colors | switch | captures | config | layers ...]
 Stream full state snapshots whenever any subscribed category changes, until Pila exits.
 .TP
 .BI "pila msg action " action

@@ -1429,7 +1429,9 @@ it to the app, and not every app sets one: `pila msg windows` shows it empty) is
 `app-id = ""`, which matches only such windows. Rules re-evaluate whenever a window's title or app ID changes
 (such as a browser switching tabs) and when the config is reloaded, except for open-time properties (`open-*`, `size`, `position`,
 `always-on-top`, `all-workspaces`). A `[[layer-rule]]` matches bars, launchers, and notifications
-by `namespace` and controls `animations`, `blur`, and `block-out-from`.
+by `namespace` and controls `animations`, `blur`, and `block-out-from`. `pila msg layers` lists the
+namespaces of the layer surfaces shown now: open the panel or launcher you want a rule for, then
+run it.
 
 `block-out-from = "capture"` keeps a window (its menus too) or a layer surface out of every
 capture: screen shares, recordings, screenshots, the color picker and the share picker's previews
@@ -1485,6 +1487,7 @@ for all rule fields.
 
 ```bash
 pila msg windows                          # list all windows with ID, app ID, title, and workspace
+pila msg layers                           # list bars, launchers, notifications by namespace
 pila msg --json outputs | jq              # inspect monitors as JSON
 pila msg action workspace 2               # run any [bindings] action
 pila msg focus <id>                       # focus a window by ID

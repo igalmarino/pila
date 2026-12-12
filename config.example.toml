@@ -501,8 +501,8 @@ tray = true
 # `app-id = ""` matches only windows that set no app-id (some toolkits' apps).
 # Matching rules apply in order, with later rules overriding earlier fields.
 #
-# Find IDs with `pila msg windows` or `RUST_LOG=pila=debug` (logs "mapping
-# window" and "new layer surface"). Rules re-evaluate on reload and when a
+# Find IDs with `pila msg windows`, namespaces with `pila msg layers`, or
+# with `RUST_LOG=pila=debug` (logs "mapping window" and "new layer surface"). Rules re-evaluate on reload and when a
 # window's title or app-id changes, except open-time properties (open-*, size,
 # position, always-on-top, all-workspaces).
 #

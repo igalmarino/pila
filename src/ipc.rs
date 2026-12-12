@@ -9,10 +9,11 @@
 //! when asked for.
 //!
 //! A client may `subscribe` to events: whole snapshots of the windows,
-//! workspaces, outputs, keyboard layouts, colors, the window switch, captures
-//! or whether the config file is in use, sent first as they are and then
-//! whenever one changes (`Pila::send_ipc_events`, from `after_frames`, where
-//! the taskbars hear about windows too; the layouts every loop iteration,
+//! workspaces, outputs, keyboard layouts, colors, the window switch, captures,
+//! whether the config file is in use, or the layer surfaces, sent first as
+//! they are and then whenever one changes (`Pila::send_ipc_events`, from
+//! `after_frames`, where the taskbars hear about windows too, and the layer
+//! surfaces are as drawn; the layouts every loop iteration,
 //! `send_keyboard_events`; the switch in the iteration it changed,
 //! `send_switch_events`; the colors when the config is applied,
 //! `send_colors_event`; the config when it's read again, `send_config_event`).
@@ -36,9 +37,10 @@ use std::{
 
 use serde_json::{json, Value};
 use smithay::{
-    desktop::Window,
+    desktop::{layer_map_for_output, Window},
     reexports::calloop::{generic::Generic, Interest, Mode, PostAction},
     utils::{IsAlive, SERIAL_COUNTER},
+    wayland::shell::wlr_layer::{ExclusiveZone, KeyboardInteractivity, Layer},
 };
 use tracing::{debug, info, warn};
 
@@ -443,7 +445,7 @@ pub enum Request {
     /// What an event of this kind tells, asked once: the windows, outputs,
     /// workspaces, keyboard layouts, `[colors]` (for clients that look like
     /// Pila), the Mod+Tab in progress, what's capturing the screen (with the
-    /// last capture), whether the config file is in use.
+    /// last capture), whether the config file is in use, the layer surfaces.
     State(Kind),
     /// Events of these kinds, from now on.
     Subscribe(Vec<Kind>),
@@ -609,10 +611,11 @@ pub enum Kind {
     Switch,
     Captures,
     Config,
+    Layers,
 }
 
 impl Kind {
-    const ALL: [Kind; 8] = [
+    const ALL: [Kind; 9] = [
         Kind::Windows,
         Kind::Workspaces,
         Kind::Outputs,
@@ -621,9 +624,10 @@ impl Kind {
         Kind::Switch,
         Kind::Captures,
         Kind::Config,
+        Kind::Layers,
     ];
     /// Built after frames are drawn; the rest every loop iteration.
-    const AFTER_FRAMES: [Kind; 3] = [Kind::Windows, Kind::Workspaces, Kind::Outputs];
+    const AFTER_FRAMES: [Kind; 4] = [Kind::Windows, Kind::Workspaces, Kind::Outputs, Kind::Layers];
 
     fn name(self) -> &'static str {
         match self {
@@ -635,6 +639,7 @@ impl Kind {
             Kind::Switch => "switch",
             Kind::Captures => "captures",
             Kind::Config => "config",
+            Kind::Layers => "layers",
         }
     }
 
@@ -886,6 +891,7 @@ impl Pila {
             Kind::Switch => self.ipc_switch(),
             Kind::Captures => Value::Array(self.ipc_captures()),
             Kind::Config => self.ipc_config(),
+            Kind::Layers => Value::Array(self.ipc_layers()),
         };
         let mut body = serde_json::Map::new();
         body.insert(kind.field().into(), value);
@@ -972,6 +978,53 @@ impl Pila {
             "not_responding": crate::not_responding::is_not_responding(window),
             "x11": window.x11_surface().is_some(),
         }))
+    }
+
+    /// The layer surfaces shown (with a buffer), monitor by monitor, front to
+    /// back: Overlay, Top, Bottom, Background, each in the order they came.
+    fn ipc_layers(&self) -> Vec<Value> {
+        let focus = self.keyboard_focus();
+        let mut layers = Vec::new();
+        for output in self.space.outputs() {
+            let map = layer_map_for_output(output);
+            let origin = self.space.output_geometry(output).unwrap_or_default().loc;
+            let mut shown: Vec<_> = map
+                .layers()
+                .filter(|layer| crate::state::has_buffer(layer.wl_surface()))
+                .filter_map(|layer| Some((layer, map.layer_geometry(layer)?)))
+                .collect();
+            let front = |layer: Layer| match layer {
+                Layer::Overlay => 0,
+                Layer::Top => 1,
+                Layer::Bottom => 2,
+                Layer::Background => 3,
+            };
+            shown.sort_by_key(|(layer, _)| front(layer.layer()));
+            for (layer, geo) in shown {
+                let cached = layer.cached_state();
+                layers.push(json!({
+                    "namespace": layer.namespace(),
+                    "layer": crate::layers::layer_name(layer.layer()),
+                    "output": output.name(),
+                    "x": origin.x + geo.loc.x,
+                    "y": origin.y + geo.loc.y,
+                    "width": geo.size.w,
+                    "height": geo.size.h,
+                    "exclusive_zone": match cached.exclusive_zone {
+                        ExclusiveZone::Exclusive(n) => i64::from(n),
+                        ExclusiveZone::Neutral => 0,
+                        ExclusiveZone::DontCare => -1,
+                    },
+                    "keyboard_interactivity": match cached.keyboard_interactivity {
+                        KeyboardInteractivity::None => "none",
+                        KeyboardInteractivity::Exclusive => "exclusive",
+                        KeyboardInteractivity::OnDemand => "on-demand",
+                    },
+                    "focused": focus.as_ref() == Some(layer.wl_surface()),
+                }));
+            }
+        }
+        layers
     }
 
     fn ipc_outputs(&self) -> Vec<Value> {

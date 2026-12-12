@@ -223,6 +223,18 @@ const OUTPUT: &[&str] = &[
     "power",
 ];
 const WORKSPACE: &[&str] = &["index", "active", "windows"];
+const LAYER: &[&str] = &[
+    "namespace",
+    "layer",
+    "output",
+    "x",
+    "y",
+    "width",
+    "height",
+    "exclusive_zone",
+    "keyboard_interactivity",
+    "focused",
+];
 const LAYOUT: &[&str] = &["index", "name", "active"];
 /// A window switch in progress (null when there's none).
 const SWITCH: &[&str] = &["windows", "selected", "output"];
@@ -304,6 +316,13 @@ fn ipc_answers_and_events_keep_their_fields() {
     pila.wait_focus("a");
     client.window("b").create();
     pila.wait_focus("b");
+    let (bar, _) = client.layer_surface(
+        "bar",
+        &common::protocols::LayerSpec::default(),
+        [255, 0, 0, 255],
+    );
+    client.wait_surface_configured(bar);
+    pila.settle();
     let mut ipc = Ipc::connect(&pila);
     let ask = |ipc: &mut Ipc, request: &str| ipc.ask(serde_json::json!({ "request": request }));
 
@@ -328,6 +347,7 @@ fn ipc_answers_and_events_keep_their_fields() {
     );
     has_fields("the colors", &ask(&mut ipc, "colors")["colors"], COLORS);
     has_fields("the config", &ask(&mut ipc, "config")["config"], CONFIG);
+    all_have("a layer surface", &ask(&mut ipc, "layers")["layers"], LAYER);
     // Its objects' fields need the portal: `portal::a_share_remembered_is_shared_again_without_asking`.
     assert!(ask(&mut ipc, "screen-shares")["screen_shares"].is_array());
     // Its objects' fields need a prompt answered:
@@ -356,6 +376,7 @@ fn ipc_answers_and_events_keep_their_fields() {
         "switch",
         "captures",
         "config",
+        "layers",
     ];
     ipc.ask(serde_json::json!({ "request": "subscribe", "events": kinds }));
     let mut seen = BTreeSet::new();
@@ -371,6 +392,7 @@ fn ipc_answers_and_events_keep_their_fields() {
             "keyboard" => all_have("a keyboard event", &event["layouts"], LAYOUT),
             "colors" => has_fields("a colors event", &event["colors"], COLORS),
             "config" => has_fields("a config event", &event["config"], CONFIG),
+            "layers" => all_have("a layers event", &event["layers"], LAYER),
             "captures" => {
                 assert!(event["captures"].is_array(), "{event}");
                 assert!(event.get("last").is_some(), "{event}");
@@ -437,8 +459,9 @@ fn relied_on() -> BTreeSet<String> {
     }
     let mut out = BTreeSet::new();
     walk("", &every_key(), &mut out);
-    let lists: [(&str, &[&str]); 7] = [
+    let lists: [(&str, &[&str]); 8] = [
         ("window", WINDOW),
+        ("layer", LAYER),
         ("output", OUTPUT),
         ("workspace", WORKSPACE),
         ("layout", LAYOUT),
