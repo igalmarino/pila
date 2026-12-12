@@ -785,3 +785,110 @@ fn a_top_layer_shown_on_demand_leaves_the_keyboard_to_an_overlay_one() {
         |s| s["keyboard_focus"] == "layer:launcher",
     );
 }
+
+/// `opacity` in a layer rule blends the surface (its popups too) with
+/// what's behind it, and a reload changes it on the screen; a surface
+/// the rule doesn't match stays as drawn.
+#[test]
+fn a_layer_rule_opacity_blends_the_surface_with_whats_behind() {
+    let mut pila =
+        TestPila::with_config("[[layer-rule]]\nnamespace = \"glass-*\"\nopacity = 0.5\n");
+    let client = pila.client();
+    let spec = |anchor| LayerSpec {
+        layer: Layer::Top,
+        anchor,
+        size: (200, 100),
+        ..LayerSpec::default()
+    };
+    let (glass, _) = client.layer_surface("glass-panel", &spec(Anchor::Left), RED);
+    client.wait_surface_configured(glass);
+    let (solid, _) = client.layer_surface("panel", &spec(Anchor::Right), RED);
+    client.wait_surface_configured(solid);
+    // A popup of the glass panel, at its right, over the background too.
+    let (popup, _) = client.popup(
+        "glass-popup",
+        Err(glass),
+        &Placement {
+            size: (100, 50),
+            anchor_rect: (200, 0, 1, 1),
+            ..Placement::default()
+        },
+        false,
+        RED,
+    );
+    client.wait_surface_configured(popup);
+    // Below the windows, whose popups are drawn apart, above them.
+    let (low, _) = client.layer_surface(
+        "glass-dock",
+        &LayerSpec {
+            layer: Layer::Bottom,
+            ..spec(Anchor::Bottom)
+        },
+        RED,
+    );
+    client.wait_surface_configured(low);
+    let (low_popup, _) = client.popup(
+        "glass-dock-popup",
+        Err(low),
+        &Placement {
+            size: (100, 50),
+            anchor_rect: (200, 0, 1, 1),
+            ..Placement::default()
+        },
+        false,
+        RED,
+    );
+    client.wait_surface_configured(low_popup);
+    let state = pila.settle();
+    let left = layer_in(&state, "glass-panel").unwrap()["geometry"].clone();
+    let right = layer_in(&state, "panel").unwrap()["geometry"].clone();
+    let middle = |g: &Value| {
+        (
+            g["x"].as_f64().unwrap() + 100.0,
+            g["y"].as_f64().unwrap() + 50.0,
+        )
+    };
+    // The background, where nothing is.
+    let background = pila.pixel(640.0, 100.0);
+    let half_red = [
+        (255 + background[0] as i32) / 2,
+        background[1] as i32 / 2,
+        background[2] as i32 / 2,
+    ];
+    let about =
+        |px: [u8; 4], expected: [i32; 3]| (0..3).all(|c| (px[c] as i32 - expected[c]).abs() <= 3);
+    let (x, y) = middle(&left);
+    let px = pila.pixel(x, y);
+    assert!(about(px, half_red), "{px:?} is not about {half_red:?}");
+    let px = pila.pixel(x + 150.0, y - 25.0);
+    assert!(
+        about(px, half_red),
+        "the popup: {px:?} is not about {half_red:?}"
+    );
+    let dock = layer_in(&state, "glass-dock").unwrap()["geometry"].clone();
+    let (x, y) = middle(&dock);
+    let px = pila.pixel(x, y);
+    assert!(
+        about(px, half_red),
+        "the dock: {px:?} is not about {half_red:?}"
+    );
+    let px = pila.pixel(x + 150.0, y - 25.0);
+    assert!(
+        about(px, half_red),
+        "the dock's popup: {px:?} is not about {half_red:?}"
+    );
+    let (x, y) = middle(&right);
+    let px = pila.pixel(x, y);
+    assert!(about(px, [255, 0, 0]), "{px:?} isn't red");
+
+    pila.write_config("[[layer-rule]]\nnamespace = \"glass-*\"\nopacity = 1.0\n");
+    let (x, y) = middle(&left);
+    let started = std::time::Instant::now();
+    while !about(pila.pixel(x, y), [255, 0, 0]) {
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "the glass panel stays see-through"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}

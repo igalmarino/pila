@@ -1538,9 +1538,12 @@ Key flows and invariants:
   `popup-blur` and `popup-corner-radius` (see "Blur") and
   `shadow` (see "Shadows"). Hot paths read them
   through `rules::with_window_props` (no copy); a reload also re-fits filled windows
-  (a bar shown or hidden moves them). Layer properties: `animations` and
+  (a bar shown or hidden moves them). Layer properties: `animations`,
   `blur` (`blur_rects`: `true` the whole surface, `false` none, unset the client's
-  region). Both kinds: `block-out-from = "capture"` (see "Blocked out of captures").
+  region) and `opacity` (`SceneLayer::opacity`, the alpha `single_layer_elements` draws its
+  surfaces and popups at, `lower_layer_popups` too; not its backdrop's, which fades only with
+  `SceneLayer::alpha`, nor a blocked-out box; `snapshot_layer` takes it, so a fade out starts
+  from it). Both kinds: `block-out-from = "capture"` (see "Blocked out of captures").
   Each applied rule logs on `pila::rules` for `scripts/check`.
 - **System bell** (`bell.rs`, xdg-system-bell): visual only. The ringing window (its root
   window for a subsurface or popup; the focused window when the client names none) gets a

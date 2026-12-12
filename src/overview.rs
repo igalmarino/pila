@@ -1441,6 +1441,7 @@ impl Pila {
                             popup_blur: Vec::new(),
                             effect: None,
                             blocked_out: None,
+                            opacity: crate::rules::layer_props(layer).opacity.unwrap_or(1.0) as f32,
                         })
                         .collect(),
                 })

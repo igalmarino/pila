@@ -1222,6 +1222,12 @@ impl Config {
             .enumerate()
             .map(|(i, rule)| rule.validate(i + 1, workspaces))
             .collect::<Result<Vec<_>, _>>()?;
+        let layer_rules = file
+            .layer_rules
+            .into_iter()
+            .enumerate()
+            .map(|(i, rule)| rule.validate(i + 1))
+            .collect::<Result<Vec<_>, _>>()?;
 
         // The example's first, then the user's: a user binding replaces one
         // of the example's for the same combo, and "none" removes it. Mod+N
@@ -1412,7 +1418,7 @@ impl Config {
             permissions,
             permission_rules,
             window_rules,
-            layer_rules: file.layer_rules,
+            layer_rules,
             warnings,
             environment,
         })
