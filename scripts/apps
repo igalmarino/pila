@@ -91,6 +91,7 @@ need foot. Standard library only.
 
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -1026,7 +1027,13 @@ def main(argv):
             if app == "noctalia":
                 # The preset as a user copies it, with captures that ask
                 # first; grim, taking the screenshots to look at, let through.
-                f.write(open(os.path.join(repo, "resources/noctalia.toml")).read())
+                # Its autostart left out (`-c` would run it too): the steps
+                # start Noctalia themselves, with its own log.
+                preset = open(os.path.join(repo, "resources/noctalia.toml")).read()
+                preset, found = re.subn(r"(?m)^autostart = \[[^\]]*\]\n", "autostart = []\n", preset)
+                if found != 1:
+                    sys.exit("scripts/apps: no autostart = [...] in resources/noctalia.toml to leave out")
+                f.write(preset)
                 f.write("\n[permissions]\nenforce = true\n")
                 # Its template for Pila's colors, enabled as the preset says,
                 # written where the preset's `include` looks: next to the config.

@@ -170,6 +170,29 @@ fn quit_with_command_quits_with_the_commands_exit_status() {
     let _ = std::fs::remove_file(&go);
 }
 
+/// The file's `autostart` runs too, before the command, and isn't what
+/// pila quits with: a program of it running on (a greeter's idle daemon), or
+/// one ending first, leaves pila to the command's own exit.
+#[test]
+fn quit_with_command_quits_with_the_command_not_autostart() {
+    let go = go_file("autostart");
+    let mut pila = TestPila::start_with(Options {
+        config: "autostart = [\"true\", \"echo up > $XDG_RUNTIME_DIR/up; exec sleep 30\"]\n".into(),
+        command: Some(format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; exit 4",
+            go.display()
+        )),
+        args: vec!["--quit-with-command".into()],
+        ..Options::default()
+    });
+    pila.wait_file("up");
+    pila.stays("running", std::time::Duration::from_millis(300), |_| true);
+    assert!(pila.alive());
+    std::fs::write(&go, "").unwrap();
+    assert_eq!(pila.wait_exit().code(), Some(4));
+    let _ = std::fs::remove_file(&go);
+}
+
 /// A command killed by a signal: pila's status is 128 and the signal's
 /// number, as a shell's is.
 #[test]

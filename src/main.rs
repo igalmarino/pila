@@ -28,8 +28,8 @@ Usage: pila [-c|--command <CMD> [--quit-with-command]] [--config <FILE>]
        pila msg [--json] <request>    (pila msg --help)
 
 Options:
-  -c, --command <CMD>   Shell command to run at startup, instead of the
-                        config's autostart
+  -c, --command <CMD>   Shell command to run at startup, after the config
+                        file's own autostart (not the example's default)
   --quit-with-command   Quit when that command exits, with its exit status
                         (128 and the signal's number if a signal ended it;
                         127 if it can't start):
@@ -463,18 +463,24 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         }
     }
 
-    // `-c`, else the config's autostart (no terminal by itself: it's
-    // Mod+Return's), less the example's own tools that aren't installed. They get the reserved X display, so they can be X11
-    // apps: the first to connect starts Xwayland.
-    let startup = match startup_command {
-        Some(command) => vec![command],
-        None => state.autostart_installed(),
+    // The config's autostart (no terminal by itself: it's Mod+Return's),
+    // less the example's own tools that aren't installed, then `-c`'s
+    // command. With `-c`, only an autostart the user wrote runs: a file that
+    // leaves it out (a greeter's, a kiosk's), or none until this run made it
+    // from the example, doesn't get the example's bar and idle daemon. They
+    // get the reserved X display, so they can be X11 apps: the first to
+    // connect starts Xwayland.
+    let users_autostart = !state.config.autostart_is_example && !first_run;
+    let autostart = if startup_command.is_some() && !users_autostart {
+        Vec::new()
+    } else {
+        state.autostart_installed()
     };
     if quit_with_command {
         state.quit_with = spawn::QuitWith::Waiting;
     }
     state.reserve_xwayland();
-    state.start_session(startup);
+    state.start_session(autostart, startup_command);
 
     // Once per iteration, after any redraws (idle callbacks run last): the
     // post-frame housekeeping, then a flush, which events queued outside a

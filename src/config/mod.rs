@@ -670,9 +670,12 @@ pub struct Config {
     /// `None`: no launcher (`launcher = ""`; unset, `EXAMPLE`'s
     /// `fuzzel`).
     pub launcher: Option<String>,
-    /// Commands run at startup (when no `-c` is given; unset, `EXAMPLE`'s
+    /// Commands run at startup, before `-c`'s (unset, `EXAMPLE`'s
     /// `waybar`).
     pub autostart: Vec<String>,
+    /// The file leaves `autostart` out: it's `EXAMPLE`'s, which `-c` doesn't
+    /// run (a greeter's or a kiosk's file of a few lines gets no bar).
+    pub autostart_is_example: bool,
     pub keyboard: KeyboardConfig,
     pub bindings: Vec<Binding>,
     /// Touchpad swipes pila handles (the others reach the clients).
@@ -1149,6 +1152,7 @@ impl Config {
             .or(example.launcher)
             .filter(|launcher| !launcher.trim().is_empty());
         // Unset in both: nothing to start.
+        let autostart_is_example = file.autostart.is_none();
         let autostart = file.autostart.or(example.autostart).unwrap_or_default();
 
         let workspaces = in_range(
@@ -1382,6 +1386,7 @@ impl Config {
             terminal,
             launcher,
             autostart,
+            autostart_is_example,
             keyboard,
             bindings,
             gestures,

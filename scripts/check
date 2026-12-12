@@ -49,8 +49,8 @@
 #
 # pila quits by itself when the scenarios are done (about a minute). On a
 # TTY the base is your config (~/.config/pila/config.toml: monitors,
-# keyboard, input) without its [animations], rules, workspaces and capture
-# permissions, so that what the checks expect doesn't depend on them:
+# keyboard, input) without its [animations], rules, workspaces, autostart and
+# capture permissions, so that what the checks expect doesn't depend on them:
 # animations on, their own rules, four workspaces, grim and the stream
 # capturing unasked (a prompt would hold the scenarios).
 # Nested there's no base. Programs it uses when installed: kitty or foot
@@ -179,7 +179,7 @@ if [ "${1:-}" = "--workload" ]; then
 
     mark "terminal ${terminal:-none}"
     # A wallpaper under every frame, as most sessions have: swaybg on the
-    # check's 4K gradient (`-c` replaces the base config's autostart).
+    # check's 4K gradient (the base config's autostart is left out).
     if [ -n "${PILA_CHECK_WALLPAPER:-}" ] && command -v swaybg >/dev/null; then
         swaybg -i "$PILA_CHECK_WALLPAPER" -m fill >/dev/null 2>&1 &
         mark "wallpaper swaybg"
@@ -603,10 +603,15 @@ if ! $judge_only; then
             ;;
     esac
     if [ -n "$base_config" ]; then
-        awk '/^[ \t]*\[/ { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
+        # Its autostart too (an array, maybe over several lines): `-c` would
+        # run it before the workload, and its idle daemon may turn the
+        # monitors off mid-check.
+        awk '/^[ \t]*\[/ && !list { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
+             !table && /^[ \t]*autostart[ \t]*=/ { list = 1 }
+             list { if ($0 ~ /\][ \t]*(#.*)?$/) list = 0; next }
              !table && /^[ \t]*(workspaces|render-late)[ \t]*=/ { next }
              !skip' "$base_config" >>"$config"
-        echo "Base config: $base_config (without its [animations], rules, workspaces and capture permissions)."
+        echo "Base config: $base_config (without its [animations], rules, workspaces, autostart and capture permissions)."
     fi
     if $vrr; then
         # The first [[output]] that matches a monitor applies: each of yours

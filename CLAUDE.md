@@ -79,8 +79,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   stays in the suite to verify the fix and keep the bug from coming back. If a bug can't be
   tested automatically (bare metal, looks), say so and why.
 - Run nested: `cargo run` opens a window on the host desktop and blocks (see above).
-  `cargo run -- -c '<cmd>'` runs `<cmd>` at startup instead of `autostart` (default: the
-  `autostart` list in `config.example.toml`; no terminal starts by itself).
+  `cargo run -- -c '<cmd>'` runs `<cmd>` at startup after the config file's own `autostart`
+  (without `-c`, the `autostart` list in `config.example.toml` by default; no terminal starts by itself).
 - Config: `config.example.toml` (written to `~/.config/pila/config.toml` if missing, or
   `--config`); `pila --check-config [--config FILE]` validates a file as Pila reads it, plus the
   keymap (`config::check_keymap`), and exits 0/1 (`main::run_config_check`).

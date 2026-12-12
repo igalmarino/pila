@@ -97,9 +97,15 @@ configuration.
 .BR \-c ", " \-\-command " " \fICMD\fR
 Run shell command
 .I CMD
-at startup instead of the configured
+at startup, after the config file's own
 .B autostart
-list (which defaults to swaybg, waybar, mako, and swayidle).
+list. A file that leaves
+.B autostart
+out runs
+.I CMD
+alone: the example's default list (swaybg, waybar, mako, and swayidle) applies
+only without
+.BR \-c .
 .TP
 .B \-\-quit\-with\-command
 Quit when the
