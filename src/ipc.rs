@@ -981,25 +981,24 @@ impl Pila {
     }
 
     /// The layer surfaces shown (with a buffer), monitor by monitor, front to
-    /// back: Overlay, Top, Bottom, Background, each in the order they came.
+    /// back: Overlay, Top, Bottom, Background, each newest first, as drawn.
     fn ipc_layers(&self) -> Vec<Value> {
-        let focus = self.keyboard_focus();
+        // A layer surface's popup holding the keyboard counts as its own.
+        let focus = self
+            .keyboard_focus()
+            .map(|focus| self.owner_surface(&focus));
         let mut layers = Vec::new();
         for output in self.space.outputs() {
             let map = layer_map_for_output(output);
             let origin = self.space.output_geometry(output).unwrap_or_default().loc;
-            let mut shown: Vec<_> = map
-                .layers()
+            // Front to back as `layers::push_layer` draws them: the newest in
+            // front within a layer.
+            let shown: Vec<_> = [Layer::Overlay, Layer::Top, Layer::Bottom, Layer::Background]
+                .into_iter()
+                .flat_map(|layer| map.layers_on(layer).rev())
                 .filter(|layer| crate::state::has_buffer(layer.wl_surface()))
                 .filter_map(|layer| Some((layer, map.layer_geometry(layer)?)))
                 .collect();
-            let front = |layer: Layer| match layer {
-                Layer::Overlay => 0,
-                Layer::Top => 1,
-                Layer::Bottom => 2,
-                Layer::Background => 3,
-            };
-            shown.sort_by_key(|(layer, _)| front(layer.layer()));
             for (layer, geo) in shown {
                 let cached = layer.cached_state();
                 layers.push(json!({
