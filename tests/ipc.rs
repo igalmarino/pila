@@ -1459,6 +1459,18 @@ fn layers_are_listed_front_to_back_by_namespace() {
                 },
             ),
         ),
+        // Opened after the launcher on the same layer: drawn in front of it.
+        (
+            "osd",
+            on(
+                "B",
+                LayerSpec {
+                    layer: Layer::Overlay,
+                    size: (200, 100),
+                    ..LayerSpec::default()
+                },
+            ),
+        ),
     ];
     for (namespace, spec) in &specs {
         let (surf, _) = client.layer_surface(namespace, spec, [255, 0, 0, 255]);
@@ -1472,8 +1484,8 @@ fn layers_are_listed_front_to_back_by_namespace() {
         .iter()
         .map(|l| l["namespace"].as_str().unwrap())
         .collect();
-    // A's, front to back, then B's.
-    assert_eq!(names, ["bar", "wallpaper", "launcher"], "{answer:#}");
+    // A's, front to back, then B's: the newest in front within a layer.
+    assert_eq!(names, ["bar", "wallpaper", "osd", "launcher"], "{answer:#}");
     let bar = &layers[0];
     assert_eq!(bar["layer"], "top");
     assert_eq!(bar["output"], "A");
@@ -1489,7 +1501,7 @@ fn layers_are_listed_front_to_back_by_namespace() {
     assert_eq!(wallpaper["exclusive_zone"], -1);
     assert_eq!(wallpaper["height"], 800);
     // Globally placed: B is right of A, and the launcher in its middle.
-    let launcher = &layers[2];
+    let launcher = &layers[3];
     assert_eq!(launcher["layer"], "overlay");
     assert_eq!(launcher["output"], "B");
     assert_eq!(
@@ -1507,8 +1519,49 @@ fn layers_are_listed_front_to_back_by_namespace() {
         text(&msg(&pila, &["layers"])),
         "bar  top on A  1280x30+0+0  [reserves 30]\n\
          wallpaper  background on A  1280x800+0+0\n\
+         osd  overlay on B  200x100+1820+350\n\
          launcher  overlay on B  400x300+1720+250  [focused, keyboard]\n"
     );
+}
+
+/// A bar whose menu holds the keyboard is listed as focused: the focus is
+/// on the popup, which is the bar's.
+#[test]
+fn a_layer_surface_whose_menu_has_the_keyboard_is_focused() {
+    use common::protocols::{LayerSpec, Placement};
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
+        zwlr_layer_surface_v1::KeyboardInteractivity,
+    };
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let spec = LayerSpec {
+        layer: Layer::Top,
+        anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+        size: (0, 30),
+        exclusive_zone: 30,
+        keyboard: KeyboardInteractivity::OnDemand,
+        ..LayerSpec::default()
+    };
+    let (bar, _layer) = client.layer_surface("bar", &spec, [0, 0, 255, 255]);
+    client.wait_surface_configured(bar);
+    pila.settle();
+    // A press on the bar opens its menu, which grabs.
+    pila.move_to(640.0, 15.0);
+    pila.press("left");
+    client.wait_pressed();
+    let placement = Placement {
+        size: (100, 200),
+        anchor_rect: (0, 30, 1, 1),
+        ..Placement::default()
+    };
+    let (menu, _) = client.popup("menu", Err(bar), &placement, true, [0, 0, 255, 255]);
+    client.wait_surface_configured(menu);
+    pila.release("left");
+    pila.wait("the grab", |s| s["keyboard_grabbed"] == true);
+    let answer = query(&pila, &["layers"]);
+    assert_eq!(answer["layers"][0]["namespace"], "bar", "{answer:#}");
+    assert_eq!(answer["layers"][0]["focused"], true, "{answer:#}");
 }
 
 /// A layers subscriber hears a layer surface come and go.

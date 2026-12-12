@@ -131,10 +131,12 @@ commands as your user, which any process running under your account can already 
   `-1`: none, drawn over others' room too)
 - `keyboard_interactivity`: `"none"`, `"exclusive"` (takes all keyboard input while shown, as a
   launcher does), or `"on-demand"` (gets it when clicked)
-- `focused`: `true` if it has the keyboard focus
+- `focused`: `true` if it has the keyboard focus, or one of its popups (a bar's menu) has it
 
 Only surfaces that are shown (that have drawn something) are listed: for each monitor, from front
-(Overlay) to back (Background), and within a layer in the order they opened.
+(Overlay) to back (Background), and within a layer in the order they're drawn, the newest in front.
+A surface that has drawn is listed even while something hides it: a fullscreen window over a Top
+one, or the lock screen over all of them.
 
 **Output:**
 - `name`, `make`, `model`: strings
