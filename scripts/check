@@ -593,7 +593,10 @@ if ! $judge_only; then
     fi
     # The workload switches among workspaces 1 to 3: the count is the
     # check's, whatever the base config says (top-level keys come first).
-    printf 'workspaces = 4\n' >"$config"
+    # No autostart either, not even an included file's (the main file's
+    # keys win): `-c` would run it before the workload, and its idle daemon
+    # may turn the monitors off mid-check.
+    printf 'workspaces = 4\nautostart = []\n' >"$config"
     case "${PILA_CHECK_RENDER_LATE:-}" in
         '') ;;
         true | false) printf 'render-late = %s\n' "$PILA_CHECK_RENDER_LATE" >>"$config" ;;
@@ -603,12 +606,27 @@ if ! $judge_only; then
             ;;
     esac
     if [ -n "$base_config" ]; then
-        # Its autostart too (an array, maybe over several lines): `-c` would
-        # run it before the workload, and its idle daemon may turn the
-        # monitors off mid-check.
-        awk '/^[ \t]*\[/ && !list { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
-             !table && /^[ \t]*autostart[ \t]*=/ { list = 1 }
-             list { if ($0 ~ /\][ \t]*(#.*)?$/) list = 0; next }
+        # Its own autostart is left out (an array, maybe over several lines,
+        # with brackets in its strings or comments): the check sets its own.
+        awk 'function scan(text,   i, c) {
+                 for (i = 1; i <= length(text); i++) {
+                     c = substr(text, i, 1)
+                     if (quote != "") {
+                         if (c == "\\" && substr(quote, 1, 1) == "\"") i++
+                         else if (substr(text, i, length(quote)) == quote) { i += length(quote) - 1; quote = "" }
+                     } else if (c == "#") break
+                     else if (c == "\"" || c == "\047") {
+                         quote = (substr(text, i, 3) == c c c) ? c c c : c
+                         i += length(quote) - 1
+                     } else if (c == "[") depth++
+                     else if (c == "]") depth--
+                 }
+                 # Only a multi-line string ("""...""") goes on past its line.
+                 if (length(quote) == 1) quote = ""
+             }
+             /^[ \t]*\[/ && !list { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
+             !table && /^[ \t]*autostart[ \t]*=/ { list = 1; depth = 0; quote = ""; scan(substr($0, index($0, "=") + 1)); if (depth <= 0) list = 0; next }
+             list { scan($0); if (depth <= 0 && quote == "") list = 0; next }
              !table && /^[ \t]*(workspaces|render-late)[ \t]*=/ { next }
              !skip' "$base_config" >>"$config"
         echo "Base config: $base_config (without its [animations], rules, workspaces, autostart and capture permissions)."
