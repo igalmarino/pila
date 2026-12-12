@@ -41,7 +41,7 @@ include = []
 launcher = "fuzzel"
 
 # Commands run once at startup, before `pila -c`'s ([] runs nothing; with `-c`,
-# a file that leaves this out runs none, not these).
+# a file that leaves this out, or keeps this list as it is, runs none of these).
 # X11 apps here trigger Xwayland automatically. No terminal opens at startup
 # unless listed (press Mod+Return to open one).
 #

@@ -673,8 +673,10 @@ pub struct Config {
     /// Commands run at startup, before `-c`'s (unset, `EXAMPLE`'s
     /// `waybar`).
     pub autostart: Vec<String>,
-    /// The file leaves `autostart` out: it's `EXAMPLE`'s, which `-c` doesn't
-    /// run (a greeter's or a kiosk's file of a few lines gets no bar).
+    /// `autostart` is `EXAMPLE`'s: the file leaves it out or has the example's
+    /// list as it is (a file Pila wrote from it). `-c` doesn't run it: a
+    /// greeter's or a kiosk's file gets no bar or idle daemon, on its first
+    /// run or any later one.
     pub autostart_is_example: bool,
     pub keyboard: KeyboardConfig,
     pub bindings: Vec<Binding>,
@@ -1152,7 +1154,9 @@ impl Config {
             .or(example.launcher)
             .filter(|launcher| !launcher.trim().is_empty());
         // Unset in both: nothing to start.
-        let autostart_is_example = file.autostart.is_none();
+        // Left out, or the example's list as it is (a file Pila made from it):
+        // the example's, whatever the file.
+        let autostart_is_example = file.autostart.is_none() || file.autostart == example.autostart;
         let autostart = file.autostart.or(example.autostart).unwrap_or_default();
 
         let workspaces = in_range(
