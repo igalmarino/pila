@@ -520,12 +520,15 @@ fn a_command_line_command_runs_after_autostart() {
 /// With `-c`, a file that leaves `autostart` out gets none of the example's
 /// (a greeter's or a kiosk's few lines get no bar or idle daemon): the
 /// command runs alone, and the example's commands aren't even looked for.
-/// Neither does a file this very run made from the example.
+/// Neither does a file with the example's list as Pila writes it: on the
+/// run that writes it, and on every later one.
 #[test]
 fn a_command_line_command_runs_alone_without_autostart_in_the_file() {
-    for config in ["workspaces = 4\n", ""] {
+    let example = include_str!("../config.example.toml");
+    for config in ["workspaces = 4\n", "", example] {
         let pila = TestPila::start_with(Options {
             // "": no file; pila writes the example's there (its first run).
+            // The example's text: a file it wrote on an earlier run.
             config: config.into(),
             default_config_path: true,
             command: Some("echo command > $XDG_RUNTIME_DIR/command".into()),

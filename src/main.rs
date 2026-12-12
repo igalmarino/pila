@@ -466,12 +466,11 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     // The config's autostart (no terminal by itself: it's Mod+Return's),
     // less the example's own tools that aren't installed, then `-c`'s
     // command. With `-c`, only an autostart the user wrote runs: a file that
-    // leaves it out (a greeter's, a kiosk's), or none until this run made it
-    // from the example, doesn't get the example's bar and idle daemon. They
-    // get the reserved X display, so they can be X11 apps: the first to
-    // connect starts Xwayland.
-    let users_autostart = !state.config.autostart_is_example && !first_run;
-    let autostart = if startup_command.is_some() && !users_autostart {
+    // leaves it out (a greeter's, a kiosk's) or has the example's list as
+    // Pila wrote it doesn't get the example's bar and idle daemon, on its
+    // first run or any later one. They get the reserved X display, so they
+    // can be X11 apps: the first to connect starts Xwayland.
+    let autostart = if startup_command.is_some() && state.config.autostart_is_example {
         Vec::new()
     } else {
         state.autostart_installed()
