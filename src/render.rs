@@ -339,6 +339,9 @@ pub struct SceneLayer {
     /// In a capture's scene, blocked out by a rule: drawn as these black
     /// boxes, global (`block_out.rs`).
     pub blocked_out: Option<Vec<Rectangle<i32, Logical>>>,
+    /// Its surfaces' opacity (a layer rule's `opacity`), popups included;
+    /// not its blur's.
+    pub opacity: f32,
 }
 
 impl SceneLayer {
@@ -518,6 +521,7 @@ pub fn elements_behind(
                 popup + 1,
                 area.loc,
                 scale,
+                entry.opacity,
                 Some(&mut *backdrop),
             ));
             elements.extend(backdrop(
@@ -738,7 +742,7 @@ fn lower_layer_popups(
             0,
             output_location,
             scale,
-            1.0,
+            entry.opacity,
             None,
         ));
     }
@@ -801,6 +805,7 @@ fn layer_elements(
                 first_popup,
                 origin,
                 scale,
+                entry.opacity,
                 backdrop,
             )
         };
@@ -825,7 +830,8 @@ fn layer_elements(
 }
 
 /// A layer surface's elements (with its popups from the `first_popup`th on,
-/// `popup_elements`), its top-left at `location`, relative to `origin`.
+/// `popup_elements`), its top-left at `location`, relative to `origin`, at
+/// `alpha` (`SceneLayer::opacity`).
 #[allow(clippy::too_many_arguments)]
 fn single_layer_elements(
     renderer: &mut GlesRenderer,
@@ -835,13 +841,14 @@ fn single_layer_elements(
     first_popup: usize,
     origin: Point<i32, Logical>,
     scale: Scale<f64>,
+    alpha: f32,
     backdrop: Option<Backdrop<'_>>,
 ) -> Vec<PilaRenderElement> {
     let location: Point<i32, Physical> = (location - origin).to_physical_precise_round(scale);
     match surfaces {
         Surfaces::Tree if first_popup == 0 && backdrop.is_none() => {
             AsRenderElements::<GlesRenderer>::render_elements::<PilaRenderElement>(
-                layer, renderer, location, scale, 1.0,
+                layer, renderer, location, scale, alpha,
             )
         }
         Surfaces::Tree => {
@@ -854,7 +861,7 @@ fn single_layer_elements(
                 first_popup,
                 origin,
                 scale,
-                1.0,
+                alpha,
                 backdrop,
             );
             elements.extend(render_elements_from_surface_tree(
@@ -862,12 +869,12 @@ fn single_layer_elements(
                 surface,
                 location,
                 scale,
-                1.0,
+                alpha,
                 Kind::Unspecified,
             ));
             elements
         }
-        Surfaces::MainOnly => main_surface_element(renderer, layer.wl_surface(), location, 1.0)
+        Surfaces::MainOnly => main_surface_element(renderer, layer.wl_surface(), location, alpha)
             .into_iter()
             .map(PilaRenderElement::Surface)
             .collect(),
@@ -1709,6 +1716,8 @@ pub fn snapshot_layer(
         Surfaces::Tree => rect.merge(layer_content_rect(layer, rect.loc)),
         Surfaces::MainOnly => rect,
     };
+    // As it was drawn: a layer rule's opacity, which its fade starts from.
+    let alpha = crate::rules::layer_props(layer).opacity.unwrap_or(1.0) as f32;
     let elements = single_layer_elements(
         renderer,
         layer,
@@ -1717,6 +1726,7 @@ pub fn snapshot_layer(
         0,
         content.loc,
         scale,
+        alpha,
         None,
     );
     snapshot(renderer, content, animation::center(rect), scale, &elements)

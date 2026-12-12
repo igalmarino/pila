@@ -1429,7 +1429,8 @@ it to the app, and not every app sets one: `pila msg windows` shows it empty) is
 `app-id = ""`, which matches only such windows. Rules re-evaluate whenever a window's title or app ID changes
 (such as a browser switching tabs) and when the config is reloaded, except for open-time properties (`open-*`, `size`, `position`,
 `always-on-top`, `all-workspaces`). A `[[layer-rule]]` matches bars, launchers, and notifications
-by `namespace` and controls `animations`, `blur`, and `block-out-from`. `pila msg layers` lists the
+by `namespace` and controls `animations`, `blur`, `opacity` (0.1 to 1.0, its menus too; the blur
+behind stays), and `block-out-from`. `pila msg layers` lists the
 namespaces of the layer surfaces shown now: open the panel or launcher you want a rule for, then
 run it.
 

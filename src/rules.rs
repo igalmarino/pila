@@ -209,10 +209,13 @@ impl WindowProps {
 }
 
 /// What the matching layer rules set, merged (`None`: not set).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LayerProps {
     /// `false`: it neither fades in nor out.
     pub animations: Option<bool>,
+    /// Its surfaces' (its popups' too) opacity; unset, as the app draws it.
+    /// Not its blur's, nor a black box in its place in captures.
+    pub opacity: Option<f64>,
     /// `true`: blur behind all of it; `false`: never; unset: where the
     /// client asks (ext-background-effect).
     pub blur: Option<bool>,
@@ -223,6 +226,7 @@ pub struct LayerProps {
 impl LayerProps {
     fn merge(&mut self, other: &LayerProps) {
         self.animations = other.animations.or(self.animations);
+        self.opacity = other.opacity.or(self.opacity);
         self.blur = other.blur.or(self.blur);
         self.block_out_from = other.block_out_from.or(self.block_out_from);
     }
@@ -237,14 +241,32 @@ pub struct WindowRule {
     props: WindowProps,
 }
 
-/// A `[[layer-rule]]` (nothing in it to validate).
+/// A `[[layer-rule]]` (`validate` checks it).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct LayerRule {
     namespace: Option<String>,
     animations: Option<bool>,
+    opacity: Option<f64>,
     blur: Option<bool>,
     block_out_from: Option<BlockOutFrom>,
+}
+
+impl LayerRule {
+    /// The rule, or what's wrong with it (`index` counts from 1, for the
+    /// message).
+    pub fn validate(self, index: usize) -> Result<LayerRule, String> {
+        if let Some(opacity) = self.opacity {
+            if !OPACITIES.contains(&opacity) {
+                return Err(format!(
+                    "layer-rule {index}: opacity = {opacity}: must be {} to {}",
+                    OPACITIES.start(),
+                    OPACITIES.end()
+                ));
+            }
+        }
+        Ok(self)
+    }
 }
 
 impl WindowRuleFile {
@@ -362,6 +384,7 @@ pub fn resolve_layer(rules: &[LayerRule], namespace: &str) -> LayerProps {
         if matches(&rule.namespace, namespace) {
             props.merge(&LayerProps {
                 animations: rule.animations,
+                opacity: rule.opacity,
                 blur: rule.blur,
                 block_out_from: rule.block_out_from,
             });
@@ -721,6 +744,18 @@ mod tests {
         assert!(invalid("[[window-rule]]\nopen-on-output = \" \"").contains("open-on-output"));
         assert!(invalid("[[window-rule]]\nopacity = 0").contains("opacity"));
         assert!(invalid("[[window-rule]]\nopacity = 1.5").contains("opacity"));
+        let invalid_layer = |toml_text: &str| {
+            #[derive(Deserialize)]
+            struct File {
+                #[serde(rename = "layer-rule")]
+                rules: Vec<LayerRule>,
+            }
+            let file: File = toml::from_str(toml_text).unwrap();
+            let mut rules = file.rules.into_iter();
+            rules.next().unwrap().validate(1).unwrap_err()
+        };
+        assert!(invalid_layer("[[layer-rule]]\nopacity = 0").contains("layer-rule 1: opacity"));
+        assert!(invalid_layer("[[layer-rule]]\nopacity = 1.5").contains("opacity"));
         assert!(invalid("[[window-rule]]\ncorner-radius = 100").contains("corner-radius"));
         assert!(invalid("[[window-rule]]\npopup-corner-radius = 100")
             .contains("popup-corner-radius = 100"));
@@ -732,21 +767,24 @@ mod tests {
             LayerRule {
                 namespace: Some("shell-*".into()),
                 animations: Some(false),
-                blur: None,
-                block_out_from: None,
+                opacity: Some(0.9),
+                ..LayerRule::default()
             },
             LayerRule {
                 namespace: Some("shell-bar-*".into()),
-                animations: None,
                 blur: Some(true),
-                block_out_from: None,
+                opacity: Some(0.5),
+                ..LayerRule::default()
             },
         ];
         let bar = resolve_layer(&rules, "shell-bar-main");
         assert_eq!(bar.animations, Some(false));
         assert_eq!(bar.blur, Some(true));
+        // The later rule wins.
+        assert_eq!(bar.opacity, Some(0.5));
         let panel = resolve_layer(&rules, "shell-panel");
         assert_eq!(panel.blur, None);
+        assert_eq!(panel.opacity, Some(0.9));
         assert_eq!(resolve_layer(&rules, "launcher"), LayerProps::default());
     }
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
+  too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
+
 - **Added:** `pila msg layers` lists the layer surfaces shown (bars, launchers, notifications,
   wallpapers) with their namespace, which `[[layer-rule]]` matches, their layer, monitor, place,
   reserved room and how they take the keyboard; `pila msg subscribe layers` follows them.

@@ -308,6 +308,7 @@ impl Pila {
                         Vec::new()
                     },
                     effect: self.layer_effect(&layer, location, now),
+                    opacity: crate::rules::layer_props(&layer).opacity.unwrap_or(1.0) as f32,
                     layer,
                     location,
                     blocked_out: None,

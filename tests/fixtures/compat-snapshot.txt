@@ -136,6 +136,7 @@ config layer-rule.animations
 config layer-rule.block-out-from
 config layer-rule.blur
 config layer-rule.namespace
+config layer-rule.opacity
 config mod
 config other-gpus
 config output.adaptive-sync

@@ -613,6 +613,16 @@ pub const LAYER_RULE: Table = Table {
         key("animations", BOOL, "Animations", Rules),
         key("blur", BOOL, "Blur behind", Rules),
         key(
+            "opacity",
+            Kind::Float {
+                min: 0.1,
+                max: 1.0,
+                above_min: false,
+            },
+            "Opacity",
+            Rules,
+        ),
+        key(
             "block-out-from",
             BLOCK_OUT,
             "Hidden from screen captures",
