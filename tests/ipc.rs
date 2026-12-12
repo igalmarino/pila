@@ -1394,3 +1394,147 @@ fn worst_wait_during_a_flood(pila: &TestPila) -> Duration {
     answers.join().unwrap();
     worst
 }
+
+/// `pila msg layers`: the layer surfaces shown, monitor by monitor, front to
+/// back, by namespace (what `[[layer-rule]]` matches), with where they are
+/// and how they take the keyboard.
+#[test]
+fn layers_are_listed_front_to_back_by_namespace() {
+    use common::protocols::LayerSpec;
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
+        zwlr_layer_surface_v1::KeyboardInteractivity,
+    };
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    assert_eq!(query(&pila, &["layers"])["layers"], serde_json::json!([]));
+    assert_eq!(
+        text(&msg(&pila, &["layers"])),
+        "no layer surface is shown\n"
+    );
+    let client = pila.client();
+    let on = |output: &str, spec: LayerSpec| LayerSpec {
+        output: Some(output.into()),
+        ..spec
+    };
+    let specs = [
+        (
+            "wallpaper",
+            on(
+                "A",
+                LayerSpec {
+                    layer: Layer::Background,
+                    anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+                    size: (0, 0),
+                    // Under the bar too.
+                    exclusive_zone: -1,
+                    ..LayerSpec::default()
+                },
+            ),
+        ),
+        (
+            "bar",
+            on(
+                "A",
+                LayerSpec {
+                    layer: Layer::Top,
+                    anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+                    size: (0, 30),
+                    exclusive_zone: 30,
+                    ..LayerSpec::default()
+                },
+            ),
+        ),
+        (
+            "launcher",
+            on(
+                "B",
+                LayerSpec {
+                    layer: Layer::Overlay,
+                    size: (400, 300),
+                    keyboard: KeyboardInteractivity::Exclusive,
+                    ..LayerSpec::default()
+                },
+            ),
+        ),
+    ];
+    for (namespace, spec) in &specs {
+        let (surf, _) = client.layer_surface(namespace, spec, [255, 0, 0, 255]);
+        client.wait_surface_configured(surf);
+    }
+    pila.settle();
+    let answer = query(&pila, &["layers"]);
+    assert_eq!(answer["protocol"], 2);
+    let layers = answer["layers"].as_array().unwrap();
+    let names: Vec<&str> = layers
+        .iter()
+        .map(|l| l["namespace"].as_str().unwrap())
+        .collect();
+    // A's, front to back, then B's.
+    assert_eq!(names, ["bar", "wallpaper", "launcher"], "{answer:#}");
+    let bar = &layers[0];
+    assert_eq!(bar["layer"], "top");
+    assert_eq!(bar["output"], "A");
+    assert_eq!(
+        [&bar["x"], &bar["y"], &bar["width"], &bar["height"]],
+        [0, 0, 1280, 30]
+    );
+    assert_eq!(bar["exclusive_zone"], 30);
+    assert_eq!(bar["keyboard_interactivity"], "none");
+    assert_eq!(bar["focused"], false);
+    let wallpaper = &layers[1];
+    assert_eq!(wallpaper["layer"], "background");
+    assert_eq!(wallpaper["exclusive_zone"], -1);
+    assert_eq!(wallpaper["height"], 800);
+    // Globally placed: B is right of A, and the launcher in its middle.
+    let launcher = &layers[2];
+    assert_eq!(launcher["layer"], "overlay");
+    assert_eq!(launcher["output"], "B");
+    assert_eq!(
+        [
+            &launcher["x"],
+            &launcher["y"],
+            &launcher["width"],
+            &launcher["height"]
+        ],
+        [1280 + 440, 250, 400, 300]
+    );
+    assert_eq!(launcher["keyboard_interactivity"], "exclusive");
+    assert_eq!(launcher["focused"], true);
+    assert_eq!(
+        text(&msg(&pila, &["layers"])),
+        "bar  top on A  1280x30+0+0  [reserves 30]\n\
+         wallpaper  background on A  1280x800+0+0\n\
+         launcher  overlay on B  400x300+1720+250  [focused, keyboard]\n"
+    );
+}
+
+/// A layers subscriber hears a layer surface come and go.
+#[test]
+fn a_subscriber_hears_layer_surfaces_come_and_go() {
+    let pila = TestPila::start();
+    let (mut events, answer) = Subscription::new(&pila, Some(&["layers"]));
+    assert_eq!(answer["ok"], true);
+    let first = events.line().unwrap();
+    assert_eq!(first["event"], "layers");
+    assert_eq!(first["layers"], serde_json::json!([]));
+    let client = pila.client();
+    let (surf, layer) = client.layer_surface(
+        "notice",
+        &common::protocols::LayerSpec::default(),
+        [0, 0, 255, 255],
+    );
+    client.wait_surface_configured(surf);
+    let shown = events.wait("layers", "notice shown", |e| {
+        e["layers"].as_array().is_some_and(|l| l.len() == 1)
+    });
+    assert_eq!(shown["layers"][0]["namespace"], "notice");
+    layer.destroy();
+    client.wl_surface_of(surf).destroy();
+    client.flush();
+    events.wait("layers", "notice gone", |e| {
+        e["layers"] == serde_json::json!([])
+    });
+}

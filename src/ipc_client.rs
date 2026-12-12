@@ -15,6 +15,9 @@ Usage: pila msg [--json] <request>
 
 Requests:
   windows             The windows, on all workspaces
+  layers              The layer surfaces shown (bars, launchers,
+                      notifications, wallpapers), by namespace, for
+                      [[layer-rule]]
   outputs             The monitors
   workspaces          The workspaces
   keyboard            The keyboard layouts, and which is in use
@@ -26,8 +29,8 @@ Requests:
   focused             The focused window
   version             Pila's version
   subscribe [EVENTS]  Events as they happen: windows, workspaces, outputs,
-                      keyboard, colors, switch, captures, config (all of
-                      them unless named), until Pila quits
+                      keyboard, colors, switch, captures, config, layers
+                      (all of them unless named), until Pila quits
   action <action>     Run an action, as in [bindings]: action workspace 2
   focus <id>          Focus a window, by its id in `windows`
   close <id>          Ask a window to close
@@ -80,10 +83,12 @@ fn request(args: &[String]) -> Result<Value, String> {
     };
     match name.as_str() {
         "windows" | "outputs" | "workspaces" | "keyboard" | "colors" | "switch" | "focused"
-        | "version" | "screen-shares" | "idle-inhibitors" | "captures" | "config" => match rest {
-            [] => Ok(json!({ "request": name })),
-            _ => Err(format!("{name} takes no arguments")),
-        },
+        | "version" | "screen-shares" | "idle-inhibitors" | "captures" | "config" | "layers" => {
+            match rest {
+                [] => Ok(json!({ "request": name })),
+                _ => Err(format!("{name} takes no arguments")),
+            }
+        }
         "forget-screen-share" => match rest {
             [all] if all == "all" => Ok(json!({ "request": name, "all": true })),
             [id] => Ok(json!({ "request": name, "id": id })),
@@ -164,6 +169,38 @@ fn plain(value: &Value) -> String {
         .chars()
         .map(|c| if c.is_control() { '?' } else { c })
         .collect()
+}
+
+/// A layer surface: its namespace (what `[[layer-rule]]` matches), its
+/// layer and monitor, where it is, and how it takes the keyboard.
+fn layer_line(layer: &Value) -> String {
+    let mut marks: Vec<String> = Vec::new();
+    if layer["focused"] == true {
+        marks.push("focused".into());
+    }
+    match layer["keyboard_interactivity"].as_str() {
+        Some("exclusive") => marks.push("keyboard".into()),
+        Some("on-demand") => marks.push("keyboard on demand".into()),
+        _ => {}
+    }
+    if let Some(zone @ 1..) = layer["exclusive_zone"].as_i64() {
+        marks.push(format!("reserves {zone}"));
+    }
+    format!(
+        "{}  {} on {}  {}x{}+{}+{}{}",
+        plain(&layer["namespace"]),
+        plain(&layer["layer"]),
+        plain(&layer["output"]),
+        layer["width"],
+        layer["height"],
+        layer["x"],
+        layer["y"],
+        if marks.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", marks.join(", "))
+        }
+    )
 }
 
 fn window_line(window: &Value) -> String {
@@ -302,6 +339,10 @@ fn text_of(name: &str, answer: &Value) -> Vec<String> {
     let list = |field: &str| answer[field].as_array().cloned().unwrap_or_default();
     match name {
         "windows" => list("windows").iter().map(window_line).collect(),
+        "layers" => match list("layers") {
+            layers if layers.is_empty() => vec!["no layer surface is shown".to_string()],
+            layers => layers.iter().map(layer_line).collect(),
+        },
         "focused" => match answer["window"].is_null() {
             true => vec!["no window has the focus".to_string()],
             false => vec![window_line(&answer["window"])],

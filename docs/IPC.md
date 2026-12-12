@@ -1,13 +1,14 @@
 # IPC
 
-`pila msg` queries a running Pila instance for windows, monitors, workspaces, keyboard layouts,
-colors, and whether the config file is in use, and runs compositor actions. External programs can also talk directly to the underlying
+`pila msg` queries a running Pila instance for windows, layer surfaces, monitors, workspaces,
+keyboard layouts, colors, and whether the config file is in use, and runs compositor actions. External programs can also talk directly to the underlying
 Unix socket.
 
 ## `pila msg`
 
 ```
 pila msg [--json] windows                    List all windows across all workspaces
+pila msg [--json] layers                     List the layer surfaces shown (bars, launchers, ...)
 pila msg [--json] outputs                    List enabled monitors
 pila msg [--json] workspaces                 List workspaces
 pila msg [--json] keyboard                   List keyboard layouts and the active one
@@ -78,6 +79,7 @@ meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). 
 |---|---|---|
 | `version` | — | `protocol`, `version` |
 | `windows` | — | `protocol`, `windows` (mapped windows back to front, followed by minimized and other-workspace windows) |
+| `layers` | — | `protocol`, `layers` (layer surfaces shown, monitor by monitor, front to back) |
 | `outputs` | — | `protocol`, `outputs` |
 | `workspaces` | — | `protocol`, `workspaces` |
 | `keyboard` | — | `protocol`, `layouts` |
@@ -85,7 +87,7 @@ meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). 
 | `config` | — | `protocol`, `config` |
 | `switch` | — | `protocol`, `switch` (active window-switch state, or `null`) |
 | `focused` | — | `protocol`, `window` (focused window object, or `null`) |
-| `subscribe` | `events`: array of `windows`, `workspaces`, `outputs`, `keyboard`, `colors`, `switch`, `captures`, `config` (all of them when left out; an empty array is refused; one named again counts once) | `protocol`, followed by event lines (see below) |
+| `subscribe` | `events`: array of `windows`, `workspaces`, `outputs`, `keyboard`, `colors`, `switch`, `captures`, `config`, `layers` (all of them when left out; an empty array is refused; one named again counts once) | `protocol`, followed by event lines (see below) |
 | `action` | `action`: string, as in `[bindings]` | — |
 | `focus` | `id` | — |
 | `close` | `id` | — |
@@ -118,6 +120,21 @@ commands as your user, which any process running under your account can already 
   `not_responding` (its app didn't answer a ping within 5 s), `x11`: booleans
 - `snapped`: `"left"`, `"right"`, `"top"`, `"bottom"`, `"top-left"`, `"top-right"`,
   `"bottom-left"`, `"bottom-right"`, or `null`
+
+**Layer surface** (a bar, launcher, notification, wallpaper or shell panel of wlr-layer-shell):
+- `namespace`: string set by the application, which `[[layer-rule]]` matches (escaped as a
+  window's `title` is)
+- `layer`: `"overlay"`, `"top"`, `"bottom"`, or `"background"`
+- `output`: monitor name
+- `x`, `y`, `width`, `height`: logical pixels, in the same space as windows and outputs
+- `exclusive_zone`: the room it reserves at its edge (`0`: none, keeping out of others' room;
+  `-1`: none, drawn over others' room too)
+- `keyboard_interactivity`: `"none"`, `"exclusive"` (takes all keyboard input while shown, as a
+  launcher does), or `"on-demand"` (gets it when clicked)
+- `focused`: `true` if it has the keyboard focus
+
+Only surfaces that are shown (that have drawn something) are listed: for each monitor, from front
+(Overlay) to back (Background), and within a layer in the order they opened.
 
 **Output:**
 - `name`, `make`, `model`: strings
@@ -233,7 +250,8 @@ category, followed by a new event whenever that category changes:
 ← {"event": "workspaces", "workspaces": [{"index": 1, "active": false, ...}, {"index": 2, "active": true, ...}, ...]}
 ```
 
-Each event carries the full current state in the same shape as the matching query (`keyboard`
+Each event carries the full current state in the same shape as the matching query (`layers`
+events carry `layers`, `keyboard`
 events carry `layouts`, `colors` events carry `colors`, `switch` events carry `switch` or
 `null`, `captures` events carry `captures` and `last`, and `config` events carry `config`), so subscribers can simply replace their cached
 state.

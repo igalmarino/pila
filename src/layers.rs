@@ -26,6 +26,16 @@ use crate::{
     Pila,
 };
 
+/// A layer's name, as `pila msg layers` and the tests' state give it.
+pub fn layer_name(layer: Layer) -> &'static str {
+    match layer {
+        Layer::Background => "background",
+        Layer::Bottom => "bottom",
+        Layer::Top => "top",
+        Layer::Overlay => "overlay",
+    }
+}
+
 /// Whether a layer surface is mapped and takes all keyboard input.
 fn takes_keyboard(layer: &LayerSurface) -> bool {
     layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
