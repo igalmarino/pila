@@ -93,8 +93,9 @@ pub struct Pila {
     /// Xwayland and its window manager (`xwayland.rs`).
     pub xwayland: crate::xwayland::XwaylandState,
     /// The startup commands, held back until the session bus has pila's
-    /// environment (`export_environment`).
+    /// environment (`export_environment`): `autostart`'s, then `-c`'s.
     pub pending_startup: Vec<String>,
+    pub pending_command: Option<String>,
     /// What the startup commands still wait for: the environment's export,
     /// the portal's bus name (`start_session`).
     pub startup_waits: u8,
@@ -619,6 +620,7 @@ impl Pila {
             outputs: Default::default(),
             xwayland: crate::xwayland::XwaylandState::new(xwayland_shell_state),
             pending_startup: Vec::new(),
+            pending_command: None,
             startup_waits: 0,
             children: Vec::new(),
             quit_with: crate::spawn::QuitWith::Nothing,

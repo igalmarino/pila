@@ -499,14 +499,52 @@ fn pila_tells_a_notify_fd_once_it_is_ready_and_keeps_it_from_children() {
     );
 }
 
+/// `-c`'s command runs after the file's `autostart` (a greeter's idle daemon
+/// next to the greeter), not instead of it.
 #[test]
-fn a_command_line_command_replaces_autostart() {
+fn a_command_line_command_runs_after_autostart() {
     let pila = TestPila::start_with(Options {
-        config: "autostart = [\"echo autostart > $XDG_RUNTIME_DIR/ran\"]\n".into(),
-        command: Some("echo command > $XDG_RUNTIME_DIR/ran".into()),
+        config: "autostart = [\"echo autostart > $XDG_RUNTIME_DIR/autostart\"]\n".into(),
+        command: Some("echo command > $XDG_RUNTIME_DIR/command".into()),
         ..Options::default()
     });
-    assert_eq!(pila.wait_file("ran"), "command\n");
+    assert_eq!(pila.wait_file("autostart"), "autostart\n");
+    assert_eq!(pila.wait_file("command"), "command\n");
+    let log = pila.log();
+    let spawned: Vec<&str> = log.lines().filter(|l| l.contains("spawning")).collect();
+    assert_eq!(spawned.len(), 2, "{spawned:#?}");
+    assert!(spawned[0].contains("echo autostart"), "{spawned:#?}");
+    assert!(spawned[1].contains("echo command"), "{spawned:#?}");
+}
+
+/// With `-c`, a file that leaves `autostart` out gets none of the example's
+/// (a greeter's or a kiosk's few lines get no bar or idle daemon): the
+/// command runs alone, and the example's commands aren't even looked for.
+/// Neither does a file this very run made from the example.
+#[test]
+fn a_command_line_command_runs_alone_without_autostart_in_the_file() {
+    for config in ["workspaces = 4\n", ""] {
+        let pila = TestPila::start_with(Options {
+            // "": no file; pila writes the example's there (its first run).
+            config: config.into(),
+            default_config_path: true,
+            command: Some("echo command > $XDG_RUNTIME_DIR/command".into()),
+            ..Options::default()
+        });
+        assert_eq!(pila.wait_file("command"), "command\n");
+        if config.is_empty() {
+            assert!(
+                pila.log().contains("created the config from the example"),
+                "{}",
+                pila.log_tail()
+            );
+        }
+        let log = pila.log();
+        let spawned: Vec<&str> = log.lines().filter(|l| l.contains("spawning")).collect();
+        assert_eq!(spawned.len(), 1, "{spawned:#?}");
+        assert!(spawned[0].contains("echo command"), "{spawned:#?}");
+        assert!(!log.contains("not starting the example's autostart command"));
+    }
 }
 
 /// The example's own `autostart` commands (waybar, mako, swayidle), also in a

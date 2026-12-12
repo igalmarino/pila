@@ -1748,8 +1748,13 @@ fn every_default_comes_from_the_example() {
 fn the_example_as_ones_own_file_changes_nothing() {
     // Pila writes it on the first run: its bindings then come twice,
     // once as the defaults and once as the file's own, to the same end.
+    // But for where `autostart` comes from, which only `-c` reads: the
+    // example's own runs with it, a file's left out doesn't.
     let empty = Config::from_toml("", &no_env).unwrap();
-    let example = Config::from_toml(EXAMPLE, &no_env).unwrap();
+    let mut example = Config::from_toml(EXAMPLE, &no_env).unwrap();
+    assert!(empty.autostart_is_example);
+    assert!(!example.autostart_is_example);
+    example.autostart_is_example = true;
     assert_eq!(sorted(example), sorted(empty));
 }
 

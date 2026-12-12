@@ -152,8 +152,9 @@ impl Pila {
     /// They also wait for Pila to serve the portal (`start_portal`): an app
     /// among them could start xdg-desktop-portal, which reads what a backend
     /// offers when it starts.
-    pub fn start_session(&mut self, commands: Vec<String>) {
-        self.pending_startup = commands;
+    pub fn start_session(&mut self, autostart: Vec<String>, command: Option<String>) {
+        self.pending_startup = autostart;
+        self.pending_command = command;
         self.startup_waits =
             u8::from(self.start_portal()) + u8::from(self.export_environment(true));
         if self.startup_waits == 0 {
@@ -170,14 +171,18 @@ impl Pila {
         }
     }
 
-    /// The startup programs still waiting, if any (`start_session`). The
-    /// first call is when the session is ready: the environment is exported
-    /// (or that timed out), so systemd hears it now (`sd_notify::ready`, once)
-    /// and starts `graphical-session.target` with it.
+    /// The startup programs still waiting, if any (`start_session`): the
+    /// autostart ones, then `-c`'s, the one `--quit-with-command` quits with
+    /// (after them, so its windows open with the bar's room already taken).
+    /// The first call is when the session is ready: the environment is
+    /// exported (or that timed out), so systemd hears it now
+    /// (`sd_notify::ready`, once) and starts `graphical-session.target` with it.
     fn run_pending_startup(&mut self) {
         crate::sd_notify::ready();
         for command in std::mem::take(&mut self.pending_startup) {
-            // `-c`'s, the only one then, under `--quit-with-command`.
+            self.spawn(&command);
+        }
+        if let Some(command) = self.pending_command.take() {
             let quits = self.quit_with == QuitWith::Waiting;
             self.spawn_as(&command, quits);
         }
