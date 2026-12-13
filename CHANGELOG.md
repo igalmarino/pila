@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** `pila-check` (`scripts/check`) stops with Pila's error when `pila --check-config`
+  refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
+  running and judging Pila on its defaults.
+
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
 

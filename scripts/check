@@ -52,8 +52,9 @@
 # keyboard, input) without its [animations], rules, workspaces, autostart and
 # capture permissions, so that what the checks expect doesn't depend on them:
 # animations on, their own rules, four workspaces, grim and the stream
-# capturing unasked (a prompt would hold the scenarios).
-# Nested there's no base. Programs it uses when installed: kitty or foot
+# capturing unasked (a prompt would hold the scenarios). A base Pila refuses
+# (pila --check-config) stops it before it starts: Pila would run on its
+# defaults. Nested there's no base. Programs it uses when installed: kitty or foot
 # (needed), xterm, python3 (minimize, maximize, workspaces, the capture stream, the
 # wallpaper's picture), swaybg (wallpaper), fuzzel (launcher), grim (capture), waybar
 # (layer rule), noctalia (a whole shell, under resources/noctalia.toml's layer rule).
@@ -509,6 +510,8 @@ but wait; it quits by itself.
   --judge      judge an existing log again
   <config>     start from that config instead of yours
 
+A base config Pila refuses (pila --check-config) stops it, with Pila's error.
+
 PILA_CHECK_RENDER_LATE=false runs it with render-late off, to compare the
 frames' latency with and without it.
 
@@ -577,7 +580,26 @@ if ! $judge_only; then
             fi
         fi
         mkdir -p "$out"
+    elif $nested; then
+        bin="${PILA_BIN:-target/release/pila}"
+        if [ ! -x "$bin" ]; then
+            echo "$bin not found; build it first: cargo build --release, or set PILA_BIN" >&2
+            exit 1
+        fi
+        # A build older than the sources would test old code without
+        # saying so. A binary given by hand isn't this checkout's.
+        if [ -z "${PILA_BIN:-}" ]; then
+            newer="$(bash "$here/stale-build" "$bin" || true)"
+            if [ -n "$newer" ]; then
+                echo "$bin is older than the sources (e.g. $newer); rebuild it: cargo build --release" >&2
+                exit 1
+            fi
+        fi
     fi
+    # What checks the configs: the Pila that runs. From a TTY in a checkout,
+    # scripts/tty's, when it's built (scripts/tty says when it isn't).
+    checker=${bin:-${PILA_BIN:-target/release/pila}}
+    [ -x "$checker" ] || checker=""
 
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
@@ -590,6 +612,14 @@ if ! $judge_only; then
         if [ -f "$user_config" ]; then
             base_config=$user_config
         fi
+    fi
+    # A config Pila refuses runs Pila on its defaults (the example's
+    # autostart among them), and the run would judge those.
+    if [ -n "$base_config" ] && [ -n "$checker" ] &&
+        ! errors=$("$checker" --check-config --config "$base_config" 2>&1); then
+        printf '%s\n' "$errors" >&2
+        echo "$name: Pila refuses $base_config; fix it or give another config" >&2
+        exit 2
     fi
     # The workload switches among workspaces 1 to 3: the count is the
     # check's, whatever the base config says (top-level keys come first).
@@ -678,6 +708,11 @@ PNG
     size = [1000, 700]
     blur = true
 EOF
+    if [ -n "$checker" ] && ! errors=$("$checker" --check-config --config "$config" 2>&1); then
+        printf '%s\n' "$errors" >&2
+        echo "$name: Pila refuses the config $name made from ${base_config:-its own settings} (a bug in $name)" >&2
+        exit 1
+    fi
     # Where pila's log goes.
     if $nested; then
         log="$out/pila-check.log"
@@ -693,22 +728,6 @@ EOF
     echo "Nothing to do but wait (to stop early: Mod+Shift+E, then Enter)."
     workload="$(sh_quote "$self") --workload"
     if $nested; then
-        if ! $installed; then
-            bin="${PILA_BIN:-target/release/pila}"
-            if [ ! -x "$bin" ]; then
-                echo "$bin not found; build it first: cargo build --release, or set PILA_BIN" >&2
-                exit 1
-            fi
-            # A build older than the sources would test old code without
-            # saying so. A binary given by hand isn't this checkout's.
-            if [ -z "${PILA_BIN:-}" ]; then
-                newer="$(bash "$here/stale-build" "$bin" || true)"
-                if [ -n "$newer" ]; then
-                    echo "$bin is older than the sources (e.g. $newer); rebuild it: cargo build --release" >&2
-                    exit 1
-                fi
-            fi
-        fi
         timeout 300 "$bin" --config "$config" -c "$workload" 2>"$log" || true
     elif $installed; then
         # As scripts/tty runs it: its own D-Bus session bus, the last log kept.
