@@ -11,7 +11,7 @@ The tests (`tests/CLAUDE.md`) are CI's evidence. To see a change work yourself, 
 ## A headless Pila to drive
 
 ```sh
-S=$(mktemp -d); mkdir -m 700 "$S/run"; printf 'autostart = []\n' >"$S/config.toml"
+S=$(mktemp -d -t pila-verify.XXXXXX); mkdir -m 700 "$S/run"; printf 'autostart = []\n' >"$S/config.toml"
 env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$S/run" setsid timeout 900 \
   target/debug/pila --backend headless --headless-outputs A:1280x800,B:1280x800 \
   --config "$S/config.toml" -c "env > $S/env" >"$S/pila.log" 2>&1 &
@@ -23,7 +23,8 @@ env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$S/run" setsid timeout 900 \
   line per request (`src/test_control.rs`): `{"cmd":"move","x":..,"y":..}`,
   `{"cmd":"button","button":"left","action":"press|release|click"}`,
   `{"cmd":"key","key":"Escape","action":"tap"}`, `{"cmd":"state"}` (focus, grabs),
-  `{"cmd":"pixels","x":..,"y":..,"w":..,"h":..}` (RGBA; write a PNG and look at it).
+  `{"cmd":"pixels","x":..,"y":..,"w":..,"h":..}` (`rgba`: a list of bytes, row by row; write
+  a PNG and look at it). Each answer is one JSON line; read it whole (`state` is long).
 - Stop it by its pid when done; it's yours.
 
 ## Clients worth having
@@ -48,6 +49,7 @@ grabbing popup with a nested one, for focus and popup-grab paths on layer surfac
 ## scripts/check under the headless Pila
 
 `scripts/check --nested [BASE.toml]` runs with `WAYLAND_DISPLAY` pointing at the headless
-Pila (software EGL works). Its generated config is `/tmp/tmp.*/config.toml` while it runs
-(copy it then; the directory goes at exit); `pila-check.log` has Pila's log. Without a
+Pila (software EGL works). Its generated config is in its `mktemp -d` directory,
+`/tmp/tmp.*/config.toml`, while it runs (copy it then; the directory goes at exit; keep
+your own directories out of `/tmp/tmp.*`, as above); `pila-check.log` has Pila's log. Without a
 terminal (kitty or foot) the window scenarios fail: expected here.
