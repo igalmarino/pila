@@ -51,7 +51,9 @@ Additional `INFO` lines report unjudged metrics:
   a TTY (log `pila-tty.log`).
 - `scripts/check [...] <config.toml>`: the base config. On a TTY the default is the user's own,
   nested none; its `[animations]`, rules, `workspaces` and capture permissions are left out (the
-  checks expect animations on, their own rules, four workspaces and captures unasked).
+  checks expect animations on, their own rules, four workspaces and captures unasked). A base Pila
+  refuses stops it with Pila's error (exit 2), and so does the config it makes from it (exit 1):
+  Pila would run on its defaults, the example's autostart among them.
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.
 - `scripts/check --vrr` (bare metal): requests adaptive sync on every monitor and verifies that VRR
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on

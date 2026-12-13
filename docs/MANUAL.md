@@ -1526,7 +1526,8 @@ automatically, and prints `PASS`/`FAIL` along with CPU/GPU frame times and displ
 to `~/.local/state/pila/pila-tty.log`. It ends with the link to a test report, which is worth
 sending even when everything passed. Run `pila-check --nested` to test inside a window,
 `PILA_CHECK_RENDER_LATE=false pila-check` to compare with late rendering disabled, or
-`pila-check --help` for all options.
+`pila-check --help` for all options. If Pila refuses your config, `pila-check` says why and stops,
+rather than testing Pila's defaults.
 
 | Problem | What to check |
 |---|---|

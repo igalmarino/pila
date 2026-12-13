@@ -701,6 +701,52 @@ fn scripts_check_runs_the_binary_it_is_given() {
     assert!(args.contains("--config"), "{args}");
 }
 
+/// A base config Pila refuses stops the check before it runs Pila, with
+/// Pila's error for that file: Pila would run on its defaults (the example's
+/// autostart among them) and the run would judge those.
+#[test]
+fn scripts_check_refuses_a_base_config_pila_refuses() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("refused");
+    let base = dir.join("base.toml");
+    let fake = dir.join("fake-pila");
+    let ran = dir.join("ran");
+    // The real Pila checks configs; any other run is written down.
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --check-config ] && exec {} \"$@\"\necho \"$@\" > {}\n",
+            env!("CARGO_BIN_EXE_pila"),
+            ran.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&fake);
+    let run = |config: &str| {
+        std::fs::write(&base, config).unwrap();
+        let _ = std::fs::remove_file(&ran);
+        let out = copied_script(&dir, "check")
+            .args(["--nested", "base.toml"])
+            .current_dir(&dir)
+            .env("PILA_BIN", &fake)
+            .env("XDG_CONFIG_HOME", &dir)
+            .output()
+            .unwrap();
+        (out, ran.exists())
+    };
+    let (out, ran_pila) = run("gaps = 8\nno-such-key = true\n");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(!ran_pila, "it ran Pila on a config Pila refuses: {stderr}");
+    assert!(stderr.contains("no-such-key"), "{stderr}");
+    assert!(stderr.contains(&base.display().to_string()), "{stderr}");
+    // A config it accepts runs.
+    let (out, ran_pila) = run("gaps = 8\n");
+    assert!(ran_pila, "{out:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Paths given relative to where it's run from: the base config and a log
 /// to judge are found there, though the checkout's run works from its root.
 #[test]
@@ -712,10 +758,14 @@ fn scripts_check_takes_paths_relative_to_where_it_is_run() {
     std::fs::write(elsewhere.join("base.toml"), "gaps = 31\n").unwrap();
     let fake = dir.join("fake-pila");
     let ran = dir.join("ran");
-    // `--config FILE -c ...`: the config it's given, written down.
+    // `--config FILE -c ...`: the config it's given, written down (and any
+    // config valid to `--check-config`).
     std::fs::write(
         &fake,
-        format!("#!/bin/sh\ncat \"$2\" > {}\n", ran.display()),
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --check-config ] && exit 0\ncat \"$2\" > {}\n",
+            ran.display()
+        ),
     )
     .unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
