@@ -6,6 +6,9 @@
   refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
   running and judging Pila on its defaults.
 
+- **Fixed:** `pila-check` (`scripts/check`) keeps what the base config includes by a relative path
+  (`include = ["colors.toml"]`), which it lost.
+
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
 

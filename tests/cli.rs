@@ -747,6 +747,58 @@ fn scripts_check_refuses_a_base_config_pila_refuses() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The base config's relative `include` paths name the same files from the
+/// config the check makes, elsewhere: they're made absolute, from the base's
+/// directory as Pila takes it; `~/` and absolute ones are left as they are.
+#[test]
+fn scripts_check_keeps_the_base_configs_includes() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("includes");
+    let conf = dir.join("conf");
+    std::fs::create_dir_all(conf.join("more")).unwrap();
+    std::fs::write(conf.join("colors.toml"), "gaps = 23\n").unwrap();
+    std::fs::write(conf.join("more/keys.toml"), "workspaces = 9\n").unwrap();
+    std::fs::write(
+        conf.join("base.toml"),
+        "include = [\n    \"colors.toml\",  # a \"comment\" with [brackets]\n    'more/keys.toml',\n    \"~/elsewhere.toml\", \"/etc/pila/x.toml\",\n]\ncorner-radius = 4\n",
+    )
+    .unwrap();
+    let fake = dir.join("fake-pila");
+    let ran = dir.join("ran");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --check-config ] && exit 0\ncat \"$2\" > {}\n",
+            ran.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&fake);
+    let out = copied_script(&dir, "check")
+        .args(["--nested", "conf/base.toml"])
+        .current_dir(&dir)
+        .env("PILA_BIN", &fake)
+        .output()
+        .unwrap();
+    let config = std::fs::read_to_string(&ran).unwrap_or_else(|_| panic!("{out:?}"));
+    let conf = conf.display();
+    for path in [
+        format!("\"{conf}/colors.toml\""),
+        format!("\"{conf}/more/keys.toml\""),
+        "\"~/elsewhere.toml\"".to_string(),
+        "\"/etc/pila/x.toml\"".to_string(),
+    ] {
+        assert!(config.contains(&path), "no {path} in:\n{config}");
+    }
+    assert!(
+        config.contains("# a \"comment\" with [brackets]"),
+        "{config}"
+    );
+    assert!(config.contains("corner-radius = 4"), "{config}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Paths given relative to where it's run from: the base config and a log
 /// to judge are found there, though the checkout's run works from its root.
 #[test]
