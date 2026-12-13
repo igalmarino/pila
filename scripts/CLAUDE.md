@@ -53,7 +53,9 @@ Additional `INFO` lines report unjudged metrics:
   nested none; its `[animations]`, rules, `workspaces` and capture permissions are left out (the
   checks expect animations on, their own rules, four workspaces and captures unasked). A base Pila
   refuses stops it with Pila's error (exit 2), and so does the config it makes from it (exit 1):
-  Pila would run on its defaults, the example's autostart among them.
+  Pila would run on its defaults, the example's autostart among them. The base's relative `include`
+  paths are made absolute from its directory, as Pila takes them (the config made from it is
+  elsewhere).
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.
 - `scripts/check --vrr` (bare metal): requests adaptive sync on every monitor and verifies that VRR
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on

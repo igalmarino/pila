@@ -638,7 +638,38 @@ if ! $judge_only; then
     if [ -n "$base_config" ]; then
         # Its own autostart is left out (an array, maybe over several lines,
         # with brackets in its strings or comments): the check sets its own.
-        awk 'function scan(text,   i, c) {
+        # Its include's relative paths start from its directory, not this
+        # config's: made absolute (`~/` and absolute ones are left alone).
+        BASE_DIR=$(dirname "$base_config") awk 'function esc(text) {
+                 gsub(/\\/, "\\\\", text)
+                 gsub(/"/, "\\\"", text)
+                 return text
+             }
+             function absolute(text,   out, i, j, c, body) {
+                 out = ""
+                 for (i = 1; i <= length(text); i++) {
+                     c = substr(text, i, 1)
+                     if (c == "#") return out substr(text, i)
+                     if (c == "\"" || c == "\047") {
+                         for (j = i + 1; j <= length(text); j++) {
+                             if (c == "\"" && substr(text, j, 1) == "\\") j++
+                             else if (substr(text, j, 1) == c) break
+                         }
+                         body = substr(text, i + 1, j - i - 1)
+                         if (body != "" && body !~ /^(\/|~\/)/) {
+                             if (c == "\047") body = esc(body)
+                             out = out "\"" esc(ENVIRON["BASE_DIR"]) "/" body "\""
+                         } else out = out c body c
+                         i = j
+                         continue
+                     }
+                     if (c == "[") depth++
+                     else if (c == "]") depth--
+                     out = out c
+                 }
+                 return out
+             }
+             function scan(text,   i, c) {
                  for (i = 1; i <= length(text); i++) {
                      c = substr(text, i, 1)
                      if (quote != "") {
@@ -657,6 +688,13 @@ if ! $judge_only; then
              /^[ \t]*\[/ && !list { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
              !table && /^[ \t]*autostart[ \t]*=/ { list = 1; depth = 0; quote = ""; scan(substr($0, index($0, "=") + 1)); if (depth <= 0) list = 0; next }
              list { scan($0); if (depth <= 0 && quote == "") list = 0; next }
+             !table && /^[ \t]*include[ \t]*=/ {
+                 depth = 0
+                 print substr($0, 1, index($0, "=")) absolute(substr($0, index($0, "=") + 1))
+                 includes = depth > 0
+                 next
+             }
+             includes { print absolute($0); includes = depth > 0; next }
              !table && /^[ \t]*(workspaces|render-late)[ \t]*=/ { next }
              !skip' "$base_config" >>"$config"
         echo "Base config: $base_config (without its [animations], rules, workspaces, autostart and capture permissions)."
