@@ -845,6 +845,70 @@ fn scripts_check_keeps_the_base_configs_includes_without_what_it_leaves_out() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What the check leaves out goes however TOML spells it: dotted keys
+/// (`animations.enabled`), inline tables and arrays, quoted and spaced
+/// headers, in the base and in what it includes; a multi-line string that
+/// holds a header-like line is kept whole.
+#[test]
+fn scripts_check_leaves_out_what_it_should_however_it_is_written() {
+    let dir = scripts_copy("dotted");
+    let conf = dir.join("conf");
+    std::fs::create_dir_all(&conf).unwrap();
+    std::fs::write(
+        conf.join("base.toml"),
+        "include = [\"more.toml\"]\n\
+         animations.enabled = false\n\
+         permissions . enforce = true\n\
+         'render-late' = false\n\
+         \"workspaces\" = 9\n\
+         window-rule = [\n    { app-id = \"dotted-x\", opacity = 0.5 },\n]\n\
+         gaps = 7\n\
+         launcher = \"\"\"fuzzel\n[animations]\n\"\"\"\n\n\
+         [[ \"layer-rule\" ]]\nnamespace = \"dotted-y\"\nopacity = 0.5\n",
+    )
+    .unwrap();
+    std::fs::write(
+        conf.join("more.toml"),
+        "corner-radius = 3\n\n[ \"animations\" ]\nspeed = 0.25\n\n\
+         [[ permission ]]\nexecutable = \"/usr/bin/dotted-z\"\naccess = \"allow\"\n",
+    )
+    .unwrap();
+    let fake = dir.join("fake-pila");
+    let keep = dir.join("kept");
+    fake_pila_keeping_the_config(&fake, &keep);
+    let out = copied_script(&dir, "check")
+        .args(["--nested", "conf/base.toml"])
+        .current_dir(&dir)
+        .env("PILA_BIN", &fake)
+        .output()
+        .unwrap();
+    let checked = std::fs::read_to_string(keep.join("check-config.out"))
+        .unwrap_or_else(|_| panic!("it didn't run pila: {out:?}"));
+    assert!(checked.contains(": OK\nexit=0"), "{checked}");
+    let config = std::fs::read_to_string(keep.join("config.toml")).unwrap();
+    let copy = std::fs::read_to_string(keep.join("include-1.toml")).unwrap();
+    let all = format!("{config}\n{copy}");
+    for left_out in [
+        "dotted-x",
+        "dotted-y",
+        "dotted-z",
+        "enabled = false",
+        "enforce",
+        "speed",
+        "render-late",
+        "= 9",
+    ] {
+        assert!(!all.contains(left_out), "{left_out} in:\n{all}");
+    }
+    assert!(config.contains("gaps = 7"), "{config}");
+    assert!(
+        config.contains("launcher = \"\"\"fuzzel\n[animations]\n\"\"\""),
+        "{config}"
+    );
+    assert!(copy.contains("corner-radius = 3"), "{copy}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Paths given relative to where it's run from: the base config and a log
 /// to judge are found there, though the checkout's run works from its root.
 #[test]

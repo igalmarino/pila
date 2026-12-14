@@ -54,7 +54,9 @@ Additional `INFO` lines report unjudged metrics:
   rules, `workspaces`, `render-late`, `autostart` and capture permissions are left out (the checks
   expect animations on, their own rules, four workspaces and captures unasked), and so are its
   included files': the files Pila finds (`pila --check-config` with `RUST_LOG=pila::config=info`
-  logs them, in order) are filtered the same way into copies the made config includes. With
+  logs them, in order) are filtered the same way into copies the made config includes. The filter
+  (`leave_out`) goes by TOML's spellings: quoted or spaced headers, dotted keys
+  (`animations.enabled`) and inline tables or arrays at the top, values over several lines. With
   `--vrr`, an included file's `[[output]]` sections move into the made config (its own would replace
   that file's whole list). A base Pila refuses stops it with Pila's error (exit 2), and so does the
   config it makes from it (exit 1): Pila would run on its defaults, the example's autostart among
