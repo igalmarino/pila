@@ -521,14 +521,18 @@ fn a_command_line_command_runs_after_autostart() {
 /// (a greeter's or a kiosk's few lines get no bar or idle daemon): the
 /// command runs alone, and the example's commands aren't even looked for.
 /// Neither does a file with the example's list as Pila writes it: on the
-/// run that writes it, and on every later one.
+/// run that writes it, and on every later one; nor one an earlier release
+/// wrote from its own example (v0.8's idle timeouts, v0.7's pila-bar).
 #[test]
 fn a_command_line_command_runs_alone_without_autostart_in_the_file() {
     let example = include_str!("../config.example.toml");
-    for config in ["workspaces = 4\n", "", example] {
+    let v0_8 = "autostart = [\"swaybg\", \"waybar\", \"mako\", \"swayidle -w timeout 300 'swaylock -f' timeout 600 'pila msg action power-off-monitors' before-sleep 'swaylock -f'\"]\n";
+    let v0_7 = "autostart = [\"pila-bar\"]\n";
+    for config in ["workspaces = 4\n", "", example, v0_8, v0_7] {
         let pila = TestPila::start_with(Options {
             // "": no file; pila writes the example's there (its first run).
-            // The example's text: a file it wrote on an earlier run.
+            // The example's text: a file it wrote on an earlier run; the
+            // others, files earlier releases wrote.
             config: config.into(),
             default_config_path: true,
             command: Some("echo command > $XDG_RUNTIME_DIR/command".into()),

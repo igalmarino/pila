@@ -638,18 +638,9 @@ if ! $judge_only; then
             sed -n -e 's/.* pila::config: loading included config path=//p' \
                 -e 's/.* pila::config: included config file not there (yet); skipped path=//p')
     fi
-    # A config file without what the checks expect on their own terms: its
-    # [animations], rules and capture permissions (animations on, their own
-    # rules, captures unasked), workspaces and render-late, and autostart
-    # (`-c` would run it before the workload, and its idle daemon may turn
-    # the monitors off mid-check) and include, which the check writes
-    # itself. However TOML spells them: a [table] or [[array]] header,
-    # quoted or spaced; a dotted key (animations.enabled = false) or an
-    # inline table or array at the top. A value may go on over several lines
-    # (an array, a """string"""): what's inside it is never taken for a
-    # header or a key.
-    leave_out() {
-        awk 'function scan(text,   i, c) {
+    # How the filters below read TOML: scan() follows a value over its
+    # lines (depth, an open """string"""), key() reads a dotted key.
+    toml_functions='function scan(text,   i, c) {
                  for (i = 1; i <= length(text); i++) {
                      c = substr(text, i, 1)
                      if (quote != "") {
@@ -666,9 +657,11 @@ if ! $judge_only; then
                  if (length(quote) == 1) quote = ""
              }
              # A dotted key at `at` in `text` (bare or quoted parts, spaces
-             # around the dots): its first part, with `end` just past it.
+             # around the dots): its first part, with `end` just past it;
+             # `parts` counts them.
              function key(text, at,   c, j, first, part) {
                  first = ""
+                 parts = 0
                  while (1) {
                      while (substr(text, at, 1) ~ /[ \t]/) at++
                      c = substr(text, at, 1)
@@ -683,6 +676,7 @@ if ! $judge_only; then
                          at = j
                      }
                      if (first == "") first = part
+                     parts++
                      while (substr(text, at, 1) ~ /[ \t]/) at++
                      if (substr(text, at, 1) != ".") break
                      at++
@@ -691,6 +685,19 @@ if ! $judge_only; then
                  return first
              }
              function one_of(name, names) { return index(" " names " ", " " name " ") > 0 }
+'
+    # A config file without what the checks expect on their own terms: its
+    # [animations], rules and capture permissions (animations on, their own
+    # rules, captures unasked), workspaces and render-late, and autostart
+    # (`-c` would run it before the workload, and its idle daemon may turn
+    # the monitors off mid-check) and include, which the check writes
+    # itself. However TOML spells them: a [table] or [[array]] header,
+    # quoted or spaced; a dotted key (animations.enabled = false) or an
+    # inline table or array at the top. A value may go on over several lines
+    # (an array, a """string"""): what's inside it is never taken for a
+    # header or a key.
+    leave_out() {
+        awk "$toml_functions"'
              BEGIN {
                  tables = "animations permissions permission window-rule layer-rule"
                  top = tables " autostart include workspaces render-late"
@@ -713,6 +720,34 @@ if ! $judge_only; then
                  next
              }
              !skip' "$1"
+    }
+    # A file's monitors, read as leave_out reads it: `only` its [[output]]
+    # sections (however the header is spelled: [[ "output" ]] too), or
+    # `without` them; `vrr` asks each for adaptive sync instead of what it
+    # says.
+    outputs() {
+        awk -v mode="$1" "$toml_functions"'
+             function emit() {
+                 if (mode == "only" ? out : mode == "without" ? !out : !(own && drop)) print
+             }
+             depth > 0 || quote != "" { scan($0); emit(); next }
+             { drop = 0 }
+             /^[ \t]*\[/ {
+                 start = match($0, /\[+/) + RLENGTH
+                 array = RLENGTH == 2
+                 out = key($0, start) == "output"
+                 own = out && array && parts == 1
+                 emit()
+                 if (mode == "vrr" && own) print "adaptive-sync = true"
+                 next
+             }
+             /^[ \t]*[A-Za-z0-9_"\047-]/ {
+                 drop = key($0, 1) == "adaptive-sync" && parts == 1
+                 scan(substr($0, end + 1))
+                 emit()
+                 next
+             }
+             { emit() }' "$2"
     }
     # The workload switches among workspaces 1 to 3: the count is the
     # check's, whatever the base config says (top-level keys come first).
@@ -754,13 +789,13 @@ if ! $judge_only; then
         # would replace that file's whole list (the main file's array wins),
         # so unless the base has its own, the last included file's that has
         # any (the one Pila takes) come into the main file first.
-        if ! grep -q '^[[:space:]]*\[\[output\]\]' "$config"; then
+        if [ -z "$(outputs only "$config")" ]; then
             for ((i = ${#included_copies[@]} - 1; i >= 0; i--)); do
-                if grep -q '^[[:space:]]*\[\[output\]\]' "${included_copies[$i]}"; then
+                if [ -n "$(outputs only "${included_copies[$i]}")" ]; then
                     printf '\n' >>"$config"
-                    awk '/^[ \t]*\[/ { out = ($0 ~ /^[ \t]*\[\[output\]\]/) } out' "${included_copies[$i]}" >>"$config"
+                    outputs only "${included_copies[$i]}" >>"$config"
                     # Not twice: Pila would warn that the main file's win.
-                    awk '/^[ \t]*\[/ { out = ($0 ~ /^[ \t]*\[\[output\]\]/) } !out' "${included_copies[$i]}" >"$work/outputs-moved"
+                    outputs without "${included_copies[$i]}" >"$work/outputs-moved"
                     mv "$work/outputs-moved" "${included_copies[$i]}"
                     break
                 fi
@@ -769,10 +804,7 @@ if ! $judge_only; then
         # The first [[output]] that matches a monitor applies: each of yours
         # asks for adaptive sync, and so does one per connected connector
         # (DRM's names, as Pila's: card1-DP-1 is DP-1).
-        awk '/^[ \t]*\[/ { out = ($0 ~ /^[ \t]*\[\[output\]\]/); print; if (out) print "adaptive-sync = true"; next }
-             out && /^[ \t]*adaptive-sync[ \t]*=/ { next }
-             { print }' "$config" >"$config.vrr" 2>/dev/null || true
-        [ -f "$config.vrr" ] && mv "$config.vrr" "$config"
+        outputs vrr "$config" >"$config.vrr" && mv "$config.vrr" "$config"
         for status in /sys/class/drm/card*-*/status; do
             [ "$(cat "$status" 2>/dev/null)" = connected ] || continue
             connector=$(basename "$(dirname "$status")")

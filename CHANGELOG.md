@@ -12,7 +12,8 @@
   the monitors an included file sets keep their settings. A relative `XDG_CONFIG_HOME` is ignored,
   as Pila ignores it. What it leaves out goes however it's written (`animations.enabled = false`,
   an inline `window-rule = [...]`, a quoted header), and a multi-line string holding a line like a
-  header no longer makes it refuse the config it makes.
+  header no longer makes it refuse the config it makes. With `--vrr`, a monitor's `[[ output ]]`
+  spaced or quoted asks for adaptive sync and keeps its settings too.
 
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
@@ -23,8 +24,9 @@
 
 - **Changed (breaking):** `pila -c CMD` runs `CMD` after the config file's own `autostart`, no
   longer instead of it, so a greeter or kiosk can keep an idle daemon next to its program. A file
-  that leaves `autostart` out, or has the example's list unchanged, still runs `CMD` alone (the
-  example's list applies only without `-c`). To run `CMD` alone with a file that sets `autostart`, use another file, or set
+  that leaves `autostart` out, or has the example's list unchanged (this release's or an earlier
+  one's, as a file an earlier Pila wrote holds it), still runs `CMD` alone (the example's list
+  applies only without `-c`). To run `CMD` alone with a file that sets `autostart`, use another file, or set
   `autostart = []` in it.
 
 ## 0.15.0 (2026-12-09)

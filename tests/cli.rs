@@ -1432,34 +1432,52 @@ fn run_installed_check_on_a_tty(
 
 /// With `--vrr`, monitors set in an included file ask for adaptive sync too,
 /// and keep their settings: the check's own `[[output]]` sections would
-/// otherwise replace that file's whole list.
+/// otherwise replace that file's whole list. However the header is spelled
+/// (spaced, quoted), in the included file or the main one, and never a line
+/// inside a value that only looks like one.
 #[test]
 fn pila_check_vrr_keeps_the_monitors_of_an_included_file() {
-    let root = installed_check("vrr-includes");
-    let keep = root.join("kept");
-    fake_pila_keeping_the_config(&root.join("usr/bin/pila"), &keep);
-    let conf = root.join("home/pila");
-    std::fs::create_dir_all(&conf).unwrap();
-    std::fs::write(
-        conf.join("config.toml"),
-        "include = [\"monitors.toml\"]\ngaps = 5\n",
-    )
-    .unwrap();
-    std::fs::write(
-        conf.join("monitors.toml"),
-        "[[output]]\nname = \"PILA-TEST-1\"\nscale = 1.5\n",
-    )
-    .unwrap();
-    let home = root.join("home").display().to_string();
-    let out = run_installed_check_on_a_tty(&root, &["--vrr"], &home);
-    let config = std::fs::read_to_string(keep.join("config.toml"))
-        .unwrap_or_else(|_| panic!("it didn't run pila: {out:?}"));
-    assert!(
-        config.contains("[[output]]\nadaptive-sync = true\nname = \"PILA-TEST-1\"\nscale = 1.5"),
-        "{config}"
-    );
-    let checked = std::fs::read_to_string(keep.join("check-config.out")).unwrap();
-    assert!(checked.contains(": OK\nexit=0"), "no warning: {checked}");
+    let launcher = "launcher = \"\"\"fuzzel\n[[output]]\n\"\"\"\n";
+    for (n, header, in_main) in [
+        (1, "[[output]]", false),
+        (2, "[[ output ]]", false),
+        (3, "[[ \"output\" ]]", false),
+        (4, "[[ output ]]", true),
+    ] {
+        let root = installed_check(&format!("vrr-includes-{n}"));
+        let keep = root.join("kept");
+        fake_pila_keeping_the_config(&root.join("usr/bin/pila"), &keep);
+        let conf = root.join("home/pila");
+        std::fs::create_dir_all(&conf).unwrap();
+        let monitors = format!("{launcher}{header}\nname = \"PILA-TEST-1\"\nscale = 1.5\n");
+        let (main, included) = if in_main {
+            (format!("gaps = 5\n{monitors}"), String::new())
+        } else {
+            ("include = [\"monitors.toml\"]\ngaps = 5\n".into(), monitors)
+        };
+        std::fs::write(conf.join("config.toml"), main).unwrap();
+        std::fs::write(conf.join("monitors.toml"), included).unwrap();
+        let home = root.join("home").display().to_string();
+        let out = run_installed_check_on_a_tty(&root, &["--vrr"], &home);
+        let config = std::fs::read_to_string(keep.join("config.toml"))
+            .unwrap_or_else(|_| panic!("{header}: it didn't run pila: {out:?}"));
+        assert!(
+            config.contains(&format!(
+                "{header}\nadaptive-sync = true\nname = \"PILA-TEST-1\"\nscale = 1.5"
+            )),
+            "{header}, in the main file: {in_main}:\n{config}"
+        );
+        assert_eq!(
+            config.matches("adaptive-sync").count(),
+            1,
+            "{header}:\n{config}"
+        );
+        let checked = std::fs::read_to_string(keep.join("check-config.out")).unwrap();
+        assert!(
+            checked.contains(": OK\nexit=0"),
+            "{header}: no warning: {checked}"
+        );
+    }
 }
 
 /// A relative `XDG_CONFIG_HOME` is ignored, as Pila ignores it: the base is
