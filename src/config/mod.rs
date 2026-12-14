@@ -674,7 +674,8 @@ pub struct Config {
     /// `waybar`).
     pub autostart: Vec<String>,
     /// `autostart` is `EXAMPLE`'s: the file leaves it out or has the example's
-    /// list as it is (a file Pila wrote from it). `-c` doesn't run it: a
+    /// list as it is (a file Pila wrote from it, or from an earlier release's:
+    /// `EARLIER_EXAMPLE_AUTOSTARTS`). `-c` doesn't run it: a
     /// greeter's or a kiosk's file gets no bar or idle daemon, on its first
     /// run or any later one.
     pub autostart_is_example: bool,
@@ -792,6 +793,23 @@ fn example_parsed() -> &'static ConfigFile {
     // Tested to parse (`example_config_is_valid`).
     PARSED.get_or_init(|| toml::from_str(EXAMPLE).unwrap_or_default())
 }
+
+/// The `autostart` lists earlier releases' `EXAMPLE`s had, which the files
+/// they wrote (`create_default_file`) still hold: `-c` leaves them out as it
+/// does the current one's (`Config::autostart_is_example`). When the
+/// example's list changes, the one it had goes here
+/// (`the_examples_autostart_is_the_one_known`).
+const EARLIER_EXAMPLE_AUTOSTARTS: &[&[&str]] = &[
+    // v0.7.
+    &["pila-bar"],
+    // v0.8 to v0.9.
+    &[
+        "swaybg",
+        "waybar",
+        "mako",
+        "swayidle -w timeout 300 'swaylock -f' timeout 600 'pila msg action power-off-monitors' before-sleep 'swaylock -f'",
+    ],
+];
 
 /// `EXAMPLE`'s own `autostart` commands: the defaults, which a file made from
 /// it (`create_default_file`) holds too, as opposed to commands the user
@@ -1156,9 +1174,17 @@ impl Config {
             .or(example.launcher)
             .filter(|launcher| !launcher.trim().is_empty());
         // Unset in both: nothing to start.
-        // Left out, or the example's list as it is (a file Pila made from it):
-        // the example's, whatever the file.
-        let autostart_is_example = file.autostart.is_none() || file.autostart == example.autostart;
+        // Left out, or the example's list as it is (a file Pila made from it,
+        // this release or an earlier one): the example's, whatever the file.
+        let autostart_is_example = match &file.autostart {
+            None => true,
+            Some(list) => {
+                file.autostart == example.autostart
+                    || EARLIER_EXAMPLE_AUTOSTARTS
+                        .iter()
+                        .any(|earlier| list == earlier)
+            }
+        };
         let autostart = file.autostart.or(example.autostart).unwrap_or_default();
 
         let workspaces = in_range(

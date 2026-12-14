@@ -63,7 +63,8 @@ current bindings.
 
 **One program only (a kiosk, a greeter):** `pila -c CMD` runs `CMD` after your config file's
 `autostart` (an idle daemon to turn the monitors off, say); a file that leaves `autostart` out, or
-keeps the example's list as it is, runs `CMD` alone, without the default list. Add `--quit-with-command` and Pila quits when `CMD` exits, with its exit status (128 plus the signal
+keeps the example's list as it is (this release's or an earlier one's: a file Pila wrote), runs
+`CMD` alone, without the default list. Add `--quit-with-command` and Pila quits when `CMD` exits, with its exit status (128 plus the signal
 number if a signal ended it; 127 if it can't start), as a login manager's greeter session or a
 kiosk script expects.
 Without it, Pila keeps running after `CMD` ends. A `[[window-rule]]` can open it maximized or

@@ -58,7 +58,8 @@ Additional `INFO` lines report unjudged metrics:
   (`leave_out`) goes by TOML's spellings: quoted or spaced headers, dotted keys
   (`animations.enabled`) and inline tables or arrays at the top, values over several lines. With
   `--vrr`, an included file's `[[output]]` sections move into the made config (its own would replace
-  that file's whole list). A base Pila refuses stops it with Pila's error (exit 2), and so does the
+  that file's whole list); `outputs` finds them, and the ones it asks adaptive sync of, with the same
+  scanner (`toml_functions`), so a spaced or quoted header counts too. A base Pila refuses stops it with Pila's error (exit 2), and so does the
   config it makes from it (exit 1): Pila would run on its defaults, the example's autostart among
   them.
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.

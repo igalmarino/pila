@@ -1755,6 +1755,47 @@ fn the_example_as_ones_own_file_changes_nothing() {
     assert_eq!(sorted(example), sorted(empty));
 }
 
+/// The example's `autostart` as this was written. When it changes, the list
+/// it had goes into `EARLIER_EXAMPLE_AUTOSTARTS` (files Pila wrote from it
+/// keep it, and `-c` leaves it out), then this takes the new one.
+#[test]
+fn the_examples_autostart_is_the_one_known() {
+    assert_eq!(
+        example_autostart(),
+        [
+            "swaybg",
+            "waybar",
+            "mako",
+            "swayidle -w timeout 900 'swaylock -f' timeout 1200 'pila msg action power-off-monitors' before-sleep 'swaylock -f'",
+        ],
+        "the example's autostart changed: put the one it had into EARLIER_EXAMPLE_AUTOSTARTS"
+    );
+}
+
+/// An earlier release's example list counts as the example's (`-c` leaves it
+/// out); one with a command more, or less, is the user's own.
+#[test]
+fn an_earlier_examples_autostart_counts_as_the_examples() {
+    for earlier in EARLIER_EXAMPLE_AUTOSTARTS {
+        let list = earlier.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>();
+        let config =
+            Config::from_toml(&format!("autostart = [{}]\n", list.join(", ")), &no_env).unwrap();
+        assert!(config.autostart_is_example, "{earlier:?}");
+        let more = format!("autostart = [{}, \"foot\"]\n", list.join(", "));
+        assert!(
+            !Config::from_toml(&more, &no_env)
+                .unwrap()
+                .autostart_is_example
+        );
+        let less = format!("autostart = [{}]\n", list[1..].join(", "));
+        assert!(
+            !Config::from_toml(&less, &no_env)
+                .unwrap()
+                .autostart_is_example
+        );
+    }
+}
+
 #[test]
 fn a_file_with_only_some_settings_keeps_the_examples_others() {
     let config = Config::from_toml(
