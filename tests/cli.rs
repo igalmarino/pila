@@ -1467,11 +1467,19 @@ fn pila_check_vrr_keeps_the_monitors_of_an_included_file() {
             )),
             "{header}, in the main file: {in_main}:\n{config}"
         );
-        assert_eq!(
-            config.matches("adaptive-sync").count(),
-            1,
-            "{header}:\n{config}"
-        );
+        // Once, in the made config and its included copies: moved, not
+        // copied; and the string holding a line like the header is as it
+        // was. (A connected monitor gets an [[output]] of the check's own,
+        // as a CI runner's virtual one does.)
+        let mut all = String::new();
+        for entry in std::fs::read_dir(&keep).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "toml") {
+                all += &std::fs::read_to_string(path).unwrap();
+            }
+        }
+        assert_eq!(all.matches("PILA-TEST-1").count(), 1, "{header}:\n{all}");
+        assert_eq!(all.matches(launcher).count(), 1, "{header}:\n{all}");
         let checked = std::fs::read_to_string(keep.join("check-config.out")).unwrap();
         assert!(
             checked.contains(": OK\nexit=0"),
