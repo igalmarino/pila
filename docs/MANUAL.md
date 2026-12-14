@@ -165,8 +165,10 @@ close it with Escape or by clicking outside.
 dragged out of its window becomes a window of its own that follows the pointer, and drops back
 into a window under it; a window dragged by its only tab moves the same way.
 
-**Snapping.** Drag a window to the left or right screen edge to snap it to that half, near a corner
-to snap it to a quarter, or to the top edge to maximize it. A translucent preview highlights the
+**Snapping.** Drag a window to the left or right screen edge to snap it to that half; along those
+edges, the top or bottom quarter of the screen's height snaps it to that quarter instead. Drag it to
+the bottom edge to snap it to the bottom half (so it never ends up under a bottom bar), to the top
+edge to maximize it, or near a corner along either of them for that corner's quarter. A translucent preview highlights the
 target area before you release the button.
 
 With the keyboard, `Mod` + arrow keys (`snap <left|right|up|down>`) step smoothly between states:

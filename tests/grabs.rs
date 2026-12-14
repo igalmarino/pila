@@ -808,6 +808,58 @@ fn dragging_to_the_left_edge_snaps_with_a_preview() {
     client.wait_configure(window, "tiled", |c| c.has(states::TILED_LEFT));
 }
 
+/// Dropped on the bottom edge, away from the corners, a window snaps to the
+/// bottom half: it doesn't end up under a bottom bar, out of reach.
+#[test]
+fn dragging_to_the_bottom_edge_snaps_to_the_bottom_half() {
+    let (mut pila, client, window, (x, y, _, _)) = one_window(Decorations::Server);
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move or resize grab", |s| {
+        matches!(s["pointer"]["grab"].as_str(), Some("move" | "resize"))
+    });
+    pila.move_to(600.0, 799.0);
+    let state = pila.wait("a preview", |s| !s["snap_preview"].is_null());
+    // The bottom half, title bar included.
+    assert_eq!(rect(&state["snap_preview"]), (0, 400, 1280, 400));
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("snapped", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["snapped"] == "bottom" && a["geometry"]["w"] == 1280
+    });
+    assert_eq!(pila.geometry("a"), (0, 400 + BAR, 1280, 400 - BAR));
+    client.wait_configure(window, "tiled", |c| c.has(states::TILED_BOTTOM));
+}
+
+/// Along a side edge, a quarter of the output's height at either end asks
+/// for a quarter (200 of 800 here), not only the few pixels by a corner.
+#[test]
+fn dragging_to_a_side_edge_near_its_ends_snaps_to_a_quarter() {
+    for (y, side, preview) in [
+        (150.0, "top-left", (0, 0, 640, 400)),
+        (650.0, "bottom-left", (0, 400, 640, 400)),
+        (400.0, "left", (0, 0, 640, 800)),
+    ] {
+        let (mut pila, _client, _, (x, wy, _, _)) = one_window(Decorations::Server);
+        pila.move_to((x + 100) as f64, (wy + 100) as f64);
+        pila.key_press("Super");
+        pila.press("left");
+        pila.wait("a move or resize grab", |s| {
+            matches!(s["pointer"]["grab"].as_str(), Some("move" | "resize"))
+        });
+        pila.move_to(0.0, y);
+        let state = pila.wait("a preview", |s| !s["snap_preview"].is_null());
+        assert_eq!(rect(&state["snap_preview"]), preview, "at y {y}");
+        pila.release("left");
+        pila.key_release("Super");
+        pila.wait(&format!("snapped {side}"), |s| {
+            window_in(s, "a").unwrap()["snapped"] == side
+        });
+    }
+}
+
 /// A window snapped with the keyboard in the middle of a drag (Mod+Left
 /// with the button held) and then dropped on the top edge is maximized, and
 /// restoring it gives back its size from before the snap, not the half.
