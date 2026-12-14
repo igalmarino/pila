@@ -903,6 +903,8 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
         let shown = included.display().to_string();
         let text = match read_include(&included) {
             Ok(text) => text,
+            // scripts/check reads these two lines, from `pila --check-config`
+            // with `RUST_LOG=pila::config=info`, for the files a config includes.
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 info!(path = %shown, "included config file not there (yet); skipped");
                 continue;

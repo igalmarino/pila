@@ -49,8 +49,9 @@
 #
 # pila quits by itself when the scenarios are done (about a minute). On a
 # TTY the base is your config (~/.config/pila/config.toml: monitors,
-# keyboard, input) without its [animations], rules, workspaces, autostart and
-# capture permissions, so that what the checks expect doesn't depend on them:
+# keyboard, input) and the files it includes, without their [animations],
+# rules, workspaces, autostart and capture permissions, so that what the
+# checks expect doesn't depend on them:
 # animations on, their own rules, four workspaces, grim and the stream
 # capturing unasked (a prompt would hold the scenarios). A base Pila refuses
 # (pila --check-config) stops it before it starts: Pila would run on its
@@ -503,8 +504,8 @@ but wait; it quits by itself.
 
   (no option)  on bare metal: run it from a TTY (Ctrl+Alt+F3, log in), not
                from a graphical session, which can keep running on its VT;
-               the base config is yours, without animations, rules and
-               capture permissions
+               the base config is yours (and what it includes), without
+               animations, rules and capture permissions
   --nested     in a window of the current session
   --vrr        on bare metal, with adaptive sync asked of every monitor
   --judge      judge an existing log again
@@ -596,80 +597,56 @@ if ! $judge_only; then
             fi
         fi
     fi
-    # What checks the configs: the Pila that runs. From a TTY in a checkout,
-    # scripts/tty's, when it's built (scripts/tty says when it isn't).
+    # What checks the configs and finds what they include: the Pila that
+    # runs. From a TTY in a checkout, scripts/tty's.
     checker=${bin:-${PILA_BIN:-target/release/pila}}
-    [ -x "$checker" ] || checker=""
+    if [ ! -x "$checker" ]; then
+        echo "$checker not found; build it first: scripts/dev cargo build --release, or set PILA_BIN" >&2
+        exit 1
+    fi
 
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     config="$work/config.toml"
     # On a TTY your own config is the base, for its monitors, keyboard and
-    # input; nested, none. Its [animations] and rules are left out: the
-    # checks expect animations on and only their own rules.
+    # input; nested, none. A relative XDG_CONFIG_HOME is ignored, as Pila
+    # ignores it.
     if [ -z "$base_config" ] && ! $nested; then
-        user_config="${XDG_CONFIG_HOME:-$HOME/.config}/pila/config.toml"
+        case "${XDG_CONFIG_HOME:-}" in
+            /*) user_config=$XDG_CONFIG_HOME/pila/config.toml ;;
+            *) user_config=$HOME/.config/pila/config.toml ;;
+        esac
         if [ -f "$user_config" ]; then
             base_config=$user_config
         fi
     fi
     # A config Pila refuses runs Pila on its defaults (the example's
     # autostart among them), and the run would judge those.
-    if [ -n "$base_config" ] && [ -n "$checker" ] &&
+    if [ -n "$base_config" ] &&
         ! errors=$("$checker" --check-config --config "$base_config" 2>&1); then
         printf '%s\n' "$errors" >&2
         echo "$name: Pila refuses $base_config; fix it or give another config" >&2
         exit 2
     fi
-    # The workload switches among workspaces 1 to 3: the count is the
-    # check's, whatever the base config says (top-level keys come first).
-    # No autostart either, not even an included file's (the main file's
-    # keys win): `-c` would run it before the workload, and its idle daemon
-    # may turn the monitors off mid-check.
-    printf 'workspaces = 4\nautostart = []\n' >"$config"
-    case "${PILA_CHECK_RENDER_LATE:-}" in
-        '') ;;
-        true | false) printf 'render-late = %s\n' "$PILA_CHECK_RENDER_LATE" >>"$config" ;;
-        *)
-            echo "$name: PILA_CHECK_RENDER_LATE is true or false" >&2
-            exit 2
-            ;;
-    esac
+    # The files it includes, as Pila finds them: in order, a missing one
+    # named too (src/config/mod.rs logs them as it reads them).
+    includes=()
     if [ -n "$base_config" ]; then
-        # Its own autostart is left out (an array, maybe over several lines,
-        # with brackets in its strings or comments): the check sets its own.
-        # Its include's relative paths start from its directory, not this
-        # config's: made absolute (`~/` and absolute ones are left alone).
-        BASE_DIR=$(dirname "$base_config") awk 'function esc(text) {
-                 gsub(/\\/, "\\\\", text)
-                 gsub(/"/, "\\\"", text)
-                 return text
-             }
-             function absolute(text,   out, i, j, c, body) {
-                 out = ""
-                 for (i = 1; i <= length(text); i++) {
-                     c = substr(text, i, 1)
-                     if (c == "#") return out substr(text, i)
-                     if (c == "\"" || c == "\047") {
-                         for (j = i + 1; j <= length(text); j++) {
-                             if (c == "\"" && substr(text, j, 1) == "\\") j++
-                             else if (substr(text, j, 1) == c) break
-                         }
-                         body = substr(text, i + 1, j - i - 1)
-                         if (body != "" && body !~ /^(\/|~\/)/) {
-                             if (c == "\047") body = esc(body)
-                             out = out "\"" esc(ENVIRON["BASE_DIR"]) "/" body "\""
-                         } else out = out c body c
-                         i = j
-                         continue
-                     }
-                     if (c == "[") depth++
-                     else if (c == "]") depth--
-                     out = out c
-                 }
-                 return out
-             }
-             function scan(text,   i, c) {
+        while IFS= read -r included; do
+            includes+=("$included")
+        done < <(RUST_LOG=pila::config=info "$checker" --check-config --config "$base_config" 2>&1 |
+            sed -n -e 's/.* pila::config: loading included config path=//p' \
+                -e 's/.* pila::config: included config file not there (yet); skipped path=//p')
+    fi
+    # A config file without what the checks expect on their own terms: its
+    # [animations], rules and capture permissions (animations on, their own
+    # rules, captures unasked), workspaces and render-late, and autostart
+    # (`-c` would run it before the workload, and its idle daemon may turn
+    # the monitors off mid-check) and include, which the check writes
+    # itself. Those two are arrays, maybe over several lines, with brackets
+    # in their strings or comments.
+    leave_out() {
+        awk 'function scan(text,   i, c) {
                  for (i = 1; i <= length(text); i++) {
                      c = substr(text, i, 1)
                      if (quote != "") {
@@ -686,20 +663,68 @@ if ! $judge_only; then
                  if (length(quote) == 1) quote = ""
              }
              /^[ \t]*\[/ && !list { table = 1; skip = ($0 ~ /^[ \t]*\[(animations\]|permissions\]|\[permission\]\]|\[window-rule\]\]|\[layer-rule\]\])/) }
-             !table && /^[ \t]*autostart[ \t]*=/ { list = 1; depth = 0; quote = ""; scan(substr($0, index($0, "=") + 1)); if (depth <= 0) list = 0; next }
-             list { scan($0); if (depth <= 0 && quote == "") list = 0; next }
-             !table && /^[ \t]*include[ \t]*=/ {
-                 depth = 0
-                 print substr($0, 1, index($0, "=")) absolute(substr($0, index($0, "=") + 1))
-                 includes = depth > 0
+             !table && /^[ \t]*(autostart|"autostart"|\047autostart\047|include|"include"|\047include\047)[ \t]*=/ {
+                 list = 1; depth = 0; quote = ""
+                 scan(substr($0, index($0, "=") + 1))
+                 if (depth <= 0 && quote == "") list = 0
                  next
              }
-             includes { print absolute($0); includes = depth > 0; next }
-             !table && /^[ \t]*(workspaces|render-late)[ \t]*=/ { next }
-             !skip' "$base_config" >>"$config"
-        echo "Base config: $base_config (without its [animations], rules, workspaces, autostart and capture permissions)."
+             list { scan($0); if (depth <= 0 && quote == "") list = 0; next }
+             !table && /^[ \t]*(workspaces|"workspaces"|\047workspaces\047|render-late|"render-late"|\047render-late\047)[ \t]*=/ { next }
+             !skip' "$1"
+    }
+    # The workload switches among workspaces 1 to 3: the count is the
+    # check's, whatever the base config says (top-level keys come first).
+    # No autostart either, not even an included file's (the main file's
+    # keys win).
+    printf 'workspaces = 4\nautostart = []\n' >"$config"
+    case "${PILA_CHECK_RENDER_LATE:-}" in
+        '') ;;
+        true | false) printf 'render-late = %s\n' "$PILA_CHECK_RENDER_LATE" >>"$config" ;;
+        *)
+            echo "$name: PILA_CHECK_RENDER_LATE is true or false" >&2
+            exit 2
+            ;;
+    esac
+    # Its included files go the same way, each into a copy of its own (an
+    # included file includes nothing: Pila refuses that); a missing one is
+    # still named, as Pila still skips it.
+    included_copies=()
+    if [ ${#includes[@]} -gt 0 ]; then
+        list=""
+        for i in "${!includes[@]}"; do
+            path=${includes[$i]}
+            if [ -f "$path" ]; then
+                path="$work/include-$((i + 1)).toml"
+                leave_out "${includes[$i]}" >"$path"
+                included_copies+=("$path")
+            fi
+            path=${path//\\/\\\\}
+            list="$list${list:+, }\"${path//\"/\\\"}\""
+        done
+        printf 'include = [%s]\n' "$list" >>"$config"
+    fi
+    if [ -n "$base_config" ]; then
+        leave_out "$base_config" >>"$config"
+        echo "Base config: $base_config and its included files, without their [animations], rules, workspaces, autostart and capture permissions."
     fi
     if $vrr; then
+        # Monitors set in an included file: the [[output]] sections below
+        # would replace that file's whole list (the main file's array wins),
+        # so unless the base has its own, the last included file's that has
+        # any (the one Pila takes) come into the main file first.
+        if ! grep -q '^[[:space:]]*\[\[output\]\]' "$config"; then
+            for ((i = ${#included_copies[@]} - 1; i >= 0; i--)); do
+                if grep -q '^[[:space:]]*\[\[output\]\]' "${included_copies[$i]}"; then
+                    printf '\n' >>"$config"
+                    awk '/^[ \t]*\[/ { out = ($0 ~ /^[ \t]*\[\[output\]\]/) } out' "${included_copies[$i]}" >>"$config"
+                    # Not twice: Pila would warn that the main file's win.
+                    awk '/^[ \t]*\[/ { out = ($0 ~ /^[ \t]*\[\[output\]\]/) } !out' "${included_copies[$i]}" >"$work/outputs-moved"
+                    mv "$work/outputs-moved" "${included_copies[$i]}"
+                    break
+                fi
+            done
+        fi
         # The first [[output]] that matches a monitor applies: each of yours
         # asks for adaptive sync, and so does one per connected connector
         # (DRM's names, as Pila's: card1-DP-1 is DP-1).
@@ -746,7 +771,7 @@ PNG
     size = [1000, 700]
     blur = true
 EOF
-    if [ -n "$checker" ] && ! errors=$("$checker" --check-config --config "$config" 2>&1); then
+    if ! errors=$("$checker" --check-config --config "$config" 2>&1); then
         printf '%s\n' "$errors" >&2
         echo "$name: Pila refuses the config $name made from ${base_config:-its own settings} (a bug in $name)" >&2
         exit 1

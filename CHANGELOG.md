@@ -6,8 +6,11 @@
   refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
   running and judging Pila on its defaults.
 
-- **Fixed:** `pila-check` (`scripts/check`) keeps what the base config includes by a relative path
-  (`include = ["colors.toml"]`), which it lost.
+- **Fixed:** `pila-check` (`scripts/check`) keeps the files the base config includes (by a
+  relative path, `include = ["colors.toml"]`, it lost them), without what it leaves out of the base
+  (animations, rules, capture permissions, `workspaces`, `render-late`, `autostart`); with `--vrr`,
+  the monitors an included file sets keep their settings. A relative `XDG_CONFIG_HOME` is ignored,
+  as Pila ignores it.
 
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.

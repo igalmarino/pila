@@ -50,12 +50,15 @@ Additional `INFO` lines report unjudged metrics:
 - `scripts/check --nested`: in a window of the current session (log `pila-check.log`); plain, from
   a TTY (log `pila-tty.log`).
 - `scripts/check [...] <config.toml>`: the base config. On a TTY the default is the user's own,
-  nested none; its `[animations]`, rules, `workspaces` and capture permissions are left out (the
-  checks expect animations on, their own rules, four workspaces and captures unasked). A base Pila
-  refuses stops it with Pila's error (exit 2), and so does the config it makes from it (exit 1):
-  Pila would run on its defaults, the example's autostart among them. The base's relative `include`
-  paths are made absolute from its directory, as Pila takes them (the config made from it is
-  elsewhere).
+  nested none (a relative `XDG_CONFIG_HOME` is ignored, as Pila ignores it). Its `[animations]`,
+  rules, `workspaces`, `render-late`, `autostart` and capture permissions are left out (the checks
+  expect animations on, their own rules, four workspaces and captures unasked), and so are its
+  included files': the files Pila finds (`pila --check-config` with `RUST_LOG=pila::config=info`
+  logs them, in order) are filtered the same way into copies the made config includes. With
+  `--vrr`, an included file's `[[output]]` sections move into the made config (its own would replace
+  that file's whole list). A base Pila refuses stops it with Pila's error (exit 2), and so does the
+  config it makes from it (exit 1): Pila would run on its defaults, the example's autostart among
+  them.
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.
 - `scripts/check --vrr` (bare metal): requests adaptive sync on every monitor and verifies that VRR
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on
