@@ -747,54 +747,100 @@ fn scripts_check_refuses_a_base_config_pila_refuses() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The base config's relative `include` paths name the same files from the
-/// config the check makes, elsewhere: they're made absolute, from the base's
-/// directory as Pila takes it; `~/` and absolute ones are left as they are.
-#[test]
-fn scripts_check_keeps_the_base_configs_includes() {
+/// A fake `pila` for `scripts/check`: the real one checks configs; a run
+/// keeps the directory of the config it's given in `keep` (the check's own,
+/// gone when it exits), with what the real `pila --check-config` makes of
+/// that config and the files it includes then, in `keep/check-config.out`.
+fn fake_pila_keeping_the_config(fake: &std::path::Path, keep: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = scripts_copy("includes");
-    let conf = dir.join("conf");
-    std::fs::create_dir_all(conf.join("more")).unwrap();
-    std::fs::write(conf.join("colors.toml"), "gaps = 23\n").unwrap();
-    std::fs::write(conf.join("more/keys.toml"), "workspaces = 9\n").unwrap();
+    let real = env!("CARGO_BIN_EXE_pila");
+    let keep = keep.display();
     std::fs::write(
-        conf.join("base.toml"),
-        "include = [\n    \"colors.toml\",  # a \"comment\" with [brackets]\n    'more/keys.toml',\n    \"~/elsewhere.toml\", \"/etc/pila/x.toml\",\n]\ncorner-radius = 4\n",
-    )
-    .unwrap();
-    let fake = dir.join("fake-pila");
-    let ran = dir.join("ran");
-    std::fs::write(
-        &fake,
+        fake,
         format!(
-            "#!/bin/sh\n[ \"$1\" = --check-config ] && exit 0\ncat \"$2\" > {}\n",
-            ran.display()
+            "#!/bin/sh\n\
+             [ \"$1\" = --check-config ] && exec {real} \"$@\"\n\
+             config=\n\
+             while [ $# -gt 0 ]; do [ \"$1\" = --config ] && config=$2; shift; done\n\
+             [ -f \"$config\" ] || {{ echo \"no --config\" > {keep}.err; exit 1; }}\n\
+             rm -rf {keep}; mkdir {keep}; cp \"$(dirname \"$config\")\"/*.toml {keep}/\n\
+             RUST_LOG=pila::config=info {real} --check-config --config \"$config\" \
+             > {keep}/check-config.out 2>&1\n\
+             echo \"exit=$?\" >> {keep}/check-config.out\n\
+             echo 'check: done' >&2\n"
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    wait_until_executable(&fake);
+    std::fs::set_permissions(fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(fake);
+}
+
+/// The base config's included files reach the config the check makes, in
+/// the order given, whatever way `include` names them (a quoted key, any
+/// kind of string, a relative path, `~/`), and without what the check
+/// leaves out of the base: animations, permissions, `workspaces`,
+/// `render-late`. Pila takes that config.
+#[test]
+fn scripts_check_keeps_the_base_configs_includes_without_what_it_leaves_out() {
+    let dir = scripts_copy("includes");
+    let conf = dir.join("conf");
+    // A `]` in a multi-line string mustn't end the list early.
+    std::fs::create_dir_all(conf.join("more]")).unwrap();
+    std::fs::write(
+        conf.join("colors.toml"),
+        "gaps = 23\n\n[animations]\nenabled = false\n",
+    )
+    .unwrap();
+    std::fs::write(
+        conf.join("more]/keys.toml"),
+        "workspaces = 9\nrender-late = false\ncorner-radius = 6\n\n[permissions]\nenforce = true\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("home-colors.toml"), "button-layout = \"close\"\n").unwrap();
+    std::fs::write(
+        conf.join("base.toml"),
+        "\"include\" = [\n    '''colors.toml''',  # a \"comment\" with [brackets]\n    \"\"\"\nmore]/keys.toml\"\"\",\n    \"~/home-colors.toml\", \"missing.toml\",\n]\ncorner-radius = 4\n",
+    )
+    .unwrap();
+    let fake = dir.join("fake-pila");
+    let keep = dir.join("kept");
+    fake_pila_keeping_the_config(&fake, &keep);
     let out = copied_script(&dir, "check")
         .args(["--nested", "conf/base.toml"])
         .current_dir(&dir)
         .env("PILA_BIN", &fake)
+        .env("HOME", &dir)
         .output()
         .unwrap();
-    let config = std::fs::read_to_string(&ran).unwrap_or_else(|_| panic!("{out:?}"));
-    let conf = conf.display();
-    for path in [
-        format!("\"{conf}/colors.toml\""),
-        format!("\"{conf}/more/keys.toml\""),
-        "\"~/elsewhere.toml\"".to_string(),
-        "\"/etc/pila/x.toml\"".to_string(),
-    ] {
-        assert!(config.contains(&path), "no {path} in:\n{config}");
-    }
+    let checked = std::fs::read_to_string(keep.join("check-config.out"))
+        .unwrap_or_else(|_| panic!("it didn't run pila: {out:?}"));
     assert!(
-        config.contains("# a \"comment\" with [brackets]"),
-        "{config}"
+        checked.contains(": OK\n") && checked.contains("exit=0"),
+        "{checked}"
     );
+    // Each one found by Pila, in order; the missing one still named.
+    let loaded: Vec<&str> = checked
+        .lines()
+        .filter_map(|line| {
+            line.split_once("loading included config path=")
+                .map(|(_, p)| p)
+        })
+        .collect();
+    assert_eq!(loaded.len(), 3, "{checked}");
+    assert!(checked.contains("missing.toml"), "{checked}");
+    let config = std::fs::read_to_string(keep.join("config.toml")).unwrap();
+    let copy = |n: usize| {
+        let name = std::path::Path::new(loaded[n]).file_name().unwrap();
+        std::fs::read_to_string(keep.join(name)).unwrap()
+    };
+    let (colors, keys, home) = (copy(0), copy(1), copy(2));
+    assert!(colors.contains("gaps = 23"), "{colors}");
+    assert!(!colors.contains("animations"), "{colors}");
+    assert!(keys.contains("corner-radius = 6"), "{keys}");
+    for left_out in ["workspaces", "render-late", "permissions", "enforce"] {
+        assert!(!keys.contains(left_out), "{left_out} in {keys}");
+    }
+    assert!(home.contains("button-layout"), "{home}");
     assert!(config.contains("corner-radius = 4"), "{config}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1283,6 +1329,98 @@ fn pila_check_runs_from_its_install_with_the_pila_next_to_it() {
     assert!(stdout.contains(&log.display().to_string()), "{stdout}");
     let left: Vec<_> = std::fs::read_dir(root.join("elsewhere")).unwrap().collect();
     assert!(left.is_empty(), "it left files where it was run: {left:?}");
+}
+
+/// Run an `installed_check` from a TTY (no option, or `--vrr`), no graphical
+/// session around; `dbus-run-session` (Pila's own D-Bus session there) just
+/// runs what it's given, as a system without D-Bus has none.
+fn run_installed_check_on_a_tty(
+    root: &std::path::Path,
+    args: &[&str],
+    config_home: &str,
+) -> std::process::Output {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = root.join("stub-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let dbus = bin.join("dbus-run-session");
+    std::fs::write(&dbus, "#!/bin/sh\n[ \"$1\" = -- ] && shift\nexec \"$@\"\n").unwrap();
+    std::fs::set_permissions(&dbus, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&dbus);
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    Command::new("bash")
+        .arg(root.join("usr/bin/pila-check"))
+        .args(args)
+        .current_dir(root.join("elsewhere"))
+        .env("HOME", root.join("home"))
+        .env("XDG_STATE_HOME", root.join("home/state"))
+        .env("XDG_CONFIG_HOME", config_home)
+        .env("PATH", path)
+        .env_remove("PILA_BIN")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .output()
+        .unwrap()
+}
+
+/// With `--vrr`, monitors set in an included file ask for adaptive sync too,
+/// and keep their settings: the check's own `[[output]]` sections would
+/// otherwise replace that file's whole list.
+#[test]
+fn pila_check_vrr_keeps_the_monitors_of_an_included_file() {
+    let root = installed_check("vrr-includes");
+    let keep = root.join("kept");
+    fake_pila_keeping_the_config(&root.join("usr/bin/pila"), &keep);
+    let conf = root.join("home/pila");
+    std::fs::create_dir_all(&conf).unwrap();
+    std::fs::write(
+        conf.join("config.toml"),
+        "include = [\"monitors.toml\"]\ngaps = 5\n",
+    )
+    .unwrap();
+    std::fs::write(
+        conf.join("monitors.toml"),
+        "[[output]]\nname = \"PILA-TEST-1\"\nscale = 1.5\n",
+    )
+    .unwrap();
+    let home = root.join("home").display().to_string();
+    let out = run_installed_check_on_a_tty(&root, &["--vrr"], &home);
+    let config = std::fs::read_to_string(keep.join("config.toml"))
+        .unwrap_or_else(|_| panic!("it didn't run pila: {out:?}"));
+    assert!(
+        config.contains("[[output]]\nadaptive-sync = true\nname = \"PILA-TEST-1\"\nscale = 1.5"),
+        "{config}"
+    );
+    let checked = std::fs::read_to_string(keep.join("check-config.out")).unwrap();
+    assert!(checked.contains(": OK\nexit=0"), "no warning: {checked}");
+}
+
+/// A relative `XDG_CONFIG_HOME` is ignored, as Pila ignores it: the base is
+/// `~/.config/pila/config.toml`, not one under wherever the check runs from.
+#[test]
+fn pila_check_ignores_a_relative_config_home() {
+    let root = installed_check("relative-config-home");
+    let keep = root.join("kept");
+    fake_pila_keeping_the_config(&root.join("usr/bin/pila"), &keep);
+    for (dir, gaps) in [
+        ("home/.config/pila", 31),
+        ("elsewhere/.config/pila", 77),
+        ("usr/.config/pila", 78),
+    ] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        std::fs::write(
+            root.join(dir).join("config.toml"),
+            format!("gaps = {gaps}\n"),
+        )
+        .unwrap();
+    }
+    let out = run_installed_check_on_a_tty(&root, &[], ".config");
+    let config = std::fs::read_to_string(keep.join("config.toml"))
+        .unwrap_or_else(|_| panic!("it didn't run pila: {out:?}"));
+    assert!(config.contains("gaps = 31"), "{config}");
 }
 
 #[test]
