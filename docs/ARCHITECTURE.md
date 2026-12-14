@@ -2394,7 +2394,10 @@ Key flows and invariants:
   `keep_snap_under_fullscreen`, so refits and output moves leave it alone) and leaving
   fullscreen snaps it again to that side of its output (`snap_after_fullscreen`); maximizing
   in between drops the stash.
-  `MoveSurfaceGrab` previews the edge snap target (`Pila::snap_preview`, a solid element
+  `MoveSurfaceGrab` previews the edge snap target (`snap::edge_target`: a side edge's half, or
+  its quarter within a quarter of the output's height of either end; the bottom edge's half;
+  the top edge's maximize; a quarter within `CORNER` of a corner along the top or bottom;
+  `Pila::snap_preview`, a solid element
   drawn just above the windows) and applies it on release; dragging a snapped or filled
   window first restores its old size under the cursor, once the pointer has moved
   `RESTORE_DISTANCE` (`restore_for_drag`; a click on its title bar or a Mod+click isn't a

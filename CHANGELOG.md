@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
+  or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
+  half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
+  a window dropped low never ends up under a bottom bar, out of reach.
+
 - **Fixed:** `pila-check` (`scripts/check`) stops with Pila's error when `pila --check-config`
   refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
   running and judging Pila on its defaults.

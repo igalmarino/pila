@@ -10,7 +10,8 @@
 //!
 //! Dragging a window with the pointer at the left/right edge of an output
 //! previews the half it would snap to (`Pila::snap_preview`, drawn above the
-//! windows); the top edge previews maximizing. Releasing applies it
+//! windows), a quarter of the height at either end of it the quarter; the
+//! bottom edge previews the bottom half, the top edge maximizing. Releasing applies it
 //! (`move_grab.rs`).
 
 use std::cell::Cell;
@@ -35,7 +36,9 @@ const EDGE: f64 = 2.0;
 /// title bar right above the output, and a button released over it never
 /// reaches pila, so the preview must show before the pointer gets there.
 const EDGE_TOP: f64 = 10.0;
-/// How near a corner, along either edge, a drag asks for a quarter.
+/// How near a corner, along the top or bottom edge, a drag asks for a
+/// quarter. Along a side, a quarter of the output's height does
+/// (`edge_target`).
 const CORNER: f64 = 64.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,14 +341,19 @@ pub fn edge_target(
     let near_right = pos.x >= right - CORNER;
     let near_top = pos.y <= geo.loc.y + CORNER;
     let near_bottom = pos.y >= bottom - CORNER;
+    // Along a side, the quarters take a quarter of the height at either end,
+    // as easy to hit as the half between them.
+    let end = geo.size.h / 4.0;
+    let upper = pos.y < geo.loc.y + end;
+    let lower = pos.y >= geo.loc.y + geo.size.h - end;
     let corner = |side| Some(SnapTarget::Side(side));
-    if (at_left && near_top) || (at_top && near_left) {
+    if (at_left && (upper || near_top)) || (at_top && near_left) {
         corner(Side::TopLeft)
-    } else if (at_right && near_top) || (at_top && near_right) {
+    } else if (at_right && (upper || near_top)) || (at_top && near_right) {
         corner(Side::TopRight)
-    } else if (at_left && near_bottom) || (at_bottom && near_left) {
+    } else if (at_left && (lower || near_bottom)) || (at_bottom && near_left) {
         corner(Side::BottomLeft)
-    } else if (at_right && near_bottom) || (at_bottom && near_right) {
+    } else if (at_right && (lower || near_bottom)) || (at_bottom && near_right) {
         corner(Side::BottomRight)
     } else if at_left {
         corner(Side::Left)
@@ -353,6 +361,9 @@ pub fn edge_target(
         corner(Side::Right)
     } else if at_top {
         Some(SnapTarget::Maximize)
+    } else if at_bottom {
+        // Not left under a bottom bar, out of reach.
+        corner(Side::Bottom)
     } else {
         None
     }
@@ -736,8 +747,20 @@ mod tests {
         assert_eq!(at(1920.0, 1439.0), corner(Side::BottomLeft));
         assert_eq!(at(1980.0, 1439.0), corner(Side::BottomLeft));
         assert_eq!(at(4479.0, 1439.0), corner(Side::BottomRight));
-        // Along the bottom away from the corners: nothing.
-        assert_eq!(at(3000.0, 1439.0), None);
+        // Along a side, a quarter of the height at either end (360 of
+        // 1440) asks for a quarter, the half between for a half.
+        assert_eq!(at(1920.0, 359.0), corner(Side::TopLeft));
+        assert_eq!(at(1920.0, 360.0), corner(Side::Left));
+        assert_eq!(at(4479.0, 359.0), corner(Side::TopRight));
+        assert_eq!(at(4479.0, 1079.0), corner(Side::Right));
+        assert_eq!(at(1920.0, 1080.0), corner(Side::BottomLeft));
+        assert_eq!(at(4479.0, 1080.0), corner(Side::BottomRight));
+        // Along the top and bottom, only near the corners: elsewhere the
+        // top maximizes and the bottom snaps to the bottom half.
+        assert_eq!(at(2100.0, 0.0), Some(SnapTarget::Maximize));
+        assert_eq!(at(3000.0, 1439.0), corner(Side::Bottom));
+        assert_eq!(at(3000.0, 1437.0), corner(Side::Bottom));
+        assert_eq!(at(3000.0, 1436.0), None);
     }
 
     #[test]
