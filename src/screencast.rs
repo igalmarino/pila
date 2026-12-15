@@ -659,6 +659,14 @@ impl Pila {
                 CastEvent::Buffers => {
                     cast.buffers.set(cast.buffers.get() + 1);
                     cast.tracker = None;
+                    // New buffers while streaming (a renegotiation that stays
+                    // in Streaming, as PipeWire 1.0 does): the frame held
+                    // back for them goes now, whether or not the screen
+                    // changes again.
+                    if cast.streaming {
+                        self.capture_due = true;
+                        self.wake.ping();
+                    }
                 }
                 // Shared memory: the texture frames are read back through,
                 // made now, ahead of the first frame (a one-time cost that

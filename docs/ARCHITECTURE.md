@@ -1709,7 +1709,9 @@ Key flows and invariants:
     size; the `pod_modifiers` fuzz target); modifier sets are
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
-    renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
+    renegotiate via `update_params`, holding frames back until buffers of the new size come
+    (`CastEvent::Buffers`), which then ask for one (`capture_due`): PipeWire 1.0 stays streaming
+    through it, with no `Streaming` state to ask; scale changes reset the damage tracker. Target loss or PipeWire
     errors end the cast and notify the app (`portal::end_session` → `Closed`).
 - **Portal screenshots** (`screenshot.rs`, the portal's Screenshot interface beside ScreenCast,
   `portal::Request::Screenshot`): never taken unasked, whatever `interactive` and

@@ -21,6 +21,28 @@ use zbus::{Connection, OwnedObjectPath, OwnedVariant};
 
 use super::TIMEOUT;
 
+/// Whether a consumer can hold buffers (`Consumer::hold`) with the
+/// libpipewire linked. With 1.0.5 (Ubuntu 24.04) the producer gets a buffer
+/// back while the consumer holds them all, and what it sends there is lost;
+/// newer ones (CI's, Arch's) don't. 1.2, the next stable series, is where
+/// this starts trusting it: a guess, not a version seen to work. `Err` says
+/// which version it doesn't trust.
+pub fn consumers_can_hold() -> Result<(), String> {
+    // SAFETY: a static string libpipewire keeps.
+    let version = unsafe { std::ffi::CStr::from_ptr(pw::sys::pw_get_library_version()) }
+        .to_string_lossy()
+        .into_owned();
+    let mut parts = version
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    if (major, minor) >= (1, 2) {
+        Ok(())
+    } else {
+        Err(version)
+    }
+}
+
 /// A private PipeWire daemon, gone when dropped.
 pub struct Daemon {
     daemon: Child,

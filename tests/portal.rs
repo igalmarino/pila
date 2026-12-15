@@ -199,6 +199,10 @@ fn a_share_sends_at_most_the_framerate_its_consumer_asks_for() {
 /// screen changes no more.
 #[test]
 fn a_change_made_while_the_consumer_held_every_buffer_goes_when_it_gives_one_back() {
+    if let Err(version) = common::pipewire::consumers_can_hold() {
+        eprintln!("libpipewire {version} gives held buffers back: skipped");
+        return;
+    }
     let (mut pila, bus, pipewire) = start();
     let client = pila.client();
     let window = client.window("shared").size(200, 150).color(BLUE).create();
