@@ -99,14 +99,48 @@ fn capture(client: &Client) -> ExtImageCopyCaptureSessionV1 {
     session
 }
 
+/// A fontconfig file whose sans-serif is DejaVu Sans: how wide a text is
+/// depends on the font, and Pila takes fontconfig's (`text.rs`), which is
+/// another family on another machine (Inter, narrower: the Spanish question
+/// then fits the prompt as designed, and it doesn't grow).
+fn dejavu_sans_fontconfig() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("pila-dejavu-{}.conf", std::process::id()));
+    std::fs::write(
+        &path,
+        "<?xml version=\"1.0\"?>\n\
+         <!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n\
+         <fontconfig>\n\
+         <include ignore_missing=\"yes\">/etc/fonts/fonts.conf</include>\n\
+         <match target=\"pattern\">\n\
+         <test name=\"family\"><string>sans-serif</string></test>\n\
+         <edit name=\"family\" mode=\"prepend\" binding=\"strong\">\
+         <string>DejaVu Sans</string></edit>\n\
+         </match>\n\
+         </fontconfig>\n",
+    )
+    .unwrap();
+    path
+}
+
 /// The widths of the window menu, the cheatsheet and the capture prompt in
-/// `lang`, each once `wider` says it's laid out as it should be.
+/// `lang`, each once `wider` says it's laid out as it should be, in DejaVu
+/// Sans (`dejavu_sans_fontconfig`).
 fn panel_widths(lang: &str, wider: [i64; 3]) -> [i64; 3] {
+    let fonts = dejavu_sans_fontconfig();
     let mut pila = TestPila::start_with(Options {
         config: "[permissions]\nenforce = true\n".into(),
-        env: vec![("LANG".into(), lang.into())],
+        env: vec![
+            ("LANG".into(), lang.into()),
+            ("FONTCONFIG_FILE".into(), fonts.display().to_string()),
+        ],
         ..Options::default()
     });
+    pila.wait_log("fonts loaded");
+    assert!(
+        pila.log().contains("family=\"DejaVu Sans\""),
+        "this test measures text in DejaVu Sans (package ttf-dejavu), not installed:\n{}",
+        pila.log()
+    );
     if lang != "C.UTF-8" {
         pila.wait_log("measured the panels' texts");
     }
@@ -140,6 +174,7 @@ fn panel_widths(lang: &str, wider: [i64; 3]) -> [i64; 3] {
         shown["text"] == true && width(&shown["panel"]) > wider[2]
     });
     let prompt = width(&state["capture_permission"]["shown"]["panel"]);
+    let _ = std::fs::remove_file(&fonts);
     [menu, sheet, prompt]
 }
 

@@ -172,10 +172,14 @@ mod tests {
             let services = dir.join("services");
             std::fs::create_dir_all(&services).unwrap();
             let out = dir.join("env-of-service");
+            // The environment the service was started with, as the kernel
+            // keeps it: a shell's `env` would leave out names it can't take
+            // (`my-var`), as dash does, though they reached it.
             std::fs::write(
                 services.join("org.pila.EnvTest.service"),
                 format!(
-                    "[D-BUS Service]\nName=org.pila.EnvTest\nExec=/bin/sh -c 'env > {out}.new && mv {out}.new {out}'\n",
+                    "[D-BUS Service]\nName=org.pila.EnvTest\nExec=/bin/sh -c \
+                     'tr \"\\\\000\" \"\\\\n\" < /proc/$$/environ > {out}.new && mv {out}.new {out}'\n",
                     out = out.display()
                 ),
             )
