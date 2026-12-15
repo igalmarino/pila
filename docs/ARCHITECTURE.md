@@ -2075,8 +2075,9 @@ Key flows and invariants:
     on child `PATH` and sends a one-time notification (`notify_missing_programs`,
     `Pila::missing_programs`). Unmodified default `autostart` entries, the example's or an
     earlier example's (`config::is_example_autostart`, `EARLIER_EXAMPLE_AUTOSTARTS`: every list it
-    had, builds between releases included), missing from `PATH` are skipped silently at startup
-    (`Pila::autostart_installed`; `-c` is not filtered). `-c`'s command is spawned after the
+    had, builds between releases included, but a lone `["waybar"]`, a list users write
+    themselves), missing from `PATH` are skipped silently at startup (`Pila::autostart_installed`;
+    `-c` is not filtered). `-c`'s command is spawned after the
     autostart ones (`Pila::pending_command`, the only one `--quit-with-command` quits with; that
     doesn't make their surfaces map first); with `-c`, autostart runs only when the user wrote it
     (`Config::autostart_is_example` false: the file sets a list of its own, not an example's), so

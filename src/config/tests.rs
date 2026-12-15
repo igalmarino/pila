@@ -1775,7 +1775,7 @@ fn the_examples_autostart_is_the_one_known() {
 /// An earlier example's list counts as the example's (`-c` leaves it out);
 /// one with a command more, or less, is the user's own. Every list the
 /// example had is known, a release's or a build's between them (Pila wrote
-/// any of them into a new file).
+/// any of them into a new file), but one a user would write as theirs.
 #[test]
 fn an_earlier_examples_autostart_counts_as_the_examples() {
     let swayidle_v1 = "swayidle -w timeout 300 'swaylock -f' timeout 600 \
@@ -1784,7 +1784,6 @@ fn an_earlier_examples_autostart_counts_as_the_examples() {
         &["pila-bar"],
         &["pila-bar", "pila-switcher"],
         &["pila-wallpaper", "pila-bar", "pila-switcher"],
-        &["waybar"],
         &["waybar", "mako", swayidle_v1],
         &["swaybg", "waybar", "mako", swayidle_v1],
     ];
@@ -1794,6 +1793,10 @@ fn an_earlier_examples_autostart_counts_as_the_examples() {
             "{list:?} isn't known"
         );
     }
+    // The example had `["waybar"]` for a day, but a user writes it too: it's
+    // theirs, and `-c` runs it.
+    let waybar = Config::from_toml("autostart = [\"waybar\"]\n", &no_env).unwrap();
+    assert!(!waybar.autostart_is_example);
     for earlier in EARLIER_EXAMPLE_AUTOSTARTS {
         let list = earlier.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>();
         let config =

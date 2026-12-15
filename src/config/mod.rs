@@ -803,10 +803,10 @@ fn example_parsed() -> &'static ConfigFile {
 const EARLIER_EXAMPLE_AUTOSTARTS: &[&[&str]] = &[
     // v0.7.
     &["pila-bar"],
-    // Builds between v0.7 and v0.8.
+    // Builds between v0.7 and v0.8 (but their `["waybar"]` alone, a list
+    // users write as their own: `-c` runs it).
     &["pila-bar", "pila-switcher"],
     &["pila-wallpaper", "pila-bar", "pila-switcher"],
-    &["waybar"],
     &[
         "waybar",
         "mako",
