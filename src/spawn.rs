@@ -172,8 +172,9 @@ impl Pila {
     }
 
     /// The startup programs still waiting, if any (`start_session`): the
-    /// autostart ones, then `-c`'s, the one `--quit-with-command` quits with
-    /// (after them, so its windows open with the bar's room already taken).
+    /// autostart ones, then `-c`'s, the one `--quit-with-command` quits with.
+    /// Spawned in that order, which doesn't make their surfaces map in it: a
+    /// bar's exclusive zone may come after the command's first window.
     /// The first call is when the session is ready: the environment is
     /// exported (or that timed out), so systemd hears it now
     /// (`sd_notify::ready`, once) and starts `graphical-session.target` with it.

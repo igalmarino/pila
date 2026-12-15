@@ -27,6 +27,10 @@
   wallpapers) with their namespace, which `[[layer-rule]]` matches, their layer, monitor, place,
   reserved room and how they take the keyboard; `pila msg subscribe layers` follows them.
 
+- **Fixed:** a config file an earlier Pila wrote, whose `autostart` is that version's example list,
+  no longer notifies at every login that a program of it isn't installed (such as `pila-bar`, gone
+  since 0.8): those are defaults, skipped silently when missing, as the current example's are.
+
 - **Changed (breaking):** `pila -c CMD` runs `CMD` after the config file's own `autostart`, no
   longer instead of it, so a greeter or kiosk can keep an idle daemon next to its program. A file
   that leaves `autostart` out, or has the example's list unchanged (this release's or an earlier

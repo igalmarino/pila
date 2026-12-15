@@ -2073,11 +2073,13 @@ Key flows and invariants:
     (`Pila::shell`, set on the headless backend alone) with one that isn't there, for a command
     that can't start. Exit code 127 inspects command names (`missing_program::programs`)
     on child `PATH` and sends a one-time notification (`notify_missing_programs`,
-    `Pila::missing_programs`). Unmodified default `autostart` entries (`config::example_autostart`)
-    missing from `PATH` are skipped silently at startup (`Pila::autostart_installed`; `-c` is not
-    filtered). `-c`'s command starts after the autostart ones (`Pila::pending_command`, the only
-    one `--quit-with-command` quits with); with `-c`, autostart runs only when the user wrote it
-    (`Config::autostart_is_example` false: the file sets a list of its own, not the example's), so
+    `Pila::missing_programs`). Unmodified default `autostart` entries, the example's or an
+    earlier example's (`config::is_example_autostart`, `EARLIER_EXAMPLE_AUTOSTARTS`: every list it
+    had, builds between releases included), missing from `PATH` are skipped silently at startup
+    (`Pila::autostart_installed`; `-c` is not filtered). `-c`'s command is spawned after the
+    autostart ones (`Pila::pending_command`, the only one `--quit-with-command` quits with; that
+    doesn't make their surfaces map first); with `-c`, autostart runs only when the user wrote it
+    (`Config::autostart_is_example` false: the file sets a list of its own, not an example's), so
     a greeter's or kiosk's short file gets no bar or idle daemon. At startup Pila raises its soft open-file limit to the hard limit
     (`spawn::raise_file_limit`), while `session_env`'s `pre_exec` restores the original soft limit
     for children (protecting `select()` users past 1024; Xwayland keeps the raised limit), clears

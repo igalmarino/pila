@@ -61,7 +61,9 @@ Additional `INFO` lines report unjudged metrics:
   that file's whole list); `outputs` finds them, and the ones it asks adaptive sync of, with the same
   scanner (`toml_functions`), so a spaced or quoted header counts too. A base Pila refuses stops it with Pila's error (exit 2), and so does the
   config it makes from it (exit 1): Pila would run on its defaults, the example's autostart among
-  them.
+  them. From a TTY in a checkout, where `scripts/tty` asks about a stale build only later, the
+  refusal also names `target/release/pila` when it's older than the sources (`stale-build`): a key
+  added since it was built may then be the cause.
 - `scripts/check --judge <log>`: re-judge an existing log without running Pila.
 - `scripts/check --vrr` (bare metal): requests adaptive sync on every monitor and verifies that VRR
   activates where supported, that Pila reports variable refresh (`refresh reported to clients` on

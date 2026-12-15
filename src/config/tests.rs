@@ -1772,10 +1772,28 @@ fn the_examples_autostart_is_the_one_known() {
     );
 }
 
-/// An earlier release's example list counts as the example's (`-c` leaves it
-/// out); one with a command more, or less, is the user's own.
+/// An earlier example's list counts as the example's (`-c` leaves it out);
+/// one with a command more, or less, is the user's own. Every list the
+/// example had is known, a release's or a build's between them (Pila wrote
+/// any of them into a new file).
 #[test]
 fn an_earlier_examples_autostart_counts_as_the_examples() {
+    let swayidle_v1 = "swayidle -w timeout 300 'swaylock -f' timeout 600 \
+                       'pila msg action power-off-monitors' before-sleep 'swaylock -f'";
+    let history: &[&[&str]] = &[
+        &["pila-bar"],
+        &["pila-bar", "pila-switcher"],
+        &["pila-wallpaper", "pila-bar", "pila-switcher"],
+        &["waybar"],
+        &["waybar", "mako", swayidle_v1],
+        &["swaybg", "waybar", "mako", swayidle_v1],
+    ];
+    for list in history {
+        assert!(
+            EARLIER_EXAMPLE_AUTOSTARTS.contains(list),
+            "{list:?} isn't known"
+        );
+    }
     for earlier in EARLIER_EXAMPLE_AUTOSTARTS {
         let list = earlier.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>();
         let config =
@@ -1787,6 +1805,10 @@ fn an_earlier_examples_autostart_counts_as_the_examples() {
                 .unwrap()
                 .autostart_is_example
         );
+        // Unless that's another list the example had.
+        if EARLIER_EXAMPLE_AUTOSTARTS.contains(&&earlier[1..]) {
+            continue;
+        }
         let less = format!("autostart = [{}]\n", list[1..].join(", "));
         assert!(
             !Config::from_toml(&less, &no_env)

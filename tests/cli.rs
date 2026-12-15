@@ -747,6 +747,61 @@ fn scripts_check_refuses_a_base_config_pila_refuses() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// From a TTY in a checkout, a build older than the sources may refuse a key
+/// added since: the refusal says so, as the fix is then to rebuild. A build
+/// as new as the sources only gets Pila's error.
+#[test]
+fn scripts_check_names_a_stale_build_that_refuses_the_config() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("stale");
+    let base = dir.join("base.toml");
+    std::fs::write(&base, "no-such-key = true\n").unwrap();
+    let bin = dir.join("target/release/pila");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/lib.rs"), "").unwrap();
+    // The real Pila checks configs; nothing else may run.
+    std::fs::write(
+        &bin,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --check-config ] && exec {} \"$@\"\nexit 99\n",
+            env!("CARGO_BIN_EXE_pila")
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&bin);
+    let run = |built: &str| {
+        let touched = Command::new("touch")
+            .args(["-d", built])
+            .arg(&bin)
+            .status()
+            .unwrap();
+        assert!(touched.success());
+        let out = copied_script(&dir, "check")
+            .arg("base.toml")
+            .current_dir(&dir)
+            .env_remove("PILA_BIN")
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("DISPLAY")
+            .env("XDG_CONFIG_HOME", &dir)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let stderr = run("2000-01-01");
+    assert!(stderr.contains("no-such-key"), "{stderr}");
+    assert!(
+        stderr.contains("older than the sources (e.g. src/lib.rs)"),
+        "{stderr}"
+    );
+    let stderr = run("2100-01-01");
+    assert!(stderr.contains("no-such-key"), "{stderr}");
+    assert!(!stderr.contains("older than the sources"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A fake `pila` for `scripts/check`: the real one checks configs; a run
 /// keeps the directory of the config it's given in `keep` (the check's own,
 /// gone when it exits), with what the real `pila --check-config` makes of

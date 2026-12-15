@@ -674,7 +674,7 @@ pub struct Config {
     /// `waybar`).
     pub autostart: Vec<String>,
     /// `autostart` is `EXAMPLE`'s: the file leaves it out or has the example's
-    /// list as it is (a file Pila wrote from it, or from an earlier release's:
+    /// list as it is (a file Pila wrote from it, or from an earlier one:
     /// `EARLIER_EXAMPLE_AUTOSTARTS`). `-c` doesn't run it: a
     /// greeter's or a kiosk's file gets no bar or idle daemon, on its first
     /// run or any later one.
@@ -794,14 +794,24 @@ fn example_parsed() -> &'static ConfigFile {
     PARSED.get_or_init(|| toml::from_str(EXAMPLE).unwrap_or_default())
 }
 
-/// The `autostart` lists earlier releases' `EXAMPLE`s had, which the files
-/// they wrote (`create_default_file`) still hold: `-c` leaves them out as it
-/// does the current one's (`Config::autostart_is_example`). When the
-/// example's list changes, the one it had goes here
-/// (`the_examples_autostart_is_the_one_known`).
+/// Every `autostart` list `EXAMPLE` had before, a release's or a build's
+/// between releases (`scripts/install` installs from a checkout): the files
+/// Pila wrote from it (`create_default_file`) still hold them, and `-c`
+/// leaves them out as it does the current one's
+/// (`Config::autostart_is_example`). When the example's list changes, the
+/// one it had goes here (`the_examples_autostart_is_the_one_known`).
 const EARLIER_EXAMPLE_AUTOSTARTS: &[&[&str]] = &[
     // v0.7.
     &["pila-bar"],
+    // Builds between v0.7 and v0.8.
+    &["pila-bar", "pila-switcher"],
+    &["pila-wallpaper", "pila-bar", "pila-switcher"],
+    &["waybar"],
+    &[
+        "waybar",
+        "mako",
+        "swayidle -w timeout 300 'swaylock -f' timeout 600 'pila msg action power-off-monitors' before-sleep 'swaylock -f'",
+    ],
     // v0.8 to v0.9.
     &[
         "swaybg",
@@ -816,6 +826,17 @@ const EARLIER_EXAMPLE_AUTOSTARTS: &[&[&str]] = &[
 /// chose (`Pila::autostart_installed`).
 pub fn example_autostart() -> &'static [String] {
     example_parsed().autostart.as_deref().unwrap_or_default()
+}
+
+/// Whether `command` is, as written, one of the `autostart` commands
+/// `EXAMPLE` has or had (`EARLIER_EXAMPLE_AUTOSTARTS`): a default a file
+/// made from it holds, as opposed to a command the user chose
+/// (`Pila::autostart_installed`).
+pub fn is_example_autostart(command: &str) -> bool {
+    example_autostart().iter().any(|c| c == command)
+        || EARLIER_EXAMPLE_AUTOSTARTS
+            .iter()
+            .any(|list| list.contains(&command))
 }
 
 /// Whether `command` is, as written, one of `EXAMPLE`'s own commands: its

@@ -620,12 +620,25 @@ if ! $judge_only; then
             base_config=$user_config
         fi
     fi
+    # From a TTY in a checkout, scripts/tty asks about a build older than the
+    # sources only later: one may refuse a key added since it was built, and
+    # the fix is then a build, not the config.
+    stale_checker=""
+    if ! $installed && [ -z "${PILA_BIN:-}" ]; then
+        newer="$(bash "$here/stale-build" "$checker" || true)"
+        if [ -n "$newer" ]; then
+            stale_checker="$checker is older than the sources (e.g. $newer): if the config is right, rebuild it (cargo build --release)"
+        fi
+    fi
     # A config Pila refuses runs Pila on its defaults (the example's
     # autostart among them), and the run would judge those.
     if [ -n "$base_config" ] &&
         ! errors=$("$checker" --check-config --config "$base_config" 2>&1); then
         printf '%s\n' "$errors" >&2
         echo "$name: Pila refuses $base_config; fix it or give another config" >&2
+        if [ -n "$stale_checker" ]; then
+            echo "$name: $stale_checker" >&2
+        fi
         exit 2
     fi
     # The files it includes, as Pila finds them: in order, a missing one
@@ -847,6 +860,9 @@ EOF
     if ! errors=$("$checker" --check-config --config "$config" 2>&1); then
         printf '%s\n' "$errors" >&2
         echo "$name: Pila refuses the config $name made from ${base_config:-its own settings} (a bug in $name)" >&2
+        if [ -n "$stale_checker" ]; then
+            echo "$name: $stale_checker" >&2
+        fi
         exit 1
     fi
     # Where pila's log goes.

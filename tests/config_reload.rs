@@ -607,6 +607,31 @@ fn the_examples_autostart_skips_what_isnt_installed_silently() {
     let _ = std::fs::remove_dir_all(&empty);
 }
 
+/// A file an earlier Pila wrote holds that example's `autostart`, whose
+/// programs may be gone since (v0.7's `pila-bar`): they're the defaults too,
+/// skipped without a notification, even next to a command of the user's.
+#[test]
+fn an_earlier_examples_autostart_skips_what_isnt_installed_silently() {
+    let empty = std::env::temp_dir().join(format!("pila-empty-path-old-{}", std::process::id()));
+    std::fs::create_dir_all(&empty).unwrap();
+    let bus = notifications::Bus::start();
+    let daemon = bus.notification_daemon();
+    let mut pila = TestPila::start_with(Options {
+        config: "autostart = [\"pila-bar\", \"echo mine > $XDG_RUNTIME_DIR/ran\"]\n".into(),
+        env: vec![("PATH".into(), empty.display().to_string()), bus.env()],
+        ..Options::default()
+    });
+    assert_eq!(pila.wait_file("ran"), "mine\n");
+    pila.wait_log("not starting the example's autostart command");
+    pila.stays(
+        "no notification",
+        std::time::Duration::from_millis(300),
+        |_| daemon.shown().is_empty(),
+    );
+    assert!(!pila.log().contains("spawning command=\"pila-bar\""));
+    let _ = std::fs::remove_dir_all(&empty);
+}
+
 #[test]
 fn a_reload_with_an_unchanged_file_keeps_windows_as_they_are() {
     let mut pila = TestPila::start();

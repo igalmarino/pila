@@ -225,20 +225,21 @@ impl Pila {
     }
 
     /// `autostart` as Pila runs it: without the example's own commands
-    /// (`config::example_autostart`, also in a file made from it) whose
-    /// programs aren't installed, which only the log mentions. Those are
-    /// the defaults, not the user's choice: the tools of a full desktop
-    /// (waybar, mako, swayidle) that a package such as `pila-desktop` brings,
-    /// and that a user may leave out. A command of the user's own still runs,
-    /// and its missing program is still notified (`notify_missing_programs`).
+    /// (`config::is_example_autostart`, this example's or an earlier one's,
+    /// also in a file made from it) whose programs aren't installed, which
+    /// only the log mentions. Those are the defaults, not the user's choice:
+    /// the tools of a full desktop (waybar, mako, swayidle) that a package
+    /// such as `pila-desktop` brings, and that a user may leave out, or an
+    /// earlier example's program gone since (`pila-bar`). A command of the
+    /// user's own still runs, and its missing program is still notified
+    /// (`notify_missing_programs`).
     pub fn autostart_installed(&self) -> Vec<String> {
-        let defaults = crate::config::example_autostart();
         let path = self.spawn_path();
         self.config
             .autostart
             .iter()
             .filter(|command| {
-                if !defaults.contains(*command) {
+                if !crate::config::is_example_autostart(command) {
                     return true;
                 }
                 let missing = missing(command, path.as_deref());
