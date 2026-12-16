@@ -26,6 +26,10 @@
   header no longer makes it refuse the config it makes. With `--vrr`, a monitor's `[[ output ]]`
   spaced or quoted asks for adaptive sync and keeps its settings too.
 
+- **Fixed:** Pila Settings shows a name, command or message holding words in braces (`{file}`)
+  as it is: in a text with several parts filled in, such words were taken for a later part's
+  place and replaced.
+
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
 
