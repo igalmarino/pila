@@ -154,15 +154,7 @@ impl X11 {
         if iconic {
             // flags StateHint, input, initial_state IconicState, then unused fields.
             let hints = [2, 0, 3, 0, 0, 0, 0, 0, 0];
-            self.conn
-                .change_property32(
-                    PropMode::REPLACE,
-                    id,
-                    AtomEnum::WM_HINTS,
-                    AtomEnum::WM_HINTS,
-                    &hints,
-                )
-                .unwrap();
+            self.set_wm_hints(id, &hints);
         }
         id
     }
@@ -228,15 +220,7 @@ impl X11 {
             self.set_pid_to(id, pid);
         }
         if let Some(parent) = transient_for {
-            self.conn
-                .change_property32(
-                    PropMode::REPLACE,
-                    id,
-                    AtomEnum::WM_TRANSIENT_FOR,
-                    AtomEnum::WINDOW,
-                    &[parent],
-                )
-                .unwrap();
+            self.set_transient_for(id, parent);
         }
         if let Some(kind) = kind {
             let (property, kind) = (self.atom("_NET_WM_WINDOW_TYPE"), self.atom(kind));
@@ -332,6 +316,43 @@ impl X11 {
                 AtomEnum::WINDOW,
                 &[holder],
             )
+            .unwrap();
+    }
+
+    /// `WM_TRANSIENT_FOR` of `window`: `parent`.
+    fn set_transient_for(&self, window: u32, parent: u32) {
+        self.conn
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                AtomEnum::WM_TRANSIENT_FOR,
+                AtomEnum::WINDOW,
+                &[parent],
+            )
+            .unwrap();
+    }
+
+    /// `WM_HINTS` of `window`: its nine fields (flags, input, initial state,
+    /// then what Pila doesn't read).
+    fn set_wm_hints(&self, window: u32, hints: &[u32; 9]) {
+        self.conn
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                AtomEnum::WM_HINTS,
+                AtomEnum::WM_HINTS,
+                hints,
+            )
+            .unwrap();
+    }
+
+    /// The `_NET_WM_STATE` property of `window`: `states`, as an app sets
+    /// it before mapping (once mapped, it asks: `net_wm_state`).
+    fn set_net_wm_state(&self, window: u32, states: &[&str]) {
+        let property = self.atom("_NET_WM_STATE");
+        let states: Vec<u32> = states.iter().map(|state| self.atom(state)).collect();
+        self.conn
+            .change_property32(PropMode::REPLACE, window, property, AtomEnum::ATOM, &states)
             .unwrap();
     }
 
@@ -523,15 +544,7 @@ fn a_managed_x11_menu_stays_above_a_window_kept_on_top() {
     pila.wait_focus("XParent");
     let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
     x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_POPUP_MENU");
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            popup,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[parent],
-        )
-        .unwrap();
+    x.set_transient_for(popup, parent);
     x.conn.map_window(popup).unwrap();
     x.conn.flush().unwrap();
     pila.wait("the menu shown", |s| {
@@ -599,15 +612,7 @@ fn an_x11_menu_over_a_fullscreen_window_leaves_the_panel_under_it() {
 
     let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
     x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_POPUP_MENU");
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            popup,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[parent],
-        )
-        .unwrap();
+    x.set_transient_for(popup, parent);
     x.conn.map_window(popup).unwrap();
     x.conn.flush().unwrap();
     pila.wait("the managed menu shown", |s| {
@@ -696,13 +701,7 @@ fn x11_splash_screens_and_windows_skipping_the_taskbar_stay_off_it() {
     });
 
     let palette = x.unmapped_window("XPalette", (100, 100), 0x00ff00, false);
-    let (state, skip) = (
-        x.atom("_NET_WM_STATE"),
-        x.atom("_NET_WM_STATE_SKIP_TASKBAR"),
-    );
-    x.conn
-        .change_property32(PropMode::REPLACE, palette, state, AtomEnum::ATOM, &[skip])
-        .unwrap();
+    x.set_net_wm_state(palette, &["_NET_WM_STATE_SKIP_TASKBAR"]);
     x.conn.map_window(palette).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("XPalette");
@@ -814,15 +813,7 @@ fn an_x11_window_without_recent_input_opens_behind_the_focused_one() {
     // A dialog of the focused window's, with the time of an older click:
     // the app's own.
     let dialog = x.unmapped_window("Dialog", (100, 100), 0x00ff00, false);
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            dialog,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[busy],
-        )
-        .unwrap();
+    x.set_transient_for(dialog, busy);
     x.set_user_time(dialog, 4000);
     x.conn.map_window(dialog).unwrap();
     x.conn.flush().unwrap();
@@ -1016,15 +1007,7 @@ fn showing_the_desktop_takes_x11_windows_transient_for_each_other() {
     let b = x.window("XB", (200, 200), 0x00ff00);
     pila.wait_focus("XB");
     for (window, parent) in [(a, b), (b, a)] {
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                window,
-                AtomEnum::WM_TRANSIENT_FOR,
-                AtomEnum::WINDOW,
-                &[parent],
-            )
-            .unwrap();
+        x.set_transient_for(window, parent);
     }
     x.conn.flush().unwrap();
     pila.settle();
@@ -1169,19 +1152,7 @@ fn x11_state_toggles_and_states_set_before_mapping_hold() {
     // urgency hint on a window that starts minimized (one focused can't be
     // urgent).
     let early = x.unmapped_window("Early", (200, 200), 0x00ff00, false);
-    let states = [
-        x.atom("_NET_WM_STATE_ABOVE"),
-        x.atom("_NET_WM_STATE_STICKY"),
-    ];
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            early,
-            x.atom("_NET_WM_STATE"),
-            AtomEnum::ATOM,
-            &states,
-        )
-        .unwrap();
+    x.set_net_wm_state(early, &["_NET_WM_STATE_ABOVE", "_NET_WM_STATE_STICKY"]);
     x.conn.map_window(early).unwrap();
     x.conn.flush().unwrap();
     pila.wait("on top and on all workspaces from the start", |s| {
@@ -1190,15 +1161,7 @@ fn x11_state_toggles_and_states_set_before_mapping_hold() {
     });
     let iconic = x.unmapped_window("Iconic", (200, 200), 0xffff00, false);
     // flags StateHint | UrgencyHint, input, initial_state IconicState.
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            iconic,
-            AtomEnum::WM_HINTS,
-            AtomEnum::WM_HINTS,
-            &[2 | 256, 0, 3, 0, 0, 0, 0, 0, 0],
-        )
-        .unwrap();
+    x.set_wm_hints(iconic, &[2 | 256, 0, 3, 0, 0, 0, 0, 0, 0]);
     x.conn.map_window(iconic).unwrap();
     x.conn.flush().unwrap();
     pila.wait("urgent from the start", |s| {
@@ -2152,15 +2115,7 @@ fn x_stacks_x11_windows_as_pila_does() {
     wait_x_stacking_agrees(&mut pila, &x);
     // A dialog over its window.
     let dialog = x.unmapped_window("Dialog", (100, 100), 0xffff00, false);
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            dialog,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[c],
-        )
-        .unwrap();
+    x.set_transient_for(dialog, c);
     x.conn.map_window(dialog).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("Dialog");
@@ -2527,19 +2482,13 @@ fn an_x11_window_maximized_before_it_maps_opens_maximized() {
         return;
     };
     let id = x.unmapped_window("XApp", (300, 200), 0xff0000, false);
-    let states = [
-        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
-        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
-    ];
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            id,
-            x.atom("_NET_WM_STATE"),
-            AtomEnum::ATOM,
-            &states,
-        )
-        .unwrap();
+    x.set_net_wm_state(
+        id,
+        &[
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+        ],
+    );
     x.conn.map_window(id).unwrap();
     x.conn.flush().unwrap();
     pila.wait("open maximized", |s| {
@@ -2572,15 +2521,7 @@ fn managed_x11_menus_and_tooltips_are_kept_as_popups() {
         taskbar.wait_logged("wlr_toplevel", "AppId { app_id: \"XParent\" }");
         let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
         x.set_window_type(popup, kind);
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                popup,
-                AtomEnum::WM_TRANSIENT_FOR,
-                AtomEnum::WINDOW,
-                &[parent],
-            )
-            .unwrap();
+        x.set_transient_for(popup, parent);
         x.conn.map_window(popup).unwrap();
         x.conn.flush().unwrap();
         let state = pila.wait("the popup shown, on top", |s| {
@@ -2637,15 +2578,7 @@ fn an_x11_popup_or_window_without_input_leaves_the_active_window_active() {
         pila.wait_focus("w");
         client.wait_configure(w, "w activated", |c| c.has(states::ACTIVATED));
         let popup = x.unmapped_window("XPopup", (150, 100), 0xff0000, false);
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                popup,
-                AtomEnum::WM_TRANSIENT_FOR,
-                AtomEnum::WINDOW,
-                &[parent],
-            )
-            .unwrap();
+        x.set_transient_for(popup, parent);
         if kind == "tooltip" {
             x.set_window_type(popup, "_NET_WM_WINDOW_TYPE_TOOLTIP");
         } else {
@@ -2695,19 +2628,13 @@ fn an_x11_window_maximized_with_no_output_fills_the_next_one() {
     pila.request(json!({ "cmd": "output_remove", "name": "HEADLESS-1" }));
     pila.wait("no output", |s| s["outputs"].as_array().unwrap().is_empty());
     let id = x.unmapped_window("XApp", (300, 200), 0xff0000, false);
-    let states = [
-        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
-        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
-    ];
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            id,
-            x.atom("_NET_WM_STATE"),
-            AtomEnum::ATOM,
-            &states,
-        )
-        .unwrap();
+    x.set_net_wm_state(
+        id,
+        &[
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+        ],
+    );
     x.conn.map_window(id).unwrap();
     x.conn.flush().unwrap();
     pila.wait("mapped", |s| x11_window(s, "XApp").is_some());
@@ -2895,27 +2822,11 @@ fn a_transient_x11_window_stays_above_its_parent() {
     pila.wait_focus("XParent");
     let child = x.window("XChild", (100, 100), 0x00ff00);
     pila.wait_focus("XChild");
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            child,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[parent],
-        )
-        .unwrap();
+    x.set_transient_for(child, parent);
     x.conn.flush().unwrap();
     // Set while the child is above: nothing to see yet. Focusing the parent
     // must not bury the child; a cycle (the parent on the child) must not hang.
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            parent,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[child],
-        )
-        .unwrap();
+    x.set_transient_for(parent, child);
     x.conn.flush().unwrap();
     x.conn
         .delete_property(parent, AtomEnum::WM_TRANSIENT_FOR.into())
@@ -2944,15 +2855,7 @@ fn restoring_a_minimized_x11_window_whose_ancestors_make_a_cycle_does_not_hang()
         return;
     };
     let set_parent = |child: u32, parent: u32| {
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                child,
-                AtomEnum::WM_TRANSIENT_FOR,
-                AtomEnum::WINDOW,
-                &[parent],
-            )
-            .unwrap();
+        x.set_transient_for(child, parent);
         x.conn.flush().unwrap();
     };
     let w = x.window("W", (400, 300), 0xff0000);
@@ -2990,21 +2893,9 @@ fn x11_parent_and_dialog(pila: &mut TestPila, x: &X11, modal: bool) -> (u32, u32
     let parent = x.window("XParent", (400, 300), 0xff0000);
     pila.wait_focus("XParent");
     let dialog = x.unmapped_window("XDialog", (100, 100), 0x00ff00, false);
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            dialog,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[parent],
-        )
-        .unwrap();
+    x.set_transient_for(dialog, parent);
     if modal {
-        let state = x.atom("_NET_WM_STATE");
-        let modal = x.atom("_NET_WM_STATE_MODAL");
-        x.conn
-            .change_property32(PropMode::REPLACE, dialog, state, AtomEnum::ATOM, &[modal])
-            .unwrap();
+        x.set_net_wm_state(dialog, &["_NET_WM_STATE_MODAL"]);
     }
     x.conn.map_window(dialog).unwrap();
     x.conn.flush().unwrap();
@@ -3078,15 +2969,7 @@ fn a_closed_x11_dialog_of_a_window_without_input_gives_the_focus_back() {
         x11_window(s, "XParent").is_some_and(|w| w["mapped"] == true)
     });
     let dialog = x.unmapped_window("XDialog", (100, 100), 0x00ff00, false);
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            dialog,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[parent],
-        )
-        .unwrap();
+    x.set_transient_for(dialog, parent);
     x.conn.map_window(dialog).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("XDialog");
@@ -3117,19 +3000,8 @@ fn a_modal_x11_dialog_on_its_groups_leader_belongs_to_the_main_window() {
     pila.wait_focus("XParent");
     let dialog = x.unmapped_window("XDialog", (100, 100), 0x00ff00, false);
     group.set(&x.conn, dialog).unwrap();
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            dialog,
-            AtomEnum::WM_TRANSIENT_FOR,
-            AtomEnum::WINDOW,
-            &[leader],
-        )
-        .unwrap();
-    let (state, modal) = (x.atom("_NET_WM_STATE"), x.atom("_NET_WM_STATE_MODAL"));
-    x.conn
-        .change_property32(PropMode::REPLACE, dialog, state, AtomEnum::ATOM, &[modal])
-        .unwrap();
+    x.set_transient_for(dialog, leader);
+    x.set_net_wm_state(dialog, &["_NET_WM_STATE_MODAL"]);
     x.conn.map_window(dialog).unwrap();
     x.conn.flush().unwrap();
     pila.wait_focus("XDialog");
@@ -3513,15 +3385,7 @@ fn wines_override_redirect_popups_leave_the_keyboard_where_it_is() {
     // Globally active: WM_HINTS input False, and WM_TAKE_FOCUS.
     let globally_active = |id: u32| {
         let hints = [1, 0, 0, 0, 0, 0, 0, 0, 0];
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                id,
-                AtomEnum::WM_HINTS,
-                AtomEnum::WM_HINTS,
-                &hints,
-            )
-            .unwrap();
+        x.set_wm_hints(id, &hints);
         let (protocols, take_focus) = (x.atom("WM_PROTOCOLS"), x.atom("WM_TAKE_FOCUS"));
         x.conn
             .change_property32(
@@ -3630,19 +3494,13 @@ fn rules_size_and_fill_x11_windows() {
     // Maximized before mapping, its rule's fullscreen on top of that, as
     // for a Wayland window.
     let id = x.unmapped_window("Full", (100, 100), 0x0000ff, false);
-    let states = [
-        x.atom("_NET_WM_STATE_MAXIMIZED_VERT"),
-        x.atom("_NET_WM_STATE_MAXIMIZED_HORZ"),
-    ];
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            id,
-            x.atom("_NET_WM_STATE"),
-            AtomEnum::ATOM,
-            &states,
-        )
-        .unwrap();
+    x.set_net_wm_state(
+        id,
+        &[
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+        ],
+    );
     x.conn.map_window(id).unwrap();
     x.conn.flush().unwrap();
     pila.wait("maximized and fullscreen", |s| {
@@ -3668,28 +3526,12 @@ fn an_x11_urgency_hint_makes_the_window_urgent() {
     client.window("editor").create();
     pila.wait_focus("editor");
     // flags UrgencyHint, then unused fields.
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            id,
-            AtomEnum::WM_HINTS,
-            AtomEnum::WM_HINTS,
-            &[256, 0, 0, 0, 0, 0, 0, 0, 0],
-        )
-        .unwrap();
+    x.set_wm_hints(id, &[256, 0, 0, 0, 0, 0, 0, 0, 0]);
     x.conn.flush().unwrap();
     pila.wait("XApp urgent", |s| {
         x11_window(s, "XApp").is_some_and(|w| w["urgent"] == true)
     });
-    x.conn
-        .change_property32(
-            PropMode::REPLACE,
-            id,
-            AtomEnum::WM_HINTS,
-            AtomEnum::WM_HINTS,
-            &[0; 9],
-        )
-        .unwrap();
+    x.set_wm_hints(id, &[0; 9]);
     x.conn.flush().unwrap();
     pila.wait("XApp no longer urgent", |s| {
         x11_window(s, "XApp").is_some_and(|w| w["urgent"] == false)
@@ -3716,15 +3558,7 @@ fn x11_hints_rewritten_keep_urgency_from_elsewhere() {
     });
     // flags InputHint, input True: no urgency.
     let hints = |x: &X11, flags: u32| {
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                late,
-                AtomEnum::WM_HINTS,
-                AtomEnum::WM_HINTS,
-                &[flags, 1, 0, 0, 0, 0, 0, 0, 0],
-            )
-            .unwrap();
+        x.set_wm_hints(late, &[flags, 1, 0, 0, 0, 0, 0, 0, 0]);
         x.conn.flush().unwrap();
     };
     hints(&x, 1);
@@ -5134,16 +4968,7 @@ fn an_x11_window_filled_from_the_start_fills_the_output_it_asked_for() {
             ..WmSizeHints::default()
         };
         hints.set_normal_hints(&x.conn, id).unwrap();
-        let atoms: Vec<u32> = states.iter().map(|s| x.atom(s)).collect();
-        x.conn
-            .change_property32(
-                PropMode::REPLACE,
-                id,
-                x.atom("_NET_WM_STATE"),
-                AtomEnum::ATOM,
-                &atoms,
-            )
-            .unwrap();
+        x.set_net_wm_state(id, states);
         x.conn.map_window(id).unwrap();
         x.conn.flush().unwrap();
         pila.wait(&format!("{class} fills B"), |s| {
@@ -6256,22 +6081,26 @@ fn a_drag_from_an_x11_app_drops_on_a_wayland_window() {
     pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
 }
 
-/// Text dragged out of a Wayland app onto an X11 window that takes drops
-/// (`XdndAware`): the X11 app gets XdndEnter with the text's types, then
-/// XdndPosition where the pointer is; it accepts, and dropped on, reads the
-/// text and says so (XdndFinished), which the Wayland app hears.
-#[test]
-fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
+/// A Wayland app dragging text (as GTK offers it) out of its window over an
+/// X11 window that takes drops (`XdndAware`), which X11 heard it enter.
+struct WaylandDragOverX11 {
+    pila: TestPila,
+    target: XdndApp,
+    source: Client,
+    /// Where on the X11 window the pointer is.
+    over: (f64, f64),
+}
+
+/// `WaylandDragOverX11`, if Xwayland is installed.
+fn wayland_drag_over_x11() -> Option<WaylandDragOverX11> {
     let mut pila = TestPila::start();
-    let Some(x) = X11::connect(&mut pila) else {
-        return;
-    };
+    let x = X11::connect(&mut pila)?;
     let id = x.window("XTarget", (400, 300), 0x00ff00);
     pila.wait_focus("XTarget");
     let target = XdndApp::target(x, id);
     // The source opens above it (and stays there, raised by the press).
-    let source_client = pila.client();
-    let source_window = source_client.window("source").size(300, 200).create();
+    let source = pila.client();
+    let source_window = source.window("source").size(300, 200).create();
     pila.wait_focus("source");
     let source_rect = pila.geometry("source");
     let over = uncovered_corner(pila.geometry("XTarget"), source_rect);
@@ -6279,17 +6108,38 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     let (sx, sy, sw, sh) = source_rect;
     pila.move_to((sx + sw / 2) as f64, (sy + sh / 2) as f64);
     pila.press("left");
-    source_client.wait_pressed();
-    // As GTK offers text.
-    let source = source_client.data_source("drag", "dragged to X");
-    source.offer("text/plain;charset=utf-8".into());
-    source.set_actions(DndAction::Copy);
-    source_client.start_drag(&source, source_window, None);
+    source.wait_pressed();
+    let data = source.data_source("drag", "dragged to X");
+    data.offer("text/plain;charset=utf-8".into());
+    data.set_actions(DndAction::Copy);
+    source.start_drag(&data, source_window, None);
     // Pila has the drag before the pointer moves (tests/CLAUDE.md).
-    source_client.roundtrip();
-
+    source.roundtrip();
     pila.move_to(over.0, over.1);
     target.log.wait("enter");
+    Some(WaylandDragOverX11 {
+        pila,
+        target,
+        source,
+        over,
+    })
+}
+
+/// Text dragged out of a Wayland app onto an X11 window that takes drops
+/// (`XdndAware`): the X11 app gets XdndEnter with the text's types, then
+/// XdndPosition where the pointer is; it accepts, and dropped on, reads the
+/// text and says so (XdndFinished), which the Wayland app hears.
+#[test]
+fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
+    let Some(WaylandDragOverX11 {
+        mut pila,
+        target,
+        source,
+        over,
+    }) = wayland_drag_over_x11()
+    else {
+        return;
+    };
     assert!(
         target.log.has(&format!("enter, version {XDND_VERSION}"))
             && target.log.has("\"UTF8_STRING\""),
@@ -6306,8 +6156,8 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     pila.release("left");
     target.log.wait("drop");
     target.log.wait("data \"dragged to X\"");
-    source_client.wait_logged("drag", "DndFinished");
-    assert!(!source_client.has_logged("drag", "Cancelled"));
+    source.wait_logged("drag", "DndFinished");
+    assert!(!source.has_logged("drag", "Cancelled"));
     pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
 }
 
@@ -6316,31 +6166,15 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
 /// over what's under the pointer then; Pila goes on, released it ends.
 #[test]
 fn xwayland_dying_under_a_wayland_drag_leaves_pila_running() {
-    let mut pila = TestPila::start();
-    let Some(x) = X11::connect(&mut pila) else {
+    let Some(WaylandDragOverX11 {
+        mut pila,
+        target: _target,
+        source: _source,
+        ..
+    }) = wayland_drag_over_x11()
+    else {
         return;
     };
-    let id = x.window("XTarget", (400, 300), 0x00ff00);
-    pila.wait_focus("XTarget");
-    let target = XdndApp::target(x, id);
-    let source_client = pila.client();
-    let source_window = source_client.window("source").size(300, 200).create();
-    pila.wait_focus("source");
-    let source_rect = pila.geometry("source");
-    let over = uncovered_corner(pila.geometry("XTarget"), source_rect);
-
-    let (sx, sy, sw, sh) = source_rect;
-    pila.move_to((sx + sw / 2) as f64, (sy + sh / 2) as f64);
-    pila.press("left");
-    source_client.wait_pressed();
-    let source = source_client.data_source("drag", "dragged to X");
-    source.offer("text/plain;charset=utf-8".into());
-    source.set_actions(DndAction::Copy);
-    source_client.start_drag(&source, source_window, None);
-    source_client.roundtrip();
-    pila.move_to(over.0, over.1);
-    target.log.wait("enter");
-
     // SAFETY: only a signal, to a process of this test's.
     assert_eq!(
         unsafe { libc::kill(xwayland_pid(&pila) as i32, libc::SIGKILL) },
