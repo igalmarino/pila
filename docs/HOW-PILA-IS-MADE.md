@@ -63,8 +63,8 @@ lands quickly, skipping any of it isn't an option.
 
 Every feature gets integration tests. Each test launches a real Pila instance on a headless
 backend, connects real clients (a synthetic Wayland client, plus Xwayland for X11 tests), injects
-input, and verifies state through a control socket. There are over 1,500 integration tests across
-51 files and over 400 unit tests, plus the settings app's own, all run in CI on every push to `main` and every pull request.
+input, and verifies state through a control socket. They, the unit tests and the settings app's
+own run in CI on every push to `main` and every pull request ([how many](ROADMAP.md)).
 [tests/FEATURES.md](../tests/FEATURES.md) maps every feature to its tests (or explains why it can't
 be automated, such as bare-metal hardware or visual checks), and a test fails if that inventory ever falls
 out of sync with the suite.
