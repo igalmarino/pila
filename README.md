@@ -72,8 +72,8 @@ the cloud T4, not on a real dual-GPU machine yet. See the
 
 ## Help test Pila
 
-The biggest unknown right now is hardware diversity: NVIDIA (especially newer GPUs), Intel,
-dual-GPU laptops, non-systemd setups, high refresh rates, 4K displays, and mixed monitor scaling.
+The biggest unknown right now is hardware diversity; the hardware Pila hasn't met yet is listed in
+[TESTERS.md](https://github.com/igalmarino/pila/blob/main/docs/TESTERS.md#joining).
 
 1. [Try it nested](#try-it) first.
 2. On bare metal, switch to a spare TTY (`Ctrl+Alt+F3`), log in, and run `pila-check`. It drives

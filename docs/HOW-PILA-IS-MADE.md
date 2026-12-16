@@ -143,9 +143,8 @@ SDDM, LightDM, and started from a login script with no display manager;
 [TESTERS.md](TESTERS.md) lists who tested what and what their reports changed. A rented cloud GPU
 (an NVIDIA Tesla T4) ran the test suite, the real apps and the DRM backend on both NVIDIA's driver
 and nouveau with NVK, rendering for a virtual `vkms` display; it has no monitors or input of its
-own, so it complements testers rather than replacing them. What still needs
-testing, as the README tracks it: newer NVIDIA cards, dual-GPU laptops and outputs on a second GPU,
-non-systemd systems, high refresh rates, 4K displays, and mixed monitor scaling.
+own, so it complements testers rather than replacing them. What still needs testing is listed in
+[TESTERS.md](TESTERS.md#joining).
 
 ### CI
 
