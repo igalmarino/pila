@@ -27,24 +27,10 @@ fn active() -> Option<&'static HashMap<String, String>> {
             let var = |name: &str| std::env::var(name).ok();
             let wanted = wanted(&var);
             let available: Vec<&str> = CATALOGS.iter().map(|(name, _)| *name).collect();
-            choose(&wanted, &available).map(|index| parse(CATALOGS[index].1))
+            choose(&wanted, &available)
+                .map(|index| locale::translations(CATALOGS[index].1).unwrap_or_default())
         })
         .as_ref()
-}
-
-/// The translated entries of a `.po` file: not the fuzzy ones, nor any left
-/// empty.
-fn parse(text: &str) -> HashMap<String, String> {
-    let Ok(catalog) = polib::po_file::parse_from_reader(text.as_bytes()) else {
-        return HashMap::new();
-    };
-    catalog
-        .messages()
-        .filter(|m| m.is_singular() && m.is_translated() && !m.is_fuzzy())
-        .filter(|m| !m.msgid().is_empty())
-        .filter_map(|m| Some((m.msgid().to_string(), m.msgstr().ok()?.to_string())))
-        .filter(|(_, translated)| !translated.is_empty())
-        .collect()
 }
 
 /// `text` in the user's language.
@@ -70,51 +56,11 @@ pub fn tr_with(text: &str, values: &[(&str, &str)]) -> String {
     text
 }
 
-/// The languages the locale asks for, in order, as gettext reads them.
-fn wanted(var: &impl Fn(&str) -> Option<String>) -> Vec<String> {
-    let set = |name: &str| var(name).filter(|value| !value.is_empty());
-    let Some(locale) = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set) else {
-        return Vec::new();
-    };
-    if is_c(&locale) {
-        return Vec::new();
-    }
-    let mut wanted: Vec<String> = set("LANGUAGE")
-        .map(|list| {
-            list.split(':')
-                .filter(|l| !l.is_empty())
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
-    wanted.push(locale);
-    wanted
-}
-
-fn is_c(locale: &str) -> bool {
-    let name = locale.split(['.', '@']).next().unwrap_or(locale);
-    name == "C" || name == "POSIX"
-}
-
-/// The catalog for the first language of `wanted` that has one; English
-/// ends the search.
-fn choose(wanted: &[String], available: &[&str]) -> Option<usize> {
-    for language in wanted {
-        let name = language.split(['.', '@']).next().unwrap_or(language);
-        let base = name.split('_').next().unwrap_or(name);
-        if base == "en" || is_c(name) {
-            return None;
-        }
-        let found = available
-            .iter()
-            .position(|a| *a == name)
-            .or_else(|| available.iter().position(|a| *a == base));
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
-}
+/// Which language and catalog to use, and how a `.po` file is read: Pila's
+/// own (`src/i18n/locale.rs`).
+#[path = "../../../src/i18n/locale.rs"]
+mod locale;
+use locale::{choose, wanted};
 
 /// What finds the marked texts, Pila's own.
 #[cfg(test)]
@@ -124,25 +70,6 @@ mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_locale_chooses_the_catalog_as_gettext_would() {
-        let available = ["es", "zh_CN"];
-        let pick = |vars: &[(&str, &str)]| {
-            let var = |name: &str| {
-                vars.iter()
-                    .find(|(n, _)| *n == name)
-                    .map(|(_, v)| v.to_string())
-            };
-            choose(&wanted(&var), &available)
-        };
-        assert_eq!(pick(&[("LANG", "es_AR.UTF-8")]), Some(0));
-        assert_eq!(pick(&[("LANG", "zh_CN.UTF-8")]), Some(1));
-        assert_eq!(pick(&[("LANG", "de_DE.UTF-8")]), None);
-        assert_eq!(pick(&[("LANG", "C"), ("LANGUAGE", "es")]), None);
-        assert_eq!(pick(&[("LANG", "de_DE"), ("LANGUAGE", "en:es")]), None);
-        assert_eq!(pick(&[("LC_ALL", "es_ES"), ("LANG", "zh_CN")]), Some(0));
-    }
 
     use std::{
         collections::{BTreeMap, BTreeSet},

@@ -67,7 +67,9 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
 - **Text:** through `tr`, `tr_with` or `tr_later`, whole sentences (but where a language puts its
   own word between pieces, as a list's separator, which a `// Translators:` comment above its
   statement explains: the template carries it as `#.`, and a note on no marked text fails; the
-  extraction is Pila's `src/i18n/extract.rs`); the model's texts (key labels, actions) are listed
+  extraction is Pila's `src/i18n/extract.rs`, and the choice of a catalog and its reading are
+  Pila's `src/i18n/locale.rs`, both included with `#[path]`: `package-settings.nix` builds from
+  the latter too); the model's texts (key labels, actions) are listed
   by the template test. `PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p
   pila-settings i18n` writes `settings/po/pila-settings.pot`; its `es.po` and `zh_CN.po` must
   translate every text (a test fails otherwise), in the terms of Pila's own catalogs.

@@ -24,6 +24,8 @@ rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [
       # The model reads the defaults from Pila's example (document::EXAMPLE).
       ./config.example.toml
+      # Pila's own, included by the app's i18n.rs (`#[path]`).
+      ./src/i18n/locale.rs
       ./docs/pila-settings.1
       ./resources/settings
       ./settings/Cargo.lock
