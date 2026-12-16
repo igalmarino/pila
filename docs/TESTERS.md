@@ -16,8 +16,9 @@ and asked for what was missing. Thank you.
 
 ## Joining
 
-Hardware Pila hasn't met yet is the most useful: newer NVIDIA cards, dual-GPU laptops, systems
-without systemd, high refresh rates, and mixed monitor scaling. Run `pila-check` from a spare TTY
+Hardware Pila hasn't met yet is the most useful: newer NVIDIA cards, dual-GPU laptops and outputs
+on a second GPU, systems without systemd, high refresh rates, 4K displays, and mixed monitor
+scaling. Run `pila-check` from a spare TTY
 and send a [test report](https://github.com/igalmarino/pila/issues/new?template=test_report.yml),
 even when everything passes, or comment on [issue #1](https://github.com/igalmarino/pila/issues/1).
 Tell us in the report if you'd like to be listed here.
