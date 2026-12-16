@@ -633,17 +633,13 @@ fn a_deny_rule_reloaded_fails_a_waiting_screencopy() {
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
-    let first = manager.capture_output(0, &output, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &output, None, "first");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     first.copy_with_damage(&buffer);
     client.flush();
     client.wait_logged("first", "Ready");
     // Nothing changes: the next one waits.
-    let second = manager.capture_output(0, &output, &client.qh, "second".into());
-    client.flush();
-    client.wait_logged("second", "BufferDone");
+    let second = client.screencopy_frame(&manager, &output, None, "second");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     second.copy_with_damage(&buffer);
     client.flush();

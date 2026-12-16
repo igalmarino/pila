@@ -832,6 +832,27 @@ impl Client {
         manager.create_source(&self.output(output), &self.qh, "source".into())
     }
 
+    /// A wlr-screencopy frame of `output`, or of its `region` (x, y, width,
+    /// height), without the cursor, asked for with `tag`: once it has said
+    /// which buffers it takes (`BufferDone`).
+    pub fn screencopy_frame(
+        &self,
+        manager: &ZwlrScreencopyManagerV1,
+        output: &WlOutput,
+        region: Option<(i32, i32, i32, i32)>,
+        tag: &str,
+    ) -> ZwlrScreencopyFrameV1 {
+        let frame = match region {
+            None => manager.capture_output(0, output, &self.qh, tag.into()),
+            Some((x, y, width, height)) => {
+                manager.capture_output_region(0, output, x, y, width, height, &self.qh, tag.into())
+            }
+        };
+        self.flush();
+        self.wait_logged(tag, "BufferDone");
+        frame
+    }
+
     /// A wlr-screencopy of `output` (1280x800, the headless default) asked
     /// for with `tag`, its buffer attached: the frame and the file its
     /// pixels go to (`read_pixel`), once `tag` logs `Ready`.
@@ -841,9 +862,7 @@ impl Client {
         tag: &str,
     ) -> (ZwlrScreencopyFrameV1, std::fs::File) {
         let manager: ZwlrScreencopyManagerV1 = self.bind("zwlr_screencopy_manager_v1", 3);
-        let frame = manager.capture_output(0, &self.output(output), &self.qh, tag.into());
-        self.flush();
-        self.wait_logged(tag, "BufferDone");
+        let frame = self.screencopy_frame(&manager, &self.output(output), None, tag);
         let (buffer, file) = self.capture_buffer(
             (1280, 800),
             wayland_client::protocol::wl_shm::Format::Xrgb8888,
