@@ -4,8 +4,10 @@ scripts/toplevel-action and scripts/workspace-action (pila-check's helpers,
 installed beside it in share/pila/check), scripts/demo-record and
 scripts/sandbox-socket. They import it from their own directory.
 
-`Connection` holds the socket and hands out object ids; `string` and
-`read_string` write and read a Wayland string. A protocol error, or the
+`Connection` holds the socket and hands out object ids, binds globals
+(`bind_globals`) and starts a capture of the first output
+(`capture_first_output`); `string` and `read_string` write and read a
+Wayland string. A protocol error, or the
 compositor closing the connection while a script waits for an event, ends
 the script with a message naming it (exit status 1)."""
 
@@ -131,6 +133,52 @@ class Connection:
         self.send(self.registry, 0, struct.pack("<I", name) + string(interface)
                   + struct.pack("<II", version, new))
         return new
+
+    def bind_globals(self, wanted, deadline=None):
+        """The globals `wanted` (interface: version) bound, the first of
+        each: their ids by interface. One missing ends the script."""
+        found = self.globals(deadline)
+        missing = [interface for interface in wanted if interface not in found]
+        if missing:
+            fail("missing " + ", ".join(missing))
+        return {
+            interface: self.bind(found[interface], interface, version)
+            for interface, version in wanted.items()
+        }
+
+    def capture_first_output(self, deadline=None, stop=None):
+        """An ext-image-copy-capture session of the first output, the
+        pointer painted in, once it has said which buffers it takes (until
+        `deadline`, or `stop()`: see `events`): the globals it bound (by
+        interface, wl_shm among them), the session, the buffers' (width,
+        height) and the shm formats they may have, in its order. The
+        session stopped, or no size or format, ends the script."""
+        bound = self.bind_globals({
+            "wl_shm": 1,
+            "wl_output": 1,
+            "ext_output_image_capture_source_manager_v1": 1,
+            "ext_image_copy_capture_manager_v1": 1,
+        }, deadline)
+        source, session = self.new_id(), self.new_id()
+        self.send(bound["ext_output_image_capture_source_manager_v1"], 0,
+                  struct.pack("<II", source, bound["wl_output"]))  # create_source
+        paint_cursors = 1
+        self.send(bound["ext_image_copy_capture_manager_v1"], 0,
+                  struct.pack("<III", session, source, paint_cursors))  # create_session
+        size = None
+        formats = []
+        for obj, opcode, body in self.events(deadline, stop):
+            if obj == session and opcode == 0:  # buffer_size
+                size = struct.unpack("<II", body[:8])
+            elif obj == session and opcode == 1:  # shm_format
+                formats.append(struct.unpack("<I", body[:4])[0])
+            elif obj == session and opcode == 4:  # done
+                break
+            elif obj == session and opcode == 5:  # stopped
+                fail("the capture session stopped")
+        if size is None or not formats:
+            fail(f"no buffer constraints (size {size}, formats {formats})")
+        return bound, session, size, formats
 
     def wait_closed(self):
         """Wait for the compositor to close the connection."""

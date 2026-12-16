@@ -57,43 +57,14 @@ def stop(*_):
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 
-wanted = {
-    "wl_shm": 1,
-    "wl_output": 1,
-    "ext_output_image_capture_source_manager_v1": 1,
-    "ext_image_copy_capture_manager_v1": 1,
-}
-globals_found = wire.globals(time.monotonic() + 5)
-missing = [iface for iface in wanted if iface not in globals_found]
-if missing:
-    sys.exit("demo-record: missing " + ", ".join(missing))
-bound = {
-    iface: wire.bind(globals_found[iface], iface, version) for iface, version in wanted.items()
-}
-
-SOURCE, SESSION = wire.new_id(), wire.new_id()
-wire.send(bound["ext_output_image_capture_source_manager_v1"], 0,
-          struct.pack("<II", SOURCE, bound["wl_output"]))  # create_source
-PAINT_CURSORS = 1
-wire.send(bound["ext_image_copy_capture_manager_v1"], 0,
-          struct.pack("<III", SESSION, SOURCE, PAINT_CURSORS))  # create_session
-width = height = None
-formats = []
-for obj, op, body in wire.events(time.monotonic() + 5, stop=stop_asked):
-    if obj == SESSION and op == 0:  # buffer_size
-        width, height = struct.unpack("<II", body[:8])
-    elif obj == SESSION and op == 1:  # shm_format
-        formats.append(struct.unpack("<I", body[:4])[0])
-    elif obj == SESSION and op == 4:  # done
-        break
-    elif obj == SESSION and op == 5:  # stopped
-        sys.exit("demo-record: the capture session stopped")
+bound, SESSION, (width, height), formats = wire.capture_first_output(
+    time.monotonic() + 5, stop=stop_asked)
 # wl_shm's formats, little-endian in memory: XRGB8888 is B, G, R, X.
 XRGB8888, ARGB8888 = 1, 0
 PIX_FMT = {XRGB8888: "bgr0", ARGB8888: "bgra"}
 shm_format = next((f for f in (XRGB8888, ARGB8888) if f in formats), None)
-if width is None or shm_format is None:
-    sys.exit(f"demo-record: no usable buffer (size {width}x{height}, formats {formats})")
+if shm_format is None:
+    sys.exit(f"demo-record: no usable buffer format (formats {formats})")
 
 stride = width * 4
 size = stride * height
