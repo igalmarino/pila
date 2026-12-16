@@ -1129,6 +1129,27 @@ impl Client {
         source
     }
 
+    /// A data device on the seat, its events logged as `tag`.
+    pub fn data_device(&self, tag: &str) -> WlDataDevice {
+        let manager: WlDataDeviceManager = self.bind("wl_data_device_manager", 3);
+        let device = manager.get_data_device(&self.seat(), &self.qh, tag.to_string());
+        self.flush();
+        device
+    }
+
+    /// Drag `source` from `window`, with `icon`, by the button press the
+    /// client last heard of (its serial), on a data device logged as `src`.
+    pub fn start_drag(&self, source: &WlDataSource, window: Window, icon: Option<&WlSurface>) {
+        let device = self.data_device("src");
+        device.start_drag(
+            Some(source),
+            &self.surface(window),
+            icon,
+            self.last_serial(),
+        );
+        self.flush();
+    }
+
     /// Read what an offer gives for `mime` (`receive` takes the write end
     /// of a pipe).
     pub fn receive(&self, request: impl FnOnce(std::os::fd::BorrowedFd<'_>)) -> String {

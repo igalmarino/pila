@@ -1753,12 +1753,7 @@ fn the_still_pointer_follows_menus_drags_title_bars_and_outputs_under_it() {
     pila.press("left");
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
-    let manager: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager =
-        client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
-    let serial = client.last_serial();
-    device.start_drag(Some(&source), &client.surface(w), None, serial);
-    client.flush();
+    client.start_drag(&source, w, None);
     pointer_now_in(&mut pila, &client, "a drag started", None, None);
     pila.release("left");
     client.wait_logged("drag", "Cancelled");

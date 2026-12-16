@@ -9,9 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 use wayland_client::protocol::{
-    wl_data_device::WlDataDevice,
-    wl_data_device_manager::{DndAction, WlDataDeviceManager},
-    wl_data_source::WlDataSource,
+    wl_data_device::WlDataDevice, wl_data_device_manager::DndAction, wl_data_source::WlDataSource,
 };
 use wayland_protocols::xdg::toplevel_drag::v1::client::{
     xdg_toplevel_drag_manager_v1::{Error as ManagerError, XdgToplevelDragManagerV1},
@@ -33,8 +31,7 @@ fn press_and_prepare(pila: &mut TestPila, client: &Client, x: f64, y: f64) -> Dr
     client.wait_pressed();
     let source = client.data_source("drag", "a tab");
     source.set_actions(DndAction::Move);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
+    let device = client.data_device("src");
     let drags: XdgToplevelDragManagerV1 = client.bind("xdg_toplevel_drag_manager_v1", 1);
     let drag = drags.get_xdg_toplevel_drag(&source, &client.qh, "toplevel drag".into());
     client.flush();
@@ -195,8 +192,7 @@ fn a_new_window_attached_to_a_drag_opens_under_the_pointer_and_the_drop_lands_be
     let target_client = pila.client();
     target_client.window("target").size(400, 300).create();
     let state = pila.wait_focus("target");
-    let manager: WlDataDeviceManager = target_client.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&target_client.seat(), &target_client.qh, "dnd".into());
+    let _device = target_client.data_device("dnd");
     target_client.flush();
 
     // The target opens cascaded from the browser: grab the browser's
