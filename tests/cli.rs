@@ -1427,7 +1427,12 @@ fn run_installed_check(root: &std::path::Path, args: &[&str]) -> std::process::O
 #[test]
 fn pila_check_runs_from_its_install_with_the_pila_next_to_it() {
     let root = installed_check("run");
-    for helper in ["toplevel-action", "workspace-action", "capture-stream"] {
+    for helper in [
+        "toplevel-action",
+        "workspace-action",
+        "capture-stream",
+        "wayland_wire.py",
+    ] {
         let path = root.join("usr/share/pila/check").join(helper);
         assert!(path.is_file(), "{} isn't installed", path.display());
     }

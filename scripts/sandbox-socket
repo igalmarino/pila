@@ -18,9 +18,14 @@ import stat
 import struct
 import sys
 
+# The script's own directory, where its wire is: `python3 -I` leaves it out
+# of the path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import wayland_wire  # noqa: E402
+from wayland_wire import string  # noqa: E402
+
 NO_PROTOCOL = 3
 MANAGER_INTERFACE = "wp_security_context_manager_v1"
-DISPLAY, REGISTRY = 1, 2
 
 
 def holder_path(listen):
@@ -74,69 +79,6 @@ def still_good(listen, compositor_inode):
         probe.close()
 
 
-class Connection:
-    def __init__(self, path):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.connect(path)
-        self.buf = b""
-
-    def send(self, obj, opcode, payload=b"", fds=()):
-        message = struct.pack("<II", obj, ((8 + len(payload)) << 16) | opcode) + payload
-        if fds:
-            socket.send_fds(self.sock, [message], list(fds))
-        else:
-            self.sock.sendall(message)
-
-    def events(self):
-        """The events the compositor sends, as (object, opcode, body)."""
-        while True:
-            while len(self.buf) >= 8:
-                obj, word = struct.unpack("<II", self.buf[:8])
-                size, opcode = word >> 16, word & 0xFFFF
-                if size < 8:
-                    raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
-                if len(self.buf) < size:
-                    break
-                body, self.buf = self.buf[8:size], self.buf[size:]
-                yield obj, opcode, body
-            data = self.sock.recv(65536)
-            if not data:
-                return
-            self.buf += data
-
-    def sync(self, callback):
-        """Wait for the compositor to have handled everything sent so far."""
-        self.send(DISPLAY, 0, struct.pack("<I", callback))
-        for obj, opcode, body in self.events():
-            if obj == DISPLAY and opcode == 0:
-                sys.exit(f"sandbox-socket: protocol error: {body!r}")
-            if obj == callback:
-                return
-        sys.exit("sandbox-socket: the compositor closed the connection")
-
-
-def string(text):
-    data = text.encode() + b"\0"
-    pad = (4 - len(data) % 4) % 4
-    return struct.pack("<I", len(data)) + data + b"\0" * pad
-
-
-def find_manager(connection):
-    """The registry name of the manager, or `None`."""
-    connection.send(DISPLAY, 1, struct.pack("<I", REGISTRY))  # get_registry
-    callback = 3
-    connection.send(DISPLAY, 0, struct.pack("<I", callback))  # sync
-    found = None
-    for obj, opcode, body in connection.events():
-        if obj == REGISTRY and opcode == 0:
-            name, length = struct.unpack("<II", body[:8])
-            if body[8 : 8 + length - 1].decode() == MANAGER_INTERFACE:
-                found = name
-        if obj == callback:
-            return found
-    sys.exit("sandbox-socket: the compositor closed the connection")
-
-
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -148,8 +90,8 @@ def main():
     inode = os.stat(compositor).st_ino
     if still_good(listen, inode):
         return
-    connection = Connection(compositor)
-    manager_name = find_manager(connection)
+    connection = wayland_wire.Connection(compositor)
+    manager_name = connection.globals().get(MANAGER_INTERFACE)
     if manager_name is None:
         sys.exit(NO_PROTOCOL)
 
@@ -168,14 +110,8 @@ def main():
     listen_inode = os.stat(listen).st_ino
     close_read, close_write = os.pipe()
 
-    manager, context = 4, 5
-    connection.send(
-        REGISTRY,
-        0,
-        struct.pack("<I", manager_name)
-        + string(MANAGER_INTERFACE)
-        + struct.pack("<II", 1, manager),
-    )
+    manager = connection.bind(manager_name, MANAGER_INTERFACE, 1)
+    context = connection.new_id()
     connection.send(
         manager, 1, struct.pack("<I", context), fds=(listener.fileno(), close_read)
     )
@@ -183,7 +119,7 @@ def main():
     connection.send(context, 2, string("org.pila.devcontainer"))  # set_app_id
     connection.send(context, 3, string(str(os.getpid())))  # set_instance_id
     connection.send(context, 4)  # commit
-    connection.sync(6)
+    connection.roundtrip()
     os.close(close_read)
     listener.close()
 
@@ -224,8 +160,7 @@ def main():
 
     signal.signal(signal.SIGTERM, finish)
     # Until the compositor goes away. `close_write` stays open until then.
-    for _ in connection.events():
-        pass
+    connection.wait_closed()
     os.close(close_write)
     finish()
 

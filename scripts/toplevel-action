@@ -8,10 +8,15 @@ WAYLAND_DISPLAY).
     scripts/toplevel-action min|unmin|max|unmax|full|unfull
 """
 import os
-import socket
 import struct
 import sys
 
+# The script's own directory, where its wire is (installed beside it too):
+# `python3 -I` leaves it out of the path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import wayland_wire  # noqa: E402
+
+MANAGER_INTERFACE = "zwlr_foreign_toplevel_manager_v1"
 # Requests of zwlr_foreign_toplevel_handle_v1, by opcode.
 OPCODES = {"max": 0, "unmax": 1, "min": 2, "unmin": 3, "full": 8, "unfull": 9}
 # set_fullscreen names an output, or none: the window's own.
@@ -19,75 +24,22 @@ ARGUMENTS = {"full": struct.pack("<I", 0)}
 if len(sys.argv) != 2 or sys.argv[1] not in OPCODES:
     sys.exit(__doc__)
 action = sys.argv[1]
-path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect(path)
-
-
-def send(obj, opcode, payload=b""):
-    sock.sendall(struct.pack("<II", obj, ((8 + len(payload)) << 16) | opcode) + payload)
-
-
-def string(s):
-    data = s.encode() + b"\0"
-    pad = (4 - len(data) % 4) % 4
-    return struct.pack("<I", len(data)) + data + b"\0" * pad
-
-
-buf = b""
-
-
-def events():
-    """The events the compositor sends, as (object, opcode, body)."""
-    global buf
-    while True:
-        while len(buf) >= 8:
-            obj, word = struct.unpack("<II", buf[:8])
-            size, opcode = word >> 16, word & 0xFFFF
-            if size < 8:
-                raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
-            if len(buf) < size:
-                break
-            body, buf = buf[8:size], buf[size:]
-            yield obj, opcode, body
-        data = sock.recv(65536)
-        if not data:
-            return
-        buf += data
-
-
-DISPLAY, REGISTRY = 1, 2
-send(DISPLAY, 1, struct.pack("<I", REGISTRY))  # get_registry
-send(DISPLAY, 0, struct.pack("<I", 3))  # sync -> callback 3
-manager_name = None
-for obj, op, body in events():
-    if obj == REGISTRY and op == 0:
-        name, = struct.unpack("<I", body[:4])
-        length, = struct.unpack("<I", body[4:8])
-        iface = body[8:8 + length - 1].decode()
-        if iface == "zwlr_foreign_toplevel_manager_v1":
-            manager_name = name
-    if obj == 3:
-        break
+wire = wayland_wire.Connection()
+manager_name = wire.globals().get(MANAGER_INTERFACE)
 if manager_name is None:
-    sys.exit("no zwlr_foreign_toplevel_manager_v1")
-
-MANAGER = 4
-send(REGISTRY, 0, struct.pack("<I", manager_name) + string("zwlr_foreign_toplevel_manager_v1")
-     + struct.pack("<II", 3, MANAGER))
-send(DISPLAY, 0, struct.pack("<I", 5))
+    sys.exit(f"no {MANAGER_INTERFACE}")
+manager = wire.bind(manager_name, MANAGER_INTERFACE, 3)
 handles = []
-for obj, op, body in events():
-    if obj == MANAGER and op == 0:
-        handles.append(struct.unpack("<I", body[:4])[0])
-    if obj == 5:
-        break
 
+
+def on_event(obj, op, body):
+    if obj == manager and op == 0:  # toplevel
+        handles.append(struct.unpack("<I", body[:4])[0])
+
+
+wire.roundtrip(on_event=on_event)
 opcode = OPCODES[action]
 for handle in handles:
-    send(handle, opcode, ARGUMENTS.get(action, b""))
-send(DISPLAY, 0, struct.pack("<I", 6))
-for obj, op, body in events():
-    if obj == 6:
-        break
+    wire.send(handle, opcode, ARGUMENTS.get(action, b""))
+wire.roundtrip()
 print(f"{action}: {len(handles)} toplevel(s)")

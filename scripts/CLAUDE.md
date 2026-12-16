@@ -84,7 +84,8 @@ Additional `INFO` lines report unjudged metrics:
 
 `scripts/check` does not replace behavioral integration tests (`scripts/toplevel-action`,
 `scripts/workspace-action`, and `scripts/capture-stream` are tiny stdlib Python helpers for
-taskbar, pager, and capture actions). Add a new scenario (a `mark "name begin/end"` block checked
+taskbar, pager, and capture actions; their Wayland wire, `scripts/wayland_wire.py`, installed
+beside them, is `scripts/demo-record`'s and `scripts/sandbox-socket`'s too). Add a new scenario (a `mark "name begin/end"` block checked
 with `section`, `has`, and `lacks`) only for bare-metal-only behavior or features that add
 rendering load; visual checks stay with the user.
 
