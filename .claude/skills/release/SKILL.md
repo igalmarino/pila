@@ -95,7 +95,7 @@ approval.
 
 `packaging/nfpm.yaml` defines the `.deb` and `.rpm` packages built from `scripts/install`'s
 `PREFIX=/usr` staging tree (run on every release by `packages.yml` and on every push by CI's
-Packages build; `nfpm`'s version and checksum live in `ci.yml`, its arch and `settings` jobs, and `packages.yml`). Add any new directory from
+Packages build; `nfpm`'s version and checksum live in `.github/actions/nfpm/action.yml`). Add any new directory from
 `install_files` to `contents`, and any newly linked library to `depends` (with Debian and Fedora
 package names).
 

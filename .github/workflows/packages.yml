@@ -18,8 +18,6 @@ env:
   CARGO_TERM_COLOR: always
   RUSTUP_VERSION: 1.29.3
   RUSTUP_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
-  NFPM_VERSION: 2.48.0
-  NFPM_SHA256: 6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750
 
 permissions:
   contents: read
@@ -70,12 +68,7 @@ jobs:
           ./rustup-init -y --profile minimal
           rm rustup-init
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: nfpm
-        run: |
-          curl -sSfL -o nfpm.tar.gz \
-            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-          echo "$NFPM_SHA256  nfpm.tar.gz" | sha256sum --check
-          tar -xzf nfpm.tar.gz nfpm
+      - uses: ./.github/actions/nfpm
       - run: cargo build --release --locked
       - name: Version
         run: |
@@ -90,14 +83,14 @@ jobs:
           DESTDIR="$PWD/stage" PREFIX=/usr scripts/install --no-build
           install -Dm644 -t stage/usr/share/doc/pila README.md config.example.toml resources/noctalia.toml docs/MANUAL.md docs/IPC.md
           mkdir dist
-          ./nfpm package --config packaging/nfpm.yaml --packager "${{ matrix.packager }}" --target dist/
-          ./nfpm package --config packaging/nfpm-desktop.yaml --packager "${{ matrix.packager }}" --target dist/
+          nfpm package --config packaging/nfpm.yaml --packager "${{ matrix.packager }}" --target dist/
+          nfpm package --config packaging/nfpm-desktop.yaml --packager "${{ matrix.packager }}" --target dist/
       # Built once pila's stage is made: scripts/install stages pila-settings
       # too when it's there, which would put it in `pila`.
       - run: cargo build --release --locked --manifest-path settings/Cargo.toml
       - name: Package pila-settings
         run: |
-          ./nfpm package --config packaging/nfpm-settings.yaml --packager "${{ matrix.packager }}" --target dist/
+          nfpm package --config packaging/nfpm-settings.yaml --packager "${{ matrix.packager }}" --target dist/
           ls -l dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
