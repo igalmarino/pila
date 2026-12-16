@@ -22,12 +22,15 @@ import mmap
 import os
 import queue
 import signal
-import socket
 import struct
 import sys
-import tempfile
 import threading
 import time
+
+# The script's own directory, where its wire is: `python3 -I` leaves it out
+# of the path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import wayland_wire  # noqa: E402
 
 if len(sys.argv) not in (3, 4):
     sys.exit(__doc__)
@@ -37,68 +40,13 @@ try:
 except ValueError:
     sys.exit(__doc__)
 
-path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect(path)
-next_id = 2
-
-
-def new_id():
-    global next_id
-    next_id += 1
-    return next_id
-
-
-def send(obj, opcode, payload=b"", fds=()):
-    message = struct.pack("<II", obj, ((8 + len(payload)) << 16) | opcode) + payload
-    if fds:
-        socket.send_fds(sock, [message], list(fds))
-    else:
-        sock.sendall(message)
-
-
-def string(s):
-    data = s.encode() + b"\0"
-    pad = (4 - len(data) % 4) % 4
-    return struct.pack("<I", len(data)) + data + b"\0" * pad
-
-
-buf = b""
+wire = wayland_wire.Connection()
 stopping = False
 
 
-def events(deadline=None):
-    """The events the compositor sends, as (object, opcode, body), until
-    `deadline` (a time.monotonic() value) if one is given, or a stop."""
-    global buf
-    while True:
-        while len(buf) >= 8:
-            obj, word = struct.unpack("<II", buf[:8])
-            size, opcode = word >> 16, word & 0xFFFF
-            if size < 8:
-                raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
-            if len(buf) < size:
-                break
-            body, buf = buf[8:size], buf[size:]
-            yield obj, opcode, body
-        if stopping:
-            return
-        timeout = 0.2
-        if deadline is not None:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                return
-            timeout = min(timeout, left)
-        sock.settimeout(timeout)
-        try:
-            data = sock.recv(1 << 16)
-        except socket.timeout:
-            continue
-        except InterruptedError:
-            continue
-        if not data:
-            sys.exit("demo-record: the compositor closed the connection")
-        buf += data
+def stop_asked():
+    """Whether a signal asked to stop, for `wire.events`."""
+    return stopping
 
 
 def stop(*_):
@@ -109,43 +57,29 @@ def stop(*_):
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 
-DISPLAY, REGISTRY = 1, 2
-send(DISPLAY, 1, struct.pack("<I", REGISTRY))  # get_registry
 wanted = {
     "wl_shm": 1,
     "wl_output": 1,
     "ext_output_image_capture_source_manager_v1": 1,
     "ext_image_copy_capture_manager_v1": 1,
 }
-globals_found = {}
-callback = new_id()
-send(DISPLAY, 0, struct.pack("<I", callback))  # sync
-for obj, op, body in events(time.monotonic() + 5):
-    if obj == REGISTRY and op == 0:  # global
-        name, length = struct.unpack("<II", body[:8])
-        iface = body[8:8 + length - 1].decode()
-        if iface in wanted and iface not in globals_found:
-            globals_found[iface] = name
-    if obj == callback:
-        break
+globals_found = wire.globals(time.monotonic() + 5)
 missing = [iface for iface in wanted if iface not in globals_found]
 if missing:
     sys.exit("demo-record: missing " + ", ".join(missing))
-bound = {}
-for iface, version in wanted.items():
-    bound[iface] = new_id()
-    send(REGISTRY, 0, struct.pack("<I", globals_found[iface]) + string(iface)
-         + struct.pack("<II", version, bound[iface]))  # bind
+bound = {
+    iface: wire.bind(globals_found[iface], iface, version) for iface, version in wanted.items()
+}
 
-SOURCE, SESSION = new_id(), new_id()
-send(bound["ext_output_image_capture_source_manager_v1"], 0,
-     struct.pack("<II", SOURCE, bound["wl_output"]))  # create_source
+SOURCE, SESSION = wire.new_id(), wire.new_id()
+wire.send(bound["ext_output_image_capture_source_manager_v1"], 0,
+          struct.pack("<II", SOURCE, bound["wl_output"]))  # create_source
 PAINT_CURSORS = 1
-send(bound["ext_image_copy_capture_manager_v1"], 0,
-     struct.pack("<III", SESSION, SOURCE, PAINT_CURSORS))  # create_session
+wire.send(bound["ext_image_copy_capture_manager_v1"], 0,
+          struct.pack("<III", SESSION, SOURCE, PAINT_CURSORS))  # create_session
 width = height = None
 formats = []
-for obj, op, body in events(time.monotonic() + 5):
+for obj, op, body in wire.events(time.monotonic() + 5, stop=stop_asked):
     if obj == SESSION and op == 0:  # buffer_size
         width, height = struct.unpack("<II", body[:8])
     elif obj == SESSION and op == 1:  # shm_format
@@ -169,13 +103,13 @@ POOL_SIZE = 36
 fd = os.memfd_create("pila-demo-record")
 os.ftruncate(fd, size * POOL_SIZE)
 pool_map = mmap.mmap(fd, size * POOL_SIZE)
-POOL = new_id()
-send(bound["wl_shm"], 0, struct.pack("<Ii", POOL, size * POOL_SIZE), fds=[fd])  # create_pool
+POOL = wire.new_id()
+wire.send(bound["wl_shm"], 0, struct.pack("<Ii", POOL, size * POOL_SIZE), fds=[fd])  # create_pool
 os.close(fd)
 buffers = []
 for i in range(POOL_SIZE):
-    buffer = new_id()
-    send(POOL, 0, struct.pack("<IiiiiI", buffer, i * size, width, height, stride, shm_format))
+    buffer = wire.new_id()
+    wire.send(POOL, 0, struct.pack("<IiiiiI", buffer, i * size, width, height, stride, shm_format))
     buffers.append(buffer)
 views = [memoryview(pool_map)[i * size:(i + 1) * size] for i in range(POOL_SIZE)]
 
@@ -254,14 +188,14 @@ while not stopping:
         waited += 1
         waits.append(time.monotonic() - t0 if t0 is not None else 0.0)
         continue
-    frame = new_id()
-    send(SESSION, 0, struct.pack("<I", frame))  # create_frame
-    send(frame, 1, struct.pack("<I", buffers[index]))  # attach_buffer
-    send(frame, 2, struct.pack("<iiii", 0, 0, width, height))  # damage_buffer
-    send(frame, 3)  # capture
+    frame = wire.new_id()
+    wire.send(SESSION, 0, struct.pack("<I", frame))  # create_frame
+    wire.send(frame, 1, struct.pack("<I", buffers[index]))  # attach_buffer
+    wire.send(frame, 2, struct.pack("<iiii", 0, 0, width, height))  # damage_buffer
+    wire.send(frame, 3)  # capture
     shown_at = None
     outcome = None
-    for obj, op, body in events():
+    for obj, op, body in wire.events(stop=stop_asked):
         if obj == frame and op == 2:  # presentation_time
             hi, lo, nanos = struct.unpack("<III", body[:12])
             shown_at = ((hi << 32) | lo) + nanos / 1e9
@@ -274,7 +208,7 @@ while not stopping:
         elif obj == SESSION and op == 5:  # stopped
             stopping = True
             break
-    send(frame, 0)  # destroy
+    wire.send(frame, 0)  # destroy
     if outcome != "ready":
         free.put(index)
         if outcome == "failed":

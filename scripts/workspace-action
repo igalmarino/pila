@@ -6,89 +6,37 @@ such as scripts/check. Run it inside Pila (it uses WAYLAND_DISPLAY).
     scripts/workspace-action <name>
 """
 import os
-import socket
 import struct
 import sys
 
+# The script's own directory, where its wire is (installed beside it too):
+# `python3 -I` leaves it out of the path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import wayland_wire  # noqa: E402
+
+MANAGER_INTERFACE = "ext_workspace_manager_v1"
 if len(sys.argv) != 2:
     sys.exit(__doc__)
 wanted = sys.argv[1]
-path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"])
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect(path)
-
-
-def send(obj, opcode, payload=b""):
-    sock.sendall(struct.pack("<II", obj, ((8 + len(payload)) << 16) | opcode) + payload)
-
-
-def string(s):
-    data = s.encode() + b"\0"
-    pad = (4 - len(data) % 4) % 4
-    return struct.pack("<I", len(data)) + data + b"\0" * pad
-
-
-def read_string(body):
-    (length,) = struct.unpack("<I", body[:4])
-    return body[4:4 + length - 1].decode()
-
-
-buf = b""
-
-
-def events():
-    """The events the compositor sends, as (object, opcode, body)."""
-    global buf
-    while True:
-        while len(buf) >= 8:
-            obj, word = struct.unpack("<II", buf[:8])
-            size, opcode = word >> 16, word & 0xFFFF
-            if size < 8:
-                raise RuntimeError(f"a message of {size} bytes: the compositor broke the protocol")
-            if len(buf) < size:
-                break
-            body, buf = buf[8:size], buf[size:]
-            yield obj, opcode, body
-        data = sock.recv(65536)
-        if not data:
-            return
-        buf += data
-
-
-DISPLAY, REGISTRY = 1, 2
-send(DISPLAY, 1, struct.pack("<I", REGISTRY))  # get_registry
-send(DISPLAY, 0, struct.pack("<I", 3))  # sync -> callback 3
-manager_name = None
-for obj, op, body in events():
-    if obj == REGISTRY and op == 0:
-        (name,) = struct.unpack("<I", body[:4])
-        if read_string(body[4:]) == "ext_workspace_manager_v1":
-            manager_name = name
-    if obj == 3:
-        break
+wire = wayland_wire.Connection()
+manager_name = wire.globals().get(MANAGER_INTERFACE)
 if manager_name is None:
-    sys.exit("no ext_workspace_manager_v1")
-
-MANAGER = 4
-send(REGISTRY, 0, struct.pack("<I", manager_name) + string("ext_workspace_manager_v1")
-     + struct.pack("<II", 1, MANAGER))
+    sys.exit(f"no {MANAGER_INTERFACE}")
+manager = wire.bind(manager_name, MANAGER_INTERFACE, 1)
 # Workspaces arrive as manager.workspace (opcode 1, a new id), then each
 # one's name (handle opcode 1); manager.done (opcode 2) ends the burst.
 handles = set()
 names = {}
-for obj, op, body in events():
-    if obj == MANAGER and op == 1:
+for obj, op, body in wire.events():
+    if obj == manager and op == 1:
         handles.add(struct.unpack("<I", body[:4])[0])
     elif obj in handles and op == 1:
-        names[read_string(body)] = obj
-    elif obj == MANAGER and op == 2:
+        names[wayland_wire.read_string(body)] = obj
+    elif obj == manager and op == 2:
         break
 if wanted not in names:
     sys.exit(f"no workspace named {wanted!r} (there are {sorted(names)})")
-send(names[wanted], 1)  # activate
-send(MANAGER, 0)  # commit
-send(DISPLAY, 0, struct.pack("<I", 5))
-for obj, op, body in events():
-    if obj == 5:
-        break
+wire.send(names[wanted], 1)  # activate
+wire.send(manager, 0)  # commit
+wire.roundtrip()
 print(f"workspace {wanted}")

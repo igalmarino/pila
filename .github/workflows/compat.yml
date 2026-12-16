@@ -187,7 +187,9 @@ jobs:
       - name: The package says which commit it is
         run: ./result/bin/pila --version | tee /dev/stderr | grep -F "$(git rev-parse --short=7 HEAD)"
       - run: ./result/bin/pila-report --help
-      - run: ./result/bin/pila-check --help && test -f result/share/pila/check/capture-stream
+      - run: >-
+          ./result/bin/pila-check --help && test -f result/share/pila/check/capture-stream
+          && test -f result/share/pila/check/wayland_wire.py
       - run: nix develop --command cargo --version
       # The settings app, its wrapper pointing at the package's Pila.
       - run: nix build .#pila-settings --out-link settings-app --print-build-logs

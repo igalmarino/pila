@@ -40,6 +40,7 @@ install_files=(
     "scripts/toplevel-action:$CHECKDIR/toplevel-action:644"
     "scripts/workspace-action:$CHECKDIR/workspace-action:644"
     "scripts/capture-stream:$CHECKDIR/capture-stream:644"
+    "scripts/wayland_wire.py:$CHECKDIR/wayland_wire.py:644"
     "docs/pila.1:$DATADIR/man/man1/pila.1:644"
     "resources/session/pila.desktop:$DATADIR/wayland-sessions/pila.desktop:644"
     "resources/session/pila.service:$SYSTEMDUSERUNITDIR/pila.service:644"

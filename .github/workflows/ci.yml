@@ -255,4 +255,4 @@ jobs:
           python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \
             scripts/sandbox-socket scripts/toplevel-action scripts/workspace-action \
             scripts/capture-stream scripts/apps scripts/demo-record scripts/demo-scenes \
-            scripts/pila_control.py
+            scripts/pila_control.py scripts/wayland_wire.py

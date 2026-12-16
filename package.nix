@@ -55,6 +55,7 @@ rustPlatform.buildRustPackage {
       ./scripts/check
       ./scripts/report
       ./scripts/toplevel-action
+      ./scripts/wayland_wire.py
       ./scripts/workspace-action
       ./src
     ];
@@ -100,7 +101,7 @@ rustPlatform.buildRustPackage {
     # pila-check finds its helpers in share/pila/check next to its bin.
     install -Dm755 scripts/check $out/bin/pila-check
     install -Dm644 scripts/toplevel-action scripts/workspace-action scripts/capture-stream \
-      -t $out/share/pila/check
+      scripts/wayland_wire.py -t $out/share/pila/check
     install -Dm644 resources/session/pila.desktop $out/share/wayland-sessions/pila.desktop
     substituteInPlace $out/share/wayland-sessions/pila.desktop \
       --replace-fail '@BINDIR@' "$out/bin"

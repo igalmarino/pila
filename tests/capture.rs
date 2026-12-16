@@ -1752,6 +1752,7 @@ fn the_stream_client_works_without_memfd_create() {
         .arg("-c")
         .arg(format!(
             "import os, sys; del os.memfd_create; sys.argv = ['capture-stream', '1']; \
+             __file__ = {script:?}; \
              exec(compile(open({script:?}).read(), 'capture-stream', 'exec'))"
         ))
         .env("XDG_RUNTIME_DIR", &pila.dir)
