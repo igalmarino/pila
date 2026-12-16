@@ -2324,7 +2324,7 @@ fn a_layer_surface_blocked_out_from_captures_is_black_in_them() {
 /// screen, and isn't in a capture; another app's is.
 #[test]
 fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     const ICON: [u8; 4] = [255, 255, 0, 255]; // magenta
     let mut pila = TestPila::with_config(&format!("{SECRET_RULE}position = [100, 100]\n"));
     let client = pila.client();
@@ -2335,12 +2335,8 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
     let icon = client.painted_surface(ICON, (40, 40));
-    let serial = client.last_serial();
-    device.start_drag(Some(&source), &client.surface(window), Some(&icon), serial);
-    client.flush();
+    client.start_drag(&source, window, Some(&icon));
     client.roundtrip();
     // Out over the background, away from the window.
     pila.move_to(800.0, 600.0);
@@ -2367,12 +2363,8 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     other.wait_pressed();
     let source = other.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = other.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&other.seat(), &other.qh, "src".into());
     let icon = other.painted_surface(ICON, (40, 40));
-    let serial = other.last_serial();
-    device.start_drag(Some(&source), &other.surface(window), Some(&icon), serial);
-    other.flush();
+    other.start_drag(&source, window, Some(&icon));
     other.roundtrip();
     pila.move_to(800.0, 600.0);
     other.roundtrip();

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::client::Ev;
 use common::*;
-use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+use wayland_client::protocol::wl_data_device_manager::DndAction;
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -4021,8 +4021,7 @@ fn clipboard_from_wayland_to_x11(x11_first: bool) {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let source = source_client.data_source("source", "to X");
     // As real apps do: X11's UTF8_STRING is text/plain;charset=utf-8.
     source.offer("text/plain;charset=utf-8".into());
@@ -4050,8 +4049,7 @@ fn an_x11_app_reads_a_large_wayland_clipboard_in_chunks() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let text: String = (0..(4 << 20))
         .map(|i| char::from(b'a' + (i % 26) as u8))
         .collect();
@@ -4129,8 +4127,7 @@ fn an_x11_app_that_stops_taking_a_large_clipboard_doesnt_grow_pilas_memory() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let big = "x".repeat(64 << 20);
     let source = source_client.data_source("source", &big);
     source.offer("text/plain;charset=utf-8".into());
@@ -4208,8 +4205,7 @@ fn the_clipboard_goes_from_x11_to_a_wayland_client() {
     let answering = X11Selection::own(x, id, "CLIPBOARD", "from X");
 
     let reader = pila.client();
-    let manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    let _device = reader.data_device("device");
     reader.window("reader").create();
     pila.wait_focus("reader");
     reader.wait("an offer", |s| s.data_offer.is_some());
@@ -4248,8 +4244,7 @@ fn an_x11_app_cant_take_the_clipboard_while_locked() {
     pila.wait("unlocked", |s| s["locked"] == false);
 
     let reader = pila.client();
-    let manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    let _device = reader.data_device("device");
     reader.window("reader").create();
     pila.wait_focus("reader");
     reader.roundtrip();
@@ -4274,8 +4269,7 @@ fn the_clipboard_of_a_slow_x11_app_reaches_the_window_focused_meanwhile() {
     let id = x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
     let reader = pila.client();
-    let manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    let _device = reader.data_device("device");
     reader.roundtrip();
     let answering =
         X11Selection::own_slow(x, id, "CLIPBOARD", "from X", Duration::from_millis(400));
@@ -4431,8 +4425,7 @@ fn an_unfocused_x11_app_cant_read_the_clipboard() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let source = source_client.data_source("source", "secret");
     source.offer("text/plain;charset=utf-8".into());
     device.set_selection(Some(&source), source_client.last_serial());
@@ -6194,8 +6187,7 @@ fn x11_drag_over_wayland() -> Option<X11DragOverWayland> {
     let mut pila = TestPila::start();
     let x = X11::connect(&mut pila)?;
     let target = pila.client();
-    let manager: WlDataDeviceManager = target.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&target.seat(), &target.qh, "dnd".into());
+    let _device = target.data_device("dnd");
     target.window("target").size(400, 300).create();
     pila.wait_focus("target");
     let id = x.window("XSource", (300, 200), 0xff0000);
@@ -6292,15 +6284,7 @@ fn a_drag_from_a_wayland_app_drops_on_an_x11_window() {
     let source = source_client.data_source("drag", "dragged to X");
     source.offer("text/plain;charset=utf-8".into());
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
-    device.start_drag(
-        Some(&source),
-        &source_client.surface(source_window),
-        None,
-        source_client.last_serial(),
-    );
-    source_client.flush();
+    source_client.start_drag(&source, source_window, None);
     // Pila has the drag before the pointer moves (tests/CLAUDE.md).
     source_client.roundtrip();
 
@@ -6352,15 +6336,7 @@ fn xwayland_dying_under_a_wayland_drag_leaves_pila_running() {
     let source = source_client.data_source("drag", "dragged to X");
     source.offer("text/plain;charset=utf-8".into());
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
-    device.start_drag(
-        Some(&source),
-        &source_client.surface(source_window),
-        None,
-        source_client.last_serial(),
-    );
-    source_client.flush();
+    source_client.start_drag(&source, source_window, None);
     source_client.roundtrip();
     pila.move_to(over.0, over.1);
     target.log.wait("enter");

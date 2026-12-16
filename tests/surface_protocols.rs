@@ -20,7 +20,6 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
 };
 
 use common::*;
-use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
 use wayland_protocols::{
     ext::data_control::v1::client::ext_data_control_manager_v1::ExtDataControlManagerV1,
     wp::{
@@ -298,8 +297,7 @@ fn the_clipboard_goes_from_one_client_to_another() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let source = source_client.data_source("source", "copied text");
     source_client.roundtrip();
     device.set_selection(Some(&source), source_client.last_serial());
@@ -307,9 +305,7 @@ fn the_clipboard_goes_from_one_client_to_another() {
     source_client.roundtrip();
 
     let reader = pila.client();
-    let reader_manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
-    let _reader_device =
-        reader_manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    let _reader_device = reader.data_device("device");
     reader.window("reader").create();
     pila.wait_focus("reader");
     reader.wait("a selection offer", |s| s.data_offer.is_some());
@@ -327,8 +323,7 @@ fn a_destroyed_selection_is_gone_and_its_old_offer_reads_nothing() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let source = source_client.data_source("source", "copied text");
     source_client.roundtrip();
     device.set_selection(Some(&source), source_client.last_serial());
@@ -336,9 +331,7 @@ fn a_destroyed_selection_is_gone_and_its_old_offer_reads_nothing() {
     source_client.roundtrip();
 
     let reader = pila.client();
-    let reader_manager: WlDataDeviceManager = reader.bind("wl_data_device_manager", 3);
-    let _reader_device =
-        reader_manager.get_data_device(&reader.seat(), &reader.qh, "device".into());
+    let _reader_device = reader.data_device("device");
     reader.window("reader").create();
     pila.wait_focus("reader");
     reader.wait("a selection offer", |s| s.data_offer.is_some());
@@ -357,15 +350,13 @@ fn an_unfocused_client_gets_no_offer() {
     let source_client = pila.client();
     source_client.window("source").create();
     pila.wait_focus("source");
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "device".into());
+    let device = source_client.data_device("device");
     let source = source_client.data_source("source", "secret");
     device.set_selection(Some(&source), source_client.last_serial());
     source_client.flush();
     source_client.roundtrip();
     let other = pila.client();
-    let other_manager: WlDataDeviceManager = other.bind("wl_data_device_manager", 3);
-    let _device = other_manager.get_data_device(&other.seat(), &other.qh, "device".into());
+    let _device = other.data_device("device");
     other.roundtrip();
     assert!(other.lock().data_offer.is_none());
 }
@@ -376,8 +367,7 @@ fn data_control_reads_and_sets_the_clipboard() {
     let app = pila.client();
     app.window("app").create();
     pila.wait_focus("app");
-    let manager: WlDataDeviceManager = app.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&app.seat(), &app.qh, "device".into());
+    let device = app.data_device("device");
     let source = app.data_source("source", "from the app");
     device.set_selection(Some(&source), app.last_serial());
     app.flush();

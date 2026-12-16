@@ -6,6 +6,8 @@ mod common;
 
 use std::time::Duration;
 
+use wayland_client::protocol::{wl_region::WlRegion, wl_surface::WlSurface};
+
 use common::client::Ev;
 use common::protocols::{keymap_of, memfd_with, virtual_keyboard, LayerSpec};
 use common::*;
@@ -14,8 +16,10 @@ use wayland_protocols::{
     wp::{
         idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
         keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
-        pointer_constraints::zv1::client::zwp_pointer_constraints_v1::{
-            Lifetime, ZwpPointerConstraintsV1,
+        pointer_constraints::zv1::client::{
+            zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+            zwp_locked_pointer_v1::ZwpLockedPointerV1,
+            zwp_pointer_constraints_v1::{Lifetime, ZwpPointerConstraintsV1},
         },
         relative_pointer::zv1::client::zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
     },
@@ -488,6 +492,42 @@ fn a_screensaver_name_someone_else_has_leaves_no_objects_behind() {
 
 // --- Pointer constraints -----------------------------------------------------
 
+/// The pointer locked on `surface`, its events logged as `locked`.
+fn lock_pointer(client: &Client, surface: &WlSurface, lifetime: Lifetime) -> ZwpLockedPointerV1 {
+    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
+    let locked = constraints.lock_pointer(
+        surface,
+        &client.pointer(),
+        None,
+        lifetime,
+        &client.qh,
+        "locked".into(),
+    );
+    client.flush();
+    locked
+}
+
+/// The pointer confined to `region` of `surface` (all of it: `None`), for
+/// as long as the constraint lives, its events logged as `tag`.
+fn confine_pointer(
+    client: &Client,
+    surface: &WlSurface,
+    region: Option<&WlRegion>,
+    tag: &str,
+) -> ZwpConfinedPointerV1 {
+    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
+    let confined = constraints.confine_pointer(
+        surface,
+        &client.pointer(),
+        region,
+        Lifetime::Persistent,
+        &client.qh,
+        tag.to_string(),
+    );
+    client.flush();
+    confined
+}
+
 #[test]
 fn a_locked_pointer_stays_put_and_gets_relative_motion() {
     let mut pila = TestPila::start();
@@ -501,16 +541,7 @@ fn a_locked_pointer_stays_put_and_gets_relative_motion() {
     });
     let relative: ZwpRelativePointerManagerV1 = client.bind("zwp_relative_pointer_manager_v1", 1);
     let _rel = relative.get_relative_pointer(&client.pointer(), &client.qh, "relative".into());
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     pila.wait("constrained", |s| s["pointer"]["constrained"] == true);
     pila.move_by(50.0, 30.0);
@@ -548,16 +579,7 @@ fn a_pointer_lock_asked_during_a_move_waits_for_it_to_end() {
     pila.key_press("Super");
     pila.press("left");
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.roundtrip();
     pila.settle();
     pila.move_by(40.0, 20.0);
@@ -588,16 +610,7 @@ fn going_to_another_output_leaves_a_locked_pointer_where_it_is() {
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("game")
     });
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     pila.wait("constrained", |s| s["pointer"]["constrained"] == true);
     pila.combo("Super+o");
@@ -616,16 +629,7 @@ fn a_lock_only_activates_on_the_focused_window_under_the_pointer() {
     pila.wait_focus("game");
     // The pointer is elsewhere.
     pila.move_to(5.0, 5.0);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.roundtrip();
     assert!(!client.has_logged("locked", "Locked"));
     let (x, y, ..) = pila.geometry("game");
@@ -645,16 +649,7 @@ fn a_subsurface_constraint_taking_over_deactivates_the_one_before() {
     let parent = client.surface(window);
     let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 20) as f64, (y + 20) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _confined = constraints.confine_pointer(
-        &parent,
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "confined".into(),
-    );
-    client.flush();
+    let _confined = confine_pointer(&client, &parent, None, "confined");
     client.wait_logged("confined", "Confined");
     // A subsurface under the pointer, confining it in turn.
     let (sub, _subsurface) =
@@ -662,15 +657,7 @@ fn a_subsurface_constraint_taking_over_deactivates_the_one_before() {
     client.draw(window, None);
     client.roundtrip();
     pila.settle();
-    let _sub_confined = constraints.confine_pointer(
-        &client.wl_surface_of(sub),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "sub_confined".into(),
-    );
-    client.flush();
+    let _sub_confined = confine_pointer(&client, &client.wl_surface_of(sub), None, "sub_confined");
     client.wait_logged("sub_confined", "Confined");
     client.wait_logged("confined", "Unconfined");
 }
@@ -683,16 +670,7 @@ fn a_confined_pointer_stays_inside_the_surface() {
     pila.wait_focus("game");
     let (x, y, w, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _confined = constraints.confine_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "confined".into(),
-    );
-    client.flush();
+    let _confined = confine_pointer(&client, &client.surface(window), None, "confined");
     client.wait_logged("confined", "Confined");
     pila.move_by(1000.0, 1000.0);
     let state = pila.settle();
@@ -721,16 +699,7 @@ fn a_confined_pointer_left_outside_a_shrinking_window_comes_back_in() {
         rect(&window_in(s, "game").unwrap()["geometry"]) == (0, 0, 1280, 800)
     });
     pila.move_to(1200.0, 750.0);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _confined = constraints.confine_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "confined".into(),
-    );
-    client.flush();
+    let _confined = confine_pointer(&client, &client.surface(window), None, "confined");
     client.wait_logged("confined", "Confined");
     client.request(window, |t| t.unset_fullscreen());
     let state = pila.wait("restored", |s| {
@@ -762,16 +731,7 @@ fn a_confined_pointer_reaches_the_edge_and_slides_along_it() {
     pila.wait_focus("game");
     let (x, y, w, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let confined = constraints.confine_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "confined".into(),
-    );
-    client.flush();
+    let confined = confine_pointer(&client, &client.surface(window), None, "confined");
     client.wait_logged("confined", "Confined");
     let at = |pila: &mut TestPila| {
         let state = pila.settle();
@@ -805,15 +765,7 @@ fn a_confined_pointer_reaches_the_edge_and_slides_along_it() {
     let compositor = client.lock().compositor.clone().unwrap();
     let region = compositor.create_region(&client.qh, "region".into());
     region.add(50, 50, 100, 100);
-    let _confined = constraints.confine_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        Some(&region),
-        Lifetime::Persistent,
-        &client.qh,
-        "region".into(),
-    );
-    client.flush();
+    let _confined = confine_pointer(&client, &client.surface(window), Some(&region), "region");
     client.wait_logged("region", "Confined");
     pila.move_by(-1000.0, 20.0);
     let p = at(&mut pila);
@@ -831,16 +783,7 @@ fn a_locked_pointer_follows_the_clients_hint_within_its_window() {
     pila.wait_focus("game");
     let (x, y, _, h) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     let at = |s: &Value| (s["pointer"]["x"].as_f64(), s["pointer"]["y"].as_f64());
     locked.set_cursor_position_hint(50.0, 60.0);
@@ -875,17 +818,8 @@ fn a_subsurface_locking_the_pointer_follows_its_hint_within_it() {
     client.roundtrip();
     pila.settle();
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let surface = client.wl_surface_of(sub);
-    let locked = constraints.lock_pointer(
-        &surface,
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let locked = lock_pointer(&client, &surface, Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     let at = |s: &Value| (s["pointer"]["x"].as_f64(), s["pointer"]["y"].as_f64());
     locked.set_cursor_position_hint(50.0, 60.0);
@@ -944,17 +878,8 @@ fn a_layer_surface_can_lock_the_pointer_and_hint_where_it_is() {
         s.pointer_name.as_deref() == Some("overlay")
     });
 
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
     let surface = client.wl_surface_of(overlay);
-    let locked = constraints.lock_pointer(
-        &surface,
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let locked = lock_pointer(&client, &surface, Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     let at = |s: &Value| (s["pointer"]["x"].as_f64(), s["pointer"]["y"].as_f64());
     locked.set_cursor_position_hint(120.0, 80.0);
@@ -979,16 +904,7 @@ fn switching_to_an_empty_workspace_releases_a_locked_pointer() {
     pila.wait_focus("game");
     let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Persistent,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Persistent);
     client.wait_logged("locked", "Locked");
     pila.combo("Super+2");
     client.wait_logged("locked", "Unlocked");
@@ -1007,16 +923,7 @@ fn a_oneshot_lock_ends_when_released() {
     pila.wait_focus("game");
     let (x, y, ..) = pila.geometry("game");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
-    let constraints: ZwpPointerConstraintsV1 = client.bind("zwp_pointer_constraints_v1", 1);
-    let _locked = constraints.lock_pointer(
-        &client.surface(window),
-        &client.pointer(),
-        None,
-        Lifetime::Oneshot,
-        &client.qh,
-        "locked".into(),
-    );
-    client.flush();
+    let _locked = lock_pointer(&client, &client.surface(window), Lifetime::Oneshot);
     client.wait_logged("locked", "Locked");
     pila.combo("Super+n");
     pila.wait("minimized", |s| {
@@ -1232,7 +1139,7 @@ fn an_inhibitor_only_counts_while_its_surface_has_focus() {
 /// leaves), gets the drop and reads the text.
 #[test]
 fn a_drag_reaches_another_window_follows_the_pointer_and_drops() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     let mut pila = TestPila::start();
     let source_client = pila.client();
     let source_window = source_client.window("source").size(400, 300).create();
@@ -1240,8 +1147,7 @@ fn a_drag_reaches_another_window_follows_the_pointer_and_drops() {
     let target_client = pila.client();
     target_client.window("target").size(400, 300).create();
     let state = pila.wait_focus("target");
-    let manager: WlDataDeviceManager = target_client.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&target_client.seat(), &target_client.qh, "dnd".into());
+    let _device = target_client.data_device("dnd");
     target_client.flush();
 
     // The target opens cascaded from the source: grab the source's visible corner.
@@ -1252,16 +1158,7 @@ fn a_drag_reaches_another_window_follows_the_pointer_and_drops() {
     source_client.wait_pressed();
     let source = source_client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
-    let serial = source_client.last_serial();
-    device.start_drag(
-        Some(&source),
-        &source_client.surface(source_window),
-        None,
-        serial,
-    );
-    source_client.flush();
+    source_client.start_drag(&source, source_window, None);
     // Pila has the drag before the pointer moves: input and requests come
     // over separate sockets (tests/CLAUDE.md).
     source_client.roundtrip();
@@ -1313,7 +1210,7 @@ struct Dragging {
 }
 
 fn dragging(source: Option<&str>) -> Dragging {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     let mut pila = TestPila::start();
     let source_client = pila.client();
     let source_window = source_client.window("source").size(400, 300).create();
@@ -1321,8 +1218,7 @@ fn dragging(source: Option<&str>) -> Dragging {
     let target_client = pila.client();
     let target_window = target_client.window("target").size(400, 300).create();
     let state = pila.wait_focus("target");
-    let manager: WlDataDeviceManager = target_client.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&target_client.seat(), &target_client.qh, "dnd".into());
+    let _device = target_client.data_device("dnd");
     target_client.flush();
     let (sx, sy, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
     let target = rect(&window_in(&state, "target").unwrap()["geometry"]);
@@ -1334,8 +1230,7 @@ fn dragging(source: Option<&str>) -> Dragging {
         data_source.set_actions(DndAction::Copy);
         data_source
     });
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
+    let device = source_client.data_device("src");
     let serial = source_client.last_serial();
     device.start_drag(
         data_source.as_ref(),
@@ -1601,7 +1496,7 @@ fn a_client_that_stops_reading_a_while_keeps_its_connection() {
 /// over: the window stays where it is while the drag goes on.
 #[test]
 fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     let mut pila = TestPila::start();
     let client = pila.client();
     let window = client.window("source").size(400, 300).create();
@@ -1612,10 +1507,9 @@ fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
+    // The move asked for with the drag's own serial.
     let serial = client.last_serial();
-    device.start_drag(Some(&source), &client.surface(window), None, serial);
+    client.start_drag(&source, window, None);
     client.toplevel(window)._move(&client.seat(), serial);
     client.flush();
     client.roundtrip();
@@ -1637,7 +1531,7 @@ fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
 /// under the pointer gets no drop, and clicks reach windows again.
 #[test]
 fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     let mut pila = TestPila::start();
     let source_client = pila.client();
     let source_window = source_client.window("source").size(400, 300).create();
@@ -1645,8 +1539,7 @@ fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
     let target_client = pila.client();
     target_client.window("target").size(400, 300).create();
     let state = pila.wait_focus("target");
-    let manager: WlDataDeviceManager = target_client.bind("wl_data_device_manager", 3);
-    let _device = manager.get_data_device(&target_client.seat(), &target_client.qh, "dnd".into());
+    let _device = target_client.data_device("dnd");
     target_client.flush();
 
     let (sx, sy, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
@@ -1656,16 +1549,7 @@ fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
     source_client.wait_pressed();
     let source = source_client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = source_client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&source_client.seat(), &source_client.qh, "src".into());
-    let serial = source_client.last_serial();
-    device.start_drag(
-        Some(&source),
-        &source_client.surface(source_window),
-        None,
-        serial,
-    );
-    source_client.flush();
+    source_client.start_drag(&source, source_window, None);
     // Pila has the drag before the pointer moves: input and requests come
     // over separate sockets (tests/CLAUDE.md).
     source_client.roundtrip();
@@ -1699,7 +1583,7 @@ fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
 /// gone once the screen is back.
 #[test]
 fn locking_cancels_a_drag_and_takes_its_icon_away() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     const ICON: [u8; 4] = [255, 255, 0, 255]; // magenta
     let mut pila = TestPila::start();
     let client = pila.client();
@@ -1711,12 +1595,8 @@ fn locking_cancels_a_drag_and_takes_its_icon_away() {
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
     let icon = client.painted_surface(ICON, (20, 20));
-    let serial = client.last_serial();
-    device.start_drag(Some(&source), &client.surface(window), Some(&icon), serial);
-    client.flush();
+    client.start_drag(&source, window, Some(&icon));
     // Pila has the drag before the pointer moves: input and requests come
     // over separate sockets (tests/CLAUDE.md).
     client.roundtrip();
@@ -1747,7 +1627,7 @@ fn locking_cancels_a_drag_and_takes_its_icon_away() {
 
 #[test]
 fn a_drag_shows_its_icon_under_the_pointer() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     const ICON: [u8; 4] = [255, 255, 0, 255]; // magenta
     let mut pila = TestPila::start();
     let client = pila.client();
@@ -1759,12 +1639,8 @@ fn a_drag_shows_its_icon_under_the_pointer() {
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
     let icon = client.painted_surface(ICON, (20, 20));
-    let serial = client.last_serial();
-    device.start_drag(Some(&source), &client.surface(window), Some(&icon), serial);
-    client.flush();
+    client.start_drag(&source, window, Some(&icon));
     // Pila has the drag before the pointer moves: input and requests come
     // over separate sockets (tests/CLAUDE.md).
     client.roundtrip();

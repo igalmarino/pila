@@ -122,7 +122,7 @@ fn unplugging_the_output_of_a_window_being_resized() {
 /// nothing that takes it), the drag is over.
 #[test]
 fn unplugging_the_output_a_drag_started_on() {
-    use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
     let mut pila = two_outputs();
     let client = pila.client();
     let (window, (x, y, ..)) = a_window_on_b(&mut pila, &client);
@@ -131,15 +131,7 @@ fn unplugging_the_output_a_drag_started_on() {
     client.wait_pressed();
     let source = client.data_source("drag", "dragged text");
     source.set_actions(DndAction::Copy);
-    let manager: WlDataDeviceManager = client.bind("wl_data_device_manager", 3);
-    let device = manager.get_data_device(&client.seat(), &client.qh, "src".into());
-    device.start_drag(
-        Some(&source),
-        &client.surface(window),
-        None,
-        client.last_serial(),
-    );
-    client.flush();
+    client.start_drag(&source, window, None);
     client.roundtrip();
     pila.wait("the drag", |s| s["pointer"]["grabbed"] == true);
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
