@@ -19,10 +19,7 @@ if len(sys.argv) != 2:
     sys.exit(__doc__)
 wanted = sys.argv[1]
 wire = wayland_wire.Connection()
-manager_name = wire.globals().get(MANAGER_INTERFACE)
-if manager_name is None:
-    sys.exit(f"no {MANAGER_INTERFACE}")
-manager = wire.bind(manager_name, MANAGER_INTERFACE, 1)
+manager = wire.bind_globals({MANAGER_INTERFACE: 1})[MANAGER_INTERFACE]
 # Workspaces arrive as manager.workspace (opcode 1, a new id), then each
 # one's name (handle opcode 1); manager.done (opcode 2) ends the burst.
 handles = set()

@@ -25,10 +25,7 @@ if len(sys.argv) != 2 or sys.argv[1] not in OPCODES:
     sys.exit(__doc__)
 action = sys.argv[1]
 wire = wayland_wire.Connection()
-manager_name = wire.globals().get(MANAGER_INTERFACE)
-if manager_name is None:
-    sys.exit(f"no {MANAGER_INTERFACE}")
-manager = wire.bind(manager_name, MANAGER_INTERFACE, 3)
+manager = wire.bind_globals({MANAGER_INTERFACE: 3})[MANAGER_INTERFACE]
 handles = []
 
 
