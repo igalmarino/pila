@@ -40,27 +40,14 @@ struct Catalog {
 }
 
 impl Catalog {
-    /// The translated entries of a `.po` file: not the fuzzy ones (gettext
-    /// leaves those out too), nor any left empty. A file that doesn't parse
-    /// is logged and translates nothing (a test checks the embedded ones
-    /// parse).
+    /// `language`'s `.po` file read (`locale::translations`). A file that
+    /// doesn't parse is logged and translates nothing (a test checks the
+    /// embedded ones parse).
     fn parse(language: &str, text: &str) -> Catalog {
-        let catalog = match polib::po_file::parse_from_reader(text.as_bytes()) {
-            Ok(catalog) => catalog,
-            Err(err) => {
-                tracing::warn!(language, %err, "can't read the translations");
-                return Catalog {
-                    messages: HashMap::new(),
-                };
-            }
-        };
-        let messages = catalog
-            .messages()
-            .filter(|m| m.is_singular() && m.is_translated() && !m.is_fuzzy())
-            .filter(|m| !m.msgid().is_empty())
-            .filter_map(|m| Some((m.msgid().to_string(), m.msgstr().ok()?.to_string())))
-            .filter(|(_, translation)| !translation.is_empty())
-            .collect();
+        let messages = locale::translations(text).unwrap_or_else(|err| {
+            tracing::warn!(language, %err, "can't read the translations");
+            HashMap::new()
+        });
         Catalog { messages }
     }
 
@@ -156,56 +143,10 @@ pub fn use_language(var: impl Fn(&str) -> Option<String>) -> bool {
     changed
 }
 
-/// The languages the locale asks for, in order, as gettext reads them: the
-/// locale for messages is the first of `LC_ALL`, `LC_MESSAGES` and `LANG`
-/// set; `LANGUAGE`'s list comes before it unless that locale is C (or
-/// POSIX), which is English whatever `LANGUAGE` says.
-fn wanted(var: &impl Fn(&str) -> Option<String>) -> Vec<String> {
-    let set = |name: &str| var(name).filter(|value| !value.is_empty());
-    let Some(locale) = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set) else {
-        return Vec::new();
-    };
-    if is_c(&locale) {
-        return Vec::new();
-    }
-    let mut wanted: Vec<String> = set("LANGUAGE")
-        .map(|list| {
-            list.split(':')
-                .filter(|l| !l.is_empty())
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
-    wanted.push(locale);
-    wanted
-}
-
-fn is_c(locale: &str) -> bool {
-    let name = locale.split(['.', '@']).next().unwrap_or(locale);
-    name == "C" || name == "POSIX"
-}
-
-/// The catalog for the first language of `wanted` that has one: `es_AR`
-/// takes `es_AR`'s, else `es`'s (its codeset and modifier left out, as in
-/// `es_AR.UTF-8@euro`). English is built in: reaching it ends the search,
-/// with `None`, as does a C locale.
-fn choose(wanted: &[String], available: &[&str]) -> Option<usize> {
-    for language in wanted {
-        let name = language.split(['.', '@']).next().unwrap_or(language);
-        let base = name.split('_').next().unwrap_or(name);
-        if base == "en" || is_c(name) {
-            return None;
-        }
-        let found = available
-            .iter()
-            .position(|a| *a == name)
-            .or_else(|| available.iter().position(|a| *a == base));
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
-}
+/// Which language and catalog to use (`locale::wanted`, `locale::choose`)
+/// and how a `.po` file is read: shared with pila-settings.
+mod locale;
+use locale::{choose, wanted};
 
 #[cfg(test)]
 mod extract;
@@ -216,55 +157,6 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
 
-    fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> = pairs
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-        move |name| map.get(name).cloned()
-    }
-
-    fn chosen(pairs: &[(&str, &str)]) -> Option<&'static str> {
-        const AVAILABLE: &[&str] = &["es", "pt_BR", "pt"];
-        choose(&wanted(&vars(pairs)), AVAILABLE).map(|i| AVAILABLE[i])
-    }
-
-    #[test]
-    fn the_locale_picks_the_language() {
-        assert_eq!(chosen(&[("LANG", "es_AR.UTF-8")]), Some("es"));
-        assert_eq!(chosen(&[("LANG", "es_ES.UTF-8@euro")]), Some("es"));
-        assert_eq!(chosen(&[("LANG", "pt_BR.UTF-8")]), Some("pt_BR"));
-        assert_eq!(chosen(&[("LANG", "pt_PT.UTF-8")]), Some("pt"));
-        assert_eq!(chosen(&[("LANG", "de_DE.UTF-8")]), None);
-        assert_eq!(chosen(&[]), None);
-    }
-
-    #[test]
-    fn lc_all_and_lc_messages_come_before_lang() {
-        let lang = ("LANG", "de_DE.UTF-8");
-        assert_eq!(chosen(&[lang, ("LC_MESSAGES", "es_MX.UTF-8")]), Some("es"));
-        assert_eq!(
-            chosen(&[lang, ("LC_MESSAGES", "es_MX.UTF-8"), ("LC_ALL", "C")]),
-            None
-        );
-        assert_eq!(
-            chosen(&[("LANG", "es_ES.UTF-8"), ("LC_ALL", "")]),
-            Some("es")
-        );
-    }
-
-    #[test]
-    fn language_lists_fallbacks_unless_the_locale_is_c() {
-        let list = ("LANGUAGE", "fr:pt_BR:es");
-        assert_eq!(chosen(&[list, ("LANG", "de_DE.UTF-8")]), Some("pt_BR"));
-        assert_eq!(chosen(&[list, ("LANG", "C.UTF-8")]), None);
-        assert_eq!(chosen(&[list, ("LANG", "POSIX")]), None);
-        assert_eq!(chosen(&[list]), None, "no locale at all is C");
-        // English is built in: listed first, it wins over a catalog.
-        let english_first = ("LANGUAGE", "en_GB:es");
-        assert_eq!(chosen(&[english_first, ("LANG", "es_ES.UTF-8")]), None);
-    }
-
     #[test]
     fn placeholders_are_filled_once_and_other_braces_kept() {
         assert_eq!(
@@ -274,21 +166,6 @@ mod tests {
         assert_eq!(fill("{b} then {a}", &[("a", "1"), ("b", "2")]), "2 then 1");
         assert_eq!(fill("{app}", &[("app", "{app}")]), "{app}");
         assert_eq!(fill("{x} {y", &[("y", "?")]), "{x} {y");
-    }
-
-    #[test]
-    fn a_catalog_skips_fuzzy_and_empty_entries() {
-        let catalog = Catalog::parse(
-            "xx",
-            "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
-             msgid \"Quit\"\nmsgstr \"Salir\"\n\n\
-             #, fuzzy\nmsgid \"Cancel\"\nmsgstr \"Cancelado\"\n\n\
-             msgid \"Save\"\nmsgstr \"\"\n",
-        );
-        assert_eq!(catalog.get("Quit"), "Salir");
-        assert_eq!(catalog.get("Cancel"), "Cancel");
-        assert_eq!(catalog.get("Save"), "Save");
-        assert_eq!(catalog.get("Unknown"), "Unknown");
     }
 
     // The template and the catalogs against the code.

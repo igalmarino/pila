@@ -1424,7 +1424,8 @@ Key flows and invariants:
   together from pieces. The catalogs, `po/<language>.po`, are embedded (`CATALOGS`) and parsed
   once with `polib` when a language other than English is chosen. The language is gettext's
   choice (`LC_ALL`, `LC_MESSAGES`, `LANG`, then `LANGUAGE`'s list before it unless the locale is
-  C; `en` ends the search, as English is built in) over the variables as Pila's programs get them
+  C; `en` ends the search, as English is built in: `i18n/locale.rs`, which pila-settings
+  includes too, as it does the reading of a `.po` file) over the variables as Pila's programs get them
   (`Config::variable`: `[environment]` first), made in `Pila::new` before anything shows text and
   again by a reload that changes `[environment]` (first in `apply_config`, so the tray's texts
   have it; a change redraws every output). The active catalog is a global (an atomic index), as

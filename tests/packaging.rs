@@ -162,6 +162,49 @@ fn the_settings_packages_install_the_files_scripts_install_does() {
     }
 }
 
+/// A file of Pila's that pila-settings' code includes (`#[path]`, outside its
+/// tests) is in the sources package-settings.nix builds from, which are
+/// `settings/` and the few files named there.
+#[test]
+fn the_settings_nix_package_has_the_files_the_app_includes() {
+    let nix = read("package-settings.nix");
+    let mut included = Vec::new();
+    for entry in
+        std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/settings/app/src")).unwrap()
+    {
+        let path = entry.unwrap().path();
+        let source = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = source.lines().map(str::trim).collect();
+        for (index, line) in lines.iter().enumerate() {
+            let Some(relative) = line
+                .strip_prefix("#[path = \"")
+                .and_then(|rest| rest.strip_suffix("\"]"))
+            else {
+                continue;
+            };
+            if index > 0 && lines[index - 1] == "#[cfg(test)]" {
+                continue;
+            }
+            let file = path.parent().unwrap().join(relative);
+            let file = file.canonicalize().unwrap();
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .canonicalize()
+                .unwrap();
+            included.push(file.strip_prefix(root).unwrap().display().to_string());
+        }
+    }
+    assert!(
+        included.contains(&"src/i18n/locale.rs".to_string()),
+        "{included:?}"
+    );
+    for file in included {
+        assert!(
+            nix.contains(&format!("./{file}\n")),
+            "package-settings.nix's sources lack {file}, which pila-settings includes"
+        );
+    }
+}
+
 /// Pila's .deb/.rpm (nfpm, from a staged scripts/install) and Nix package
 /// install every file of `scripts/install-paths`' `install_files` (the AUR
 /// package runs scripts/install itself): one added there, and not to them,
