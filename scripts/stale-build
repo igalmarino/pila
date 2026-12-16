@@ -4,6 +4,12 @@
 # if it is, so a script that runs target/*/pila doesn't test old code without
 # saying so.
 #
+# scripts/stale-build [--settings] --require BIN BUILD: for a script about to
+# run BIN, whether it may. Missing, it says so and how to build it (the
+# command BUILD) and exits 3; older than the sources, it says that and exits
+# 1. A binary given by hand ($PILA_BIN, with --settings $PILA_SETTINGS_BIN)
+# isn't this checkout's: only missing counts then.
+#
 # What the build reads: the code, and what it embeds (the example config, the
 # translations, the tools' configs and the session script under resources/).
 # With --settings, BIN is the settings app's build (settings/target/*/
@@ -13,20 +19,41 @@
 # demo-video); not installed.
 set -euo pipefail
 
+usage="usage: scripts/stale-build [--settings] [--require] BIN [BUILD]"
 sources=(src build.rs Cargo.toml Cargo.lock config.example.toml po resources)
+given=${PILA_BIN:-}
+given_name=PILA_BIN
 if [ "${1:-}" = "--settings" ]; then
     sources=(settings/app settings/model settings/po settings/Cargo.toml settings/Cargo.lock
         config.example.toml src/i18n/locale.rs)
+    given=${PILA_SETTINGS_BIN:-}
+    given_name=PILA_SETTINGS_BIN
     shift
 fi
-if [ $# -ne 1 ]; then
-    echo "usage: scripts/stale-build [--settings] BIN" >&2
+require=false
+if [ "${1:-}" = "--require" ]; then
+    require=true
+    shift
+fi
+if { $require && [ $# -ne 2 ]; } || { ! $require && [ $# -ne 1 ]; }; then
+    echo "$usage" >&2
     exit 2
+fi
+if $require; then
+    if [ ! -x "$1" ]; then
+        echo "$1 not found; build it first: $2, or set $given_name" >&2
+        exit 3
+    fi
+    [ -z "$given" ] || exit 0
 fi
 bin="$(realpath "$1")"
 cd "$(dirname "$0")/.."
 newer="$(find "${sources[@]}" -newer "$bin" -type f -print -quit 2>/dev/null || true)"
 if [ -n "$newer" ]; then
-    echo "$newer"
+    if $require; then
+        echo "$1 is older than the sources (e.g. $newer); rebuild it: $2" >&2
+    else
+        echo "$newer"
+    fi
     exit 1
 fi
