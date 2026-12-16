@@ -200,6 +200,16 @@ impl Buffers {
         self.memory.get(&(buffer as usize))
     }
 
+    /// Whether the stream has no buffers.
+    pub fn is_empty(&self) -> bool {
+        self.memory.is_empty()
+    }
+
+    /// How many buffers the stream has.
+    pub fn len(&self) -> usize {
+        self.memory.len()
+    }
+
     /// Allocate `buffer`'s memory, as negotiated, and describe it to
     /// PipeWire (`add_buffer`).
     ///

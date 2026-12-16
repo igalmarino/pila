@@ -240,6 +240,49 @@ struct Cast {
     retry_armed: Rc<Cell<bool>>,
     /// Tries in a row that found no buffer free.
     busy_tries: u32,
+    /// The frames sent again once the consumer catches up.
+    resends: Resends,
+}
+
+/// The frames a cast sends again, whole, after a change held back (no
+/// buffer free: the consumer held them all), once per buffer. Its consumer
+/// may drop the first after giving its buffers back: with Debian 13's
+/// libpipewire 1.4, one that caught up never got the last change without
+/// them (`portal::a_change_made_while_the_consumer_held_every_buffer_goes_when_it_gives_one_back`).
+///
+/// Owed for that alone: a frame sent again that finds no buffer free owes
+/// no more, or a consumer falling behind again and again would get frames
+/// of a still screen without end.
+#[derive(Debug, Default)]
+struct Resends {
+    /// The next frame sent may not reach the consumer.
+    held: bool,
+    /// Frames still to send again.
+    left: usize,
+}
+
+impl Resends {
+    /// A try found no buffer free; `changed`: it carried a change of the
+    /// picture, not only a frame sent again.
+    fn busy(&mut self, changed: bool) {
+        self.held |= changed;
+    }
+
+    /// A frame went, into one of the stream's `buffers`: whether another
+    /// is owed.
+    fn sent(&mut self, buffers: usize) -> bool {
+        if std::mem::take(&mut self.held) {
+            self.left = buffers;
+        } else {
+            self.left = self.left.saturating_sub(1);
+        }
+        self.left > 0
+    }
+
+    /// Whether a frame is owed, whether or not the picture changes.
+    fn owed(&self) -> bool {
+        self.left > 0
+    }
 }
 
 /// A cast's `Start`, waiting for its stream to have a node.
@@ -510,6 +553,7 @@ impl Pila {
             sent_at: None,
             retry_armed: Rc::new(Cell::new(false)),
             busy_tries: 0,
+            resends: Resends::default(),
         });
         self.capture_indicator_changed();
         // Callbacks may have run while connecting.
@@ -659,14 +703,6 @@ impl Pila {
                 CastEvent::Buffers => {
                     cast.buffers.set(cast.buffers.get() + 1);
                     cast.tracker = None;
-                    // New buffers while streaming (a renegotiation that stays
-                    // in Streaming, as PipeWire 1.0 does): the frame held
-                    // back for them goes now, whether or not the screen
-                    // changes again.
-                    if cast.streaming {
-                        self.capture_due = true;
-                        self.wake.ping();
-                    }
                 }
                 // Shared memory: the texture frames are read back through,
                 // made now, ahead of the first frame (a one-time cost that
@@ -831,11 +867,6 @@ impl Pila {
             cast.scale = scale;
             cast.tracker = None;
         }
-        if size.w <= 0 || size.h <= 0 || cast.memory.borrow().size != (size.w as u32, size.h as u32)
-        {
-            // Still negotiating the new size.
-            return;
-        }
         // Sooner than the consumer takes frames, or than the refresh (a
         // hidden window's commits come at any time, and each frame sent
         // brings it frame callbacks): what changes until then goes in the
@@ -843,6 +874,10 @@ impl Pila {
         // damage since the last frame sent stays to be found.
         let min_interval = {
             let memory = cast.memory.borrow();
+            if size.w <= 0 || size.h <= 0 || memory.size != (size.w as u32, size.h as u32) {
+                // Still negotiating the new size.
+                return;
+            }
             let period = Duration::from_secs(1) / memory.offered.1.max(1);
             memory.min_interval.unwrap_or(period)
         };
@@ -950,7 +985,9 @@ impl Pila {
                 .as_ref()
                 .is_none_or(|sent| !sent.same_as(frame))
         });
-        if !changed && !cursor_moved {
+        // A picture: a change, or a frame sent again (`Resends`).
+        let picture = changed || cast.resends.owed();
+        if !picture && !cursor_moved {
             return;
         }
         // SAFETY: the stream is alive; the buffer is ours until queued.
@@ -964,6 +1001,7 @@ impl Pila {
             if changed {
                 cast.tracker = None;
             }
+            cast.resends.busy(changed);
             // Tried again a refresh later, then two, four, ... up to 16 (a
             // consumer stuck for good costs a few tries a second): it may
             // have given one back by then, and nothing else may change to
@@ -988,7 +1026,7 @@ impl Pila {
             unsafe { write_cursor_meta(buffer, &frame, new_image) };
             cast.cursor_sent = Some(frame);
         }
-        if !changed {
+        if !picture {
             // The pointer alone: no picture in it.
             // SAFETY: as above.
             unsafe {
@@ -1049,10 +1087,16 @@ impl Pila {
             // SAFETY: dequeued from this stream, whose buffers are the same.
             unsafe { stream.queue_raw_buffer(buffer) };
         };
+        // Every frame is drawn whole: one sent again, when the next is due
+        // (`Resends`), needs no change.
+        if cast.resends.sent(cast.memory.borrow().len()) {
+            self.retry_cast(cast, Instant::now() + min_interval);
+        }
         // A window off the screen (or covered) draws for the share: frame
-        // callbacks now, one window frame per frame sent
-        // (`Pila::send_capture_frames`, as screen captures do).
-        if let Some(window) = view.window() {
+        // callbacks now, one window frame per change sent
+        // (`Pila::send_capture_frames`, as screen captures do); a frame
+        // sent again asks for none.
+        if let Some(window) = view.window().filter(|_| changed) {
             self.send_capture_frames(window);
         }
         match copied {
@@ -1783,6 +1827,54 @@ fn buffers_param(width: u32, height: u32, kind: Kind) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    /// How many frames go, from one that may not reach the consumer until
+    /// none is owed, each sent again finding no buffer free first if
+    /// `busy`.
+    fn sent_until_none_owed(resends: &mut super::Resends, buffers: usize, busy: bool) -> usize {
+        let mut sent = 1;
+        while resends.sent(buffers) {
+            if busy {
+                resends.busy(false);
+            }
+            sent += 1;
+            assert!(sent < 100, "frames owed without end");
+        }
+        sent
+    }
+
+    #[test]
+    fn a_change_held_back_is_sent_again_once_per_buffer() {
+        let mut resends = super::Resends::default();
+        resends.busy(true);
+        assert_eq!(sent_until_none_owed(&mut resends, 4, false), 5);
+        assert!(!resends.owed());
+    }
+
+    #[test]
+    fn nothing_held_back_owes_nothing() {
+        let mut resends = super::Resends::default();
+        assert!(!resends.sent(4), "a frame of a change that went at once");
+        // The pointer alone found no buffer free.
+        resends.busy(false);
+        assert!(!resends.sent(4));
+    }
+
+    /// A consumer falling behind again while the frames go again: they
+    /// aren't owed anew, or a still screen streams on.
+    #[test]
+    fn a_frame_sent_again_that_finds_no_buffer_owes_no_more() {
+        let mut resends = super::Resends::default();
+        resends.busy(true);
+        assert_eq!(
+            sent_until_none_owed(&mut resends, 4, true),
+            5,
+            "owed once, for the change held back"
+        );
+        // A new change held back is owed again.
+        resends.busy(true);
+        assert_eq!(sent_until_none_owed(&mut resends, 4, false), 5);
+    }
+
     use super::*;
     use crate::screencast_buffers::{format_modifiers, Negotiated};
 

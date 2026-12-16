@@ -21,28 +21,6 @@ use zbus::{Connection, OwnedObjectPath, OwnedVariant};
 
 use super::TIMEOUT;
 
-/// Whether a consumer can hold buffers (`Consumer::hold`) with the
-/// libpipewire linked. With 1.0.5 (Ubuntu 24.04) the producer gets a buffer
-/// back while the consumer holds them all, and what it sends there is lost;
-/// newer ones (CI's, Arch's) don't. 1.2, the next stable series, is where
-/// this starts trusting it: a guess, not a version seen to work. `Err` says
-/// which version it doesn't trust.
-pub fn consumers_can_hold() -> Result<(), String> {
-    // SAFETY: a static string libpipewire keeps.
-    let version = unsafe { std::ffi::CStr::from_ptr(pw::sys::pw_get_library_version()) }
-        .to_string_lossy()
-        .into_owned();
-    let mut parts = version
-        .split('.')
-        .map(|part| part.parse::<u32>().unwrap_or(0));
-    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
-    if (major, minor) >= (1, 2) {
-        Ok(())
-    } else {
-        Err(version)
-    }
-}
-
 /// A private PipeWire daemon, gone when dropped.
 pub struct Daemon {
     daemon: Child,
@@ -200,14 +178,17 @@ impl Consumer {
     }
 
     /// Keep the buffers Pila sends from now on, giving none back (an app
-    /// that fell behind), until `release`.
+    /// that fell behind): dequeued and kept, as an app does, not left in
+    /// the stream's queue, which libpipewire may recycle to the producer.
+    /// Until `release`.
     pub fn hold(&self) {
         if let Some(stop) = &self.stop {
             let _ = stop.send(Control::Hold);
         }
     }
 
-    /// Take the buffers held (`hold`) and give them back.
+    /// Read the buffers held (`hold`), in the order they came, give them
+    /// back, and take the next ones as they come.
     pub fn release(&self) {
         if let Some(stop) = &self.stop {
             let _ = stop.send(Control::Release);
@@ -298,6 +279,9 @@ fn consume(
     let parsed = format.clone();
     let held = Rc::new(Cell::new(false));
     let process_held = held.clone();
+    // The buffers dequeued while held, not read or given back yet.
+    let kept: Rc<RefCell<Vec<*mut pw::sys::pw_buffer>>> = Rc::default();
+    let process_kept = kept.clone();
     let process_format = format.clone();
     let process_frames = frames.clone();
     let _listener = stream
@@ -334,9 +318,13 @@ fn consume(
             let _ = stream.update_params(&mut pods);
         })
         .process(move |stream, _| {
-            if !process_held.get() {
-                take_buffers(stream, &process_format, &process_frames);
-            }
+            take_buffers(
+                stream,
+                process_held.get(),
+                &mut process_kept.borrow_mut(),
+                &process_format,
+                &process_frames,
+            );
         })
         .register()
         .unwrap();
@@ -346,7 +334,13 @@ fn consume(
         Control::Hold => held.set(true),
         Control::Release => {
             held.set(false);
-            take_buffers(&control_stream, &format, &frames);
+            take_buffers(
+                &control_stream,
+                false,
+                &mut kept.borrow_mut(),
+                &format,
+                &frames,
+            );
         }
         Control::Stop => quit.quit(),
     });
@@ -421,10 +415,13 @@ fn consume(
     main_loop.run();
 }
 
-/// Read every buffer `stream` has for the consumer, sent on as `frames`,
-/// and give it back.
+/// Dequeue every buffer `stream` has for the consumer onto `kept`; unless
+/// `held` (`Consumer::hold`), read them all, in the order they came, sent
+/// on as `frames`, and give them back.
 fn take_buffers(
     stream: &pw::stream::Stream,
+    held: bool,
+    kept: &mut Vec<*mut pw::sys::pw_buffer>,
     format: &RefCell<spa::param::video::VideoInfoRaw>,
     frames: &mpsc::Sender<Frame>,
 ) {
@@ -432,10 +429,17 @@ fn take_buffers(
         // SAFETY: the stream is alive; the buffer is ours until queued.
         let buffer = unsafe { stream.dequeue_raw_buffer() };
         if buffer.is_null() {
-            return;
+            break;
         }
-        let info = *format.borrow();
-        // SAFETY: a dequeued buffer of a stream mapped with MAP_BUFFERS.
+        kept.push(buffer);
+    }
+    if held {
+        return;
+    }
+    let info = *format.borrow();
+    for buffer in kept.drain(..) {
+        // SAFETY: dequeued from this stream (mapped with MAP_BUFFERS), not
+        // queued since.
         let frame = unsafe { read_buffer(buffer, info.size().width, info.size().height) };
         // SAFETY: dequeued from this stream.
         unsafe { stream.queue_raw_buffer(buffer) };

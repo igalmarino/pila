@@ -27,8 +27,8 @@
   wallpapers) with their namespace, which `[[layer-rule]]` matches, their layer, monitor, place,
   reserved room and how they take the keyboard; `pila msg subscribe layers` follows them.
 
-- **Fixed:** with PipeWire 1.0 (Ubuntu 24.04), a shared window that changed size went on showing
-  its old size in the share until something else changed on the screen.
+- **Fixed:** screen sharing with PipeWire 1.4 (Debian 13): an app that fell behind, held every
+  frame and caught up never got the last change made meanwhile, while the screen stayed still.
 
 - **Fixed:** a config file an earlier Pila wrote, whose `autostart` is that version's example list,
   no longer notifies at every login that a program of it isn't installed (such as `pila-bar`, gone

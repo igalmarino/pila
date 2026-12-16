@@ -1695,7 +1695,12 @@ Key flows and invariants:
     back, too soon or with no buffer free (the consumer holds them all), is tried again by a
     one-shot timer that sets `capture_due` (`Pila::retry_cast`, one armed per cast; with no
     buffer free a refresh later, doubling to 16), so the last change goes even if nothing else
-    changes; the damage tracker keeps the changes since the frame sent. Cursor modes (`AvailableCursorModes`) support hidden, embedded, or
+    changes; the damage tracker keeps the changes since the frame sent. Once a change held back
+    goes, the frame is sent again, whole, once per buffer (`Resends`, at the stream's rate): a
+    consumer that held them all may drop the first frames after giving them back (with Debian
+    13's libpipewire 1.4, one that caught up never got the last change without them). Only a
+    change held back owes them: a frame sent again that finds no buffer free doesn't, or a
+    consumer falling behind again and again would get frames of a still screen without end. Cursor modes (`AvailableCursorModes`) support hidden, embedded, or
     `SPA_META_Cursor` metadata (`cursor::NamedCursor::image`, resized to the stream's scale with
     its hotspot, as an app's cursor surface is from its logical size: `CursorPixels::scaled`;
     pointer-only updates send empty
@@ -1709,9 +1714,7 @@ Key flows and invariants:
     size; the `pod_modifiers` fuzz target); modifier sets are
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
-    renegotiate via `update_params`, holding frames back until buffers of the new size come
-    (`CastEvent::Buffers`), which then ask for one (`capture_due`): PipeWire 1.0 stays streaming
-    through it, with no `Streaming` state to ask; scale changes reset the damage tracker. Target loss or PipeWire
+    renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
     errors end the cast and notify the app (`portal::end_session` → `Closed`).
 - **Portal screenshots** (`screenshot.rs`, the portal's Screenshot interface beside ScreenCast,
   `portal::Request::Screenshot`): never taken unasked, whatever `interactive` and
