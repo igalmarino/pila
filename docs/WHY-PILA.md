@@ -274,16 +274,11 @@ crashes, and bridges clipboards in both directions.
   is listed. Additional tests check that docs only reference existing code symbols and that the
   manual and man page cover every default binding and CLI flag.
 - **Regression tests first:** Bug fixes begin with a failing test that reproduces the issue.
-- **Fuzzing (`cargo-fuzz`):** Targets for the config, IPC request, EDID, gamma-ramp, saved
-  app-shortcut, saved-session and saved screen-share parsers, command lines, screen-share format
-  pods (`unsafe` libspa parsing), plus arbitrary protocol request sequences against a live
-  Pila instance.
-- **AddressSanitizer:** Every week, the unit tests and the screen sharing, capture, X11, surface
-  protocol, rendering, config reload and IPC tests run on a build
-  instrumented for memory errors, covering the `unsafe` code that handles PipeWire's buffers.
-- **DRM backend in CI:** A workflow tests the udev backend on the Linux kernel's `vkms` virtual
-  display driver, with atomic KMS and with the legacy API, covering frames, gamma, output
-  configuration, power, output hotplug, and hotplugging a second `vkms` GPU.
+- **Beyond the suite:** CI also fuzzes the parsers and live protocol streams (`cargo-fuzz`), runs
+  mutation testing, runs the `unsafe` code that handles PipeWire's buffers under AddressSanitizer,
+  and tests the udev backend on the kernel's `vkms` virtual display driver (atomic KMS and the
+  legacy API). What runs on every push and what weekly is in
+  [CONTRIBUTING.md](../CONTRIBUTING.md) (*Checks before submitting*).
 - **No unexpected panics:** After startup, the code avoids unchecked `unwrap`/`expect` calls;
   poisoned mutexes and missing user data are handled gracefully, and any crash logs a backtrace.
 

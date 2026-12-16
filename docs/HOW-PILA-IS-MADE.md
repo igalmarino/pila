@@ -150,22 +150,13 @@ non-systemd systems, high refresh rates, 4K displays, and mixed monitor scaling.
 ### CI
 
 Every push to `main` and every pull request runs `cargo fmt`, `clippy -D warnings`, a `--locked`
-release build, the tests (split in two halves across two runners), real apps (`foot`, `kitty`,
-`weston-terminal`, GTK 4, `xterm`, `fcitx5`, the window switcher, the overview, Noctalia, and Pila's
-settings app) driven with real input by `scripts/apps`, an AUR package build (the same way users
-build it), a `.deb` and `.rpm` build, a staged install, `shellcheck`, and the settings app's `fmt`,
-`clippy`, tests and packages. Each release's `.deb` and `.rpm` packages are
-built and installed in clean Ubuntu, Debian, and Fedora containers
-before they reach the package repositories. Weekly, and whenever dependencies change, CI also
-builds on Debian, Ubuntu, Fedora, Alpine (musl), and Nix, checks the minimum supported Rust
-version, and runs `cargo audit`. Also weekly, the `cargo-fuzz` targets (the config parser, EDID,
-gamma ramps, IPC requests, saved app shortcuts, sessions and screen shares, command lines,
-screen-share formats, and Wayland protocol streams) run for
-a few minutes each, mutation testing checks that the tests catch changed code, the unit tests and
-the screen sharing, capture, X11, surface protocol, rendering, config reload and IPC tests run under
-AddressSanitizer, the DRM/KMS backend runs on the kernel's `vkms` virtual display driver (also on
-every change to it), and thousands of random window-management sequences run against the
-invariants (see above).
+release build, the tests, real apps (`foot`, `kitty`, `weston-terminal`, GTK 4, `xterm`, `fcitx5`,
+the window switcher, the overview, Noctalia, and Pila's settings app) driven with real input by
+`scripts/apps`, the packages, and a staged install. Weekly, CI also runs the fuzz targets, mutation
+testing, tests under AddressSanitizer, the DRM/KMS backend on the kernel's `vkms` driver, builds on
+other distros, and thousands of random window-management sequences against the invariants (see
+above). The full list, and when each check runs, is in [CONTRIBUTING.md](../CONTRIBUTING.md)
+(*Checks before submitting*).
 
 ### Documentation
 
