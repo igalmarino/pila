@@ -21,18 +21,9 @@ use pila_settings_model::{
     schema::{self, Kind, Table},
 };
 
-fn pila() -> PathBuf {
-    if let Some(bin) = std::env::var_os("PILA_BIN") {
-        return bin.into();
-    }
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pila");
-    assert!(
-        built.is_file(),
-        "no {}: run `cargo build` at the repository's root, or set PILA_BIN",
-        built.display()
-    );
-    built
-}
+mod common;
+
+use common::pila;
 
 fn scratch() -> PathBuf {
     static COUNT: AtomicU32 = AtomicU32::new(0);

@@ -26,20 +26,11 @@ use gtk::glib;
 use pila_settings::{pages::PAGES, store::Store, window};
 use pila_settings_model::{keyboard, xkb};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+/// The model's tests' headless Pila, for where `pila` is and how long to wait.
+#[path = "../../model/tests/common/mod.rs"]
+mod common;
 
-fn pila() -> PathBuf {
-    if let Some(bin) = std::env::var_os("PILA_BIN") {
-        return bin.into();
-    }
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pila");
-    assert!(
-        built.is_file(),
-        "no {}: run `cargo build` at the repository's root, or set PILA_BIN",
-        built.display()
-    );
-    built
-}
+use common::{pila, TIMEOUT};
 
 /// The headless Pila the window shows on, stopped when dropped; with a
 /// session bus of its own, on which it serves the portal (and so reads the

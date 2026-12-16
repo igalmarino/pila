@@ -1,7 +1,13 @@
 //! The texts marked for translation in a Rust file, for the template tests of
 //! Pila (`src/i18n.rs`) and of pila-settings (`settings/app/src/i18n.rs`,
 //! which includes this file): `tr`, `tr_with` and `tr_later` on a literal, in
-//! the code before its tests, comments left out.
+//! the code before its tests, comments left out. With what both tests make
+//! of them: the texts of a tree of files (`marked_under`), the template they
+//! write (`template`) and what they check catalogs with (`msgids`,
+//! `placeholders`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 /// A marked text, with what a `// Translators:` comment above its statement
 /// says, as xgettext's `--add-comments=Translators:` takes it: for a text
@@ -234,6 +240,100 @@ fn unescape(literal: &str) -> String {
         }
     }
     panic!("a marked literal that doesn't end: {literal}");
+}
+
+/// Where a text is, and what a comment says of it to translators.
+#[derive(Debug, Default)]
+pub struct Found {
+    pub files: BTreeSet<String>,
+    pub notes: BTreeSet<String>,
+}
+
+/// `text`, found in `file` with `note`, added to `texts`.
+pub fn add(texts: &mut BTreeMap<String, Found>, text: String, file: &str, note: Option<String>) {
+    let found = texts.entry(text).or_default();
+    found.files.insert(file.to_string());
+    found.notes.extend(note);
+}
+
+/// The texts marked in the Rust files under `dir` (`marked_in`), each with
+/// the files it's in, named from `root`, and its notes to translators.
+pub fn marked_under(root: &Path, dir: &Path) -> BTreeMap<String, Found> {
+    let mut files = Vec::new();
+    rust_files(dir, &mut files);
+    files.sort();
+    let mut texts = BTreeMap::new();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        let name = file.strip_prefix(root).unwrap().display().to_string();
+        for marked in marked_in(&source) {
+            add(&mut texts, marked.text, &name, marked.note);
+        }
+    }
+    texts
+}
+
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn po_escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\t', "\\t")
+}
+
+/// The template (`.pot`) of `texts`: `comments` (its `#` lines), the header
+/// of `project`, then each text with its notes and files.
+pub fn template(comments: &str, project: &str, texts: &BTreeMap<String, Found>) -> String {
+    let mut pot = format!(
+        "{comments}\
+         msgid \"\"\n\
+         msgstr \"\"\n\
+         \"Project-Id-Version: {project}\\n\"\n\
+         \"MIME-Version: 1.0\\n\"\n\
+         \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
+         \"Content-Transfer-Encoding: 8bit\\n\"\n",
+    );
+    for (text, found) in texts {
+        pot.push('\n');
+        for note in &found.notes {
+            pot.push_str(&format!("#. {note}\n"));
+        }
+        let files: Vec<&str> = found.files.iter().map(String::as_str).collect();
+        pot.push_str(&format!(
+            "#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
+            files.join(" "),
+            po_escape(text)
+        ));
+    }
+    pot
+}
+
+/// The texts a catalog or template lists (its header left out).
+pub fn msgids(catalog: &polib::catalog::Catalog) -> BTreeSet<String> {
+    catalog
+        .messages()
+        .map(|m| m.msgid().to_string())
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+/// The `{name}` placeholders of `text`, which a translation keeps.
+pub fn placeholders(text: &str) -> BTreeSet<&str> {
+    text.split('{')
+        .skip(1)
+        .filter_map(|after| after.split_once('}').map(|(name, _)| name))
+        .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        .collect()
 }
 
 #[cfg(test)]
