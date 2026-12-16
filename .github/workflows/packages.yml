@@ -33,9 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest release supported, so the glibc it needs is everywhere.
+          # The supported release with the oldest glibc (Debian 13's, older than
+          # Ubuntu 26.04's), so the glibc it needs is on both.
           - packager: deb
-            image: ubuntu:24.04
+            image: debian:trixie
             install: >-
               apt-get update && apt-get install -y --no-install-recommends
               build-essential curl ca-certificates git
@@ -43,9 +44,9 @@ jobs:
               libpipewire-0.3-dev libclang-dev
               libegl1 xwayland pkg-config
               libgtk-4-dev libadwaita-1-dev
-          # The oldest Fedora maintained, likewise (raised when it reaches its end of life).
+          # The latest Fedora, the only one supported (moved when a new one ships).
           - packager: rpm
-            image: fedora:44
+            image: fedora:45
             install: >-
               dnf install -y gcc curl git tar gzip
               libseat-devel libinput-devel systemd-devel mesa-libgbm-devel
@@ -137,25 +138,19 @@ jobs:
         include:
           # Without what's only recommended: what's required has to be enough.
           # Then pila-desktop, whose tools must all be packaged there.
-          - image: ubuntu:24.04
-            packager: deb
-            install: >-
-              apt-get update && apt-get install -y --no-install-recommends ./dist/pila_*.deb
-            settings: apt-get install -y --no-install-recommends ./dist/pila-settings_*.deb
-            desktop: apt-get install -y --no-install-recommends ./dist/pila-desktop_*.deb
           - image: debian:trixie
             packager: deb
             install: >-
               apt-get update && apt-get install -y --no-install-recommends ./dist/pila_*.deb
             settings: apt-get install -y --no-install-recommends ./dist/pila-settings_*.deb
             desktop: apt-get install -y --no-install-recommends ./dist/pila-desktop_*.deb
-          - image: fedora:44
-            packager: rpm
+          - image: ubuntu:26.04
+            packager: deb
             install: >-
-              dnf install -y --setopt=install_weak_deps=False ./dist/pila-[0-9]*.rpm
-            settings: dnf install -y --setopt=install_weak_deps=False ./dist/pila-settings-*.rpm
-            desktop: dnf install -y --setopt=install_weak_deps=False ./dist/pila-desktop-*.rpm
-          - image: fedora:latest
+              apt-get update && apt-get install -y --no-install-recommends ./dist/pila_*.deb
+            settings: apt-get install -y --no-install-recommends ./dist/pila-settings_*.deb
+            desktop: apt-get install -y --no-install-recommends ./dist/pila-desktop_*.deb
+          - image: fedora:45
             packager: rpm
             install: >-
               dnf install -y --setopt=install_weak_deps=False ./dist/pila-[0-9]*.rpm

@@ -28,12 +28,12 @@ contents:
     dst: /usr/share/man/man1/pila-settings.1
 
 overrides:
-  # Built where `pila` is (Ubuntu 24.04, Fedora 44), with GTK 4.14 and
-  # libadwaita 1.5 there, the oldest the app takes.
+  # Built where `pila` is (Debian 13, Fedora 45). The app takes GTK 4.10 and
+  # libadwaita 1.5 (its feature flags), older than those there.
   deb:
     depends:
       - pila (= ${VERSION}-1)
-      - libc6 (>= 2.39)
+      - libc6 (>= 2.41)
       - libgcc-s1
       - libglib2.0-0t64
       - libcairo2
@@ -45,7 +45,7 @@ overrides:
   rpm:
     depends:
       - pila = ${VERSION}-1
-      - glibc >= 2.43
+      - glibc >= 2.44
       - glib2
       - cairo
       - pango

@@ -99,11 +99,23 @@ Packages build; `nfpm`'s version and checksum live in `ci.yml`, its arch and `se
 `install_files` to `contents`, and any newly linked library to `depends` (with Debian and Fedora
 package names).
 
-Packages are built on the oldest supported Ubuntu (`24.04`) and oldest maintained Fedora
-(`fedora:44`) so a single package covers newer releases, requiring their build-system `glibc`
-(`libc6 (>= 2.39)`, `glibc >= 2.43`). When Fedora 44 reaches EOL (2027-06-02; check
-`https://endoflife.date/api/fedora.json`), bump the RPM build image, install test, `repos.yml`'s
-`verify` image, the `glibc` dependency (`nfpm.yaml`, `nfpm-settings.yaml`), and the version noted in `docs/INSTALL.md`.
+Only the latest release of each distro is supported: Debian's stable (13), Ubuntu's latest LTS
+(26.04; not its interim releases) and Fedora's latest (45). No code, test or package works around
+an older release's libraries. The `.deb` is built on the supported release with the oldest glibc
+(`debian:trixie`, older than Ubuntu 26.04's) and the `.rpm` on `fedora:45`, each requiring its
+build system's `glibc` (`libc6 (>= 2.41)`, `glibc >= 2.44`).
+
+When a distro ships a new release (Fedora 46 around April 2027, Debian 14, Ubuntu 28.04 in April
+2028; `compat.yml`'s `fedora:latest` job builds on a new Fedora first), the next Pila release moves
+to it at once, the old one dropped:
+- the build image (`packages.yml`'s `build`) if it's the deb's oldest glibc or Fedora;
+- the install tests (`packages.yml`'s `test`, `repos.yml`'s `verify`) and `compat.yml`'s
+  images (its `portal` tests run on the oldest PipeWire supported);
+- the `glibc` dependency in `nfpm.yaml` and `nfpm-settings.yaml`, with their comments;
+- the releases named in `docs/INSTALL.md`, `packaging/repo-index.html`, `settings/CLAUDE.md`
+  and `settings/app/Cargo.toml` (the oldest GTK and libadwaita), and the bug report template's
+  example;
+- a `Changed (breaking)` entry in `CHANGELOG.md` saying which release is dropped.
 
 # APT and DNF repositories
 

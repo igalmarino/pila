@@ -74,8 +74,11 @@ settings app's, which has its own `settings/Cargo.lock`) and the `.cargo/config.
 
 ## Debian, Ubuntu, and Fedora
 
-Signed x86_64 repositories are available for **Ubuntu 24.04+**, **Debian 13+**, and
-**Fedora 44+**. Add the repository once and install either `pila-desktop` (Pila, its settings app
+Signed x86_64 repositories are available for the latest release of each: **Ubuntu 26.04 LTS**,
+**Debian 13**, and **Fedora 45**. Only that release is supported: when a distro ships a new one, the
+next Pila release moves to it, and the previous one stops getting updates (on Ubuntu 24.04 or
+Fedora 44, the last release that installs is 0.15.0, kept while the repositories have it; upgrade
+the distro to get newer ones). Add the repository once and install either `pila-desktop` (Pila, its settings app
 and the [default session tools](#packages-for-a-full-session)) or `pila` (the compositor only;
 `pila-settings` adds the [settings app](MANUAL.md#the-settings-app)). Updates
 then arrive through normal `apt upgrade` or `dnf upgrade`.

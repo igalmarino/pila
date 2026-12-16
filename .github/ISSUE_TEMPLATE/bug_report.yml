@@ -31,7 +31,7 @@ body:
     id: system
     attributes:
       label: Distro, GPU, and driver
-      description: For example, "Fedora 44, Intel Iris Xe (i915)". `pila-report` detects the GPU and driver automatically.
+      description: For example, "Fedora 45, Intel Iris Xe (i915)". `pila-report` detects the GPU and driver automatically.
     validations:
       required: true
   - type: textarea

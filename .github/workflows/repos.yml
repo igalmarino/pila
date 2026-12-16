@@ -148,14 +148,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: ubuntu:24.04
-            family: deb
+          # The releases supported, the latest of each distro.
           - image: debian:trixie
             family: deb
-          # The oldest Fedora the .rpm is built for (packages.yml) and the newest.
-          - image: fedora:44
-            family: rpm
-          - image: fedora:latest
+          - image: ubuntu:26.04
+            family: deb
+          - image: fedora:45
             family: rpm
     env:
       VERSION: ${{ needs.build.outputs.version }}

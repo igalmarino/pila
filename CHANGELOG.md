@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Changed (breaking):** the Debian, Ubuntu and Fedora packages and repositories support the latest
+  release of each distro alone: Ubuntu 26.04 LTS, Debian 13 and Fedora 45. On Ubuntu 24.04, apt
+  holds the new `pila` back (it needs glibc 2.41), and on Fedora 44 dnf refuses it (glibc 2.44):
+  upgrade the distro, or stay on 0.15.0, which the repositories keep for two more releases. When a
+  distro ships a new release, the next Pila release moves to it.
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
