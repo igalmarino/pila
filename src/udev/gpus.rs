@@ -124,9 +124,7 @@ impl ApiDevice for GpuDevice {
 
 /// Whether `renderer` draws on the CPU: as Smithay knows, or by its name.
 fn draws_in_software(renderer: &mut GlesRenderer) -> bool {
-    if renderer.is_software() {
-        return true;
-    }
+    let known_by_egl = renderer.is_software();
     let name = renderer
         .with_context(|gl| {
             // SAFETY: the context is current in `with_context`; a string GL
@@ -140,10 +138,11 @@ fn draws_in_software(renderer: &mut GlesRenderer) -> bool {
                 .into_owned()
         })
         .unwrap_or_default();
-    let software = is_software_renderer(&name);
+    let software = known_by_egl || is_software_renderer(&name);
     if software {
         tracing::info!(
             name,
+            known_by_egl,
             "a software renderer: frames for another GPU go through memory"
         );
     }
