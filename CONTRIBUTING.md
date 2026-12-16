@@ -26,11 +26,14 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   `--locked`, so `Cargo.lock`, `fuzz/Cargo.lock` and `settings/Cargo.lock` must be up to date), the
   same for the settings app with its packages, checks the fuzz targets build, `scripts/apps` (real
   apps driven with real input), an AUR package build, the `.deb` and `.rpm` packages, a staged
-  install, and `shellcheck` on all scripts (and a parse of the Python ones). Weekly, CI also runs the fuzz targets, mutation testing,
-  the unit tests and the screen sharing, capture, X11, surface protocol, rendering, config reload
-  and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms` (atomic and legacy; also
-  on every change to `src/udev/`); distro/Nix/MSRV builds and `cargo audit` run weekly and whenever
-  dependencies, Nix files, `scripts/install`, or `resources/` change.
+  install, and `shellcheck` on all scripts (and a parse of the Python ones). Weekly, CI also runs
+  the fuzz targets, 2,000 random window-management sequences (`tests/random_sequences.rs`),
+  mutation testing, the unit tests and the screen sharing, capture, X11, surface protocol,
+  rendering, config reload and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms`
+  (atomic and legacy; also on every change to `src/udev/`); distro/Nix/MSRV builds and
+  `cargo audit` run weekly and whenever dependencies, Nix files, `scripts/install`, or `resources/`
+  change. Each release's `.deb` and `.rpm` packages are installed in clean Ubuntu, Debian, and
+  Fedora containers before they reach the package repositories.
 - **Testing:** Every new feature needs integration tests (`tests/*.rs` on a headless Pila; add new
   tests to `tests/FEATURES.md`), plus unit tests for pure logic. Visual behavior is checked nested
   (`cargo run`), and DRM/KMS behavior on a TTY (`scripts/tty`). `scripts/check` runs a smoke and
