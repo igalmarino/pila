@@ -583,19 +583,9 @@ if ! $judge_only; then
         mkdir -p "$out"
     elif $nested; then
         bin="${PILA_BIN:-target/release/pila}"
-        if [ ! -x "$bin" ]; then
-            echo "$bin not found; build it first: cargo build --release, or set PILA_BIN" >&2
-            exit 1
-        fi
         # A build older than the sources would test old code without
-        # saying so. A binary given by hand isn't this checkout's.
-        if [ -z "${PILA_BIN:-}" ]; then
-            newer="$(bash "$here/stale-build" "$bin" || true)"
-            if [ -n "$newer" ]; then
-                echo "$bin is older than the sources (e.g. $newer); rebuild it: cargo build --release" >&2
-                exit 1
-            fi
-        fi
+        # saying so.
+        bash "$here/stale-build" --require "$bin" "cargo build --release" || exit 1
     fi
     # What checks the configs and finds what they include: the Pila that
     # runs. From a TTY in a checkout, scripts/tty's.

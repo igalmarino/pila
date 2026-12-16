@@ -969,39 +969,15 @@ def main(argv):
         return 2
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     pila = os.environ.get("PILA_BIN") or os.path.join(repo, "target/release/pila")
-    if not os.access(pila, os.X_OK):
-        print(f"no {pila}: build it (cargo build --release) or set PILA_BIN", file=sys.stderr)
-        return 2
+    stale_build = os.path.join(repo, "scripts/stale-build")
     # A build older than the sources would test old code without saying so.
-    # A binary given by hand isn't this checkout's.
-    if not os.environ.get("PILA_BIN"):
-        stale = subprocess.run(
-            [os.path.join(repo, "scripts/stale-build"), pila], capture_output=True, text=True
-        )
-        if stale.returncode != 0:
-            newer = stale.stdout.strip()
-            print(
-                f"{pila} is older than the sources (e.g. {newer}): cargo build --release",
-                file=sys.stderr,
-            )
-            return 2
-    # The same for the settings app's build, when it's to run.
-    if (
-        not os.environ.get("PILA_SETTINGS_BIN")
-        and (not argv or "settings" in argv)
-        and os.access(SETTINGS_BIN, os.X_OK)
-    ):
-        stale = subprocess.run(
-            [os.path.join(repo, "scripts/stale-build"), "--settings", SETTINGS_BIN],
-            capture_output=True, text=True,
-        )
-        if stale.returncode != 0:
-            newer = stale.stdout.strip()
-            print(
-                f"{SETTINGS_BIN} is older than the sources (e.g. {newer}): "
-                "cargo build --release --manifest-path settings/Cargo.toml",
-                file=sys.stderr,
-            )
+    if subprocess.run([stale_build, "--require", pila, "cargo build --release"]).returncode:
+        return 2
+    # The same for the settings app's build, when it's to run (where it's
+    # built: else it's skipped).
+    if (not argv or "settings" in argv) and os.access(SETTINGS_BIN, os.X_OK):
+        build = "cargo build --release --manifest-path settings/Cargo.toml"
+        if subprocess.run([stale_build, "--settings", "--require", SETTINGS_BIN, build]).returncode:
             return 2
     for tool in ("dbus-run-session",):
         if not shutil.which(tool):
