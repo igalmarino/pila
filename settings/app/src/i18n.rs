@@ -67,6 +67,7 @@ mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use extract::{msgids, placeholders};
 
     use std::{
         collections::{BTreeMap, BTreeSet},
@@ -80,110 +81,38 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
-    /// Where a text is, and what a comment says of it to translators.
-    #[derive(Default)]
-    struct Found {
-        files: BTreeSet<String>,
-        notes: BTreeSet<String>,
-    }
-
     /// Every text the app shows, by the files it's in: those marked in the
     /// app's code, and the model's.
-    fn texts() -> BTreeMap<String, Found> {
-        let mut texts: BTreeMap<String, Found> = BTreeMap::new();
-        let mut add = |text: String, file: &str, note: Option<String>| {
-            let found = texts.entry(text).or_default();
-            found.files.insert(file.to_string());
-            found.notes.extend(note);
-        };
-        let mut files = Vec::new();
-        rust_files(&root().join("app/src"), &mut files);
-        files.sort();
-        for file in files {
-            let source = std::fs::read_to_string(&file).unwrap();
-            let name = file.strip_prefix(root()).unwrap().display().to_string();
-            for marked in extract::marked_in(&source) {
-                add(marked.text, &name, marked.note);
-            }
-        }
+    fn texts() -> BTreeMap<String, extract::Found> {
+        let mut texts = extract::marked_under(&root(), &root().join("app/src"));
+        let mut add = |text: String, file: &str| extract::add(&mut texts, text, file, None);
         for table in schema::TABLES {
             for key in table.keys {
-                add(key.label.to_string(), "model/src/schema.rs", None);
+                add(key.label.to_string(), "model/src/schema.rs");
                 if let schema::Kind::Choice(words) = key.kind {
                     for word in words {
-                        add(crate::rows::word_text(word), "model/src/schema.rs", None);
+                        add(crate::rows::word_text(word), "model/src/schema.rs");
                     }
                 }
             }
         }
         for (_, text) in actions::CHOICES {
-            add(text.to_string(), "model/src/actions.rs", None);
+            add(text.to_string(), "model/src/actions.rs");
         }
         for text in actions::TEMPLATES {
-            add(text.to_string(), "model/src/actions.rs", None);
+            add(text.to_string(), "model/src/actions.rs");
         }
         texts
     }
 
-    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rust_files(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-
-    fn po_escape(text: &str) -> String {
-        text.replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-    }
-
-    fn template(texts: &BTreeMap<String, Found>) -> String {
-        let mut pot = String::from(
+    fn template(texts: &BTreeMap<String, extract::Found>) -> String {
+        extract::template(
             "# The texts pila-settings shows, to translate into settings/po/<language>.po.\n\
              # Written by the tests: PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n\n\
-             # A {name} in braces is filled in by the app: keep it as it is.\n\
-             msgid \"\"\n\
-             msgstr \"\"\n\
-             \"Project-Id-Version: pila-settings\\n\"\n\
-             \"MIME-Version: 1.0\\n\"\n\
-             \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
-             \"Content-Transfer-Encoding: 8bit\\n\"\n",
-        );
-        for (text, found) in texts {
-            pot.push('\n');
-            for note in &found.notes {
-                pot.push_str(&format!("#. {note}\n"));
-            }
-            let files: Vec<&str> = found.files.iter().map(String::as_str).collect();
-            pot.push_str(&format!(
-                "#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
-                files.join(" "),
-                po_escape(text)
-            ));
-        }
-        pot
-    }
-
-    fn msgids(catalog: &polib::catalog::Catalog) -> BTreeSet<String> {
-        catalog
-            .messages()
-            .map(|m| m.msgid().to_string())
-            .filter(|id| !id.is_empty())
-            .collect()
-    }
-
-    fn placeholders(text: &str) -> BTreeSet<&str> {
-        text.split('{')
-            .skip(1)
-            .filter_map(|after| after.split_once('}').map(|(name, _)| name))
-            .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
-            .collect()
+             # A {name} in braces is filled in by the app: keep it as it is.\n",
+            "pila-settings",
+            texts,
+        )
     }
 
     #[test]

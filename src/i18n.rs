@@ -127,8 +127,9 @@ mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use extract::{msgids, placeholders};
     use std::collections::{BTreeMap, BTreeSet};
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     // The template and the catalogs against the code.
 
@@ -136,91 +137,20 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }
 
-    /// Where a text is, and what a comment says of it to translators.
-    #[derive(Debug, Default)]
-    struct Found {
-        files: BTreeSet<String>,
-        notes: BTreeSet<String>,
+    /// The texts marked in `src/`, each with the files it's in and its notes
+    /// to translators.
+    fn marked() -> BTreeMap<String, extract::Found> {
+        extract::marked_under(&root(), &root().join("src"))
     }
 
-    /// The texts marked in `src/` (`extract::marked_in`), each with the files
-    /// it's in and its notes to translators.
-    fn marked() -> BTreeMap<String, Found> {
-        let mut files = Vec::new();
-        rust_files(&root().join("src"), &mut files);
-        files.sort();
-        let mut texts: BTreeMap<String, Found> = BTreeMap::new();
-        for file in files {
-            let source = std::fs::read_to_string(&file).unwrap();
-            let name = file.strip_prefix(root()).unwrap().display().to_string();
-            for marked in extract::marked_in(&source) {
-                let found = texts.entry(marked.text).or_default();
-                found.files.insert(name.clone());
-                found.notes.extend(marked.note);
-            }
-        }
-        texts
-    }
-
-    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rust_files(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-
-    fn po_escape(text: &str) -> String {
-        text.replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-    }
-
-    fn template(texts: &BTreeMap<String, Found>) -> String {
-        let mut pot = String::from(
+    fn template(texts: &BTreeMap<String, extract::Found>) -> String {
+        extract::template(
             "# The texts Pila shows, to translate into po/<language>.po.\n\
              # Written by the tests: PILA_UPDATE_POT=1 cargo test --lib i18n\n\
-             # A {name} in braces is filled in by Pila: keep it as it is.\n\
-             msgid \"\"\n\
-             msgstr \"\"\n\
-             \"Project-Id-Version: pila\\n\"\n\
-             \"MIME-Version: 1.0\\n\"\n\
-             \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
-             \"Content-Transfer-Encoding: 8bit\\n\"\n",
-        );
-        for (text, found) in texts {
-            pot.push('\n');
-            for note in &found.notes {
-                pot.push_str(&format!("#. {note}\n"));
-            }
-            let files: Vec<&str> = found.files.iter().map(String::as_str).collect();
-            pot.push_str(&format!(
-                "#: {}\nmsgid \"{}\"\nmsgstr \"\"\n",
-                files.join(" "),
-                po_escape(text)
-            ));
-        }
-        pot
-    }
-
-    fn msgids(catalog: &polib::catalog::Catalog) -> BTreeSet<String> {
-        catalog
-            .messages()
-            .map(|m| m.msgid().to_string())
-            .filter(|id| !id.is_empty())
-            .collect()
-    }
-
-    fn placeholders(text: &str) -> BTreeSet<&str> {
-        text.split('{')
-            .skip(1)
-            .filter_map(|after| after.split_once('}').map(|(name, _)| name))
-            .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
-            .collect()
+             # A {name} in braces is filled in by Pila: keep it as it is.\n",
+            "pila",
+            texts,
+        )
     }
 
     #[test]
