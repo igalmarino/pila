@@ -7,7 +7,8 @@
 # What the build reads: the code, and what it embeds (the example config, the
 # translations, the tools' configs and the session script under resources/).
 # With --settings, BIN is the settings app's build (settings/target/*/
-# pila-settings): its workspace, and the example config it embeds.
+# pila-settings): its workspace, the example config it embeds and the file of
+# Pila's it includes (src/i18n/locale.rs).
 # For the scripts run from this checkout (tty, check --nested, apps,
 # demo-video); not installed.
 set -euo pipefail
@@ -15,7 +16,7 @@ set -euo pipefail
 sources=(src build.rs Cargo.toml Cargo.lock config.example.toml po resources)
 if [ "${1:-}" = "--settings" ]; then
     sources=(settings/app settings/model settings/po settings/Cargo.toml settings/Cargo.lock
-        config.example.toml)
+        config.example.toml src/i18n/locale.rs)
     shift
 fi
 if [ $# -ne 1 ]; then
