@@ -22,23 +22,24 @@ if [ -z "$DESTDIR" ] && [ "${XDG_SESSION_DESKTOP:-}" = pila ]; then
     esac
 fi
 
-for entry in "${install_files[@]}" "${settings_files[@]}"; do
-    IFS=: read -r _ target _ <<<"$entry"
-    target="$DESTDIR$target"
-    # A link counts, dangling too.
+# Remove the file $1 (under DESTDIR) and say so; if it wasn't there, say that
+# too when $2 is "or-absent". A link counts, dangling too.
+remove() {
+    local target="$DESTDIR$1"
     if [ -e "$target" ] || [ -L "$target" ]; then
         as_owner_of "$target" rm -f "$target"
         echo "removed  $target"
-    else
+    elif [ "${2:-}" = or-absent ]; then
         echo "absent   $target"
     fi
+}
+for entry in "${install_files[@]}" "${settings_files[@]}"; do
+    IFS=: read -r _ target _ <<<"$entry"
+    remove "$target" or-absent
 done
+# What an older install left: said only if it was there.
 for target in "${removed_files[@]}"; do
-    target="$DESTDIR$target"
-    if [ -e "$target" ] || [ -L "$target" ]; then
-        as_owner_of "$target" rm -f "$target"
-        echo "removed  $target"
-    fi
+    remove "$target"
 done
 for dir in "${install_dirs[@]}"; do
     dir="$DESTDIR$dir"
