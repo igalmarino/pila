@@ -47,20 +47,17 @@ pub const fn tr_later(text: &'static str) -> &'static str {
     text
 }
 
-/// `text` in the user's language, its `{name}` placeholders filled in.
+/// `text` in the user's language, its `{name}` placeholders filled in
+/// (`locale::fill`).
 pub fn tr_with(text: &str, values: &[(&str, &str)]) -> String {
-    let mut text = tr(text);
-    for (name, value) in values {
-        text = text.replace(&format!("{{{name}}}"), value);
-    }
-    text
+    fill(&tr(text), values)
 }
 
-/// Which language and catalog to use, and how a `.po` file is read: Pila's
-/// own (`src/i18n/locale.rs`).
+/// Which language and catalog to use, how a `.po` file is read and
+/// placeholders filled: Pila's own (`src/i18n/locale.rs`).
 #[path = "../../../src/i18n/locale.rs"]
 mod locale;
-use locale::{choose, wanted};
+use locale::{choose, fill, wanted};
 
 /// What finds the marked texts, Pila's own.
 #[cfg(test)]
@@ -287,6 +284,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A value that holds braces stays as it is: a file or command named
+    /// `{name}` isn't filled in again by the next placeholder.
+    #[test]
+    fn placeholders_are_filled_once() {
+        assert_eq!(
+            tr_with(
+                "Run {command} from {file}",
+                &[("command", "{file}"), ("file", "a.toml")]
+            ),
+            "Run {file} from a.toml"
+        );
     }
 
     #[test]

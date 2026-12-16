@@ -97,34 +97,6 @@ pub const fn tr_later(english: &'static str) -> &'static str {
     english
 }
 
-/// `template` with each `{name}` of `args` replaced by its value, in one
-/// pass (a value holding braces stays as it is); any other brace is kept.
-fn fill(template: &str, args: &[(&str, &str)]) -> String {
-    let mut out = String::with_capacity(template.len());
-    let mut rest = template;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        let value = after.find('}').and_then(|close| {
-            let name = &after[..close];
-            let (_, value) = args.iter().find(|(n, _)| *n == name)?;
-            Some((value, close))
-        });
-        match value {
-            Some((value, close)) => {
-                out.push_str(value);
-                rest = &after[close + 1..];
-            }
-            None => {
-                out.push('{');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 /// Uses the language the locale variables ask for, read through `var` (as
 /// Pila's programs get them: `Config::variable`). Whether it changed.
 pub fn use_language(var: impl Fn(&str) -> Option<String>) -> bool {
@@ -143,10 +115,11 @@ pub fn use_language(var: impl Fn(&str) -> Option<String>) -> bool {
     changed
 }
 
-/// Which language and catalog to use (`locale::wanted`, `locale::choose`)
-/// and how a `.po` file is read: shared with pila-settings.
+/// Which language and catalog to use (`locale::wanted`, `locale::choose`),
+/// how a `.po` file is read and placeholders filled: shared with
+/// pila-settings.
 mod locale;
-use locale::{choose, wanted};
+use locale::{choose, fill, wanted};
 
 #[cfg(test)]
 mod extract;
@@ -156,17 +129,6 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
-
-    #[test]
-    fn placeholders_are_filled_once_and_other_braces_kept() {
-        assert_eq!(
-            fill("Share with {app}", &[("app", "Firefox")]),
-            "Share with Firefox"
-        );
-        assert_eq!(fill("{b} then {a}", &[("a", "1"), ("b", "2")]), "2 then 1");
-        assert_eq!(fill("{app}", &[("app", "{app}")]), "{app}");
-        assert_eq!(fill("{x} {y", &[("y", "?")]), "{x} {y");
-    }
 
     // The template and the catalogs against the code.
 

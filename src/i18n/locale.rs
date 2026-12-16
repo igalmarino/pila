@@ -1,8 +1,8 @@
 //! What Pila (`src/i18n.rs`) and pila-settings (`settings/app/src/i18n.rs`,
 //! which includes this file) share of their text's language: the catalog the
-//! locale variables ask for, chosen as gettext would, and a `.po` file's
-//! translations. Only the standard library and polib: pila-settings doesn't
-//! link Pila.
+//! locale variables ask for, chosen as gettext would, a `.po` file's
+//! translations, and `{name}` placeholders filled in. Only the standard
+//! library and polib: pila-settings doesn't link Pila.
 
 use std::collections::HashMap;
 
@@ -72,6 +72,34 @@ pub fn translations(text: &str) -> Result<HashMap<String, String>, polib::po_fil
         .collect())
 }
 
+/// `template` with each `{name}` of `args` replaced by its value, in one
+/// pass (a value holding braces stays as it is); any other brace is kept.
+pub fn fill(template: &str, args: &[(&str, &str)]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let value = after.find('}').and_then(|close| {
+            let name = &after[..close];
+            let (_, value) = args.iter().find(|(n, _)| *n == name)?;
+            Some((value, close))
+        });
+        match value {
+            Some((value, close)) => {
+                out.push_str(value);
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +164,16 @@ mod tests {
             translations,
             HashMap::from([("Quit".to_string(), "Salir".to_string())])
         );
+    }
+
+    #[test]
+    fn placeholders_are_filled_once_and_other_braces_kept() {
+        assert_eq!(
+            fill("Share with {app}", &[("app", "Firefox")]),
+            "Share with Firefox"
+        );
+        assert_eq!(fill("{b} then {a}", &[("a", "1"), ("b", "2")]), "2 then 1");
+        assert_eq!(fill("{app}", &[("app", "{app}")]), "{app}");
+        assert_eq!(fill("{x} {y", &[("y", "?")]), "{x} {y");
     }
 }
