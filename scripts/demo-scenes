@@ -59,7 +59,7 @@ class Control:
     ends the scenes."""
 
     def __init__(self):
-        self.path = os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"] + ".control")
+        self.path = pila_control.path()
 
     def __call__(self, cmd, **fields):
         try:

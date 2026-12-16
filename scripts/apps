@@ -177,8 +177,7 @@ class Workload:
         self.app = app
         self.out = out
         self.log = open(os.path.join(out, "steps.log"), "w", buffering=1)
-        runtime = os.environ["XDG_RUNTIME_DIR"]
-        self.control = os.path.join(runtime, os.environ["WAYLAND_DISPLAY"] + ".control")
+        self.control = pila_control.path()
 
     def mark(self, text):
         # Pila's log has the program's output: the judge reads these there.

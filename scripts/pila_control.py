@@ -2,17 +2,25 @@
 that drive a sealed Pila with it: scripts/apps and scripts/demo-scenes.
 Not installed: they import it from this directory.
 
-`request(path, cmd, ...)` sends one request and gives Pila's answer. One
+`request(path, cmd, ...)` sends one request and gives Pila's answer;
+`path()` is the socket of the Pila the script runs in. One
 Pila refuses (`ok: false`) raises `Refused`, so a script stops there rather
 than failing a later check for another reason; only `quit` may get no
 answer (Pila goes)."""
 
 import json
+import os
 import socket
 
 
 class Refused(RuntimeError):
     """Pila refused a request, or closed the socket without answering."""
+
+
+def path():
+    """The control socket of the Pila the script runs in: beside its Wayland
+    socket."""
+    return os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"] + ".control")
 
 
 def request(path, cmd, **fields):
