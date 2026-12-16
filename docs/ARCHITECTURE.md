@@ -874,8 +874,10 @@ Key flows and invariants:
   via `Pila::set_cursor`, which must be called *after* `set_grab` (`Focus::Clear` resets the
   cursor), and reset it in `PointerGrab::unset`. A press of the button that started a move or
   resize, once the pointer has moved (`moved`), ends it: its release was lost (nested, released
-  over the host's own title bar). A resize keeps one configure in flight for an
-  xdg window: a motion while the app hasn't acked the last one only sets the pending size, and
+  over the host's own title bar); both ask `grabs::start_button_done`. The `PointerGrab`
+  methods these three grabs only pass on to the pointer (relative motion, axis, frame, gestures)
+  and `start_data` come from the macro `grabs::pass_on_to_pointer`, written once. A resize
+  keeps one configure in flight for an xdg window: a motion while the app hasn't acked the last one only sets the pending size, and
   its ack sends it (`XdgShellHandler::ack_configure` → `Pila::resize_acked`); the configure that
   ends the resize goes regardless, but not to a toplevel its app unmapped meanwhile (it must commit
   again first, as a new window, and an app answering would map itself again). An X11 window that takes `_NET_WM_SYNC_REQUEST` gets the same
