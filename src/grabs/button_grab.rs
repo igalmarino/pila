@@ -6,10 +6,8 @@ use smithay::{
     backend::input::ButtonState,
     desktop::Window,
     input::pointer::{
-        AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
-        GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent,
-        GestureSwipeEndEvent, GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData,
-        MotionEvent, PointerGrab, PointerInnerHandle, RelativeMotionEvent,
+        ButtonEvent, GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab,
+        PointerInnerHandle,
     },
     utils::{IsAlive, Logical, Point},
 };
@@ -25,6 +23,8 @@ pub struct TitleButtonGrab {
 }
 
 impl PointerGrab<Pila> for TitleButtonGrab {
+    super::pass_on_to_pointer!();
+
     fn motion(
         &mut self,
         data: &mut Pila,
@@ -38,16 +38,6 @@ impl PointerGrab<Pila> for TitleButtonGrab {
         if !self.window.alive() || data.space.element_location(&self.window).is_none() {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
-    }
-
-    fn relative_motion(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        focus: Option<(crate::focus::PointerFocus, Point<f64, Logical>)>,
-        event: &RelativeMotionEvent,
-    ) {
-        handle.relative_motion(data, focus, event);
     }
 
     fn button(
@@ -79,95 +69,6 @@ impl PointerGrab<Pila> for TitleButtonGrab {
                 .insert_idle(move |data| data.title_button_clicked(&window, part));
             data.wake.ping();
         }
-    }
-
-    fn axis(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        details: AxisFrame,
-    ) {
-        handle.axis(data, details)
-    }
-
-    fn frame(&mut self, data: &mut Pila, handle: &mut PointerInnerHandle<'_, Pila>) {
-        handle.frame(data);
-    }
-
-    fn gesture_swipe_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeBeginEvent,
-    ) {
-        handle.gesture_swipe_begin(data, event)
-    }
-
-    fn gesture_swipe_update(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeUpdateEvent,
-    ) {
-        handle.gesture_swipe_update(data, event)
-    }
-
-    fn gesture_swipe_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeEndEvent,
-    ) {
-        handle.gesture_swipe_end(data, event)
-    }
-
-    fn gesture_pinch_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchBeginEvent,
-    ) {
-        handle.gesture_pinch_begin(data, event)
-    }
-
-    fn gesture_pinch_update(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchUpdateEvent,
-    ) {
-        handle.gesture_pinch_update(data, event)
-    }
-
-    fn gesture_pinch_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchEndEvent,
-    ) {
-        handle.gesture_pinch_end(data, event)
-    }
-
-    fn gesture_hold_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureHoldBeginEvent,
-    ) {
-        handle.gesture_hold_begin(data, event)
-    }
-
-    fn gesture_hold_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureHoldEndEvent,
-    ) {
-        handle.gesture_hold_end(data, event)
-    }
-
-    fn start_data(&self) -> &PointerGrabStartData<Pila> {
-        &self.start_data
     }
 
     fn unset(&mut self, data: &mut Pila) {

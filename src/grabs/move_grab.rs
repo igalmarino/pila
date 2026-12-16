@@ -6,14 +6,10 @@ use crate::{
     Pila,
 };
 use smithay::{
-    backend::input::ButtonState,
     desktop::Window,
     input::pointer::{
-        AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent,
-        GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent,
-        GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent,
-        GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab, PointerInnerHandle,
-        RelativeMotionEvent,
+        ButtonEvent, CursorIcon, CursorImageStatus, GrabStartData as PointerGrabStartData,
+        MotionEvent, PointerGrab, PointerInnerHandle,
     },
     output::Output,
     utils::{IsAlive, Logical, Point, Rectangle},
@@ -140,6 +136,8 @@ const RESTORE_DISTANCE: f64 = 8.0;
 const CLIENT_MOVE_DISTANCE: f64 = 1.0;
 
 impl PointerGrab<Pila> for MoveSurfaceGrab {
+    super::pass_on_to_pointer!();
+
     fn motion(
         &mut self,
         data: &mut Pila,
@@ -218,16 +216,6 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         }
     }
 
-    fn relative_motion(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        focus: Option<(crate::focus::PointerFocus, Point<f64, Logical>)>,
-        event: &RelativeMotionEvent,
-    ) {
-        handle.relative_motion(data, focus, event);
-    }
-
     fn button(
         &mut self,
         data: &mut Pila,
@@ -237,14 +225,7 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         handle.button(data, event);
         tracing::debug!(button = event.button, state = ?event.state, snap = ?self.snap, "move grab: button");
 
-        // End the grab when the button that started it is released
-        // (left for client moves, left or right for modifier drags). A new
-        // press of that button means its release got lost (nested: released
-        // over the host window's own title bar), so that ends it too.
-        let pressed_again = self.moved
-            && event.state == ButtonState::Pressed
-            && event.button == self.start_data.button;
-        if pressed_again || !handle.current_pressed().contains(&self.start_data.button) {
+        if super::start_button_done(&self.start_data, self.moved, handle, event) {
             // No more buttons are pressed, release the grab (snapping the
             // window if it was dropped at an output edge).
             // Not a window minimized, parked or closed meanwhile: dropped
@@ -255,95 +236,6 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
-    }
-
-    fn axis(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        details: AxisFrame,
-    ) {
-        handle.axis(data, details)
-    }
-
-    fn frame(&mut self, data: &mut Pila, handle: &mut PointerInnerHandle<'_, Pila>) {
-        handle.frame(data);
-    }
-
-    fn gesture_swipe_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeBeginEvent,
-    ) {
-        handle.gesture_swipe_begin(data, event)
-    }
-
-    fn gesture_swipe_update(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeUpdateEvent,
-    ) {
-        handle.gesture_swipe_update(data, event)
-    }
-
-    fn gesture_swipe_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureSwipeEndEvent,
-    ) {
-        handle.gesture_swipe_end(data, event)
-    }
-
-    fn gesture_pinch_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchBeginEvent,
-    ) {
-        handle.gesture_pinch_begin(data, event)
-    }
-
-    fn gesture_pinch_update(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchUpdateEvent,
-    ) {
-        handle.gesture_pinch_update(data, event)
-    }
-
-    fn gesture_pinch_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GesturePinchEndEvent,
-    ) {
-        handle.gesture_pinch_end(data, event)
-    }
-
-    fn gesture_hold_begin(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureHoldBeginEvent,
-    ) {
-        handle.gesture_hold_begin(data, event)
-    }
-
-    fn gesture_hold_end(
-        &mut self,
-        data: &mut Pila,
-        handle: &mut PointerInnerHandle<'_, Pila>,
-        event: &GestureHoldEndEvent,
-    ) {
-        handle.gesture_hold_end(data, event)
-    }
-
-    fn start_data(&self) -> &PointerGrabStartData<Pila> {
-        &self.start_data
     }
 
     fn unset(&mut self, data: &mut Pila) {
