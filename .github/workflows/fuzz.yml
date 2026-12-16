@@ -29,6 +29,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # What building and testing Pila needs from Arch but Rust, which each job
+  # adds (rust, or rustup for a nightly), with its own extras.
+  ARCH_BUILD_DEPS: >-
+    git gcc clang pkgconf seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland
 
 permissions:
   contents: read
@@ -45,8 +49,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          pacman -Syu --noconfirm --needed git rustup gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rustup
           rustup toolchain install nightly --profile minimal
           rustup default nightly
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -86,9 +89,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust ttf-dejavu pipewire
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Hunt
@@ -129,9 +130,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust ttf-dejavu pipewire
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The version the dev container has (.devcontainer/Dockerfile).
@@ -156,9 +155,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          pacman -Syu --noconfirm --needed git rustup gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rustup ttf-dejavu pipewire
           rustup toolchain install nightly --profile minimal
           rustup default nightly
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

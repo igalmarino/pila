@@ -13,6 +13,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # What building and testing Pila needs from Arch but Rust, which each job
+  # adds (rust, or rustup for a nightly), with its own extras.
+  ARCH_BUILD_DEPS: >-
+    git gcc clang pkgconf seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland
 
 # Read-only: nothing here writes to the repository.
 permissions:
@@ -28,9 +32,7 @@ jobs:
         # A font, as every desktop has: the tests that look at text drawn
         # (the shortcuts panel) need one; PILA_HEADLESS_NO_FONTS covers none.
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust ttf-dejavu pipewire
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -89,9 +91,8 @@ jobs:
         # A font, as every desktop has: the tests that look at text drawn
         # (the shortcuts panel) need one; PILA_HEADLESS_NO_FONTS covers none.
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire cargo-nextest
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust ttf-dejavu pipewire \
+            cargo-nextest
       # The whole history: `pila --version` is `git describe`'s.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -110,9 +111,8 @@ jobs:
     steps:
       - name: Packages
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland \
-            pipewire dbus gtk4 libadwaita xkeyboard-config desktop-file-utils
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust pipewire dbus gtk4 \
+            libadwaita xkeyboard-config desktop-file-utils
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -206,10 +206,9 @@ jobs:
       - name: Packages
         # The machine id: D-Bus clients (fcitx5, GTK) need one.
         run: |
-          pacman -Syu --noconfirm --needed git rust gcc clang pkgconf \
-            seatd libinput systemd-libs mesa libxkbcommon libpipewire xorg-xwayland ttf-dejavu \
-            pipewire python dbus foot kitty weston gtk4-demos libadwaita xterm grim wl-clipboard \
-            fcitx5 fcitx5-rime rime-luna-pinyin wqy-microhei noctalia libnotify
+          pacman -Syu --noconfirm --needed ${{ env.ARCH_BUILD_DEPS }} rust ttf-dejavu pipewire \
+            python dbus foot kitty weston gtk4-demos libadwaita xterm grim wl-clipboard fcitx5 \
+            fcitx5-rime rime-luna-pinyin wqy-microhei noctalia libnotify
           dbus-uuidgen --ensure=/etc/machine-id
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
