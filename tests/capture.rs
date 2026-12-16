@@ -1031,10 +1031,7 @@ fn a_screencopy_frame_copied_twice_or_into_a_wrong_buffer_is_a_protocol_error() 
     ] {
         let client = pila.client();
         let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-        let frame =
-            manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-        client.flush();
-        client.wait_logged("copy", "BufferDone");
+        let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, "copy");
         if code == ScreencopyError::AlreadyUsed {
             let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
             frame.copy(&buffer);
@@ -1065,18 +1062,12 @@ fn screencopy_of_a_region() {
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     // Straddling the window's top-left corner.
-    let frame = manager.capture_output_region(
-        0,
+    let frame = client.screencopy_frame(
+        &manager,
         &client.output("HEADLESS-1"),
-        (x - 50) as i32,
-        (y - 50) as i32,
-        100,
-        100,
-        &client.qh,
-        "copy".into(),
+        Some(((x - 50) as i32, (y - 50) as i32, 100, 100)),
+        "copy",
     );
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
     assert!(client.has_logged("copy", "width: 100, height: 100"));
     let (buffer, file) = client.capture_buffer((100, 100), Format::Xrgb8888);
     frame.copy(&buffer);
@@ -1120,18 +1111,12 @@ fn screencopy_of_a_region_has_its_blurred_backdrop_in_place() {
     client.wait_surface_configured(glass);
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output_region(
-        0,
+    let frame = client.screencopy_frame(
+        &manager,
         &client.output("HEADLESS-1"),
-        540,
-        300,
-        200,
-        200,
-        &client.qh,
-        "copy".into(),
+        Some((540, 300, 200, 200)),
+        "copy",
     );
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
     let (buffer, file) = client.capture_buffer((200, 200), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -1170,18 +1155,12 @@ fn a_blurred_window_has_its_backdrop_in_a_capture_of_the_screen_only() {
     pila.wait_pixel_is(636.0, 400.0, "blurred", |[r, g, ..]| r > 20 && g > 20);
     // The whole screen has it, as drawn: a region of it, here.
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output_region(
-        0,
+    let frame = client.screencopy_frame(
+        &manager,
         &client.output("HEADLESS-1"),
-        540,
-        300,
-        200,
-        200,
-        &client.qh,
-        "copy".into(),
+        Some((540, 300, 200, 200)),
+        "copy",
     );
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
     let (buffer, file) = client.capture_buffer((200, 200), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -1211,18 +1190,12 @@ fn a_shadow_is_in_a_capture_of_the_screen_but_not_of_the_window() {
     pila.settle();
     // Just below the window, in a capture of that part of the screen.
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output_region(
-        0,
+    let frame = client.screencopy_frame(
+        &manager,
         &client.output("HEADLESS-1"),
-        540,
-        500,
-        200,
-        20,
-        &client.qh,
-        "copy".into(),
+        Some((540, 500, 200, 20)),
+        "copy",
     );
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
     let (buffer, file) = client.capture_buffer((200, 20), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -1247,10 +1220,7 @@ fn screencopy_keeps_a_few_regions_per_manager() {
     let output = client.output("HEADLESS-1");
     for i in 0..40 {
         let tag = format!("copy{i}");
-        let frame =
-            manager.capture_output_region(0, &output, i * 10, 10, 1, 1, &client.qh, tag.clone());
-        client.flush();
-        client.wait_logged(&tag, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &output, Some((i * 10, 10, 1, 1)), &tag);
         let (buffer, _file) = client.capture_buffer((1, 1), Format::Xrgb8888);
         frame.copy_with_damage(&buffer);
         client.flush();
@@ -1277,9 +1247,7 @@ fn screencopy_with_damage_starts_over_when_the_scale_changes() {
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
-    let first = manager.capture_output(0, &output, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &output, None, "first");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     first.copy_with_damage(&buffer);
     client.flush();
@@ -1288,9 +1256,7 @@ fn screencopy_with_damage_starts_over_when_the_scale_changes() {
     pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
     pila.wait("the new scale", |s| s["outputs"][0]["scale"] == 2.0);
     pila.settle();
-    let second = manager.capture_output(0, &output, &client.qh, "second".into());
-    client.flush();
-    client.wait_logged("second", "BufferDone");
+    let second = client.screencopy_frame(&manager, &output, None, "second");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     second.copy_with_damage(&buffer);
     client.flush();
@@ -1311,16 +1277,12 @@ fn screencopy_with_damage_waits_for_a_change() {
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
-    let first = manager.capture_output(0, &output, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &output, None, "first");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     first.copy_with_damage(&buffer);
     client.flush();
     client.wait_logged("first", "Ready");
-    let second = manager.capture_output(0, &output, &client.qh, "second".into());
-    client.flush();
-    client.wait_logged("second", "BufferDone");
+    let second = client.screencopy_frame(&manager, &output, None, "second");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     second.copy_with_damage(&buffer);
     client.flush();
@@ -1340,9 +1302,7 @@ fn screencopy_of_an_unplugged_output_fails() {
     });
     let client = pila.client();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("B"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("B"), None, "copy");
     let (buffer, _) = client.capture_buffer((1024, 768), Format::Xrgb8888);
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     // Nothing left to draw: no frame of another output comes to fail the copy
@@ -1365,16 +1325,12 @@ fn a_screencopy_waiting_for_damage_fails_when_its_output_is_unplugged() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("B");
     let (buffer, _) = client.capture_buffer((1024, 768), Format::Xrgb8888);
-    let first = manager.capture_output(0, &output, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &output, None, "first");
     first.copy_with_damage(&buffer);
     client.flush();
     client.wait_logged("first", "Ready");
     pila.settle();
-    let second = manager.capture_output(0, &output, &client.qh, "second".into());
-    client.flush();
-    client.wait_logged("second", "BufferDone");
+    let second = client.screencopy_frame(&manager, &output, None, "second");
     second.copy_with_damage(&buffer);
     client.flush();
     client.roundtrip();
@@ -1392,13 +1348,8 @@ fn a_screencopy_frame_set_up_before_a_scale_change_fails() {
     let client = pila.client();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
-    let region = |tag: &str| {
-        let frame =
-            manager.capture_output_region(0, &output, 10, 10, 100, 100, &client.qh, tag.into());
-        client.flush();
-        client.wait_logged(tag, "BufferDone");
-        frame
-    };
+    let region =
+        |tag: &str| client.screencopy_frame(&manager, &output, Some((10, 10, 100, 100)), tag);
     let before = region("before");
     assert!(client.has_logged("before", "width: 100, height: 100"));
     pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
@@ -1534,10 +1485,7 @@ fn copies_of_many_sizes_keep_at_most_four_textures() {
     let before = textures(&mut pila);
     for (i, side) in [40, 50, 60, 70, 80].into_iter().enumerate() {
         let tag = format!("copy{i}");
-        let frame =
-            manager.capture_output_region(0, &output, 0, 0, side, side, &client.qh, tag.clone());
-        client.flush();
-        client.wait_logged(&tag, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &output, Some((0, 0, side, side)), &tag);
         let (buffer, _) = client.capture_buffer((side, side), Format::Xrgb8888);
         frame.copy(&buffer);
         client.flush();
@@ -1579,9 +1527,7 @@ fn a_single_pixel_buffer_takes_no_capture() {
 
     let client = pila.client();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, "copy");
     let buffer = single_pixel(&client);
     client.expect_error();
     frame.copy(&buffer);
@@ -1628,9 +1574,7 @@ fn screencopy_of_an_output_turned_off_is_copied() {
     pila.wait("off", |s| s["outputs"][0]["power"] == false);
     pila.settle();
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("SLOW"), None, "copy");
     let (buffer, file) = client.capture_buffer((640, 480), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -1641,9 +1585,7 @@ fn screencopy_of_an_output_turned_off_is_copied() {
     );
     // And another, though within the refresh period of the first: no frame
     // to wait for either (it comes a second after the first).
-    let again = manager.capture_output(0, &client.output("SLOW"), &client.qh, "again".into());
-    client.flush();
-    client.wait_logged("again", "BufferDone");
+    let again = client.screencopy_frame(&manager, &client.output("SLOW"), None, "again");
     again.copy(&buffer);
     client.flush();
     client.wait_logged("again", "Ready");
@@ -1671,9 +1613,7 @@ fn copies_of_an_output_turned_off_come_once_a_second() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
     let copy = |tag: &str| {
-        let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, tag.into());
-        client.flush();
-        client.wait_logged(tag, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &client.output("SLOW"), None, tag);
         frame.copy(&buffer);
         client.flush();
         client.wait_logged(tag, "Ready");
@@ -1714,15 +1654,11 @@ fn a_copy_waiting_as_the_monitors_go_off_is_copied() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
     // One copy done: the next waits a whole period for its frame.
-    let first = manager.capture_output(0, &client.output("SLOW"), &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &client.output("SLOW"), None, "first");
     first.copy(&buffer);
     client.flush();
     client.wait_logged("first", "Ready");
-    let frame = manager.capture_output(0, &client.output("SLOW"), &client.qh, "copy".into());
-    client.flush();
-    client.wait_logged("copy", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("SLOW"), None, "copy");
     frame.copy(&buffer);
     client.flush();
     client.roundtrip();
@@ -1820,10 +1756,7 @@ fn a_screencopy_frame_waiting_for_its_output_fails_another_of_that_client() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let a = client.output("A");
     let frame = |tag: &str, output: &wayland_client::protocol::wl_output::WlOutput, x: i32| {
-        let frame =
-            manager.capture_output_region(0, output, x, 0, 100, 100, &client.qh, tag.into());
-        client.flush();
-        client.wait_logged(tag, "BufferDone");
+        let frame = client.screencopy_frame(&manager, output, Some((x, 0, 100, 100)), tag);
         let (buffer, _) = client.capture_buffer((100, 100), Format::Xrgb8888);
         (frame, buffer)
     };
@@ -1887,9 +1820,7 @@ fn screencopy_frames_are_one_per_refresh() {
 
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let slow = client.output("SLOW");
-    let first = manager.capture_output(0, &slow, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &slow, None, "first");
     let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
     first.copy_with_damage(&buffer);
     client.flush();
@@ -1899,9 +1830,7 @@ fn screencopy_frames_are_one_per_refresh() {
     // does; then, within SLOW's period, an ext capture of it and FAST drawing.
     client.with_window(a, |w| w.color = [255, 0, 255, 0]);
     client.draw(a, None);
-    let second = manager.capture_output(0, &slow, &client.qh, "second".into());
-    client.flush();
-    client.wait_logged("second", "BufferDone");
+    let second = client.screencopy_frame(&manager, &slow, None, "second");
     let (buffer, _) = client.capture_buffer((640, 480), Format::Xrgb8888);
     second.copy_with_damage(&buffer);
     client.flush();
@@ -2148,10 +2077,7 @@ fn a_blur_over_a_blocked_windows_thumbnail_isnt_blurred_again_by_each_capture() 
 
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let copy = |name: &str| {
-        let frame =
-            manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, name.into());
-        client.flush();
-        client.wait_logged(name, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, name);
         let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
         frame.copy(&buffer);
         client.flush();
@@ -2209,10 +2135,7 @@ fn blur_passes_per_capture(open: Option<&str>) -> u64 {
 
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let copy = |name: &str| {
-        let frame =
-            manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, name.into());
-        client.flush();
-        client.wait_logged(name, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, name);
         let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
         frame.copy(&buffer);
         client.flush();
@@ -2253,10 +2176,7 @@ fn overview_thumbnails_with_a_blocked_window_are_drawn_apart_for_captures() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     for i in 0..3 {
         let name = format!("copy{i}");
-        let frame =
-            manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, name.clone());
-        client.flush();
-        client.wait_logged(&name, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, &name);
         let (buffer, _file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
         frame.copy(&buffer);
         client.flush();
@@ -2399,9 +2319,7 @@ fn a_blocked_window_in_the_overview_brings_no_damage_of_its_own() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
     for name in ["first", "second", "third"] {
-        let frame = manager.capture_output(0, &output, &client.qh, name.into());
-        client.flush();
-        client.wait_logged(name, "BufferDone");
+        let frame = client.screencopy_frame(&manager, &output, None, name);
         let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
         frame.copy_with_damage(&buffer);
         client.flush();
@@ -2488,9 +2406,7 @@ fn a_blocked_window_on_another_output_is_black_where_it_is() {
     pila.settle();
     assert_eq!(pila.pixel(1430.0, 150.0), [255, 0, 0, 255], "on the screen");
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
-    let frame = manager.capture_output(0, &client.output("B"), &client.qh, "b".into());
-    client.flush();
-    client.wait_logged("b", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("B"), None, "b");
     let (buffer, file) = client.capture_buffer((1024, 768), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -2530,9 +2446,7 @@ fn a_blocked_window_on_another_output_is_black_where_it_is() {
         [255, 0, 0, 255],
         "its tile"
     );
-    let frame = manager.capture_output(0, &client.output("B"), &client.qh, "tile".into());
-    client.flush();
-    client.wait_logged("tile", "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("B"), None, "tile");
     let (buffer, file) = client.capture_buffer((1024, 768), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -2550,9 +2464,7 @@ fn a_blocked_window_on_another_output_is_black_where_it_is() {
 fn capture_output_pixels(client: &Client, what: &str) -> Vec<u8> {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let tag = format!("copy: {what}");
-    let frame = manager.capture_output(0, &client.output("HEADLESS-1"), &client.qh, tag.clone());
-    client.flush();
-    client.wait_logged(&tag, "BufferDone");
+    let frame = client.screencopy_frame(&manager, &client.output("HEADLESS-1"), None, &tag);
     let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
     frame.copy(&buffer);
     client.flush();
@@ -3218,16 +3130,12 @@ fn a_stop_in_the_tray_fails_the_screencopy_its_app_waits_for() {
     let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
     let output = client.output("HEADLESS-1");
     let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
-    let first = manager.capture_output(0, &output, &client.qh, "first".into());
-    client.flush();
-    client.wait_logged("first", "BufferDone");
+    let first = client.screencopy_frame(&manager, &output, None, "first");
     first.copy_with_damage(&buffer);
     client.flush();
     client.wait_logged("first", "Ready");
     pila.settle();
-    let waiting = manager.capture_output(0, &output, &client.qh, "waiting".into());
-    client.flush();
-    client.wait_logged("waiting", "BufferDone");
+    let waiting = client.screencopy_frame(&manager, &output, None, "waiting");
     waiting.copy_with_damage(&buffer);
     client.flush();
     client.roundtrip();
