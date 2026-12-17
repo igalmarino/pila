@@ -170,7 +170,13 @@ for file in pila.desktop pila.service; do
     fill_bindir "resources/session/$file" >"$filled/$file"
 done
 
-for entry in "${install_files[@]}"; do
+entries=("${install_files[@]}")
+# pila-settings, when it's built (with --no-build: when settings/target/release
+# has it).
+if [ -x settings/target/release/pila-settings ]; then
+    entries+=("${settings_files[@]}")
+fi
+for entry in "${entries[@]}"; do
     IFS=: read -r source target mode <<<"$entry"
     case "$source" in
         resources/session/pila.desktop | resources/session/pila.service)
@@ -183,16 +189,6 @@ for entry in "${install_files[@]}"; do
     as_owner_of "$target" install -D -m "$mode" "$source" "$target"
     echo "installed $target"
 done
-# pila-settings, when it's built (with --no-build: when settings/target/release
-# has it).
-if [ -x settings/target/release/pila-settings ]; then
-    for entry in "${settings_files[@]}"; do
-        IFS=: read -r source target mode <<<"$entry"
-        target="$DESTDIR$target"
-        as_owner_of "$target" install -D -m "$mode" "$source" "$target"
-        echo "installed $target"
-    done
-fi
 # Programs an older install put there that Pila no longer has.
 for target in "${removed_files[@]}"; do
     target="$DESTDIR$target"
