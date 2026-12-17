@@ -459,7 +459,7 @@ tray = true
 #
 "swipe-3-left" = "cycle-focus"
 "swipe-3-right" = "cycle-focus-back"
-"swipe-3-up" = "maximize"
+"swipe-3-up" = "snap-toward up"
 "swipe-3-down" = "restore"
 "swipe-4-left" = "workspace-next"
 "swipe-4-right" = "workspace-prev"
