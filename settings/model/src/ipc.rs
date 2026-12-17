@@ -74,15 +74,37 @@ pub fn request_at(socket: &Path, request: &Value) -> io::Result<Value> {
     Ok(answer)
 }
 
-/// The config file the running Pila reads, if it says.
-pub fn config_path() -> Option<PathBuf> {
-    config_path_at(&socket_path()?)
+/// The config file the running Pila reads: `None` outside Pila (no
+/// socket, or one no Pila is on); an error when Pila is there and didn't
+/// say (no answer in time, refused), which isn't to go unnoticed: the
+/// file edited then may not be the one it reads.
+pub fn config_path() -> io::Result<Option<PathBuf>> {
+    let Some(socket) = socket_path() else {
+        return Ok(None);
+    };
+    match config_path_at(&socket) {
+        Ok(path) => Ok(Some(path)),
+        Err(err) if is_nobody(&err) => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
-/// The config file the Pila at `socket` reads, if it says.
-pub fn config_path_at(socket: &Path) -> Option<PathBuf> {
-    let answer = request_at(socket, &json!({ "request": "config" })).ok()?;
-    answer["config"]["path"].as_str().map(PathBuf::from)
+/// Whether `err` says no Pila is on the socket: none there, or one left
+/// by a Pila that's gone.
+pub fn is_nobody(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+    )
+}
+
+/// The config file the Pila at `socket` reads.
+pub fn config_path_at(socket: &Path) -> io::Result<PathBuf> {
+    let answer = request_at(socket, &json!({ "request": "config" }))?;
+    answer["config"]["path"]
+        .as_str()
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other("Pila's answer names no config file"))
 }
 
 /// The windows open now: their app ids and titles.

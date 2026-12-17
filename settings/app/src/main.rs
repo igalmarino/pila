@@ -69,7 +69,15 @@ fn main() -> ExitCode {
         gtk::gio::ApplicationFlags::empty()
     };
     let path = config
-        .or_else(ipc::config_path)
+        .or_else(|| {
+            ipc::config_path().unwrap_or_else(|err| {
+                eprintln!(
+                    "pila-settings: Pila didn't say which config file it reads ({err}): \
+                     editing the default one"
+                );
+                None
+            })
+        })
         .or_else(default_path)
         .unwrap_or_else(|| PathBuf::from("config.toml"));
 
