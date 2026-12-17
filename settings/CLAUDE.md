@@ -16,7 +16,7 @@ its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Carg
   application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
   of key), a module per page (`pages.rs` for Looks and the pointing devices, `keyboard_page.rs`,
   `displays_page.rs`, `shortcuts_page.rs`, `rules_page.rs`; `rebuilt.rs` builds the last three again
-  as what they list changes), `window.rs` (the sidebar, the banner)
+  as what they list changes; `monitors.rs` watches what the Displays and Rules pages list), `window.rs` (the sidebar, the banner)
   with `search.rs` (the rows of the pages as shown, searched), `i18n.rs`.
 
 It doesn't link the `pila` library (Smithay, PipeWire): its contract with Pila is

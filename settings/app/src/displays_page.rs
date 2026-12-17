@@ -1,5 +1,5 @@
 //! The Displays page: each monitor connected, as Pila tells of them
-//! (`outputs::watch`, on a thread for the app's life), with its `[[output]]`
+//! (`monitors.rs`), with its `[[output]]`
 //! section, and their arrangement to drag. A change that could leave a
 //! screen dark (on or off, mode, scale, rotation) goes back by itself unless
 //! kept within `KEEP_FOR`.
@@ -17,6 +17,7 @@ use toml_edit::Value;
 
 use crate::{
     i18n::{tr, tr_with},
+    monitors::{self, heads, seen, Seen},
     rebuilt::{Rebuilt, Shown},
     rows::{self, combo_row},
     store::Store,
@@ -24,51 +25,6 @@ use crate::{
 
 /// How long a change that may leave a screen dark waits to be kept.
 const KEEP_FOR: u32 = 15;
-
-/// What `outputs::watch` said last: nothing yet, the monitors, or why
-/// there are none.
-type Seen = Option<Result<Vec<Head>, String>>;
-
-/// The monitors, watched on a thread from the first time the page shows.
-struct Monitors {
-    seen: RefCell<Seen>,
-    /// Told after each change; a listener returning false is dropped.
-    listeners: RefCell<Vec<Box<dyn Fn() -> bool>>>,
-}
-
-thread_local! {
-    static MONITORS: Rc<Monitors> = Monitors::start();
-}
-
-impl Monitors {
-    fn start() -> Rc<Monitors> {
-        let monitors = Rc::new(Monitors {
-            seen: RefCell::new(None),
-            listeners: RefCell::new(Vec::new()),
-        });
-        let (send, receive) = async_channel::unbounded::<Result<Vec<Head>, String>>();
-        std::thread::spawn(move || {
-            let result = outputs::watch(None, |heads| send.send_blocking(Ok(heads)).is_ok());
-            if let Err(err) = result {
-                let _ = send.send_blocking(Err(err));
-            }
-        });
-        let weak = Rc::downgrade(&monitors);
-        glib::spawn_future_local(async move {
-            while let Ok(seen) = receive.recv().await {
-                let Some(monitors) = weak.upgrade() else {
-                    return;
-                };
-                *monitors.seen.borrow_mut() = Some(seen);
-                monitors
-                    .listeners
-                    .borrow_mut()
-                    .retain(|listener| listener());
-            }
-        });
-        monitors
-    }
-}
 
 /// What makes the page's rows: each monitor, its modes and whether it
 /// can do adaptive sync. The page is built again only when it changes (a
@@ -131,41 +87,14 @@ pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
         pending: RefCell::new(Pending::default()),
     });
     view.fill();
-    MONITORS.with(|m| {
-        m.listeners.borrow_mut().push(Box::new(move || {
-            if view.shown.page().is_none() {
-                return false;
-            }
-            view.update();
-            true
-        }));
+    monitors::listen(move || {
+        if view.shown.page().is_none() {
+            return false;
+        }
+        view.update();
+        true
     });
     page
-}
-
-fn seen() -> Seen {
-    MONITORS.with(|m| m.seen.borrow().clone())
-}
-
-fn heads() -> Vec<Head> {
-    seen().and_then(Result::ok).unwrap_or_default()
-}
-
-/// The monitors connected, as a rule names one (by make, model and
-/// serial where there's a serial, else by connector), and what to call
-/// them. None until Pila has told of them.
-pub fn monitor_names() -> Vec<(String, String)> {
-    heads()
-        .into_iter()
-        .map(|h| {
-            let label = if h.description.is_empty() {
-                h.monitor.connector.clone()
-            } else {
-                h.description.clone()
-            };
-            (h.monitor.section_name(), label)
-        })
-        .collect()
 }
 
 /// A key of `monitor`'s section, as shown.

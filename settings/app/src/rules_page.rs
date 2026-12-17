@@ -19,8 +19,8 @@ use pila_settings_model::{
 use toml_edit::Value;
 
 use crate::{
-    displays_page,
     i18n::{tr, tr_later, tr_with},
+    monitors,
     rebuilt::{self, Rebuilt, Shown},
     rows::{self, combo_row},
     store::Store,
@@ -329,7 +329,7 @@ impl View {
     /// The monitor a window opens on: one of those connected, or a name
     /// already written.
     fn output_row(&self, path: Vec<String>, key: &'static schema::Key) -> gtk::Widget {
-        let monitors = displays_page::monitor_names();
+        let monitors = monitors::names();
         let strs: Vec<&str> = path.iter().map(String::as_str).collect();
         let current = text(&self.store, &strs);
         if monitors.is_empty() {
