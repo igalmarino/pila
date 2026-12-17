@@ -122,10 +122,13 @@ EOF
 
 echo "Playing the scenes on a headless Pila (about a minute)..."
 status=0
-# Pila's overrides of the config and its language left out: the scenes press
-# its keys (Mod is Super) and show its English.
+# The same variables left out as scripts/apps leaves out (keep the two lists
+# alike): the host session's sockets and input method (apps reach theirs
+# through Pila), and Pila's overrides of the config and its language: the
+# scenes press its keys (Mod is Super) and show its English.
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PILA_SOCKET \
-    -u XDG_SESSION_DESKTOP -u DESKTOP_SESSION \
+    -u NIRI_SOCKET -u SWAYSOCK -u I3SOCK -u HYPRLAND_INSTANCE_SIGNATURE \
+    -u XDG_SESSION_DESKTOP -u DESKTOP_SESSION -u GTK_IM_MODULE -u QT_IM_MODULE -u XMODIFIERS \
     -u PILA_MOD -u PILA_TERMINAL -u PILA_LAUNCHER -u LANGUAGE -u LC_ALL -u LC_MESSAGES \
     HOME="$home" XDG_RUNTIME_DIR="$sealed/run" TZ=UTC PATH="$sealed/bin:$PATH" GTK_THEME=Adwaita:dark \
     XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
