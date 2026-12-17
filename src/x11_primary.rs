@@ -9,11 +9,6 @@
 //! `wl_output`), so the thread waits for X's RandR events until X has it.
 //! A newer choice supersedes a thread still waiting (`Ask`).
 
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc,
-};
-
 use tracing::{debug, info};
 use x11rb::{
     connection::Connection as _,
@@ -21,10 +16,6 @@ use x11rb::{
 };
 
 use crate::state::Pila;
-
-/// Which choice a thread sets: the latest one asked for, else it gives up.
-#[derive(Debug, Default)]
-pub struct Ask(Arc<AtomicU64>);
 
 impl Pila {
     /// The output X11 apps should take as primary: the first marked
@@ -63,15 +54,11 @@ impl Pila {
         let Some(name) = choice else {
             return;
         };
-        let asks = self.xwayland.primary_ask.0.clone();
-        let ask = asks.fetch_add(1, Ordering::Relaxed) + 1;
+        let still_asked = self.xwayland.primary_ask.ask();
         debug!(output = name, "telling X11 apps the primary output");
         self.off_loop(
             "pila-x11-primary",
-            move || {
-                let still_asked = || asks.load(Ordering::Relaxed) == ask;
-                set_primary(display, &cookie, &name, still_asked).map(|set| (name, set))
-            },
+            move || set_primary(display, &cookie, &name, still_asked).map(|set| (name, set)),
             |_, result| match result {
                 Ok((name, true)) => info!(output = name, "primary output for X11 apps"),
                 Ok((_, false)) => {}
@@ -91,13 +78,7 @@ fn set_primary(
     still_asked: impl Fn() -> bool,
 ) -> Result<bool, String> {
     let error = |err: &dyn std::fmt::Display| err.to_string();
-    let (conn, screen) = crate::xauth::connect(display, cookie)?;
-    let root = conn
-        .setup()
-        .roots
-        .get(screen)
-        .ok_or("X has no such screen")?
-        .root;
+    let (conn, root) = crate::xauth::connect_root(display, cookie)?;
     // RandR 1.3 for the requests below.
     conn.randr_query_version(1, 3)
         .map_err(|e| error(&e))?
