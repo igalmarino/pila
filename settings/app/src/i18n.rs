@@ -67,10 +67,8 @@ mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use extract::{msgids, placeholders};
-
     use std::{
-        collections::{BTreeMap, BTreeSet},
+        collections::BTreeMap,
         path::{Path, PathBuf},
     };
 
@@ -105,6 +103,16 @@ mod tests {
         texts
     }
 
+    fn catalogs(dir: &Path) -> extract::Catalogs<'_> {
+        extract::Catalogs {
+            dir,
+            shown: "settings/po",
+            template: "pila-settings.pot",
+            update: "PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n",
+            embedded: CATALOGS,
+        }
+    }
+
     fn template(texts: &BTreeMap<String, extract::Found>) -> String {
         extract::template(
             "# The texts pila-settings shows, to translate into settings/po/<language>.po.\n\
@@ -133,62 +141,21 @@ mod tests {
                 .any(|note| note.starts_with("Translators:")),
             "the list separator says to translators what it is"
         );
-        let path = root().join("po/pila-settings.pot");
-        let expected = template(&texts);
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        if current == expected {
-            return;
-        }
-        if std::env::var_os("PILA_UPDATE_POT").is_some() {
-            std::fs::write(&path, expected).unwrap();
-            return;
-        }
-        let listed = polib::po_file::parse_from_reader(current.as_bytes())
-            .map(|pot| msgids(&pot))
-            .unwrap_or_default();
-        let code: BTreeSet<String> = texts.keys().cloned().collect();
-        panic!(
-            "settings/po/pila-settings.pot isn't the app's texts: write it again with \
-             `PILA_UPDATE_POT=1 cargo test --manifest-path settings/Cargo.toml -p pila-settings i18n`.\n\
-             In the app only: {:?}\nIn the template only: {:?}",
-            code.difference(&listed).collect::<Vec<_>>(),
-            listed.difference(&code).collect::<Vec<_>>(),
-        );
+        catalogs(&root().join("po")).check_template(&texts, &template(&texts));
     }
 
     #[test]
     fn every_catalog_is_embedded_and_parses() {
-        let mut files: Vec<String> = std::fs::read_dir(root().join("po"))
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "po"))
-            .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
-            .collect();
-        files.sort();
-        let mut embedded: Vec<String> = CATALOGS.iter().map(|(l, _)| l.to_string()).collect();
-        embedded.sort();
-        assert_eq!(files, embedded, "settings/po/*.po and `CATALOGS`");
-        for (language, text) in CATALOGS {
-            let catalog = polib::po_file::parse_from_reader(text.as_bytes());
-            assert!(catalog.is_ok(), "{language}: {:?}", catalog.err());
-        }
+        catalogs(&root().join("po")).check_embedded();
     }
 
-    /// A catalog's texts are the app's (one the app dropped or changed fails
-    /// here, not silently), each translated, with its text's placeholders.
+    /// A catalog's texts are the app's, each translated (here, unlike
+    /// Pila's: the app is small enough to keep whole), with its text's
+    /// placeholders.
     #[test]
     fn every_catalog_translates_the_apps_texts_with_their_placeholders() {
         let code = texts();
-        for (language, text) in CATALOGS {
-            let catalog = polib::po_file::parse_from_reader(text.as_bytes()).unwrap();
-            let ids = msgids(&catalog);
-            let stale: Vec<&String> = ids.iter().filter(|id| !code.contains_key(*id)).collect();
-            assert!(
-                stale.is_empty(),
-                "settings/po/{language}.po has texts the app no longer shows (merge the \
-                 template into it: msgmerge -U settings/po/{language}.po \
-                 settings/po/pila-settings.pot): {stale:?}"
-            );
+        for (language, catalog) in catalogs(&root().join("po")).check_translations(&code) {
             let untranslated: Vec<&String> = code
                 .keys()
                 .filter(|id| {
@@ -201,17 +168,6 @@ mod tests {
                 untranslated.is_empty(),
                 "settings/po/{language}.po leaves texts in English: {untranslated:?}"
             );
-            for message in catalog.messages().filter(|m| m.is_translated()) {
-                let Ok(translation) = message.msgstr() else {
-                    continue;
-                };
-                assert_eq!(
-                    placeholders(message.msgid()),
-                    placeholders(translation),
-                    "settings/po/{language}.po: {:?} → {translation:?}",
-                    message.msgid()
-                );
-            }
         }
     }
 
