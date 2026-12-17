@@ -78,8 +78,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 - Fixing a bug: first write a test that reproduces it and see it fail, then fix it; the test
   stays in the suite to verify the fix and keep the bug from coming back. If a bug can't be
   tested automatically (bare metal, looks), say so and why.
-- Run nested: `cargo run` opens a window on the host desktop and blocks (see above).
-  `cargo run -- -c '<cmd>'` runs `<cmd>` at startup after the config file's own `autostart`
+- `cargo run -- -c '<cmd>'` runs `<cmd>` at startup after the config file's own `autostart`
   (without `-c`, the `autostart` list in `config.example.toml` by default; no terminal starts by itself).
 - Config: `config.example.toml` (written to `~/.config/pila/config.toml` if missing, or
   `--config`); `pila --check-config [--config FILE]` validates a file as Pila reads it, plus the
@@ -104,16 +103,15 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   checks and when a feature adds a scenario: `scripts/CLAUDE.md`.
 - Real apps: `scripts/apps [APP ...]` drags, clicks,
   maximizes and snaps real apps' windows with real input on a sealed headless Pila and checks
-  they follow the pointer and leave no grab; `fcitx5-foot` and `fcitx5-gtk4` type Chinese
-  through fcitx5 into a terminal and a GTK text field (`scripts/CLAUDE.md`): after changing
-  grabs, decorations, fill states, input or input methods (CI runs it on every push too).
+  they follow the pointer and leave no grab, and types Chinese through fcitx5
+  (`scripts/CLAUDE.md`): after changing grabs, decorations, fill states, input or input methods.
 - Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila into
   `pila-demo.mp4`, `pila-demo-short.mp4` (not committed) and the README's animated
   `docs/demo.webp` (`--shots` to check the scenes quickly; `scripts/CLAUDE.md`); show them to
   the user before they're committed or published.
 - Debugging: `WAYLAND_DEBUG=1` on a client for protocol traces, `RUST_LOG=debug` for the
-  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes (see
-  "Performance pillar"). To watch an animation frame by frame: `[animations] speed = 4`
+  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes.
+  To watch an animation frame by frame: `[animations] speed = 4`
   and `grim` in a loop from a script run with `cargo run -- -c`.
 - The login session (the user, on the host) is installed by `scripts/install`
   (`scripts/CLAUDE.md`). Its log is in the journal (`journalctl -t pila -b`) and in
@@ -168,9 +166,8 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
   Renoir), typical scenes, **at most 4 ms per output** (a quarter of 60 Hz, still room at
   144 Hz).
 - **Measure it:** any change that touches rendering, input or the event loop is checked
-  with `RUST_LOG=pila::frames=debug` (`frame_stats.rs`) and `scripts/check --nested` (release
-  build) before it's committed; bare-metal numbers come from the user with `scripts/check`
-  (see Commands). What each logged number means: the `frame-stats` skill.
+  with `RUST_LOG=pila::frames=debug` (`frame_stats.rs`) and `scripts/check --nested` before it's
+  committed. What each logged number means: the `frame-stats` skill.
 - **Rules:**
   - Nothing blocks the event loop: I/O, D-Bus and font loading go to threads or run in the
     background, like `text.rs` and `export_environment`; but for the render where KMS can't
@@ -242,6 +239,13 @@ gives none, keyboard-shortcuts-inhibit and ext-idle-notify, are made again hidde
 `clients::hide_from_sandboxes`), Pila's own as `clients::privileged_global` (grep it for
 the list; xwayland-keyboard-grab is shown to Xwayland alone, by Smithay). A new
 global that exposes or controls other clients, input or outputs must get it too.
+
+## Simplicity
+
+Every change keeps to KISS and DRY: the simplest code that does the job, no layer or option
+for one caller; each piece of logic or knowledge written once and reused (code `settings/`
+shares with Pila is Pila's, taken with `#[path]`; what tests share goes in `tests/common`).
+A repetition kept says why.
 
 ## Architecture
 
