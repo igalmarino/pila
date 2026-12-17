@@ -20,6 +20,10 @@
 use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
     process::Stdio,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -61,6 +65,21 @@ use smithay::{
 use tracing::{debug, info, warn};
 
 use crate::{focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, Pila};
+
+/// Which value a thread telling X something sets: only the latest one
+/// asked for; a thread with an older one gives up (`x11_primary.rs`,
+/// `x11_workarea.rs`).
+#[derive(Debug, Default)]
+pub struct LatestAsk(Arc<AtomicU64>);
+
+impl LatestAsk {
+    /// A new ask, superseding those before: whether it's still the latest.
+    pub fn ask(&self) -> impl Fn() -> bool + Send + 'static {
+        let asks = self.0.clone();
+        let ask = asks.fetch_add(1, Ordering::Relaxed) + 1;
+        move || asks.load(Ordering::Relaxed) == ask
+    }
+}
 
 /// Where X servers put their sockets. Usually created at boot (tmpfiles)
 /// or by the first X server; a minimal system or a container may lack it,
@@ -259,10 +278,10 @@ pub struct XwaylandState {
     /// The output X was last told is primary (`x11_primary.rs`), and the
     /// latest ask, which supersedes a thread still waiting.
     pub primary_output: Option<String>,
-    pub primary_ask: crate::x11_primary::Ask,
+    pub primary_ask: LatestAsk,
     /// The work area X was last told (`x11_workarea.rs`), and the latest ask.
     pub workarea: Option<smithay::utils::Rectangle<i32, smithay::utils::Logical>>,
-    pub workarea_ask: crate::x11_workarea::Ask,
+    pub workarea_ask: LatestAsk,
     /// Pila's own X client reading windows' user times, while Xwayland runs
     /// (`x11_focus.rs`).
     pub user_times: Option<crate::x11_focus::UserTimes>,

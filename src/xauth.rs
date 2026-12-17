@@ -15,7 +15,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use x11rb::rust_connection::{DefaultStream, RustConnection};
+use x11rb::{
+    connection::Connection as _,
+    protocol::xproto::Window,
+    rust_connection::{DefaultStream, RustConnection},
+};
 
 /// The only kind of cookie Pila makes.
 pub const COOKIE_NAME: &[u8] = b"MIT-MAGIC-COOKIE-1";
@@ -123,6 +127,19 @@ pub fn connect(display: u32, cookie: &[u8]) -> Result<(RustConnection, usize), S
     let conn = RustConnection::connect_to_stream_with_auth_info(stream, 0, name, cookie.to_vec())
         .map_err(|err| err.to_string())?;
     Ok((conn, 0))
+}
+
+/// `connect`, and the root window of its screen: for setting what X tells
+/// its clients (`x11_primary.rs`, `x11_workarea.rs`).
+pub fn connect_root(display: u32, cookie: &[u8]) -> Result<(RustConnection, Window), String> {
+    let (conn, screen) = connect(display, cookie)?;
+    let root = conn
+        .setup()
+        .roots
+        .get(screen)
+        .ok_or("X has no such screen")?
+        .root;
+    Ok((conn, root))
 }
 
 #[cfg(test)]
