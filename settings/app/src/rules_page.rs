@@ -7,7 +7,7 @@
 //! portal remember are Pila's to list and forget (`ipc::screen_shares`),
 //! not the file's.
 
-use std::{cell::Cell, cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -21,6 +21,7 @@ use toml_edit::Value;
 use crate::{
     displays_page,
     i18n::{tr, tr_later, tr_with},
+    rebuilt::{self, Rebuilt, Shown},
     rows::{self, combo_row},
     store::Store,
 };
@@ -63,37 +64,24 @@ const LAYERS: Kind = Kind {
 const LIST_SEPARATOR: &str = tr_later(", ");
 
 struct View {
-    page: glib::WeakRef<adw::PreferencesPage>,
+    shown: Shown,
     store: Rc<Store>,
-    groups: RefCell<Vec<adw::PreferencesGroup>>,
-    refill_asked: Cell<bool>,
 }
 
 pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let view = Rc::new(View {
-        page: page.downgrade(),
+        shown: Shown::new(&page),
         store: store.clone(),
-        groups: RefCell::new(Vec::new()),
-        refill_asked: Cell::new(false),
     });
-    view.fill();
     // Its lists: the rules and the programs' permissions (`[permissions]`'
     // switches are rows that follow their own changes).
-    let lists = [
+    const LISTS: [&str; 3] = [
         WINDOWS.table.name,
         LAYERS.table.name,
         schema::PERMISSION.name,
     ];
-    store.connect_changed(move |change| {
-        if view.page.upgrade().is_none() {
-            return false;
-        }
-        if lists.contains(&change.table()) {
-            view.refill();
-        }
-        true
-    });
+    rebuilt::follow(view, store, &LISTS);
     page
 }
 
@@ -105,38 +93,23 @@ fn text(store: &Store, path: &[&str]) -> Option<String> {
         .and_then(|v| v.as_str().map(str::to_string))
 }
 
-impl View {
-    fn refill(self: &Rc<Self>) {
-        if self.refill_asked.replace(true) {
-            return;
-        }
-        let view = self.clone();
-        glib::idle_add_local_once(move || {
-            view.refill_asked.set(false);
-            view.fill();
-        });
+impl Rebuilt for View {
+    fn shown(&self) -> &Shown {
+        &self.shown
     }
 
-    fn fill(self: &Rc<Self>) {
-        let Some(page) = self.page.upgrade() else {
-            return;
-        };
-        for group in self.groups.borrow_mut().drain(..) {
-            page.remove(&group);
-        }
-        let groups = vec![
+    fn groups(self: &Rc<Self>) -> Vec<adw::PreferencesGroup> {
+        vec![
             self.rules_group(&WINDOWS),
             self.rules_group(&LAYERS),
             self.capture_group(),
             self.programs_group(),
             shares_group(),
-        ];
-        for group in groups {
-            page.add(&group);
-            self.groups.borrow_mut().push(group);
-        }
+        ]
     }
+}
 
+impl View {
     fn rules_group(self: &Rc<Self>, kind: &'static Kind) -> adw::PreferencesGroup {
         let group = adw::PreferencesGroup::new();
         group.set_title(&tr(kind.title));
@@ -210,7 +183,7 @@ impl View {
 
     /// Ask what a new rule matches, then make it and open it.
     fn add_rule(self: &Rc<Self>, kind: &'static Kind) {
-        let Some(page) = self.page.upgrade() else {
+        let Some(page) = self.shown.page() else {
             return;
         };
         let matcher = kind.matchers[0];
@@ -296,7 +269,7 @@ impl View {
 
     /// The dialog of rule `index`: what it matches, what it does.
     fn edit_rule(self: &Rc<Self>, kind: &'static Kind, index: usize) {
-        let Some(page) = self.page.upgrade() else {
+        let Some(page) = self.shown.page() else {
             return;
         };
         let name = kind.table.name;
@@ -459,7 +432,7 @@ impl View {
     }
 
     fn add_program(self: &Rc<Self>) {
-        let Some(page) = self.page.upgrade() else {
+        let Some(page) = self.shown.page() else {
             return;
         };
         let dialog = adw::AlertDialog::new(

@@ -17,6 +17,7 @@ use toml_edit::Value;
 
 use crate::{
     i18n::{tr, tr_with},
+    rebuilt::{Rebuilt, Shown},
     rows::{self, combo_row},
     store::Store,
 };
@@ -106,11 +107,9 @@ struct Pending {
 }
 
 struct View {
-    /// Not kept alive by the view, which lives as long as the page does
-    /// (the watch's listener holds it until then).
-    page: glib::WeakRef<adw::PreferencesPage>,
+    /// Kept alive by the watch's listener as long as the page is open.
+    shown: Shown,
     store: Rc<Store>,
-    groups: RefCell<Vec<adw::PreferencesGroup>>,
     shape: RefCell<Shape>,
     arrangement: RefCell<Option<gtk::DrawingArea>>,
     /// A monitor being dragged: its index among the ones on, and how far.
@@ -123,9 +122,8 @@ struct View {
 pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let view = Rc::new(View {
-        page: page.downgrade(),
+        shown: Shown::new(&page),
         store: store.clone(),
-        groups: RefCell::new(Vec::new()),
         shape: RefCell::new(None),
         arrangement: RefCell::new(None),
         drag: Cell::new(None),
@@ -135,7 +133,7 @@ pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
     view.fill();
     MONITORS.with(|m| {
         m.listeners.borrow_mut().push(Box::new(move || {
-            if view.page.upgrade().is_none() {
+            if view.shown.page().is_none() {
                 return false;
             }
             view.update();
@@ -195,28 +193,18 @@ impl View {
             area.queue_draw();
         }
     }
+}
 
-    /// Build the page again, after the signal under way.
-    fn refill(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        glib::idle_add_local_once(move || {
-            if let Some(view) = weak.upgrade() {
-                view.fill();
-            }
-        });
+impl Rebuilt for View {
+    fn shown(&self) -> &Shown {
+        &self.shown
     }
 
-    fn fill(self: &Rc<Self>) {
-        let Some(page) = self.page.upgrade() else {
-            return;
-        };
-        for group in self.groups.borrow_mut().drain(..) {
-            page.remove(&group);
-        }
+    fn groups(self: &Rc<Self>) -> Vec<adw::PreferencesGroup> {
         self.arrangement.replace(None);
         let seen = seen();
         self.shape.replace(shape(&seen));
-        let groups = match seen {
+        match seen {
             None => vec![message(&tr("Looking for the monitors…"), None)],
             Some(Err(err)) => vec![message(
                 &tr("Pila doesn't tell this app about the monitors"),
@@ -232,13 +220,11 @@ impl View {
                 }
                 groups
             }
-        };
-        for group in groups {
-            page.add(&group);
-            self.groups.borrow_mut().push(group);
         }
     }
+}
 
+impl View {
     /// Change `key` of `head`'s section; `risky`: one that could leave a
     /// screen dark, to keep or take back.
     fn change(self: &Rc<Self>, monitor: &Monitor, key: &str, value: Option<Value>, risky: bool) {
@@ -287,7 +273,7 @@ impl View {
         });
         pending.dialog = Some(dialog.clone());
         drop(pending);
-        dialog.present(self.page.upgrade().as_ref());
+        dialog.present(self.shown.page().as_ref());
         let weak: Weak<View> = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             loop {
