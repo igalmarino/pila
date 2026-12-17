@@ -105,10 +105,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   maximizes and snaps real apps' windows with real input on a sealed headless Pila and checks
   they follow the pointer and leave no grab, and types Chinese through fcitx5
   (`scripts/CLAUDE.md`): after changing grabs, decorations, fill states, input or input methods.
-- Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila into
-  `pila-demo.mp4`, `pila-demo-short.mp4` (not committed) and the README's animated
-  `docs/demo.webp` (`--shots` to check the scenes quickly; `scripts/CLAUDE.md`); show them to
-  the user before they're committed or published.
+- Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila
+  (`scripts/CLAUDE.md`); show the videos to the user before they're committed or published.
 - Debugging: `WAYLAND_DEBUG=1` on a client for protocol traces, `RUST_LOG=debug` for the
   compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes.
   To watch an animation frame by frame: `[animations] speed = 4`
@@ -242,10 +240,11 @@ global that exposes or controls other clients, input or outputs must get it too.
 
 ## Simplicity
 
-Every change keeps to KISS and DRY: the simplest code that does the job, no layer or option
-for one caller; each piece of logic or knowledge written once and reused (code `settings/`
-shares with Pila is Pila's, taken with `#[path]`; what tests share goes in `tests/common`).
-A repetition kept says why.
+Every change keeps to KISS, DRY and YAGNI: the simplest code that does the job, no layer or
+option for one caller; each piece of logic or knowledge written once and reused (code
+`settings/` shares with Pila is Pila's, taken with `#[path]`; what tests share goes in
+`tests/common`); nothing for a need that isn't here yet, and code nothing calls goes (tests
+and fuzz targets count as callers). A repetition kept says why.
 
 ## Architecture
 
