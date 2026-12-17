@@ -379,14 +379,22 @@ pub struct InputState {
     pub wheel_ran: [Option<std::time::Instant>; 2],
     /// The binding running again while its key is held (`input.rs`).
     pub binding_repeat: Option<BindingRepeat>,
-    /// Set while a repeat runs its action, which may stop the repeat
-    /// (`stop_binding_repeat` leaves the timer to end itself then).
-    pub repeat_firing: bool,
-    /// The repeat was stopped while it ran its action.
-    pub repeat_stopped: bool,
+    /// Whether the repeat is running its action, which may stop the repeat.
+    pub repeat_firing: RepeatFiring,
     /// The last menu that took a grab: `dismiss_popup_grab` ends it whole,
     /// as its popups go, not when the app gets to destroy them.
     pub menu_grab: Option<MenuGrab>,
+}
+
+/// A binding's repeat, as its timer runs its action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatFiring {
+    #[default]
+    Idle,
+    /// Running it: `stop_binding_repeat` leaves the timer to end itself.
+    Running,
+    /// Stopped while running it.
+    Stopped,
 }
 
 /// A menu's grab, and whether it has the pointer only.

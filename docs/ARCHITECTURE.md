@@ -132,7 +132,7 @@ Key flows and invariants:
     `1 / repeat-rate` s, re-checking lock, window menu, modal panel (`modal_panel_open`) and
     inhibitor state (the overview's: that it's still open and not locked) on each tick. Releasing
     the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
-    `InputState::repeat_firing` handles self-cancellation).
+    `InputState::repeat_firing`, a `RepeatFiring`, handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
     (`Config::binding_for` skips `tap_sym` keysyms); instead, press arms `InputState::mod_tap`. Any other key
     press, pointer button, scroll, gesture, touch, or `release_all_keys` disarms it. If still armed

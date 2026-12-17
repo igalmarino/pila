@@ -28,7 +28,7 @@ use crate::{
     grabs::resize_grab::ResizeEdge,
     pointer_constraints::Constraint,
     scene::{Hit, Under},
-    state::{ModTap, Pila},
+    state::{ModTap, Pila, RepeatFiring},
 };
 
 // Linux input event codes (linux/input-event-codes.h).
@@ -627,7 +627,7 @@ impl Pila {
             }
             // A held key is activity, though it sends nothing more.
             state.input_activity = true;
-            state.input.repeat_firing = true;
+            state.input.repeat_firing = RepeatFiring::Running;
             match &repeated {
                 Repeated::Binding {
                     action,
@@ -635,8 +635,7 @@ impl Pila {
                 } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
                 Repeated::OverviewKey(sym, typed) => state.overview_key(*sym, *typed),
             }
-            state.input.repeat_firing = false;
-            if std::mem::take(&mut state.input.repeat_stopped) {
+            if std::mem::take(&mut state.input.repeat_firing) == RepeatFiring::Stopped {
                 return TimeoutAction::Drop;
             }
             TimeoutAction::ToDuration(every)
@@ -664,9 +663,9 @@ impl Pila {
         let Some(repeat) = self.input.binding_repeat.take() else {
             return;
         };
-        if self.input.repeat_firing {
+        if self.input.repeat_firing == RepeatFiring::Running {
             // Inside its own timer: it ends itself on return.
-            self.input.repeat_stopped = true;
+            self.input.repeat_firing = RepeatFiring::Stopped;
         } else {
             self.loop_handle.remove(repeat.timer);
         }
