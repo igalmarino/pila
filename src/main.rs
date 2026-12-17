@@ -177,12 +177,18 @@ fn missing_library(name: &str) -> Option<String> {
     }
 }
 
-fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
-    // Talks to a running pila: nothing below applies.
-    let all_args: Vec<String> = std::env::args().skip(1).collect();
-    if all_args.first().is_some_and(|arg| arg == "msg") {
-        std::process::exit(ipc_client::run(&all_args[1..]));
-    }
+/// The command line, as `USAGE` has it; a mistake in it exits (status 2),
+/// with the usage, and so do `--version` and `--help` (status 0), printed.
+struct Args {
+    startup_command: Option<String>,
+    quit_with_command: bool,
+    check_config: bool,
+    config_path: Option<std::path::PathBuf>,
+    backend: Option<BackendKind>,
+    headless_outputs: Option<Vec<headless::OutputSpec>>,
+}
+
+fn parse_args() -> Args {
     let mut startup_command = None;
     let mut quit_with_command = false;
     let mut check_config = false;
@@ -230,11 +236,11 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
             "--check-config" => check_config = true,
             "-V" | "--version" => {
                 println!("pila {}", version());
-                return Ok(std::process::ExitCode::SUCCESS);
+                std::process::exit(0);
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
-                return Ok(std::process::ExitCode::SUCCESS);
+                std::process::exit(0);
             }
             other => {
                 eprintln!("unknown argument: {other}\n\n{USAGE}");
@@ -249,6 +255,18 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         std::process::exit(2);
     }
 
+    Args {
+        startup_command,
+        quit_with_command,
+        check_config,
+        config_path,
+        backend,
+        headless_outputs,
+    }
+}
+
+/// The log, on stderr: `RUST_LOG`'s, else `info` (`warn` for a check).
+fn init_logging(check_config: bool) {
     // A check says only what's wrong, unless RUST_LOG asks for more.
     let default_level = if check_config { "warn" } else { "info" };
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
@@ -262,6 +280,23 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
     log_panics();
+}
+
+fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
+    // Talks to a running pila: nothing below applies.
+    let all_args: Vec<String> = std::env::args().skip(1).collect();
+    if all_args.first().is_some_and(|arg| arg == "msg") {
+        std::process::exit(ipc_client::run(&all_args[1..]));
+    }
+    let Args {
+        startup_command,
+        quit_with_command,
+        check_config,
+        config_path,
+        backend,
+        headless_outputs,
+    } = parse_args();
+    init_logging(check_config);
 
     if check_config {
         std::process::exit(run_config_check(config_path.as_deref()));
