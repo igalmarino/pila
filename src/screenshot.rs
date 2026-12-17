@@ -182,7 +182,7 @@ impl Pila {
             || true,
             move |_, result| {
                 if let Err(err) = result {
-                    failed(err);
+                    warn!(%err, "portal: the screenshot failed");
                     return reply.send(Err(Refused::Failed));
                 }
                 let pixels = std::mem::take(&mut *pixels.locked());
@@ -216,14 +216,6 @@ impl Pila {
             bounds.size.to_f64(),
             Scale::from(scale),
         ))
-    }
-}
-
-/// A screenshot's drawing or reading back failed: logged.
-fn failed(err: crate::capture::CopyError) {
-    match err {
-        crate::capture::CopyError::Render(err) => warn!(err, "portal: the screenshot failed"),
-        _ => warn!("portal: the screenshot failed"),
     }
 }
 

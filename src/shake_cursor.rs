@@ -28,7 +28,7 @@ use smithay::{
     },
     utils::{Logical, Point},
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{animation::Animation, Pila};
 
@@ -218,6 +218,7 @@ impl Pila {
                 .insert_source(Timer::from_duration(hold), |_, _, state| {
                     state.shake_cursor_hold_ended()
                 })
+                .map_err(|err| warn!(err = %err.error, "can't time the shaken cursor's hold"))
                 .ok();
         }
         if current.is_none() {

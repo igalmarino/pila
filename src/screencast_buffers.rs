@@ -67,34 +67,32 @@ impl Allocator {
         &mut self,
         (width, height): (u32, u32),
         candidates: &[u64],
-    ) -> Option<(u64, usize)> {
+    ) -> Result<(u64, usize), String> {
         let usable: Vec<Modifier> = candidates
             .iter()
             .filter(|m| self.modifiers.contains(m))
             .map(|&m| Modifier::from(m))
             .collect();
         let dmabuf = self.dmabuf((width, height), &usable)?;
-        Some((u64::from(dmabuf.format().modifier), dmabuf.num_planes()))
+        Ok((u64::from(dmabuf.format().modifier), dmabuf.num_planes()))
     }
 
-    /// A `width` by `height` dma-buf with one of `modifiers`.
+    /// A `width` by `height` dma-buf with one of `modifiers`, else why not.
     pub fn dmabuf(
         &mut self,
         (width, height): (u32, u32),
         modifiers: &[Modifier],
-    ) -> Option<Dmabuf> {
+    ) -> Result<Dmabuf, String> {
         if modifiers.is_empty() {
-            return None;
+            return Err("none of the modifiers is one Pila draws into".into());
         }
         let buffer = self
             .gbm
             .create_buffer(width, height, FOURCC, modifiers)
-            .map_err(|err| debug!(?err, "portal: can't allocate a dma-buf"))
-            .ok()?;
+            .map_err(|err| format!("GBM can't allocate it: {err}"))?;
         buffer
             .export()
-            .map_err(|err| debug!(?err, "portal: can't export a dma-buf"))
-            .ok()
+            .map_err(|err| format!("GBM can't export it: {err}"))
     }
 }
 
@@ -132,7 +130,7 @@ impl Shm {
     /// `len` bytes of shared memory, mapped, sealed at that size: the app
     /// sharing gets the fd, and shrinking it under the mapping Pila writes
     /// into would end Pila with SIGBUS.
-    fn new(len: usize) -> Option<(Self, i64)> {
+    fn new(len: usize) -> std::io::Result<(Self, i64)> {
         // SAFETY: a plain syscall with a valid name.
         let fd = unsafe {
             libc::memfd_create(
@@ -141,18 +139,18 @@ impl Shm {
             )
         };
         if fd < 0 {
-            return None;
+            return Err(std::io::Error::last_os_error());
         }
         // SAFETY: a new fd of ours.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         // SAFETY: plain syscalls on that fd.
         let ptr = unsafe {
             if libc::ftruncate(fd.as_raw_fd(), len as libc::off_t) != 0 {
-                return None;
+                return Err(std::io::Error::last_os_error());
             }
             let seals = libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_SEAL;
             if libc::fcntl(fd.as_raw_fd(), libc::F_ADD_SEALS, seals) != 0 {
-                return None;
+                return Err(std::io::Error::last_os_error());
             }
             libc::mmap(
                 std::ptr::null_mut(),
@@ -164,10 +162,10 @@ impl Shm {
             )
         };
         if ptr == libc::MAP_FAILED {
-            return None;
+            return Err(std::io::Error::last_os_error());
         }
         let raw = i64::from(fd.as_raw_fd());
-        Some((
+        Ok((
             Self {
                 _fd: fd,
                 ptr: ptr.cast(),
@@ -246,10 +244,12 @@ impl Buffers {
         };
         let memory = match (self.kind, allocator) {
             (Some(Kind::Dmabuf { modifier, planes }), Some(allocator)) => {
-                let Some(dmabuf) = allocator.dmabuf((width, height), &[Modifier::from(modifier)])
-                else {
-                    warn!("portal: can't allocate a buffer for a share");
-                    return;
+                let dmabuf = match allocator.dmabuf((width, height), &[Modifier::from(modifier)]) {
+                    Ok(dmabuf) => dmabuf,
+                    Err(err) => {
+                        warn!(%err, "portal: can't allocate a buffer for a share");
+                        return;
+                    }
                 };
                 if dmabuf.num_planes() != planes || datas.len() < planes {
                     warn!(planes, "portal: a dma-buf of another shape than negotiated");
@@ -294,9 +294,12 @@ impl Buffers {
             }
             _ => {
                 let len = len as usize;
-                let Some((shm, fd)) = Shm::new(len) else {
-                    warn!("portal: can't allocate shared memory for a share");
-                    return;
+                let (shm, fd) = match Shm::new(len) {
+                    Ok(shm) => shm,
+                    Err(err) => {
+                        warn!(%err, "portal: can't allocate shared memory for a share");
+                        return;
+                    }
                 };
                 let Some(data) = datas.first_mut() else {
                     return;

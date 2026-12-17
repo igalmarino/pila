@@ -120,7 +120,10 @@ pub const CHOICES: &[(&str, &str)] = &[
     ("minimize", "Minimize"),
     ("maximize", "Maximize or restore"),
     ("fullscreen", "Fullscreen"),
-    ("restore", "Restore the window's size, or the window minimized last"),
+    (
+        "restore",
+        "Restore the window's size, or the window minimized last",
+    ),
     ("snap-toward left", "Snap left: halves, then quarters"),
     ("snap-toward right", "Snap right: halves, then quarters"),
     ("snap-toward up", "Snap up: maximize"),

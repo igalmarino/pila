@@ -19,11 +19,11 @@ use crate::{
 };
 
 thread_local! {
-    /// The registry, read once (evdev.xml is a large file).
-    static REGISTRY: Rc<Option<Registry>> = Rc::new(xkb::registry().ok());
+    /// The registry, read once (evdev.xml is a large file), else why not.
+    static REGISTRY: Rc<Result<Registry, String>> = Rc::new(xkb::registry());
 }
 
-fn registry() -> Rc<Option<Registry>> {
+fn registry() -> Rc<Result<Registry, String>> {
     REGISTRY.with(Rc::clone)
 }
 
@@ -88,16 +88,17 @@ fn fill_layouts(
         group.remove(&row);
     }
     let registry = registry();
-    let Some(registry) = registry.as_ref() else {
-        let row = adw::ActionRow::new();
-        row.set_title(&tr("The list of keyboard layouts can't be read"));
-        row.set_subtitle(&format!(
-            "{} (xkeyboard-config)",
-            xkb::root().join("rules/evdev.xml").display()
-        ));
-        group.add(&row);
-        rows.borrow_mut().push(row.upcast());
-        return;
+    let registry = match registry.as_ref() {
+        Ok(registry) => registry,
+        Err(err) => {
+            let row = adw::ActionRow::new();
+            row.set_title(&tr("The list of keyboard layouts can't be read"));
+            // The file and what's wrong with it, as the system says.
+            row.set_subtitle(&format!("{err} (xkeyboard-config)"));
+            group.add(&row);
+            rows.borrow_mut().push(row.upcast());
+            return;
+        }
     };
     let layouts = current_layouts(store);
     let refill: Rc<dyn Fn()> = {
@@ -269,7 +270,7 @@ pub fn options_group(store: &Rc<Store>) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_title(&tr("Keys"));
     let registry = registry();
-    let Some(registry) = registry.as_ref() else {
+    let Ok(registry) = registry.as_ref() else {
         return group;
     };
     for prefix in keyboard::SHOWN_OPTION_GROUPS {

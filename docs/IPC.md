@@ -44,7 +44,7 @@ should always pass `--json`.
 - `0`: success
 - `1`: Pila refused the request (reason printed to stderr)
 - `2`: invalid command-line arguments
-- `3`: could not connect to Pila
+- `3`: could not connect to Pila, or (`subscribe`) lost it without the connection being closed
 
 ## The socket
 

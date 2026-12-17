@@ -1264,27 +1264,41 @@ pub(super) fn apply_vrr(surface: &OutputSurface) {
     let Some(drm_output) = &surface.drm_output else {
         return;
     };
+    /// Why adaptive sync isn't as asked.
+    enum Unset {
+        NotSupported,
+        /// Whether the monitor supports it couldn't be read.
+        Unknown(String),
+        Failed(String),
+    }
     let on = surface.adaptive_sync;
     let result = drm_output.with_compositor(|c| {
         if c.vrr_enabled() == on {
             return Ok(false);
         }
-        if on
-            && matches!(
-                c.vrr_supported(surface.connector),
-                Ok(VrrSupport::NotSupported) | Err(_)
-            )
-        {
-            return Err(None);
+        if on {
+            match c.vrr_supported(surface.connector) {
+                Ok(VrrSupport::NotSupported) => return Err(Unset::NotSupported),
+                Err(err) => return Err(Unset::Unknown(format!("{err:?}"))),
+                Ok(_) => {}
+            }
         }
-        c.use_vrr(on).map(|()| true).map_err(Some)
+        c.use_vrr(on)
+            .map(|()| true)
+            .map_err(|err| Unset::Failed(format!("{err:?}")))
     });
     let name = surface.output.name();
     match result {
         Ok(true) => info!(name, on, "adaptive sync set"),
         Ok(false) => {}
-        Err(None) => info!(name, "adaptive sync not supported by the monitor"),
-        Err(Some(err)) => warn!(name, ?err, on, "couldn't set adaptive sync"),
+        Err(Unset::NotSupported) => info!(name, "adaptive sync not supported by the monitor"),
+        Err(Unset::Unknown(err)) => {
+            warn!(
+                name,
+                err, "can't tell whether the monitor supports adaptive sync; left off"
+            );
+        }
+        Err(Unset::Failed(err)) => warn!(name, err, on, "couldn't set adaptive sync"),
     }
 }
 

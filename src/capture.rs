@@ -1183,6 +1183,27 @@ pub(crate) enum CopyError {
     Render(String),
 }
 
+impl std::fmt::Display for CopyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CopyError::Constraints => f.write_str("the buffer doesn't match the size or formats"),
+            CopyError::Render(err) => f.write_str(err),
+        }
+    }
+}
+
+impl CopyError {
+    /// Log a copy into an app's buffer that failed, `what` ("screencopy")
+    /// naming it: a buffer that doesn't match is the app's mistake (debug),
+    /// a render that failed Pila's (warn).
+    pub(crate) fn log(&self, what: &str) {
+        match self {
+            CopyError::Constraints => debug!("{what}: {self}"),
+            CopyError::Render(_) => warn!("{what} failed: {self}"),
+        }
+    }
+}
+
 /// A timestamp as protocols send it: seconds (high and low 32 bits) and
 /// nanoseconds.
 pub(crate) fn split_timestamp(time: Duration) -> (u32, u32, u32) {
@@ -1260,15 +1281,10 @@ fn dmabuf_offered(target: Option<&DmabufTarget>, code: Fourcc, modifier: u64) ->
 
 /// Why a frame failed, for a copy that did, logged.
 fn copy_failure(err: CopyError) -> FailureReason {
+    err.log("capture");
     match err {
-        CopyError::Constraints => {
-            debug!("capture: buffer doesn't match the constraints");
-            FailureReason::BufferConstraints
-        }
-        CopyError::Render(err) => {
-            warn!(err, "capture failed");
-            FailureReason::Unknown
-        }
+        CopyError::Constraints => FailureReason::BufferConstraints,
+        CopyError::Render(_) => FailureReason::Unknown,
     }
 }
 

@@ -235,6 +235,7 @@ impl Pila {
                 state.hot_corner_act();
                 TimeoutAction::Drop
             })
+            .map_err(|err| tracing::warn!(err = %err.error, "can't time the hot corner"))
             .ok();
     }
 

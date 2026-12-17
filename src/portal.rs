@@ -458,11 +458,20 @@ fn on_bus_thread(
         .name(thread.into())
         .spawn(move || {
             if let Err(err) = work() {
-                debug!(%err, "portal: can't {what}");
+                bus_failure(&err, what);
             }
         });
     if let Err(err) = spawned {
         warn!(?err, "portal: can't {what}");
+    }
+}
+
+/// Log a bus call that failed, `what` naming it: an object gone meanwhile
+/// (a session its app ended) at debug, anything else at warn.
+fn bus_failure(err: &zbus::Error, what: &str) {
+    match err {
+        zbus::Error::InterfaceNotFound => debug!(%err, "portal: can't {what}"),
+        _ => warn!(%err, "portal: can't {what}"),
     }
 }
 
@@ -835,7 +844,7 @@ pub fn emit_shortcut(
         }
     });
     if let Err(err) = emitted {
-        debug!(%err, session, id, "portal: can't send a shortcut's signal");
+        bus_failure(&err, &format!("send {id}'s signal to {session}"));
     }
 }
 

@@ -202,8 +202,8 @@ impl Pila {
             copied,
             || true,
             move |_, result| {
-                if result.is_err() {
-                    warn!("portal: can't read the color");
+                if let Err(err) = result {
+                    warn!(%err, "portal: can't read the color");
                     return reply.send(Err(Refused::Failed));
                 }
                 let [r, g, b, _] = *color.borrow();

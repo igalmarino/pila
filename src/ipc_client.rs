@@ -587,8 +587,13 @@ fn each_event(
     loop {
         let mut line = String::new();
         match reader.read_line(&mut line) {
-            Ok(0) | Err(_) => return 0,
+            Ok(0) => return 0,
             Ok(_) => {}
+            // Pila gone without closing the connection (it crashed).
+            Err(err) => {
+                eprintln!("pila msg: lost pila: {err}");
+                return EXIT_NO_PILA;
+            }
         }
         let Some(text) = text(&line) else {
             continue;
