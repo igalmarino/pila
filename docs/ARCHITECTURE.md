@@ -76,7 +76,8 @@ Key flows and invariants:
     config file over the includes, a later include over an earlier one; arrays whole, and each
     `[bindings]` entry whole, its flags with its action) and the
     result goes through `Config::from_file` like a single file. Paths are relative to the config's
-    directory or `~/` (`config::resolve_include`); a missing one is skipped, but its
+    directory or `~/` (`config::resolve_include`, in `config/paths.rs`, which pila-settings
+    includes too, so that it reads the same files); a missing one is skipped, but its
     directory watched (`Config::include_paths`; a link's target's too, `watch_includes`, so a
     theme tool's output linked in applies as it's written); an included file with `include` is an error, as
     is one that isn't a regular file, is another user's than root's, or others may write in

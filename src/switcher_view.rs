@@ -33,9 +33,10 @@ use smithay::{
         timer::{TimeoutAction, Timer},
         RegistrationToken,
     },
-    utils::{Logical, Physical, Point, Rectangle, Scale, Size},
+    utils::{Logical, Physical, Point, Rectangle, Size},
 };
 
+use crate::render::Canvas;
 use crate::{
     config::Colors,
     render::{OffscreenWindow, PilaRenderElement},
@@ -319,9 +320,9 @@ pub fn elements(
     renderer: &mut GlesRenderer,
     view: &SceneSwitcher,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let mut buffers = view.buffers.borrow_mut();
     let buffers = &mut *buffers;
     let mut elements = Vec::new();
@@ -340,20 +341,10 @@ pub fn elements(
                 renderer,
                 &tile.window,
                 area,
-                origin,
-                scale,
+                canvas,
             ));
         } else {
-            tile_elements(
-                renderer,
-                buffers,
-                tile,
-                area,
-                colors,
-                origin,
-                scale,
-                &mut elements,
-            );
+            tile_elements(renderer, buffers, tile, area, colors, canvas, &mut elements);
         }
         if tile.selected {
             let buffer = crate::panel::solid_buffer(
@@ -377,25 +368,23 @@ pub fn elements(
         view.rect,
         view.rounding,
         colors,
-        origin,
-        scale,
+        canvas,
     ));
     elements
 }
 
 /// A tile's title, under its preview in `area`, and the preview, front to
 /// back, onto `elements`.
-#[allow(clippy::too_many_arguments)]
 fn tile_elements(
     renderer: &mut GlesRenderer,
     buffers: &mut Buffers,
     tile: &SceneTile,
     area: Rectangle<i32, Logical>,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     elements: &mut Vec<PilaRenderElement>,
 ) {
+    let Canvas { scale, .. } = canvas;
     // The title, under the preview.
     let color = if tile.selected {
         colors.hover_icon
@@ -412,18 +401,10 @@ fn tile_elements(
         color,
         (PREVIEW.0, CAPTION),
         at,
-        origin,
-        scale,
+        canvas,
     ));
     // The preview.
-    if let Some(element) = preview(
-        renderer,
-        &mut buffers.previews,
-        &tile.window,
-        area,
-        origin,
-        scale,
-    ) {
+    if let Some(element) = preview(renderer, &mut buffers.previews, &tile.window, area, canvas) {
         elements.push(element);
     }
 }
@@ -435,9 +416,9 @@ pub(crate) fn preview(
     previews: &mut Vec<(Window, OffscreenWindow)>,
     window: &Window,
     area: Rectangle<i32, Logical>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Option<PilaRenderElement> {
+    let Canvas { scale, .. } = canvas;
     let geometry = window.geometry();
     if geometry.size.w <= 0 || geometry.size.h <= 0 {
         return None;
@@ -492,8 +473,7 @@ pub(crate) fn preview(
         size_now,
         rect.to_f64(),
         1.0,
-        origin,
-        scale,
+        canvas,
     ))
 }
 

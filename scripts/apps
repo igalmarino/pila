@@ -1021,6 +1021,7 @@ def main(argv):
                 if shutil.which("grim"):
                     f.write(f'\n[[permission]]\nexecutable = {json.dumps(os.path.realpath(shutil.which("grim")))}\n'
                             'access = "allow"\n')
+        # scripts/demo-video leaves out the same (keep the two lists alike).
         env = {k: v for k, v in os.environ.items()
                if k not in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PILA_SOCKET",
                             "NIRI_SOCKET", "SWAYSOCK", "I3SOCK", "HYPRLAND_INSTANCE_SIGNATURE",

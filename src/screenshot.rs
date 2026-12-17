@@ -11,6 +11,7 @@
 //! on a thread, into `$XDG_RUNTIME_DIR/pila-screenshots` (the last
 //! `SCREENSHOTS_KEPT` kept); the app gets its `file://` URI.
 
+use crate::render::Canvas;
 use std::path::{Path, PathBuf};
 
 use smithay::{
@@ -143,8 +144,7 @@ impl Pila {
                         &input.scene,
                         name,
                         *geo,
-                        origin,
-                        scale,
+                        Canvas { origin, scale },
                     ));
                 }
             }

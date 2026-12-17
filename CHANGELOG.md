@@ -26,6 +26,12 @@
   header no longer makes it refuse the config it makes. With `--vrr`, a monitor's `[[ output ]]`
   spaced or quoted asks for adaptive sync and keeps its settings too.
 
+- **Fixed:** Pila Settings finds the files `include` names as Pila does: with `HOME` empty or not
+  an absolute path, `~/` in an `include` no longer led it to a file Pila doesn't read.
+
+- **Fixed:** an app's global shortcuts (the desktop portal's) reach it again after Pila once failed
+  to start the thread that sends them, rather than never for the rest of the session.
+
 - **Fixed:** Pila Settings shows a name, command or message holding words in braces (`{file}`)
   as it is: in a text with several parts filled in, such words were taken for a later part's
   place and replaced.

@@ -28,6 +28,7 @@
 //! it goes along wherever the window is drawn into a texture: while it
 //! animates, in a workspace slide, and in the picture of one that's closing.
 
+use crate::render::Canvas;
 use crate::sync::Locked;
 use std::{
     collections::HashMap,
@@ -915,7 +916,10 @@ impl BlurCache {
         self.entries.retain(|k, _| !k.1.ends_with(CAPTURE_SUFFIX));
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the blur's source, its target and the passes' parameters"
+    )]
     fn prepare_entry(
         &mut self,
         target: &mut Target<'_>,
@@ -948,9 +952,7 @@ impl BlurCache {
                 surface,
                 Rectangle::new(origin, rect.size),
                 scale,
-                &mut |surface, origin, scale, alpha| {
-                    cache.element(surface, &key.1, origin, scale, alpha)
-                },
+                &mut |surface, canvas, alpha| cache.element(surface, &key.1, canvas, alpha),
             )
         };
         let clear = render::clear_color(scene);
@@ -1124,10 +1126,10 @@ impl BlurCache {
         &self,
         surface: &WlSurface,
         output_name: &str,
-        origin: Point<i32, Logical>,
-        scale: Scale<f64>,
+        canvas: Canvas,
         alpha: f32,
     ) -> Option<PilaRenderElement> {
+        let Canvas { origin, scale } = canvas;
         let entry = self.entries.get(&(surface.id(), output_name.to_string()))?;
         if !entry.drawn {
             return None;

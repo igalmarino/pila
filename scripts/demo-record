@@ -18,7 +18,6 @@ gaps of two or three ticks between frames: during an animation, refreshes
 the recording missed (an idle screen makes longer gaps, which aren't).
 """
 import json
-import mmap
 import os
 import queue
 import signal
@@ -66,22 +65,12 @@ shm_format = next((f for f in (XRGB8888, ARGB8888) if f in formats), None)
 if shm_format is None:
     sys.exit(f"demo-record: no usable buffer format (formats {formats})")
 
-stride = width * 4
-size = stride * height
+size = width * height * 4
 # Enough buffers (0.6 s at 60 fps) that the writer may fall behind a burst,
 # such as the encoder starting or apps starting next to it.
 POOL_SIZE = 36
-fd = os.memfd_create("pila-demo-record")
-os.ftruncate(fd, size * POOL_SIZE)
-pool_map = mmap.mmap(fd, size * POOL_SIZE)
-POOL = wire.new_id()
-wire.send(bound["wl_shm"], 0, struct.pack("<Ii", POOL, size * POOL_SIZE), fds=[fd])  # create_pool
-os.close(fd)
-buffers = []
-for i in range(POOL_SIZE):
-    buffer = wire.new_id()
-    wire.send(POOL, 0, struct.pack("<IiiiiI", buffer, i * size, width, height, stride, shm_format))
-    buffers.append(buffer)
+buffers, pool_map = wire.shm_buffers(bound["wl_shm"], (width, height), shm_format, POOL_SIZE,
+                                     "pila-demo-record")
 views = [memoryview(pool_map)[i * size:(i + 1) * size] for i in range(POOL_SIZE)]
 
 out_fd = sys.stdout.fileno() if out_path == "-" else os.open(

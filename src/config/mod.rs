@@ -42,6 +42,7 @@ mod bindings;
 mod input;
 mod look;
 mod outputs;
+mod paths;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +50,9 @@ pub use bindings::*;
 pub use input::*;
 pub use look::*;
 pub use outputs::*;
+pub use paths::home;
+
+use paths::{absolute_dir, config_dir, resolve_include};
 
 use crate::edid::Monitor;
 
@@ -878,38 +882,6 @@ pub fn create_default_file(path: &Path) -> std::io::Result<bool> {
 pub fn config_home() -> Option<PathBuf> {
     absolute_dir(std::env::var_os("XDG_CONFIG_HOME"))
         .or_else(|| home().map(|home| home.join(".config")))
-}
-
-/// The home directory, `$HOME`; `None` if it's unset, empty or relative,
-/// which would make `~` wherever Pila started.
-pub fn home() -> Option<PathBuf> {
-    absolute_dir(std::env::var_os("HOME"))
-}
-
-/// A directory a variable names, if it's an absolute path (the XDG base
-/// directory rules: a relative one is ignored).
-fn absolute_dir(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    value.map(PathBuf::from).filter(|path| path.is_absolute())
-}
-
-/// The directory a config's relative `include` paths start from: the config
-/// file's (`--config foo.toml`: the current one).
-fn config_dir(path: Option<&Path>) -> PathBuf {
-    path.and_then(Path::parent)
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-        .to_path_buf()
-}
-
-/// An `include` entry as a path: `~/` is the home directory, and a relative
-/// path is in `dir`, the config's directory.
-fn resolve_include(dir: &Path, name: &str) -> PathBuf {
-    if let Some(rest) = name.strip_prefix("~/") {
-        if let Some(home) = home() {
-            return home.join(rest);
-        }
-    }
-    dir.join(name)
 }
 
 /// A config file merged with what it includes (`with_includes`).

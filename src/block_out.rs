@@ -39,6 +39,7 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
+use crate::render::Canvas;
 use crate::{
     render::{FrameInput, PilaRenderElement, Scene, SceneLayer, SceneModal, SceneWindow},
     rules::BlockOutFrom,
@@ -211,9 +212,12 @@ pub(crate) fn elements(
     renderer: &mut GlesRenderer,
     data: &smithay::utils::user_data::UserDataMap,
     rects: &[Rectangle<i32, Logical>],
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let boxes = data.get_or_insert(BlackBoxes::default);
     let mut buffers = boxes.0.borrow_mut();
     buffers.resize_with(rects.len(), Default::default);
@@ -277,9 +281,9 @@ pub(crate) fn preview_element(
     renderer: &mut GlesRenderer,
     window: &Window,
     rect: Rectangle<i32, Logical>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> PilaRenderElement {
+    let Canvas { origin, scale } = canvas;
     let preview = window.user_data().get_or_insert(PreviewBox::default);
     let mut buffer = preview.0.borrow_mut();
     buffer.update(rect.size, BLACK);

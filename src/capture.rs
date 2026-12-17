@@ -38,6 +38,7 @@
 //! (`clients::is_privileged`) may capture, as with other compositors.
 
 use crate::copy_thread::Job;
+use crate::render::Canvas;
 use crate::sync::Locked;
 use std::{
     cell::RefCell,
@@ -866,16 +867,17 @@ impl Pila {
         };
         let renderer = &mut *renderer;
 
+        let canvas = Canvas { origin, scale };
         let mut elements: Vec<PilaRenderElement> = Vec::new();
         if with_pointer {
-            elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
+            elements = render::pointer_elements(renderer, input, cursor_theme, canvas);
         }
         match &view {
             View::Window(window) => elements.extend(window_elements(renderer, window, scale)),
             // Blurred backdrops are part of the screen; they're prepared
             // for this output as the backends do.
             View::Screen { name, geo, .. } => elements.extend(render::output_elements(
-                renderer, blur, scene, name, *geo, origin, scale,
+                renderer, blur, scene, name, *geo, canvas,
             )),
         }
 

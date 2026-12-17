@@ -37,6 +37,7 @@
 //! window drawing for the panel's output while it's shown.
 
 use crate::i18n::{tr, tr_with};
+use crate::render::Canvas;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
@@ -393,7 +394,10 @@ fn rows_shown(area: Rectangle<i32, Logical>, tabbed: bool, remember: bool) -> us
 /// they're laid out, the buttons under them, the windows a list. With
 /// `remember`, the Remember row under them. `grow` wider for its text in a
 /// longer language (`panel::fit`), as far as `area` has room.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what the picker lists: outputs, buttons, windows, tab and selection"
+)]
 pub fn layout(
     area: Rectangle<i32, Logical>,
     outputs: &[(usize, Rectangle<i32, Logical>)],
@@ -1300,9 +1304,11 @@ impl Pila {
             let mut elements = crate::render::scene_elements(
                 renderer,
                 &input.scene,
-                geo.loc,
-                scale,
-                &mut |_, _, _, _| None,
+                Canvas {
+                    origin: geo.loc,
+                    scale,
+                },
+                &mut |_, _, _| None,
                 Some(geo),
             );
             elements.push(crate::panel::keyed_solid(
@@ -1311,8 +1317,10 @@ impl Pila {
                 Rectangle::from_size((size.w, size.h).into()),
                 background,
                 1.0,
-                Point::default(),
-                Scale::from(1.0),
+                Canvas {
+                    origin: Point::default(),
+                    scale: Scale::from(1.0),
+                },
             ));
             let Some(preview) = buffers.previews.get_mut(&name) else {
                 continue;
@@ -1606,17 +1614,13 @@ pub fn elements(
             scale,
         );
     }
-    let origin = output_geo.loc;
+    let canvas = Canvas {
+        origin: output_geo.loc,
+        scale,
+    };
     let mut buffers = view.buffers.borrow_mut();
     let buffers = &mut *buffers;
-    let dim = crate::panel::dim(
-        &mut buffers.dims,
-        output_name,
-        output_geo,
-        1.0,
-        origin,
-        scale,
-    );
+    let dim = crate::panel::dim(&mut buffers.dims, output_name, output_geo, 1.0, canvas);
     if output_name != view.output {
         return vec![dim];
     }
@@ -1634,11 +1638,11 @@ pub fn elements(
         .into_iter()
         .flatten()
         .map(|(key, rect)| {
-            crate::panel::unarmed_veil(&mut buffers.solids, key, rect, colors, origin, scale)
+            crate::panel::unarmed_veil(&mut buffers.solids, key, rect, colors, canvas)
         })
         .collect();
     if let Some(text) = buffers.text.as_mut() {
-        elements.extend(text.element(renderer, layout.panel, origin, scale));
+        elements.extend(text.element(renderer, layout.panel, canvas));
     }
     // The outputs' labels on their plates, over their previews.
     let plate = crate::panel::opaque(colors.bar_inactive);
@@ -1650,8 +1654,7 @@ pub fn elements(
                 label_plate(tile.rect),
                 plate,
                 PLATE_ALPHA,
-                origin,
-                scale,
+                canvas,
             ));
         }
     }
@@ -1662,8 +1665,7 @@ pub fn elements(
                 preview.size(),
                 rect.to_f64(),
                 1.0,
-                origin,
-                scale,
+                canvas,
             ));
         }
     }
@@ -1676,16 +1678,11 @@ pub fn elements(
     for (window, tile) in &view.windows {
         if view.blocked_out.contains(window) {
             elements.push(crate::block_out::preview_element(
-                renderer, window, *tile, origin, scale,
+                renderer, window, *tile, canvas,
             ));
-        } else if let Some(element) = crate::switcher_view::preview(
-            renderer,
-            &mut buffers.windows,
-            window,
-            *tile,
-            origin,
-            scale,
-        ) {
+        } else if let Some(element) =
+            crate::switcher_view::preview(renderer, &mut buffers.windows, window, *tile, canvas)
+        {
             elements.push(element);
         }
     }
@@ -1791,8 +1788,7 @@ pub fn elements(
         renderer,
         &mut buffers.solids,
         solids,
-        origin,
-        scale,
+        canvas,
     ));
     // The tabs as the buttons: the one shown as Share, the other as Cancel.
     let active = layout.tabs.iter().find(|(tab, _)| Some(*tab) == layout.tab);
@@ -1802,8 +1798,7 @@ pub fn elements(
             renderer,
             &mut buffers.tabs,
             crate::panel::buttons(*active, *inactive, colors),
-            origin,
-            scale,
+            canvas,
         ));
     }
     elements.extend(crate::panel::frame(
@@ -1812,8 +1807,7 @@ pub fn elements(
         layout.panel,
         view.rounding,
         colors,
-        origin,
-        scale,
+        canvas,
     ));
     elements.push(dim);
     elements

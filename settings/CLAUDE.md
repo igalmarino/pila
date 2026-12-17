@@ -7,7 +7,8 @@ its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Carg
 
 - `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
   page shows: kind, range, label, page), `document.rs` (the file as `toml_edit`, with what an
-  `include` and the example set: `Config::get` says where a value comes from), `save.rs`,
+  `include` and the example set: `Config::get` says where a value comes from; the files an
+  `include` names are found by Pila's own `src/config/paths.rs`, included with `#[path]`), `save.rs`,
   `ipc.rs`, `window_size.rs` (the window's first size and the one kept), `xkb.rs`, `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs`
   (wlr-output-management, as a client), `actions.rs`, `bindings.rs`.
 - `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
