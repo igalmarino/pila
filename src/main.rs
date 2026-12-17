@@ -269,8 +269,18 @@ fn parse_args() -> Args {
 fn init_logging(check_config: bool) {
     // A check says only what's wrong, unless RUST_LOG asks for more.
     let default_level = if check_config { "warn" } else { "info" };
-    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_level));
+    let default = || tracing_subscriber::EnvFilter::new(default_level);
+    let env_filter = match std::env::var("RUST_LOG") {
+        Ok(value) if !value.is_empty() => tracing_subscriber::EnvFilter::try_new(&value)
+            .unwrap_or_else(|err| {
+                // Said, or a typo there would look like a quiet log.
+                eprintln!(
+                    "pila: RUST_LOG={value:?} doesn't read ({err}): logging at {default_level}"
+                );
+                default()
+            }),
+        _ => default(),
+    };
     // stderr, so `pila 2> file` captures the log (stdout is the TTY or the
     // nested session's terminal, and clients inherit it). Colors only on a
     // terminal: a log file or the journal (a login session) gets plain text.
