@@ -147,9 +147,13 @@ impl Pila {
     pub fn power_on_monitors(&mut self) {
         self.outputs.off_until_input.clear();
         let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        self.power_on(outputs);
+    }
+
+    /// Those of `outputs` that are off come back on.
+    fn power_on(&mut self, outputs: Vec<Output>) {
         for output in outputs {
-            let on = self.backend.as_ref().and_then(|b| b.output_power(&output));
-            if on == Some(false) {
+            if self.output_off(&output) {
                 self.set_output_power(&output, true);
             }
         }
@@ -169,12 +173,7 @@ impl Pila {
             .filter(|o| names.contains(&o.name()))
             .cloned()
             .collect();
-        for output in outputs {
-            let on = self.backend.as_ref().and_then(|b| b.output_power(&output));
-            if on == Some(false) {
-                self.set_output_power(&output, true);
-            }
-        }
+        self.power_on(outputs);
         self.queue_redraw();
         true
     }
