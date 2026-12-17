@@ -197,6 +197,22 @@ fn the_cursor_theme_and_size_come_from_the_config_and_reach_spawned_apps() {
     });
 }
 
+/// A theme named that has no cursors (not installed, misspelled) is said,
+/// not only drawn as the built-in arrow; the default one, unset, isn't.
+#[test]
+fn a_cursor_theme_with_no_cursors_is_warned_of() {
+    let mut pila = start("[cursor]\ntheme = \"no-such-theme\"\n");
+    pila.wait_log("the cursor theme has no cursors");
+    assert!(pila.log().contains("no-such-theme"), "{}", pila.log_tail());
+    let mut pila = start("");
+    pila.wait_log("cursor theme loaded");
+    assert!(
+        !pila.log().contains("has no cursors"),
+        "{}",
+        pila.log_tail()
+    );
+}
+
 /// Unset, the theme is the default one at 24, as with no XCURSOR_* (the
 /// tests start Pila without them).
 #[test]

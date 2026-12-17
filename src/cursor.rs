@@ -263,7 +263,13 @@ impl CursorTheme {
             .name("pila-cursors".into())
             .spawn(move || {
                 let start = std::time::Instant::now();
-                let _ = result.set(read_theme(&theme, size));
+                let read = read_theme(&theme, size);
+                // The default one may well not be installed: the arrow is
+                // what's meant then. A theme named is wanted.
+                if read.is_empty() && theme != "default" {
+                    warn!(theme, "the cursor theme has no cursors (not installed?): drawing a built-in arrow");
+                }
+                let _ = result.set(read);
                 debug!(elapsed = ?start.elapsed(), theme, "cursor theme loaded");
                 loaded_ping.ping();
             });
