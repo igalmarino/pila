@@ -562,15 +562,38 @@ impl TestPila {
         self.child.id()
     }
 
-    /// Lower this pila's limit of open files (soft and hard) to what it has
-    /// open now plus `room`, so the next few descriptors it takes run out.
+    /// Lower this pila's limit of open files (soft and hard) so that only
+    /// `room` more descriptors open: the next few it takes run out.
+    ///
+    /// The limit bounds a new descriptor's number, not how many are open,
+    /// and a new one takes the lowest number free: one closed below others
+    /// leaves a hole that opens whatever the count. So the limit is the
+    /// number with `room` free ones below it.
     pub fn limit_open_files(&self, room: u64) {
-        let open = std::fs::read_dir(format!("/proc/{}/fd", self.pid()))
-            .unwrap()
-            .count() as u64;
+        let open: std::collections::HashSet<u64> =
+            std::fs::read_dir(format!("/proc/{}/fd", self.pid()))
+                .unwrap()
+                .map(|entry| {
+                    entry
+                        .unwrap()
+                        .file_name()
+                        .to_str()
+                        .unwrap()
+                        .parse()
+                        .unwrap()
+                })
+                .collect();
+        let mut free = 0;
+        let mut number = 0;
+        while open.contains(&number) || free < room {
+            if !open.contains(&number) {
+                free += 1;
+            }
+            number += 1;
+        }
         let limit = libc::rlimit {
-            rlim_cur: open + room,
-            rlim_max: open + room,
+            rlim_cur: number,
+            rlim_max: number,
         };
         // SAFETY: `limit` is a valid rlimit; pila is our own child.
         let set = unsafe {

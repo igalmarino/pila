@@ -158,6 +158,8 @@ fn a_capture_into_shm_is_written_off_the_event_loop() {
 #[test]
 fn a_first_capture_with_no_file_descriptors_left_doesnt_crash_pila() {
     let mut pila = TestPila::start();
+    let gone = pila.client();
+    gone.roundtrip();
     let client = pila.client();
     client.window("a").size(400, 300).color(RED).create();
     pila.wait_focus("a");
@@ -172,10 +174,27 @@ fn a_first_capture_with_no_file_descriptors_left_doesnt_crash_pila() {
     client.flush();
     client.roundtrip();
     pila.settle();
+    // A descriptor Pila closes below others leaves a hole a new one takes,
+    // whatever the count: a client gone before the one that captures.
+    let open = || {
+        std::fs::read_dir(format!("/proc/{}/fd", pila.pid()))
+            .unwrap()
+            .count()
+    };
+    let before = open();
+    drop(gone);
+    let started = Instant::now();
+    while open() >= before {
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "the first client's socket stayed open"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     // To what it has open, again while it closes some (a thread's ending).
     for _ in 0..5 {
         pila.limit_open_files(0);
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
     }
     frame.capture();
     client.flush();
