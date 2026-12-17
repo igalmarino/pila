@@ -49,6 +49,7 @@ use smithay::{
 use tracing::warn;
 
 use crate::decoration::TITLE_BAR_HEIGHT;
+use crate::render::Canvas;
 
 /// A window's rounded shape, in space coordinates (logical).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -342,9 +343,9 @@ pub fn clip_surfaces(
     elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>>,
     shaders: &Shaders,
     rounding: &Rounding,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> impl Iterator<Item = crate::render::PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let shape = rounding.physical(origin, scale);
     let program = shaders.texture.clone();
     elements.into_iter().map(move |element| {
@@ -689,9 +690,9 @@ impl ShadowElement {
         shadow: &Shadow,
         shaders: &Shaders,
         alpha: f32,
-        origin: Point<i32, Logical>,
-        scale: Scale<f64>,
+        canvas: Canvas,
     ) -> Self {
+        let Canvas { origin, scale } = canvas;
         let mut state = window
             .user_data()
             .get_or_insert(|| {
@@ -826,12 +827,8 @@ pub struct ShapeDamage {
 }
 
 impl ShapeDamage {
-    pub fn new(
-        window: &Window,
-        rounding: &Rounding,
-        origin: Point<i32, Logical>,
-        scale: Scale<f64>,
-    ) -> Self {
+    pub fn new(window: &Window, rounding: &Rounding, canvas: Canvas) -> Self {
+        let Canvas { origin, scale } = canvas;
         let mut state = window
             .user_data()
             .get_or_insert(|| {

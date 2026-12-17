@@ -22,6 +22,7 @@
 //! and every output is dimmed under it.
 
 use crate::i18n::{tr, tr_with};
+use crate::render::Canvas;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
@@ -989,8 +990,10 @@ pub fn elements(
         output_name == view.output,
         layout.save,
         colors,
-        output_geo.loc,
-        scale,
+        Canvas {
+            origin: output_geo.loc,
+            scale,
+        },
     );
     elements
 }

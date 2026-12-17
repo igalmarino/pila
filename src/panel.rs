@@ -37,6 +37,7 @@ use smithay::{
 };
 use tracing::warn;
 
+use crate::render::Canvas;
 use crate::{
     config::{Colors, Config},
     render::PilaRenderElement,
@@ -158,9 +159,9 @@ pub fn frame(
     rect: Rectangle<i32, Logical>,
     rounding: Shape,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> [PilaRenderElement; 2] {
+    let Canvas { origin, scale } = canvas;
     let background = solid_buffer(
         &mut buffers.background,
         rect.size,
@@ -216,20 +217,15 @@ pub fn unarmed_veil<K: Eq + std::hash::Hash>(
     key: K,
     rect: Rectangle<i32, Logical>,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> PilaRenderElement {
     let background = opaque(colors.bar_inactive);
-    keyed_solid(buffers, key, rect, background, VEIL_ALPHA, origin, scale)
+    keyed_solid(buffers, key, rect, background, VEIL_ALPHA, canvas)
 }
 
 /// `elements` of a modal panel (`modal_elements`) with its consent control
 /// at `rect` veiled in front until it's `armed`: where the panel is drawn
 /// (`here`, its output) once its text is in.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the panel's buffers and place, and where it's drawn"
-)]
 pub fn veil_until_armed(
     elements: &mut Vec<PilaRenderElement>,
     armed: bool,
@@ -237,18 +233,10 @@ pub fn veil_until_armed(
     here: bool,
     rect: Rectangle<i32, Logical>,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) {
     if !armed && here && elements.len() > 1 {
-        let veil = unarmed_veil(
-            &mut buffers.solids,
-            "consent-veil",
-            rect,
-            colors,
-            origin,
-            scale,
-        );
+        let veil = unarmed_veil(&mut buffers.solids, "consent-veil", rect, colors, canvas);
         elements.insert(0, veil);
     }
 }
@@ -430,19 +418,15 @@ pub fn modal_elements(
     output_geo: Rectangle<i32, Logical>,
     scale: Scale<f64>,
 ) -> Vec<PilaRenderElement> {
-    let origin = output_geo.loc;
-    let dim = dim(
-        &mut buffers.dims,
-        output_name,
-        output_geo,
-        1.0,
-        origin,
+    let canvas = Canvas {
+        origin: output_geo.loc,
         scale,
-    );
+    };
+    let dim = dim(&mut buffers.dims, output_name, output_geo, 1.0, canvas);
     let Some(text) = buffers.text.as_mut().filter(|_| output_name == on) else {
         return vec![dim];
     };
-    let solids = self::solids(renderer, &mut buffers.solids, solids, origin, scale);
+    let solids = self::solids(renderer, &mut buffers.solids, solids, canvas);
     let mut elements = body(
         renderer,
         text,
@@ -450,8 +434,7 @@ pub fn modal_elements(
         &mut buffers.frame,
         (rect, rounding),
         colors,
-        origin,
-        scale,
+        canvas,
     );
     elements.push(dim);
     elements
@@ -461,10 +444,6 @@ pub fn modal_elements(
 /// text, shown at the panel's size (smaller than drawn where it was shrunk
 /// to fit its output), what goes `between` (its buttons' solids), and its
 /// frame.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the panel's text, frame and contents, and where it's drawn"
-)]
 pub fn body(
     renderer: &mut GlesRenderer,
     text: &mut ContentImage,
@@ -472,13 +451,10 @@ pub fn body(
     frame_buffers: &mut FrameBuffers,
     (rect, rounding): (Rectangle<i32, Logical>, Shape),
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
-    let mut elements: Vec<PilaRenderElement> = text
-        .element(renderer, rect, origin, scale)
-        .into_iter()
-        .collect();
+    let mut elements: Vec<PilaRenderElement> =
+        text.element(renderer, rect, canvas).into_iter().collect();
     elements.extend(between);
     elements.extend(frame(
         renderer,
@@ -486,8 +462,7 @@ pub fn body(
         rect,
         rounding,
         colors,
-        origin,
-        scale,
+        canvas,
     ));
     elements
 }
@@ -508,9 +483,9 @@ pub fn label<K: Eq + std::hash::Hash>(
     color: [f32; 3],
     (width, height): (i32, i32),
     at: Point<i32, Logical>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Option<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let buffer_scale = crate::scale::buffer_scale(scale);
     let buffer = match cache.entry(key) {
         std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -539,9 +514,9 @@ pub fn solids(
     renderer: &mut GlesRenderer,
     buffers: &mut HashMap<&'static str, SolidColorBuffer>,
     solids: impl IntoIterator<Item = Solid>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     solids
         .into_iter()
         .map(|(name, rect, color, shape)| {
@@ -581,10 +556,9 @@ pub fn dim(
     name: &str,
     geo: Rectangle<i32, Logical>,
     alpha: f32,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> PilaRenderElement {
-    keyed_solid(dims, name.to_string(), geo, DIM, alpha, origin, scale)
+    keyed_solid(dims, name.to_string(), geo, DIM, alpha, canvas)
 }
 
 /// A square-cornered solid at `rect` (global) in `color` at `alpha`, drawn
@@ -595,9 +569,9 @@ pub fn keyed_solid<K: Eq + std::hash::Hash>(
     rect: Rectangle<i32, Logical>,
     color: [f32; 4],
     alpha: f32,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> PilaRenderElement {
+    let Canvas { origin, scale } = canvas;
     let buffer = buffers
         .entry(key)
         .or_insert_with(|| SolidColorBuffer::new(rect.size, color));
@@ -1135,9 +1109,9 @@ impl ContentImage {
         &mut self,
         renderer: &mut GlesRenderer,
         rect: Rectangle<i32, Logical>,
-        origin: Point<i32, Logical>,
-        scale: Scale<f64>,
+        canvas: Canvas,
     ) -> Option<PilaRenderElement> {
+        let Canvas { origin, scale } = canvas;
         let (width, height) = self.key.size;
         let text_scale = self.key.scale;
         let pixels = &mut self.pixels;

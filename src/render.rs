@@ -106,14 +106,18 @@ uniform float tint;
     )
 }
 
+/// Where elements are drawn: `origin`, the global logical point at the top
+/// left of what they're drawn into (an output, a texture), and `scale`, its
+/// physical pixels per logical one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Canvas {
+    pub origin: Point<i32, Logical>,
+    pub scale: Scale<f64>,
+}
+
 /// The blurred backdrop to draw behind a surface, if it has one (`blur.rs`):
 /// relative to a global point, at a scale and an opacity.
-pub type Backdrop<'a> = &'a mut dyn FnMut(
-    &WlSurface,
-    Point<i32, Logical>,
-    Scale<f64>,
-    f32,
-) -> Option<PilaRenderElement>;
+pub type Backdrop<'a> = &'a mut dyn FnMut(&WlSurface, Canvas, f32) -> Option<PilaRenderElement>;
 
 /// A surface of the scene whose backdrop is being prepared: what's behind it is
 /// what the backdrop shows.
@@ -461,20 +465,11 @@ pub struct SceneTitleBar {
 pub fn scene_elements(
     renderer: &mut GlesRenderer,
     scene: &Scene,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     backdrop: Backdrop<'_>,
     visible: Option<Rectangle<i32, Logical>>,
 ) -> Vec<PilaRenderElement> {
-    scene_elements_from(
-        renderer,
-        scene,
-        output_location,
-        scale,
-        backdrop,
-        Start::Upper(0),
-        visible,
-    )
+    scene_elements_from(renderer, scene, canvas, backdrop, Start::Upper(0), visible)
 }
 
 /// What's behind a surface of the scene, in `area` (global), relative to its
@@ -490,6 +485,10 @@ pub fn elements_behind(
 ) -> Vec<PilaRenderElement> {
     // A popup's own window or layer surface is behind it, with its popups
     // further back.
+    let canvas = Canvas {
+        origin: area.loc,
+        scale,
+    };
     let mut elements = Vec::new();
     let start = match surface {
         Behind::Layer(index) => Start::Upper(index + 1),
@@ -505,8 +504,7 @@ pub fn elements_behind(
                 shaders.as_ref(),
                 Surfaces::Tree,
                 popup + 1,
-                area.loc,
-                scale,
+                canvas,
                 &mut *backdrop,
             ));
             Start::Window(index + 1)
@@ -519,25 +517,18 @@ pub fn elements_behind(
                 entry.location,
                 Surfaces::Tree,
                 popup + 1,
-                area.loc,
-                scale,
+                canvas,
                 entry.opacity,
                 Some(&mut *backdrop),
             ));
-            elements.extend(backdrop(
-                entry.layer.wl_surface(),
-                area.loc,
-                scale,
-                entry.alpha(),
-            ));
+            elements.extend(backdrop(entry.layer.wl_surface(), canvas, entry.alpha()));
             Start::Upper(index + 1)
         }
     };
     elements.extend(scene_elements_from(
         renderer,
         scene,
-        area.loc,
-        scale,
+        canvas,
         backdrop,
         start,
         Some(area),
@@ -551,12 +542,15 @@ pub fn elements_behind(
 fn scene_elements_from(
     renderer: &mut GlesRenderer,
     scene: &Scene,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     backdrop: Backdrop<'_>,
     start: Start,
     visible: Option<Rectangle<i32, Logical>>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     if scene.locked {
         return scene
             .lock_surfaces
@@ -583,7 +577,7 @@ fn scene_elements_from(
                     scene
                         .layer_ghosts
                         .iter()
-                        .map(|ghost| ghost_element(ghost, output_location, scale)),
+                        .map(|ghost| ghost_element(ghost, canvas)),
                 );
             }
             for entry in scene.upper.iter().skip(first_upper) {
@@ -593,29 +587,17 @@ fn scene_elements_from(
                 elements.extend(layer_elements(
                     renderer,
                     std::slice::from_ref(entry),
-                    output_location,
-                    scale,
+                    canvas,
                     None,
                     Some(&mut *backdrop),
                     LayerPopups::With,
                 ));
                 // Right behind the surface (elements go front to back).
-                elements.extend(backdrop(
-                    entry.layer.wl_surface(),
-                    output_location,
-                    scale,
-                    entry.alpha(),
-                ));
+                elements.extend(backdrop(entry.layer.wl_surface(), canvas, entry.alpha()));
             }
             // The overview leaves them out: its windows are its own.
             if scene.overview.is_none() {
-                elements.extend(lower_layer_popups(
-                    renderer,
-                    &scene.lower,
-                    output_location,
-                    scale,
-                    visible,
-                ));
+                elements.extend(lower_layer_popups(renderer, &scene.lower, canvas, visible));
             }
             if let Some((buffer, rect)) = &scene.snap_preview {
                 // Shaped as the window dropped there would be.
@@ -654,8 +636,7 @@ fn scene_elements_from(
                     renderer,
                     &scene.windows,
                     &scene.ghosts,
-                    output_location,
-                    scale,
+                    canvas,
                     backdrop,
                     visible,
                 )),
@@ -676,8 +657,7 @@ fn scene_elements_from(
                 renderer,
                 &scene.windows[first..],
                 &ghosts,
-                output_location,
-                scale,
+                canvas,
                 backdrop,
                 visible,
             ));
@@ -689,15 +669,13 @@ fn scene_elements_from(
             view,
             &scene.colors,
             visible,
-            output_location,
-            scale,
+            canvas,
         ));
     }
     elements.extend(layer_elements(
         renderer,
         &scene.lower,
-        output_location,
-        scale,
+        canvas,
         visible,
         None,
         if scene.overview.is_some() {
@@ -724,10 +702,13 @@ enum LayerPopups {
 fn lower_layer_popups(
     renderer: &mut GlesRenderer,
     layers: &[SceneLayer],
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     visible: Option<Rectangle<i32, Logical>>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let mut elements = Vec::new();
     for entry in layers.iter().filter(|entry| {
         entry.effect.is_none() && entry.blocked_out.is_none() && layer_shows(entry, visible)
@@ -740,8 +721,7 @@ fn lower_layer_popups(
             location,
             Point::default(),
             0,
-            output_location,
-            scale,
+            canvas,
             entry.opacity,
             None,
         ));
@@ -767,8 +747,7 @@ fn layer_shows(entry: &SceneLayer, visible: Option<Rectangle<i32, Logical>>) -> 
 fn layer_elements(
     renderer: &mut GlesRenderer,
     layers: &[SceneLayer],
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     visible: Option<Rectangle<i32, Logical>>,
     mut backdrop: Option<Backdrop<'_>>,
     popups: LayerPopups,
@@ -787,12 +766,11 @@ fn layer_elements(
                 renderer,
                 entry.layer.user_data(),
                 &boxes,
-                output_location,
-                scale,
+                canvas,
             ));
             continue;
         }
-        let mut plain = |renderer: &mut GlesRenderer, origin: Point<i32, Logical>, scale| {
+        let mut plain = |renderer: &mut GlesRenderer, canvas: Canvas| {
             let backdrop = match &mut backdrop {
                 Some(backdrop) if !entry.popup_blur.is_empty() => Some(&mut **backdrop as _),
                 _ => None,
@@ -803,8 +781,7 @@ fn layer_elements(
                 entry.location,
                 Surfaces::Tree,
                 first_popup,
-                origin,
-                scale,
+                canvas,
                 entry.opacity,
                 backdrop,
             )
@@ -816,14 +793,13 @@ fn layer_elements(
                 entry.layer.user_data(),
                 rect,
                 effect,
-                output_location,
-                scale,
-                &mut |r: &mut GlesRenderer, origin, s| plain(r, origin, s),
+                canvas,
+                &mut |r: &mut GlesRenderer, canvas| plain(r, canvas),
             )
         });
         match animated {
             Some(element) => elements.push(element),
-            None => elements.extend(plain(renderer, output_location, scale)),
+            None => elements.extend(plain(renderer, canvas)),
         }
     }
     elements
@@ -842,11 +818,11 @@ fn single_layer_elements(
     location: Point<i32, Logical>,
     surfaces: Surfaces,
     first_popup: usize,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     alpha: f32,
     backdrop: Option<Backdrop<'_>>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let location: Point<i32, Physical> = (location - origin).to_physical_precise_round(scale);
     match surfaces {
         Surfaces::Tree if first_popup == 0 && backdrop.is_none() => {
@@ -862,8 +838,7 @@ fn single_layer_elements(
                 location,
                 Point::default(),
                 first_popup,
-                origin,
-                scale,
+                canvas,
                 alpha,
                 backdrop,
             );
@@ -901,8 +876,7 @@ fn window_elements(
     renderer: &mut GlesRenderer,
     windows: &[SceneWindow],
     ghosts: &[SceneGhost],
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     backdrop: Backdrop<'_>,
     visible: Option<Rectangle<i32, Logical>>,
 ) -> Vec<PilaRenderElement> {
@@ -915,7 +889,7 @@ fn window_elements(
         ghosts
             .iter()
             .filter(move |g| g.before == i || (i == windows.len() && g.before > i))
-            .map(|g| ghost_element(g, output_location, scale))
+            .map(|g| ghost_element(g, canvas))
     };
     let mut elements = Vec::new();
     for (i, entry) in windows.iter().enumerate() {
@@ -936,8 +910,7 @@ fn window_elements(
                 renderer,
                 entry.window.user_data(),
                 &boxes,
-                output_location,
-                scale,
+                canvas,
             ));
             continue;
         }
@@ -947,8 +920,7 @@ fn window_elements(
                 entry,
                 effect,
                 shaders.as_ref(),
-                output_location,
-                scale,
+                canvas,
                 &mut *backdrop,
             )),
             None => elements.extend(single_window_elements(
@@ -957,8 +929,7 @@ fn window_elements(
                 shaders.as_ref(),
                 Surfaces::Tree,
                 0,
-                output_location,
-                scale,
+                canvas,
                 &mut *backdrop,
             )),
         }
@@ -981,20 +952,22 @@ pub(crate) fn draw_thumbnail(
     output: Rectangle<i32, Logical>,
     scale: Scale<f64>,
 ) -> bool {
+    let canvas = Canvas {
+        origin: output.loc,
+        scale,
+    };
     let mut elements = window_elements(
         renderer,
         windows,
         &[],
-        output.loc,
-        scale,
-        &mut |_, _, _, _| None,
+        canvas,
+        &mut |_, _, _| None,
         Some(output),
     );
     elements.extend(layer_elements(
         renderer,
         layers,
-        output.loc,
-        scale,
+        canvas,
         Some(output),
         None,
         LayerPopups::With,
@@ -1026,20 +999,19 @@ pub enum Surfaces {
 /// black around it in fullscreen, then its shadow. The last three are part of
 /// it wherever it's drawn (a texture that animates, or a slide). From `first_popup` on: what's behind that popup
 /// (its flash is in front of them all).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a window's place, popups and backdrop, as drawn"
-)]
 fn single_window_elements(
     renderer: &mut GlesRenderer,
     entry: &SceneWindow,
     shaders: Option<&rounded::Shaders>,
     surfaces: Surfaces,
     first_popup: usize,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     backdrop: Backdrop<'_>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let mut elements = Vec::new();
     let rounding = entry.rounding.as_ref().filter(|_| shaders.is_some());
     if let Some(rounding) = rounding {
@@ -1048,8 +1020,7 @@ fn single_window_elements(
         elements.push(PilaRenderElement::ShapeDamage(ShapeDamage::new(
             &entry.window,
             rounding,
-            output_location,
-            scale,
+            canvas,
         )));
     }
     // In front of this window only (elements go front to back).
@@ -1076,13 +1047,9 @@ fn single_window_elements(
                 .map(|surface| main_surface_element(renderer, &surface, location, surface_alpha))
                 .unwrap_or_default();
             match rounded {
-                Some((rounding, shaders)) => elements.extend(rounded::clip_surfaces(
-                    main,
-                    shaders,
-                    rounding,
-                    output_location,
-                    scale,
-                )),
+                Some((rounding, shaders)) => {
+                    elements.extend(rounded::clip_surfaces(main, shaders, rounding, canvas))
+                }
                 None => elements.extend(main.into_iter().map(PilaRenderElement::Surface)),
             }
         }
@@ -1098,8 +1065,7 @@ fn single_window_elements(
                 location,
                 first_popup,
                 rounded,
-                output_location,
-                scale,
+                canvas,
                 surface_alpha,
                 popup_backdrop,
             ))
@@ -1132,7 +1098,7 @@ fn single_window_elements(
     if !entry.blur.is_empty() {
         if let Some(surface) = entry.window.wl_surface() {
             // Whole whatever its opacity: that's of what it draws.
-            elements.extend(backdrop(&surface, output_location, scale, 1.0));
+            elements.extend(backdrop(&surface, canvas, 1.0));
         }
     }
     // Behind all of it.
@@ -1152,8 +1118,7 @@ fn single_window_elements(
             shadow,
             shaders,
             entry.alpha,
-            output_location,
-            scale,
+            canvas,
         )));
     }
     elements
@@ -1410,9 +1375,12 @@ pub(crate) fn texture_element(
     texture_size: Size<i32, Physical>,
     dst: Rectangle<f64, Logical>,
     alpha: f32,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> PilaRenderElement {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let location = (dst.loc - output_location.to_f64()).to_physical(scale);
     let size: Size<i32, Logical> = dst.size.to_i32_round();
     // All of the texture (its pixels are its logical units, at buffer
@@ -1453,8 +1421,7 @@ fn effect_boxes(
 }
 
 /// Makes something's elements relative to an origin, at a scale.
-type DrawAt<'a> =
-    &'a mut dyn FnMut(&mut GlesRenderer, Point<i32, Logical>, Scale<f64>) -> Vec<PilaRenderElement>;
+type DrawAt<'a> = &'a mut dyn FnMut(&mut GlesRenderer, Canvas) -> Vec<PilaRenderElement>;
 
 /// Something animating (a window or layer surface whose `user_data` keeps
 /// its textures): `draw` makes its elements relative to an origin, which go
@@ -1465,10 +1432,10 @@ fn animated_element(
     user_data: &smithay::utils::user_data::UserDataMap,
     rect: Rectangle<i32, Logical>,
     effect: &WindowEffect,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     draw: DrawAt<'_>,
 ) -> Option<PilaRenderElement> {
+    let Canvas { scale, .. } = canvas;
     let size = texture_size(rect, scale);
     let textures = user_data.get_or_insert(AnimTextures::default);
     let buffer = {
@@ -1482,7 +1449,13 @@ fn animated_element(
             }
         };
         let target = &mut textures[index];
-        let elements = draw(renderer, rect.loc, scale);
+        let elements = draw(
+            renderer,
+            Canvas {
+                origin: rect.loc,
+                scale,
+            },
+        );
         if elements.is_empty() || !target.draw(renderer, &elements) {
             return None;
         }
@@ -1495,8 +1468,7 @@ fn animated_element(
         texture_size,
         dst,
         effect.transform.alpha,
-        output_location,
-        scale,
+        canvas,
     ))
 }
 
@@ -1507,25 +1479,15 @@ fn animated_window_element(
     entry: &SceneWindow,
     effect: &WindowEffect,
     shaders: Option<&rounded::Shaders>,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     backdrop: Backdrop<'_>,
 ) -> Vec<PilaRenderElement> {
     // Hidden for now (a snapshot stands in while its client resizes).
     if effect.transform.alpha <= 0.0 {
         return Vec::new();
     }
-    let mut draw = |r: &mut GlesRenderer, origin, s| {
-        single_window_elements(
-            r,
-            entry,
-            shaders,
-            Surfaces::Tree,
-            0,
-            origin,
-            s,
-            &mut *backdrop,
-        )
+    let mut draw = |r: &mut GlesRenderer, canvas| {
+        single_window_elements(r, entry, shaders, Surfaces::Tree, 0, canvas, &mut *backdrop)
     };
     let user_data = entry.window.user_data();
     match animated_element(
@@ -1533,12 +1495,11 @@ fn animated_window_element(
         user_data,
         entry.content_rect(),
         effect,
-        output_location,
-        scale,
+        canvas,
         &mut draw,
     ) {
         Some(element) => vec![element],
-        None => draw(renderer, output_location, scale),
+        None => draw(renderer, canvas),
     }
 }
 
@@ -1555,6 +1516,10 @@ fn slide_elements(
     scale: Scale<f64>,
     backdrop: Backdrop<'_>,
 ) -> Vec<PilaRenderElement> {
+    let canvas = Canvas {
+        origin: rect.loc,
+        scale,
+    };
     let is_carried = |entry: &SceneWindow| slide.carried.contains(&entry.window);
     let (carried, moving): (Vec<SceneWindow>, Vec<SceneWindow>) =
         windows.iter().cloned().partition(is_carried);
@@ -1572,15 +1537,7 @@ fn slide_elements(
             ..ghost.clone()
         })
         .collect();
-    let mut elements = window_elements(
-        renderer,
-        &carried,
-        &[],
-        rect.loc,
-        scale,
-        &mut *backdrop,
-        None,
-    );
+    let mut elements = window_elements(renderer, &carried, &[], canvas, &mut *backdrop, None);
 
     let new = {
         let mut textures = slide.textures.borrow_mut();
@@ -1595,15 +1552,7 @@ fn slide_elements(
         };
         index.and_then(|index| {
             let target = &mut textures[index].1;
-            let windows = window_elements(
-                renderer,
-                &moving,
-                &ghosts,
-                rect.loc,
-                scale,
-                &mut *backdrop,
-                None,
-            );
+            let windows = window_elements(renderer, &moving, &ghosts, canvas, &mut *backdrop, None);
             // An empty workspace draws nothing: the texture is just cleared.
             target
                 .draw(renderer, &windows)
@@ -1617,7 +1566,7 @@ fn slide_elements(
         Some(buffer) => elements.extend(slid_texture(&buffer, rect, new_offset, scale)),
         // No texture: the new windows as usual, unmoved.
         None => elements.extend(window_elements(
-            renderer, &moving, &ghosts, rect.loc, scale, backdrop, None,
+            renderer, &moving, &ghosts, canvas, backdrop, None,
         )),
     }
     if let Some(old) = slide.old_buffer(rect) {
@@ -1685,7 +1634,17 @@ pub fn snapshot_windows(
 ) -> bool {
     let elements = match slide.filter(|slide| slide.output_rect(rect.loc).is_some()) {
         Some(slide) => slide_elements(renderer, windows, ghosts, slide, rect, scale, backdrop),
-        None => window_elements(renderer, windows, ghosts, rect.loc, scale, backdrop, None),
+        None => window_elements(
+            renderer,
+            windows,
+            ghosts,
+            Canvas {
+                origin: rect.loc,
+                scale,
+            },
+            backdrop,
+            None,
+        ),
     };
     target.draw(renderer, &elements)
 }
@@ -1732,8 +1691,10 @@ pub fn snapshot_layer(
         rect.loc,
         surfaces,
         0,
-        content.loc,
-        scale,
+        Canvas {
+            origin: content.loc,
+            scale,
+        },
         alpha,
         None,
     );
@@ -1763,8 +1724,10 @@ pub fn snapshot_window(
         shaders.as_ref(),
         surfaces,
         0,
-        rect.loc,
-        scale,
+        Canvas {
+            origin: rect.loc,
+            scale,
+        },
         backdrop,
     );
     snapshot(
@@ -1776,11 +1739,7 @@ pub fn snapshot_window(
     )
 }
 
-fn ghost_element(
-    ghost: &SceneGhost,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
-) -> PilaRenderElement {
+fn ghost_element(ghost: &SceneGhost, canvas: Canvas) -> PilaRenderElement {
     let snapshot = &ghost.snapshot;
     let dst = match &ghost.frame {
         Some(frame) => frame.apply(snapshot.rect.to_f64()),
@@ -1793,8 +1752,7 @@ fn ghost_element(
         snapshot.size,
         dst,
         ghost.transform.alpha,
-        output_location,
-        scale,
+        canvas,
     )
 }
 
@@ -1811,11 +1769,11 @@ fn window_tree_elements(
     location: Point<i32, Physical>,
     first_popup: usize,
     rounded: Option<(&Rounding, &rounded::Shaders)>,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     alpha: f32,
     backdrop: Option<Backdrop<'_>>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { scale, .. } = canvas;
     let Some(surface) = window.wl_surface() else {
         return Vec::new();
     };
@@ -1826,8 +1784,7 @@ fn window_tree_elements(
             location,
             window.geometry().loc,
             first_popup,
-            output_location,
-            scale,
+            canvas,
             alpha,
             backdrop,
         ),
@@ -1842,13 +1799,9 @@ fn window_tree_elements(
         Kind::Unspecified,
     );
     match rounded {
-        Some((rounding, shaders)) => elements.extend(rounded::clip_surfaces(
-            surfaces,
-            shaders,
-            rounding,
-            output_location,
-            scale,
-        )),
+        Some((rounding, shaders)) => {
+            elements.extend(rounded::clip_surfaces(surfaces, shaders, rounding, canvas))
+        }
         None => elements.extend(surfaces.into_iter().map(PilaRenderElement::Surface)),
     }
     elements
@@ -1886,11 +1839,11 @@ fn popup_elements(
     location: Point<i32, Physical>,
     base: Point<i32, Logical>,
     first: usize,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
     alpha: f32,
     mut backdrop: Option<Backdrop<'_>>,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { scale, .. } = canvas;
     let mut elements = Vec::new();
     for (popup, offset) in PopupManager::popups_for_surface(root).skip(first) {
         let offset: Point<i32, Physical> =
@@ -1905,7 +1858,7 @@ fn popup_elements(
         ));
         if let Some(backdrop) = backdrop.as_mut() {
             // Whole whatever its opacity, as a window's.
-            elements.extend(backdrop(popup.wl_surface(), output_location, scale, 1.0));
+            elements.extend(backdrop(popup.wl_surface(), canvas, 1.0));
         }
     }
     elements
@@ -1940,9 +1893,12 @@ pub fn cursor_elements(
     cursor: Option<&(WlSurface, Point<i32, Logical>)>,
     pointer: Point<f64, Logical>,
     magnification: Option<f64>,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let Some((surface, location)) = cursor else {
         return Vec::new();
     };
@@ -1975,9 +1931,12 @@ pub fn named_cursor_elements(
     renderer: &mut GlesRenderer,
     cursor: &NamedCursor,
     pointer: Point<f64, Logical>,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let location =
         (pointer - cursor.hotspot.to_f64() - output_location.to_f64()).to_physical(scale);
     MemoryRenderBufferRenderElement::from_buffer(
@@ -2001,9 +1960,12 @@ pub fn magnified_cursor_elements(
     size: u32,
     factor: f64,
     pointer: Point<f64, Logical>,
-    output_location: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas {
+        origin: output_location,
+        scale,
+    } = canvas;
     let k = cursor.scale(size, factor);
     let shown = cursor.size.to_f64().upscale(k).to_i32_round();
     let location = (pointer - cursor.hotspot.to_f64().upscale(k) - output_location.to_f64())
@@ -2060,9 +2022,9 @@ pub fn screen_elements(
     renderer: &mut GlesRenderer,
     scene: &Scene,
     output_name: &str,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, .. } = canvas;
     let mut elements = Vec::new();
     if let Some(ripple) = scene
         .ripple
@@ -2086,8 +2048,7 @@ pub fn screen_elements(
             *light,
             accent,
             1.0,
-            origin,
-            scale,
+            canvas,
         ));
     }
     if scene.locked || scene.shared_regions.is_empty() {
@@ -2098,8 +2059,7 @@ pub fn screen_elements(
         &scene.shared_regions,
         &scene.colors,
         output_name,
-        origin,
-        scale,
+        canvas,
     ));
     elements
 }
@@ -2124,26 +2084,22 @@ pub fn frame_elements(
     scale: Scale<f64>,
     with_pointer: bool,
 ) -> Vec<PilaRenderElement> {
-    let origin = output_geo.loc;
+    let canvas = Canvas {
+        origin: output_geo.loc,
+        scale,
+    };
     let mut elements = Vec::new();
     if with_pointer {
-        elements = pointer_elements(renderer, input, theme, origin, scale);
+        elements = pointer_elements(renderer, input, theme, canvas);
     }
-    elements.extend(screen_elements(
-        renderer,
-        &input.scene,
-        output_name,
-        origin,
-        scale,
-    ));
+    elements.extend(screen_elements(renderer, &input.scene, output_name, canvas));
     elements.extend(output_elements(
         renderer,
         blur,
         &input.scene,
         output_name,
         output_geo,
-        origin,
-        scale,
+        canvas,
     ));
     elements
 }
@@ -2155,16 +2111,15 @@ pub fn pointer_elements(
     renderer: &mut GlesRenderer,
     input: &FrameInput,
     theme: &mut CursorTheme,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { scale, .. } = canvas;
     let mut elements = cursor_elements(
         renderer,
         input.cursor_surface.as_ref(),
         input.pointer,
         input.magnification,
-        origin,
-        scale,
+        canvas,
     );
     let Some(icon) = input.named_cursor else {
         return elements;
@@ -2176,8 +2131,7 @@ pub fn pointer_elements(
                 renderer,
                 &image,
                 input.pointer,
-                origin,
-                scale,
+                canvas,
             ));
         }
         Some(factor) => {
@@ -2188,8 +2142,7 @@ pub fn pointer_elements(
                 theme.size(),
                 factor,
                 input.pointer,
-                origin,
-                scale,
+                canvas,
             ));
         }
     }
@@ -2206,9 +2159,9 @@ pub fn output_elements(
     scene: &Scene,
     output_name: &str,
     output_geo: Rectangle<i32, Logical>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     // A capture with something blocked out has backdrops of its own: what's
     // behind them differs from the screen's (`block_out.rs`).
     let blur_name = match scene.blocked_out {
@@ -2231,15 +2184,11 @@ pub fn output_elements(
         let colors = &scene.colors;
         let geo = Rectangle::new(origin, output_geo.size);
         if let Some(menu) = scene.window_menu.as_ref() {
-            elements.extend(crate::window_menu::elements(
-                renderer, menu, colors, origin, scale,
-            ));
+            elements.extend(crate::window_menu::elements(renderer, menu, colors, canvas));
         }
         match &scene.modal {
             Some(SceneModal::ColorPick(view)) if view.output == output_name => {
-                elements.extend(crate::color_pick::elements(
-                    renderer, view, colors, origin, scale,
-                ));
+                elements.extend(crate::color_pick::elements(renderer, view, colors, canvas));
             }
             Some(SceneModal::ColorPick(_)) | None => {}
             Some(SceneModal::QuitDialog(view)) => elements.extend(crate::quit_dialog::elements(
@@ -2281,24 +2230,21 @@ pub fn output_elements(
             .filter(|view| view.output == output_name)
         {
             elements.extend(crate::switcher_view::elements(
-                renderer, view, colors, origin, scale,
+                renderer, view, colors, canvas,
             ));
         }
         if let Some(view) = scene.overview.as_ref() {
             elements.extend(crate::overview::overview_front_elements(
-                renderer, view, colors, output_geo, origin, scale,
+                renderer, view, colors, output_geo, canvas,
             ));
         }
     }
-    elements.extend(dnd_icon_elements(renderer, scene, origin, scale));
+    elements.extend(dnd_icon_elements(renderer, scene, canvas));
     elements.extend(scene_elements(
         renderer,
         scene,
-        origin,
-        scale,
-        &mut |surface, origin, scale, alpha| {
-            blur.element(surface, &blur_name, origin, scale, alpha)
-        },
+        canvas,
+        &mut |surface, canvas, alpha| blur.element(surface, &blur_name, canvas, alpha),
         Some(output_geo),
     ));
     elements
@@ -2308,9 +2254,9 @@ pub fn output_elements(
 fn dnd_icon_elements(
     renderer: &mut GlesRenderer,
     scene: &Scene,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let Some((surface, location)) = scene.dnd_icon.as_ref().filter(|_| !scene.locked) else {
         return Vec::new();
     };

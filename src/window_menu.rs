@@ -19,6 +19,7 @@
 //! damage unless the hover moves.
 
 use crate::i18n::tr;
+use crate::render::Canvas;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
@@ -39,7 +40,7 @@ use smithay::{
         RelativeMotionEvent,
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Point, Rectangle, Scale, Serial, Size, SERIAL_COUNTER},
+    utils::{Logical, Point, Rectangle, Serial, Size, SERIAL_COUNTER},
 };
 use tracing::debug;
 
@@ -679,9 +680,9 @@ pub fn elements(
     renderer: &mut GlesRenderer,
     menu: &SceneMenu,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let mut buffers = menu.buffers.borrow_mut();
     let buffers = &mut *buffers;
     let buffer_scale = crate::scale::buffer_scale(scale);
@@ -702,8 +703,7 @@ pub fn elements(
             color,
             (menu.rect.size.w - TEXT_INSET * 2 - MARK_SIZE, ITEM_HEIGHT),
             Point::from((left, row.loc.y)),
-            origin,
-            scale,
+            canvas,
         ));
         if *checked {
             let size = Size::from((MARK_SIZE, MARK_SIZE));
@@ -742,8 +742,7 @@ pub fn elements(
         menu.rect,
         menu.rounding,
         colors,
-        origin,
-        scale,
+        canvas,
     ));
     elements
 }

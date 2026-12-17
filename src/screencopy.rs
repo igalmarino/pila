@@ -13,6 +13,7 @@
 //! waiting for damage alike. A region is in the output's logical
 //! coordinates, copied at the output's scale.
 
+use crate::render::Canvas;
 use crate::sync::Locked;
 use std::{collections::HashMap, sync::Mutex, time::Instant};
 
@@ -338,9 +339,10 @@ impl Pila {
             return true;
         };
         let renderer = &mut *renderer;
+        let canvas = Canvas { origin, scale };
         let mut elements: Vec<PilaRenderElement> = Vec::new();
         if with_pointer {
-            elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
+            elements = render::pointer_elements(renderer, input, cursor_theme, canvas);
         }
         elements.extend(render::output_elements(
             renderer,
@@ -348,8 +350,7 @@ impl Pila {
             &input.scene,
             &output.name(),
             geo,
-            origin,
-            scale,
+            canvas,
         ));
 
         let mut damage = Vec::new();

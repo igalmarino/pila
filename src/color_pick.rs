@@ -12,12 +12,13 @@
 //! Pila's other panels (`panel.rs`), its text on a thread.
 
 use crate::i18n::tr;
+use crate::render::Canvas;
 use std::{cell::RefCell, rc::Rc};
 
 use smithay::{
     backend::{allocator::Fourcc, renderer::gles::GlesRenderer},
     input::{keyboard::Keysym, pointer::CursorIcon, pointer::CursorImageStatus},
-    utils::{Logical, Point, Rectangle, Scale, Size},
+    utils::{Logical, Point, Rectangle, Size},
 };
 use tracing::{info, warn};
 
@@ -179,8 +180,7 @@ impl Pila {
             &input.scene,
             &output.name(),
             geo,
-            origin,
-            scale,
+            Canvas { origin, scale },
         );
         let color = Rc::new(RefCell::new([0u8; 4]));
         let read = color.clone();
@@ -301,8 +301,7 @@ pub fn elements(
     renderer: &mut GlesRenderer,
     view: &ScenePick,
     colors: &Colors,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
     let mut buffers = view.buffers.borrow_mut();
     let buffers = &mut *buffers;
@@ -316,7 +315,6 @@ pub fn elements(
         &mut buffers.frame,
         (view.rect, view.rounding),
         colors,
-        origin,
-        scale,
+        canvas,
     )
 }

@@ -14,6 +14,7 @@
 //! pointer), never in a capture.
 
 use crate::i18n::{tr, tr_with};
+use crate::render::Canvas;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
@@ -501,7 +502,10 @@ pub fn elements(
     output_geo: Rectangle<i32, Logical>,
     scale: Scale<f64>,
 ) -> Vec<PilaRenderElement> {
-    let origin = output_geo.loc;
+    let canvas = Canvas {
+        origin: output_geo.loc,
+        scale,
+    };
     let mut buffers = view.buffers.borrow_mut();
     let buffers = &mut *buffers;
     let mut elements = Vec::new();
@@ -514,8 +518,7 @@ pub fn elements(
                 &mut buffers.frame,
                 (view.guide, view.rounding),
                 colors,
-                origin,
-                scale,
+                canvas,
             ));
         }
     }
@@ -536,8 +539,7 @@ pub fn elements(
                     .iter()
                     .zip(sides)
                     .map(|(name, side)| (*name, side, accent, None)),
-                origin,
-                scale,
+                canvas,
             ));
             for (side, piece) in names.iter().zip(around(output_geo, rect)) {
                 if !piece.is_empty() {
@@ -546,8 +548,7 @@ pub fn elements(
                         &format!("{output_name} {side}"),
                         piece,
                         1.0,
-                        origin,
-                        scale,
+                        canvas,
                     ));
                 }
             }
@@ -557,8 +558,7 @@ pub fn elements(
             output_name,
             output_geo,
             1.0,
-            origin,
-            scale,
+            canvas,
         )),
     }
     elements
@@ -572,8 +572,7 @@ pub fn outline_elements(
     shared: &[(String, Rectangle<i32, Logical>)],
     colors: &Colors,
     output_name: &str,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
     let mut buffers = buffers.borrow_mut();
     let accent = panel::accent(colors);
@@ -590,8 +589,7 @@ pub fn outline_elements(
                 piece,
                 accent,
                 1.0,
-                origin,
-                scale,
+                canvas,
             ));
         }
     }

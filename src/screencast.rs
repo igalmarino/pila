@@ -16,6 +16,7 @@
 //! surfaces alone, at its size, kept while it's covered, minimized or on
 //! another workspace.
 
+use crate::render::Canvas;
 use std::{
     cell::{Cell, RefCell},
     os::fd::OwnedFd,
@@ -951,7 +952,8 @@ impl Pila {
         let renderer = &mut *renderer;
         let mut elements: Vec<PilaRenderElement> = Vec::new();
         if cast.cursor == CursorMode::Embedded && pointer_over {
-            elements = render::pointer_elements(renderer, input, cursor_theme, origin, scale);
+            elements =
+                render::pointer_elements(renderer, input, cursor_theme, Canvas { origin, scale });
         }
         match &view {
             View::Window(window) => {
@@ -963,8 +965,10 @@ impl Pila {
                 &input.scene,
                 name,
                 *geo,
-                area.loc,
-                scale,
+                Canvas {
+                    origin: area.loc,
+                    scale,
+                },
             )),
         }
 

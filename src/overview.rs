@@ -40,6 +40,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Scale, Size},
 };
 
+use crate::render::Canvas;
 use crate::{
     animation::{lerp_rect, Animation, FrameMap, Transform, WindowEffect},
     config::{Action, AnimationKind, ClosePosition, Colors, OverviewAction},
@@ -1652,16 +1653,16 @@ pub fn overview_elements(
     view: &SceneOverview,
     colors: &Colors,
     visible: Option<Rectangle<i32, Logical>>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let mut buffers = view.buffers.borrow_mut();
     let buffers = &mut *buffers;
     let shows = |rect: Rectangle<i32, Logical>| visible.is_none_or(|area| area.overlaps(rect));
     let mut elements = Vec::new();
     let buffer_scale = crate::scale::buffer_scale(scale);
     elements.extend(caption_elements(
-        renderer, buffers, view, colors, &shows, origin, scale,
+        renderer, buffers, view, colors, &shows, canvas,
     ));
     // What's typed, in a field of the panels' look: at every output's
     // scale (each output draws it at its own, and keeps the others').
@@ -1678,8 +1679,7 @@ pub fn overview_elements(
             colors.icon,
             (rect.size.w - 2 * FIELD_PADDING, rect.size.h),
             rect.loc + text,
-            origin,
-            scale,
+            canvas,
         ));
         elements.extend(crate::panel::frame(
             renderer,
@@ -1687,8 +1687,7 @@ pub fn overview_elements(
             *rect,
             None,
             colors,
-            origin,
-            scale,
+            canvas,
         ));
     }
     if let Some(rect) = view.selected.map(outline_rect).filter(|r| shows(*r)) {
@@ -1715,7 +1714,7 @@ pub fn overview_elements(
         let dst = Rectangle::new((rect.loc.x, rect.loc.y - rise).into(), rect.size);
         if let Some(element) = thumbnail(renderer, &mut thumbnails, buffers, thumb, colors, scale)
             .map(|(buffer, size)| {
-                crate::render::texture_element(&buffer, size, dst, view.shown, origin, scale)
+                crate::render::texture_element(&buffer, size, dst, view.shown, canvas)
             })
         {
             elements.push(element);
@@ -1735,8 +1734,7 @@ pub fn overview_elements(
             border,
             color,
             view.shown,
-            origin,
-            scale,
+            canvas,
         ));
     }
     drop(thumbnails);
@@ -1746,8 +1744,7 @@ pub fn overview_elements(
             name,
             *geo,
             view.shown,
-            origin,
-            scale,
+            canvas,
         ));
     }
     elements
@@ -1761,9 +1758,9 @@ fn caption_elements(
     view: &SceneOverview,
     colors: &Colors,
     shows: &dyn Fn(Rectangle<i32, Logical>) -> bool,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let buffer_scale = crate::scale::buffer_scale(scale);
     let key = |caption: &SceneCaption| -> CaptionKey {
         let width = (caption.rect.size.w - 2 * CAPTION_PADDING).max(1);
@@ -1840,8 +1837,7 @@ fn caption_elements(
             pill,
             background,
             view.shown,
-            origin,
-            scale,
+            canvas,
         ));
     }
     elements
@@ -1855,9 +1851,9 @@ pub fn overview_front_elements(
     view: &SceneOverview,
     colors: &Colors,
     visible: Rectangle<i32, Logical>,
-    origin: Point<i32, Logical>,
-    scale: Scale<f64>,
+    canvas: Canvas,
 ) -> Vec<PilaRenderElement> {
+    let Canvas { origin, scale } = canvas;
     let Some((rect, hot)) = view.close.filter(|(rect, _)| visible.overlaps(*rect)) else {
         return Vec::new();
     };

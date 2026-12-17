@@ -23,6 +23,7 @@
 //! (`share_picker.rs`) and grants (`screen_grants.rs`) and are unaffected.
 
 use crate::i18n::{tr, tr_with};
+use crate::render::Canvas;
 use std::{
     cell::RefCell,
     collections::{BTreeSet, HashMap, HashSet, VecDeque},
@@ -1122,8 +1123,10 @@ pub fn elements(
         output_name == view.output,
         layout.allow,
         colors,
-        output_geo.loc,
-        scale,
+        Canvas {
+            origin: output_geo.loc,
+            scale,
+        },
     );
     elements
 }
