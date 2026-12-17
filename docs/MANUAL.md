@@ -761,8 +761,10 @@ Overview, workspaces, and monitors:
 - `move-to-workspace <n|next|prev|back> [follow]`: move the focused window there, staying on this
   workspace (`move-to-workspace-next` and `move-to-workspace-prev` work too); with `follow`, go
   there along with it, as in `"Mod+Ctrl+2" = "move-to-workspace 2 follow"`.
-- `focus-output <next|prev>`: move the pointer and focus to the next or previous monitor.
-- `move-to-output <next|prev>`: move the focused window to the next or previous monitor.
+- `focus-output <next|prev>`: move the pointer and focus to the next or previous monitor
+  (wrapping around).
+- `move-to-output <next|prev>`: move the focused window to the next or previous monitor
+  (wrapping around).
 
 ## The settings app
 
