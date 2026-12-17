@@ -45,6 +45,8 @@ grabbing popup with a nested one, for focus and popup-grab paths on layer surfac
   to see an include's `autostart` run, leave the key out of the main file.
 - Commands run in Pila's working directory: a stray argument in a test command (`touch x ]`)
   leaves files in the checkout.
+- To watch an animation frame by frame: `[animations] speed = 4` and `grim` in a loop from a
+  script run with `-c`.
 
 ## scripts/check under the headless Pila
 

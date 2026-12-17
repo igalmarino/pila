@@ -108,26 +108,21 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 - Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila
   (`scripts/CLAUDE.md`); show the videos to the user before they're committed or published.
 - Debugging: `WAYLAND_DEBUG=1` on a client for protocol traces, `RUST_LOG=debug` for the
-  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes.
-  To watch an animation frame by frame: `[animations] speed = 4`
-  and `grim` in a loop from a script run with `cargo run -- -c`.
+  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes; an
+  animation frame by frame: the `verify` skill.
 - The login session (the user, on the host) is installed by `scripts/install`
   (`scripts/CLAUDE.md`). Its log is in the journal (`journalctl -t pila -b`) and in
   `~/.local/state/pila/pila.log`, mounted here read-only as `/run/host-pila/pila.log`
   (previous run: `pila.log.old`).
   Taking a change into the session means logging out and back in, which ends this
   Claude session; the user does it.
-- Packages (Arch, Debian/Fedora, Nix, and each one's `pila-desktop` metapackage of the
-  default tools, whose lists change together): a file added to `scripts/install-paths`'
-  `install_files`, a newly linked library or a changed default tool also goes in them, so
-  read the `release` skill first.
+- Packages (Arch, Debian/Fedora, Nix, each with a `pila-desktop` metapackage of the default
+  tools): a file installed, a library linked or a default tool changed: the `release` skill.
 - TTY runs (the user, on the host): `scripts/tty [config]` runs the release build
   (`--debug` for the debug one) by hand on a spare VT, under `dbus-run-session`, while the
   login session keeps running; read `pila-tty.log` and the previous run's
   `pila-tty.log.old` in the repo root afterwards. The user's own config lives outside the
   repo (`~/.config/pila`); keep `config.example.toml` valid (a test parses it).
-  `scripts/layer-namespaces [config]` runs the same way and lists the namespaces of the layer
-  surfaces the user's tools open, for writing `[[layer-rule]]` sections.
 - Git: small commits straight to `main`, after the user has checked anything visual or
   hardware-related; push to GitHub (`origin`, public, GPL-3.0-or-later) only when asked.
 
@@ -238,13 +233,19 @@ gives none, keyboard-shortcuts-inhibit and ext-idle-notify, are made again hidde
 the list; xwayland-keyboard-grab is shown to Xwayland alone, by Smithay). A new
 global that exposes or controls other clients, input or outputs must get it too.
 
-## Simplicity
+## Principles
 
-Every change keeps to KISS, DRY and YAGNI: the simplest code that does the job, no layer or
-option for one caller; each piece of logic or knowledge written once and reused (code
-`settings/` shares with Pila is Pila's, taken with `#[path]`; what tests share goes in
-`tests/common`); nothing for a need that isn't here yet, and code nothing calls goes (tests
-and fuzz targets count as callers). A repetition kept says why.
+Every change keeps to:
+- KISS, DRY and YAGNI: the simplest code that does the job, no layer or option for one
+  caller; each piece of logic or knowledge written once and reused (code `settings/` shares
+  with Pila is Pila's, taken with `#[path]`; what tests share goes in `tests/common`);
+  nothing for a need that isn't here yet, and code nothing calls goes (tests and fuzz
+  targets count as callers). A repetition kept says why.
+- One concern per module, the one its doc names (SRP).
+- Illegal states unrepresentable: an enum, not flags that exclude each other.
+- Least astonishment: names, defaults and behavior are what one expects; alike things alike.
+- Error handling: an error that means something went wrong is logged or answered with its
+  cause, never dropped (panics: "Architecture").
 
 ## Architecture
 
