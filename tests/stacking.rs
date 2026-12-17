@@ -87,6 +87,34 @@ fn windows_kept_on_top_go_back_above_a_fullscreen_one_left_with_no_output() {
     pila.wait("pin on top", |s| top(s) == "pin");
 }
 
+/// A fullscreen window sent to a smaller output goes above only the windows
+/// kept on top of that one, once it has its new size: those of the output
+/// it left go back above it (found by `random_sequences`).
+#[test]
+fn windows_kept_on_top_go_back_above_a_fullscreen_one_sent_to_a_smaller_output() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1024x768,B:1920x1080".into()),
+        ..Options::default()
+    });
+    pila.combo("Super+o");
+    let client = pila.client();
+    client.window("pin").size(300, 200).create();
+    pila.wait_focus("pin");
+    assert_eq!(window_in(&pila.state(), "pin").unwrap()["output"], "B");
+    pila.combo("Super+t");
+    pila.wait("marked", |s| {
+        window_in(s, "pin").unwrap()["always_on_top"] == true
+    });
+    client.window("full").fullscreen().create();
+    pila.wait_focus("full");
+    pila.wait("full on top", |s| top(s) == "full");
+    pila.combo("Super+Shift+o");
+    pila.wait("full on A", |s| {
+        window_in(s, "full").unwrap()["output"] == "A"
+    });
+    pila.wait("pin on top", |s| top(s) == "pin");
+}
+
 #[test]
 fn a_window_on_top_stays_above_one_that_opens_and_takes_the_focus() {
     let mut pila = TestPila::start();

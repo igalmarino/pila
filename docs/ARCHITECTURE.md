@@ -2510,7 +2510,8 @@ Key flows and invariants:
   rule when it opens or a binding, shared by its transient family (`mark_new_window`,
   and again in `transient_parent_changed`). `keep_on_top` puts the marked ones back above the others in their order
   (`kept_on_top`: but those on the output of the active window, if it's fullscreen and not marked,
-  go below it and its family; `raise_family` activates before it keeps them on top, and leaving
+  go below it and its family; that output is the one it fills (`fullscreen_output`), not the one
+  its old size still overlaps most while it takes another's; `raise_family` activates before it keeps them on top, and leaving
   fullscreen (`set_fill_state_on`) or the focus going to no window run it again), and X11
   menus (`stacking::is_x11_menu`: override-redirect windows, menus and tooltips, and managed
   popups) above those, doing nothing if they already are
