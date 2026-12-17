@@ -1494,7 +1494,7 @@ fn rules_from_an_include() {
         "include = [\"rules.toml\"]\n",
         &[(
             "rules.toml",
-            "[[window-rule]]\ntitle = \"Picture-in-Picture\"\nalways-on-top = true\n\n\
+            "[[window-rule]]\ntitle = \"Picture-in-Picture\"\nopen-always-on-top = true\n\n\
              [[window-rule]]\ntag = \"video\"\n\n\
              [[window-rule]]\nopen-focused = false\n",
         )],

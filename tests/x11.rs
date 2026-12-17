@@ -3148,7 +3148,7 @@ fn an_x11_window_on_an_output_at_a_negative_x_gets_its_clicks() {
         outputs: Some("A:1280x800,B:1280x800".into()),
         config: "[[output]]\nname = \"A\"\nposition = [-1280, 0]\n\n\
                  [[output]]\nname = \"B\"\nposition = [0, 0]\n\n\
-                 [[window-rule]]\napp-id = \"Left\"\nopen-on-output = \"A\"\nposition = [50, 60]\n"
+                 [[window-rule]]\napp-id = \"Left\"\nopen-on-output = \"A\"\nopen-position = [50, 60]\n"
             .into(),
         ..Default::default()
     });
@@ -3476,7 +3476,7 @@ fn an_x11_menu_leaves_the_keyboard_where_it_is() {
 #[test]
 fn rules_size_and_fill_x11_windows() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"Sized\"\nsize = [500, 300]\n\n\
+        "[[window-rule]]\napp-id = \"Sized\"\nopen-size = [500, 300]\n\n\
          [[window-rule]]\napp-id = \"Full\"\nopen-fullscreen = true\n",
     );
     let Some(x) = X11::connect(&mut pila) else {

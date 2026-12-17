@@ -323,9 +323,9 @@ fn a_dialog_of_a_window_on_top_comes_with_it_and_one_of_another_stays_below() {
 #[test]
 fn a_click_on_a_window_on_top_goes_to_it() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"pin\"\nalways-on-top = true\nsize = [200, 200]\n\
-         position = [100, 100]\ntitle-bar = false\n\
-         [[window-rule]]\napp-id = \"other\"\nsize = [600, 400]\nposition = [50, 50]\n\
+        "[[window-rule]]\napp-id = \"pin\"\nopen-always-on-top = true\nopen-size = [200, 200]\n\
+         open-position = [100, 100]\ntitle-bar = false\n\
+         [[window-rule]]\napp-id = \"other\"\nopen-size = [600, 400]\nopen-position = [50, 50]\n\
          title-bar = false\n",
     );
     let client = pila.client();
@@ -426,7 +426,7 @@ fn a_window_on_top_stays_below_a_focused_fullscreen_window() {
 
 #[test]
 fn a_rule_keeps_a_window_on_top_from_the_start_and_a_reload_leaves_it() {
-    let config = "[[window-rule]]\napp-id = \"pin\"\nalways-on-top = true\n";
+    let config = "[[window-rule]]\napp-id = \"pin\"\nopen-always-on-top = true\n";
     let mut pila = TestPila::with_config(config);
     let client = pila.client();
     client.window("pin").create();
@@ -478,7 +478,7 @@ fn a_window_on_all_workspaces_goes_along_above_what_comes_in() {
 #[test]
 fn a_rule_puts_a_window_on_all_workspaces_whatever_else_it_says() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"pin\"\nall-workspaces = true\nopen-on-workspace = 3\n",
+        "[[window-rule]]\napp-id = \"pin\"\nopen-on-all-workspaces = true\nopen-on-workspace = 3\n",
     );
     let client = pila.client();
     client.window("pin").create();
@@ -570,9 +570,9 @@ fn fewer_workspaces_leave_a_window_on_all_of_them_alone() {
 fn a_window_on_all_workspaces_stays_put_during_a_slide() {
     let mut pila = TestPila::with_config(&format!(
         "{SLOW}[colors]\nbackground = \"#ffffff\"\n\
-         [[window-rule]]\napp-id = \"pin\"\nsize = [200, 200]\nposition = [540, 300]\n\
-         title-bar = false\nall-workspaces = true\n\
-         [[window-rule]]\napp-id = \"gone\"\nsize = [200, 200]\nposition = [100, 300]\n\
+         [[window-rule]]\napp-id = \"pin\"\nopen-size = [200, 200]\nopen-position = [540, 300]\n\
+         title-bar = false\nopen-on-all-workspaces = true\n\
+         [[window-rule]]\napp-id = \"gone\"\nopen-size = [200, 200]\nopen-position = [100, 300]\n\
          title-bar = false\n",
     ));
     let client = pila.client();
@@ -639,8 +639,9 @@ fn a_bound_action_moves_a_window_to_the_previous_output() {
 #[test]
 fn a_window_too_big_for_the_next_output_stays_on_it() {
     let mut pila = TestPila::start_with(Options {
-        config: "[[window-rule]]\napp-id = \"a\"\nposition = [600, 300]\nsize = [600, 400]\n"
-            .into(),
+        config:
+            "[[window-rule]]\napp-id = \"a\"\nopen-position = [600, 300]\nopen-size = [600, 400]\n"
+                .into(),
         outputs: Some("A:1280x800,B:800x600".into()),
         ..Options::default()
     });

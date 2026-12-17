@@ -126,6 +126,12 @@ fn each_table_has_every_key_pila_takes_shown_or_left_to_the_file() {
     }
 }
 
+/// Whether `text` has a line setting `key`.
+fn has_key(text: &str, key: &str) -> bool {
+    text.lines()
+        .any(|line| line.starts_with(&format!("{key} =")))
+}
+
 /// Each key Pila renamed: it still takes the old name, and the app, which
 /// reads it, writes the new one in its place, which Pila takes too.
 #[test]
@@ -137,33 +143,35 @@ fn renamed_keys_are_read_by_their_old_names_and_changed_to_the_new() {
     let every_key = Config::from_text(Path::new("/x/config.toml"), &every_key).unwrap();
     for (name, key, old) in document::RENAMED {
         let table = schema::TABLES.iter().find(|t| t.name == *name).unwrap();
-        let first = at(0);
-        let path: Vec<&str> = if table.array {
-            vec![name, &first, key]
-        } else {
-            vec![name, key]
+        // In an array, the first of its tables that sets it.
+        let places: Vec<String> = (0..50).map(at).collect();
+        let path: Vec<&str> = match table.array {
+            true => places
+                .iter()
+                .map(|place| vec![*name, place, key])
+                .find(|path| every_key.value(path).0.is_some())
+                .unwrap(),
+            false => vec![name, key],
         };
         let value = every_key.value(&path).0.unwrap().to_string();
         let text = with_value(table, old, value.trim());
         assert!(check(&text).0, "{name}: Pila refuses the old {old}");
         let mut config = Config::from_text(Path::new("/x/config.toml"), &text).unwrap();
+        // The one table of `text`'s array.
+        let first = at(0);
+        let path: Vec<&str> = match table.array {
+            true => vec![name, &first, key],
+            false => path,
+        };
         assert_eq!(
             config.value(&path).0.map(Value::to_string),
             Some(value.clone())
         );
         config.set(&path, value.trim().parse::<Value>().unwrap());
-        assert!(
-            !config.text().contains(&format!("{old} =")),
-            "{}",
-            config.text()
-        );
+        assert!(!has_key(&config.text(), old), "{}", config.text());
         assert!(check(&config.text()).0, "{name}: {}", config.text());
         config.reset(&path);
-        assert!(
-            !config.text().contains(&format!("{old} =")),
-            "{}",
-            config.text()
-        );
+        assert!(!has_key(&config.text(), old), "{}", config.text());
     }
 }
 
@@ -455,7 +463,7 @@ fn rules_changed_from_an_included_file_are_the_files_own() {
     std::fs::write(&path, text).unwrap();
     let mut config = Config::open(&path).unwrap();
     assert_eq!(config.array("window-rule").0.len(), 2);
-    config.set(&["window-rule", &at(1), "always-on-top"], true);
+    config.set(&["window-rule", &at(1), "open-always-on-top"], true);
     config.remove_from_array("window-rule", 0);
     let (rules, _) = config.array("window-rule");
     assert_eq!(rules.len(), 1);

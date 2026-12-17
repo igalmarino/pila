@@ -1302,7 +1302,7 @@ fn the_picker_keeps_captures_apart_only_while_something_is_blocked() {
     pila.write_config(
         "[[layer-rule]]\nnamespace = \"secret\"\nblock-out-from = \"capture\"\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [1000, 450]\n",
+         open-size = [200, 200]\nopen-position = [1000, 450]\n",
     );
     pila.wait_log("config reloaded");
     let client = pila.client();

@@ -9,4 +9,8 @@
 pub const RENAMED: &[(&str, &str, &str)] = &[
     ("animations", "slowness", "speed"),
     ("cursor", "hide-after-inactive", "hide-after-inactive-ms"),
+    ("window-rule", "open-size", "size"),
+    ("window-rule", "open-position", "position"),
+    ("window-rule", "open-always-on-top", "always-on-top"),
+    ("window-rule", "open-on-all-workspaces", "all-workspaces"),
 ];

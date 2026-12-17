@@ -1523,16 +1523,16 @@ Key flows and invariants:
   changes (`rules_maybe_changed`, from `title_changed`/`app_id_changed` and X11's
   `property_notify`; it lays out again only if the result changed): never matched per frame.
   Window properties: `animations` (all or per kind), and, only when
-  it opens: `size` and `open-maximized`/`open-fullscreen` before an xdg toplevel's
+  it opens: `open-size` and `open-maximized`/`open-fullscreen` before an xdg toplevel's
   initial configure (`apply_initial_rules` from `handle_xdg_commit`; X11: size by
-  `configure`, fill after placing, in `map_window_request`), `position` (from the
+  `configure`, fill after placing, in `map_window_request`), `open-position` (from the
   usable area's top-left, title bar included), `open-on-output` (`Pila::rule_output`:
   the output `Pila::output_named` finds, as `Config::output` matches sections, only if it's
   on; it beats a restored session's output, and `Pila::opening_output` gives it to
   `output_geometry_for_window` for fills before mapping and to the initial scale, sent after
   `apply_initial_rules`), `open-focused = false` (mapped and on top, not activated,
   `focus_window` skipped), `open-on-workspace` (`park`ed there,
-  unfocused, no animation) and `always-on-top`/`all-workspaces` (`stacking.rs`) in
+  unfocused, no animation) and `open-always-on-top`/`open-on-all-workspaces` (`stacking.rs`) in
   `place_new_window`; live, like `animations`: `title-bar =
   false` (`decoration::bar_hidden`: no bar drawn nor laid out, the window stays SSD),
   `title-bar = true` (`decoration::bar_forced`: an xdg toplevel is SSD whatever it asked;
@@ -2374,7 +2374,7 @@ Key flows and invariants:
     (`configure_request`) sets its size and place (a managed window's only while it's in the `Space`
     and not grabbed), never a filled or snapped one's, which X is told again; a window that gives
     a place in `WM_NORMAL_HINTS` (USPosition or PPosition) opens there (`WindowProps::app_position`,
-    which a rule's `position` wins over); one that maps maximized or fullscreen fills the output
+    which a rule's `open-position` wins over); one that maps maximized or fullscreen fills the output
     that place is on, not the pointer's, and is restored to it (`place_new_window_with`). Both go
     through `x11_place_asked`: refused off every
     output, and kept low enough for Pila's title bar to stay on its output (a borderless window

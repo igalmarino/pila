@@ -133,7 +133,7 @@ fn a_second_tearing_control_for_a_surface_is_a_protocol_error() {
 #[test]
 fn a_window_over_the_whole_output_that_isnt_fullscreen_doesnt_tear() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\nsize = [1280, 800]\nposition = [0, 0]\n",
+        "[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\nopen-size = [1280, 800]\nopen-position = [0, 0]\n",
     );
     let client = pila.client();
     let window = client.window("a").create();

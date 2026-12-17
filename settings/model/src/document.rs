@@ -719,14 +719,14 @@ mod tests {
             Source::Unset
         );
         c.set(&["window-rule", &at(0), "open-maximized"], false);
-        c.set(&["window-rule", &second, "always-on-top"], true);
+        c.set(&["window-rule", &second, "open-always-on-top"], true);
         // One past the last: a new rule.
         c.set(&["window-rule", &at(2), "app-id"], "mpv");
         c.reset(&["window-rule", &at(1), "app-id"]);
         assert_eq!(
             c.text(),
             "[[window-rule]]\napp-id = \"foot\"\nopen-maximized = false # big\n\n\
-             [[window-rule]]\nalways-on-top = true\n\n[[window-rule]]\napp-id = \"mpv\"\n"
+             [[window-rule]]\nopen-always-on-top = true\n\n[[window-rule]]\napp-id = \"mpv\"\n"
         );
         // Past that: nothing.
         c.set(&["window-rule", &at(9), "app-id"], "x");

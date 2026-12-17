@@ -23,8 +23,8 @@ fn shadow(offset: [i32; 2]) -> String {
 /// `app` opens with no title bar, 200x200 at (x, y), with `more`.
 fn rule(app: &str, x: i32, y: i32, more: &str) -> String {
     format!(
-        "[[window-rule]]\napp-id = \"{app}\"\ntitle-bar = false\nsize = [200, 200]\n\
-         position = [{x}, {y}]\n{more}\n"
+        "[[window-rule]]\napp-id = \"{app}\"\ntitle-bar = false\nopen-size = [200, 200]\n\
+         open-position = [{x}, {y}]\n{more}\n"
     )
 }
 

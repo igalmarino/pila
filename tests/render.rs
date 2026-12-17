@@ -947,8 +947,8 @@ fn a_blur_shows_whats_behind_it_on_a_rotated_output() {
 /// lines of it.
 fn glass_window_rule(x: i32, y: i32, rest: &str) -> String {
     format!(
-        "[[window-rule]]\napp-id = \"glass\"\ntitle-bar = false\nsize = [200, 200]\n\
-         position = [{x}, {y}]\n{rest}\n"
+        "[[window-rule]]\napp-id = \"glass\"\ntitle-bar = false\nopen-size = [200, 200]\n\
+         open-position = [{x}, {y}]\n{rest}\n"
     )
 }
 
@@ -1258,8 +1258,8 @@ fn nothing_is_blurred_under_an_opaque_window() {
 #[test]
 fn stacked_blurs_keep_what_each_has_behind() {
     let rules = format!(
-        "{}[[window-rule]]\napp-id = \"front\"\ntitle-bar = false\nsize = [200, 200]\n\
-         position = [540, 300]\nblur = true\n{GLASS_RULE}",
+        "{}[[window-rule]]\napp-id = \"front\"\ntitle-bar = false\nopen-size = [200, 200]\n\
+         open-position = [540, 300]\nblur = true\n{GLASS_RULE}",
         glass_window_rule(540, 300, "blur = true"),
     );
     let mut pila = TestPila::with_config(&rules);

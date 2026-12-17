@@ -1228,12 +1228,12 @@ impl XwmHandler for Pila {
         // Above and sticky set before mapping (`mpv --ontop`), unless a rule
         // says otherwise.
         if surface.is_above() {
-            props.always_on_top.get_or_insert(true);
+            props.open_always_on_top.get_or_insert(true);
         }
         if surface.is_sticky() {
-            props.all_workspaces.get_or_insert(true);
+            props.open_on_all_workspaces.get_or_insert(true);
         }
-        if let Some((w, h)) = props.size {
+        if let Some((w, h)) = props.open_size {
             let loc = surface.last_configure().loc;
             debug!(target: "pila::rules", app_id = surface.class(), w, h, "initial size");
             configure_shown(&surface, Rectangle::new(loc, (w, h).into()));

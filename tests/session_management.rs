@@ -381,8 +381,8 @@ fn rules_win_over_the_session() {
         r#"
         [[window-rule]]
         app-id = "a"
-        position = [20, 30]
-        size = [500, 350]
+        open-position = [20, 30]
+        open-size = [500, 350]
         "#,
     );
     let client = pila.client();

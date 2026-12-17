@@ -449,7 +449,7 @@ fn an_animating_window_isnt_drawn_for_an_output_it_isnt_on() {
 fn the_last_partial_column_of_a_scaled_output_is_checked_as_drawn() {
     let mut pila = TestPila::with_config(
         "[[output]]\nname = \"HEADLESS-1\"\nscale = 1.5\n\n\
-         [[window-rule]]\napp-id = \"edge\"\nposition = [653, 100]\nsize = [201, 200]\n",
+         [[window-rule]]\napp-id = \"edge\"\nopen-position = [653, 100]\nopen-size = [201, 200]\n",
     );
     let client = pila.client();
     let window = client.window("edge").create();

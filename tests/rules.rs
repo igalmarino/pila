@@ -18,7 +18,7 @@ fn open(pila: &mut TestPila, client: &Client, app_id: &str, title: &str) -> Valu
 #[test]
 fn a_rule_sizes_and_places_a_window() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"sized\"\nsize = [640, 400]\nposition = [50, 60]\n",
+        "[[window-rule]]\napp-id = \"sized\"\nopen-size = [640, 400]\nopen-position = [50, 60]\n",
     );
     let client = pila.client();
     let a = client.window("sized").size(400, 300).create();
@@ -301,7 +301,7 @@ fn the_global_corner_radius_applies_and_a_rule_overrides_it() {
 #[test]
 fn all_matchers_must_match_and_wildcards_work() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"term*\"\ntitle = \"*htop*\"\nsize = [300, 200]\n",
+        "[[window-rule]]\napp-id = \"term*\"\ntitle = \"*htop*\"\nopen-size = [300, 200]\n",
     );
     let client = pila.client();
     let w = open(&mut pila, &client, "terminal", "running htop here");
@@ -323,7 +323,7 @@ fn a_rule_without_matchers_matches_everything() {
 #[test]
 fn later_rules_win_field_by_field() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"a\"\nsize = [300, 200]\nopacity = 0.5\n\n\
+        "[[window-rule]]\napp-id = \"a\"\nopen-size = [300, 200]\nopacity = 0.5\n\n\
          [[window-rule]]\napp-id = \"*\"\nopacity = 0.9\n",
     );
     let client = pila.client();
@@ -407,7 +407,7 @@ fn invalid_rules_are_refused() {
         "[[window-rule]]\nopen-on-workspace = 0\n",
         "[[window-rule]]\nopen-on-workspace = 9\n",
         "[[window-rule]]\ncorner-radius = 100\n",
-        "[[window-rule]]\nsize = [0, 100]\n",
+        "[[window-rule]]\nopen-size = [0, 100]\n",
         "[[window-rule]]\nfoo = 1\n",
         "[[layer-rule]]\nblur = \"yes\"\n",
     ] {
@@ -491,8 +491,8 @@ fn opacity_can_only_lower_what_a_window_draws() {
 #[test]
 fn a_rule_matches_the_tag_a_window_set() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\ntag = \"settings\"\nsize = [640, 400]\n\
-         [[window-rule]]\ntag = \"pre*\"\nsize = [300, 200]\n",
+        "[[window-rule]]\ntag = \"settings\"\nopen-size = [640, 400]\n\
+         [[window-rule]]\ntag = \"pre*\"\nopen-size = [300, 200]\n",
     );
     let client = pila.client();
     let manager: XdgToplevelTagManagerV1 = client.bind("xdg_toplevel_tag_manager_v1", 1);
@@ -513,7 +513,7 @@ fn a_rule_matches_the_tag_a_window_set() {
 #[test]
 fn a_tag_rule_leaves_a_window_without_that_tag_alone() {
     let mut pila =
-        TestPila::with_config("[[window-rule]]\ntag = \"settings\"\nsize = [640, 400]\n");
+        TestPila::with_config("[[window-rule]]\ntag = \"settings\"\nopen-size = [640, 400]\n");
     let client = pila.client();
     client.window("plain").size(400, 300).create();
     let w = pila.wait_window("plain");
@@ -535,7 +535,7 @@ fn two_outputs(config: &str) -> TestPila {
 fn a_rule_opens_a_window_on_a_named_output() {
     let mut pila = two_outputs(
         "[[window-rule]]\napp-id = \"there\"\nopen-on-output = \"B\"\n\n\
-         [[window-rule]]\napp-id = \"placed\"\nopen-on-output = \"B\"\nposition = [50, 60]\n\n\
+         [[window-rule]]\napp-id = \"placed\"\nopen-on-output = \"B\"\nopen-position = [50, 60]\n\n\
          [[window-rule]]\napp-id = \"filled\"\nopen-on-output = \"B\"\nopen-maximized = true\n",
     );
     pila.move_to(100.0, 100.0);

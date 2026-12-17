@@ -13,6 +13,11 @@
   `hide-after-inactive`, in milliseconds as before. Pila still reads the old names, with a warning
   to rename them; Pila Settings writes the new name in the old one's place.
 
+- **Changed (breaking):** the `[[window-rule]]` keys that act only when a window opens all start
+  with `open-`, as `open-maximized` does: `size` is now `open-size`, `position` is
+  `open-position`, `always-on-top` is `open-always-on-top` and `all-workspaces` is
+  `open-on-all-workspaces`. The old names are still read, with a warning to rename them.
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so

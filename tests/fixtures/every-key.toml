@@ -248,8 +248,8 @@ animations = false
 app-id = "firefox"
 title = "*Picture-in-Picture*"
 animations = { open = false, close = true, minimize = false, maximize = false }
-size = [480, 270]
-position = [20, 20]
+open-size = [480, 270]
+open-position = [20, 20]
 
 [[window-rule]]
 app-id = "kitty"
@@ -268,8 +268,8 @@ open-on-workspace = 3
 open-on-output = "eDP-1"
 open-focused = false
 open-maximized = true
-always-on-top = true
-all-workspaces = true
+open-always-on-top = true
+open-on-all-workspaces = true
 
 [[window-rule]]
 title = "Video"

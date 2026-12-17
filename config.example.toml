@@ -504,8 +504,8 @@ tray = true
 #
 # Find IDs with `pila msg windows`, namespaces with `pila msg layers`, or
 # with `RUST_LOG=pila=debug` (logs "mapping window" and "new layer surface"). Rules re-evaluate on reload and when a
-# window's title or app-id changes, except open-time properties (open-*, size,
-# position, always-on-top, all-workspaces).
+# window's title or app-id changes, except the open-* keys, which act when it
+# opens.
 #
 # Examples (uncomment an entire block, including the header):
 #
@@ -518,8 +518,8 @@ tray = true
 # app-id = "firefox"
 # title = "*Picture-in-Picture*"
 # animations = { open = false }
-# size = [480, 270]                # logical pixels (1 to 16384); app may adjust
-# position = [20, 20]              # top-left (including title bar) relative to output's usable area, within -1000000..1000000
+# open-size = [480, 270]          # logical pixels (1 to 16384); app may adjust
+# open-position = [20, 20]        # top-left (including title bar) relative to output's usable area, within -1000000..1000000
 #
 # [[window-rule]]
 # app-id = "kitty"
@@ -546,8 +546,8 @@ tray = true
 # open-on-output = "eDP-1"         # target monitor (connector or "Make Model"), falls back to pointer's
 # open-focused = false             # open without stealing keyboard focus
 # open-maximized = true            # or open-fullscreen = true
-# always-on-top = true             # keep above other windows on open
-# all-workspaces = true            # show on every workspace on open
+# open-always-on-top = true       # keep above other windows
+# open-on-all-workspaces = true   # show on every workspace
 #
 # [[window-rule]]
 # app-id = "pila"                  # keep nested Pila out of the way during development
