@@ -153,10 +153,7 @@ impl View {
             (tables.len(), source)
         });
         if count == 0 {
-            let row = adw::ActionRow::new();
-            row.set_title(&tr("None"));
-            row.add_css_class("dim-label");
-            group.add(&row);
+            group.add(&dim_row(&tr("None")));
         }
         for index in 0..count {
             let place = at(index);
@@ -424,10 +421,7 @@ impl View {
         let labels: Vec<String> = accesses.iter().map(|a| access_label(a)).collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         if count == 0 {
-            let row = adw::ActionRow::new();
-            row.set_title(&tr("None"));
-            row.add_css_class("dim-label");
-            group.add(&row);
+            group.add(&dim_row(&tr("None")));
         }
         for index in 0..count {
             let place = at(index);
@@ -549,18 +543,14 @@ fn load_shares(group: &adw::PreferencesGroup, rows: &Rc<RefCell<Vec<adw::ActionR
         let shares = match found {
             Ok(Ok(shares)) => shares,
             _ => {
-                let row = adw::ActionRow::new();
-                row.set_title(&tr("Pila doesn't answer"));
-                row.add_css_class("dim-label");
+                let row = dim_row(&tr("Pila doesn't answer"));
                 group.add(&row);
                 rows.borrow_mut().push(row);
                 return;
             }
         };
         if shares.is_empty() {
-            let row = adw::ActionRow::new();
-            row.set_title(&tr("None"));
-            row.add_css_class("dim-label");
+            let row = dim_row(&tr("None"));
             group.add(&row);
             rows.borrow_mut().push(row);
         }
@@ -611,6 +601,14 @@ fn load_shares(group: &adw::PreferencesGroup, rows: &Rc<RefCell<Vec<adw::ActionR
 }
 
 /// What a remembered share shares, as its row says it.
+/// A dimmed row that only says something (an empty list's "None").
+fn dim_row(title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::new();
+    row.set_title(title);
+    row.add_css_class("dim-label");
+    row
+}
+
 fn shared_label(shared: &ipc::Shared) -> String {
     match shared {
         ipc::Shared::Output { output } => tr_with("Monitor {output}", &[("output", output)]),
