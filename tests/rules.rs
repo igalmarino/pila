@@ -10,9 +10,6 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
     zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1, zwlr_output_power_v1::Mode,
 };
 
-/// pila's background where nothing is drawn.
-const BACKGROUND: [u8; 4] = [31, 33, 38, 255];
-
 fn open(pila: &mut TestPila, client: &Client, app_id: &str, title: &str) -> Value {
     client.window(app_id).title(title).size(400, 300).create();
     pila.wait_window(app_id)

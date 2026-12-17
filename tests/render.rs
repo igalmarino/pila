@@ -18,7 +18,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{Anchor, ZwlrLayerSurfaceV1},
 };
 
-const BACKGROUND: [u8; 4] = [31, 33, 38, 255];
 const BAR_FOCUSED: [u8; 4] = [47, 49, 54, 255];
 const BAR_UNFOCUSED: [u8; 4] = [38, 39, 43, 255];
 const RED: [u8; 4] = [255, 255, 0, 0];

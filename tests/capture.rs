@@ -38,7 +38,12 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 };
 
 const RED: [u8; 4] = [255, 255, 0, 0];
-const BACKGROUND: [u8; 3] = [31, 33, 38];
+/// `BACKGROUND` without its alpha, as `read_pixel` gives a pixel.
+const BACKGROUND: [u8; 3] = [
+    common::BACKGROUND[0],
+    common::BACKGROUND[1],
+    common::BACKGROUND[2],
+];
 
 fn window_source(client: &Client, app_id: &str) -> ExtImageCaptureSourceV1 {
     let _list: ExtForeignToplevelListV1 = client.bind("ext_foreign_toplevel_list_v1", 1);
@@ -2719,8 +2724,6 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
 }
 
 // --- Capture indicator -------------------------------------------------------
-
-const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
 
 /// What the state dump lists as capturing.
 fn captures(state: &Value) -> Vec<Value> {

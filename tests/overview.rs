@@ -638,9 +638,6 @@ fn strip(state: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-/// The accent color, `[colors] snap-preview` made opaque.
-const ACCENT: [u8; 4] = [68, 119, 204, 255];
-
 #[test]
 fn the_strip_has_a_thumbnail_per_workspace_above_the_windows_the_active_one_marked() {
     let mut pila = TestPila::start();

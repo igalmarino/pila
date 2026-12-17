@@ -6,9 +6,6 @@ mod common;
 use common::client::Ev;
 use common::*;
 
-/// The accent, opaque: `[colors] snap-preview` ("#4477cc4d").
-const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
-
 /// The open menu (`window_menu` in the state), or Null.
 fn menu(state: &Value) -> &Value {
     &state["window_menu"]
