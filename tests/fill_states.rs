@@ -8,8 +8,6 @@ use common::client::Decorations;
 use common::*;
 use std::time::Duration;
 
-const BAR: i64 = 28;
-
 #[test]
 fn a_client_can_maximize_and_unmaximize_itself() {
     let mut pila = TestPila::start();

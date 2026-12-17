@@ -9,7 +9,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
 
-const BAR: i64 = 28;
 /// Red as the test client draws it (ARGB) and as a pixel reads (RGBA).
 const RED: [u8; 4] = [255, 255, 0, 0];
 const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];

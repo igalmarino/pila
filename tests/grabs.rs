@@ -8,8 +8,6 @@ use common::client::{states, Decorations};
 use common::*;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::ResizeEdge;
 
-const BAR: i64 = 28;
-
 fn one_window(
     decorations: Decorations,
 ) -> (
@@ -1309,7 +1307,6 @@ fn escape_puts_a_moved_window_back() {
 /// keeps the size and place it had to go back to.
 #[test]
 fn escape_maximizes_again_a_window_dragged_out_of_maximized() {
-    const BUTTON: i64 = 36;
     let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
     pila.click_at((x + w - BUTTON - BUTTON / 2) as f64, (y - BAR / 2) as f64);
     pila.wait("maximized", |s| {

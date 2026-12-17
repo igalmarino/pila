@@ -10,7 +10,6 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
     zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1, zwlr_output_power_v1::Mode,
 };
 
-const BAR: i64 = 28;
 /// pila's background where nothing is drawn.
 const BACKGROUND: [u8; 4] = [31, 33, 38, 255];
 

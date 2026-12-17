@@ -10,7 +10,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity},
 };
 
-const BAR: i64 = 28;
 const RED: [u8; 4] = [255, 255, 0, 0];
 const GREEN: [u8; 4] = [255, 0, 255, 0];
 const BLUE: [u8; 4] = [255, 0, 0, 255];

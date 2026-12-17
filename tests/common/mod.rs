@@ -30,6 +30,10 @@ pub use client::Client;
 
 /// How long a condition may take before the test fails.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
+/// The title bar's height (`decoration::TITLE_BAR_HEIGHT`).
+pub const BAR: i64 = 28;
+/// A title bar button's width (`decoration::BUTTON_WIDTH`).
+pub const BUTTON: i64 = 36;
 
 /// What a test starts pila with.
 #[derive(Default)]

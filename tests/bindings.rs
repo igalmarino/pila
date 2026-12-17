@@ -16,8 +16,6 @@ const KEY_5: u32 = 6;
 const KEY_F5: u32 = 63;
 const KEY_RIGHT: u32 = 106;
 
-const BAR: i64 = 28;
-
 /// A pila with one focused 400x300 window "a"; returns its geometry.
 fn one_window(
     config: &str,

@@ -5,8 +5,6 @@ mod common;
 
 use common::{client::Decorations, *};
 
-const BAR: i64 = 28;
-
 #[test]
 fn a_new_binding_works_after_a_reload() {
     let mut pila = TestPila::start();

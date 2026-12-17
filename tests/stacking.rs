@@ -10,7 +10,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
 
-const BAR: i64 = 28;
 const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
 
 fn top(state: &Value) -> String {

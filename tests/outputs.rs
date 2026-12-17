@@ -25,8 +25,6 @@ use wayland_protocols_wlr::{
     },
 };
 
-const BAR: i64 = 28;
-
 fn two_outputs() -> TestPila {
     TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1024x768".into()),

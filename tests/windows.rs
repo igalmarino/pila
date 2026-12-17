@@ -8,11 +8,6 @@ use common::*;
 use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 
-/// Title bar height (`decoration::TITLE_BAR_HEIGHT`).
-const BAR: i64 = 28;
-/// Width of each title bar button (`decoration::BUTTON_WIDTH`).
-const BUTTON: i64 = 36;
-
 #[test]
 fn a_window_opens_centered_below_its_title_bar() {
     let mut pila = TestPila::start();
