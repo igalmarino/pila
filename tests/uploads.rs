@@ -6,7 +6,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::client::Window;
+use common::client::{Client, Window};
 use common::*;
 
 fn early_uploads(state: &Value) -> u64 {
@@ -285,17 +285,16 @@ fn uploads_that_get_larger_grow_the_buffers_by_doubling_not_at_each_one() {
     assert_eq!(upload_room(&state), 4 * ROOM);
 }
 
-/// With fewer outputs, upload buffers grown past the limit they'd have now
-/// are made the size of the largest output again, not kept.
-#[test]
-fn upload_buffers_grown_for_an_output_gone_shrink_again() {
+/// Two outputs, and upload buffers grown past one output's size for a
+/// window across both (10.2 MB: within both at 8 bytes a pixel, past one):
+/// the window's client, and the room reserved before it.
+fn grown_for_two_outputs() -> (TestPila, Client, u64) {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1280x800".into()),
         ..Default::default()
     });
     let reserved = upload_room(&pila.settle());
     let client = pila.client();
-    // 10.2 MB: within both outputs at 8 bytes a pixel, past one.
     client
         .window("wide")
         .size(2560, 1000)
@@ -306,6 +305,14 @@ fn upload_buffers_grown_for_an_output_gone_shrink_again() {
     pila.wait("the upload buffers grown for the window", |s| {
         upload_room(s) > reserved
     });
+    (pila, client, reserved)
+}
+
+/// With fewer outputs, upload buffers grown past the limit they'd have now
+/// are made the size of the largest output again, not kept.
+#[test]
+fn upload_buffers_grown_for_an_output_gone_shrink_again() {
+    let (mut pila, _client, reserved) = grown_for_two_outputs();
     pila.write_config("[[output]]\nname = \"B\"\nenabled = false\n");
     pila.wait("B off", |s| s["outputs"][1]["enabled"] == false);
     pila.wait("the upload buffers back to one output's size", |s| {
@@ -370,23 +377,7 @@ fn a_window_drawn_at_the_scale_above_a_fractional_one_uploads_through_the_buffer
 /// largest output again.
 #[test]
 fn upload_buffers_grown_for_an_unplugged_output_shrink_again() {
-    let mut pila = TestPila::start_with(Options {
-        outputs: Some("A:1280x800,B:1280x800".into()),
-        ..Default::default()
-    });
-    let reserved = upload_room(&pila.settle());
-    let client = pila.client();
-    // 10.2 MB: within both outputs at 8 bytes a pixel, past one.
-    client
-        .window("wide")
-        .size(2560, 1000)
-        .color([0xff, 0x20, 0x40, 0x60])
-        .create();
-    pila.wait_focus("wide");
-    client.roundtrip();
-    pila.wait("the upload buffers grown for the window", |s| {
-        upload_room(s) > reserved
-    });
+    let (mut pila, _client, reserved) = grown_for_two_outputs();
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     pila.wait("the upload buffers back to one output's size", |s| {
         upload_room(s) == reserved

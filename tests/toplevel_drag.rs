@@ -52,6 +52,23 @@ fn start(client: &Client, drag: &Drag, window: Window) {
     client.roundtrip();
 }
 
+/// A 300×200 window "app" on `client`, focused, and the left button
+/// pressed on it 40, 30 from its corner, with a drag ready to start
+/// (`press_and_prepare`): the window, its place and the drag.
+fn app_pressed(pila: &mut TestPila, client: &Client) -> (Window, (i64, i64), Drag) {
+    let window = client.window("app").size(300, 200).create();
+    let state = pila.wait_focus("app");
+    let (x, y, ..) = geometry_in(&state, "app");
+    let drag = press_and_prepare(pila, client, x as f64 + 40.0, y as f64 + 30.0);
+    (window, (x, y), drag)
+}
+
+/// Attach `window` to the drag where `app_pressed` held it, and start it.
+fn carry(client: &Client, drag: &Drag, window: Window) {
+    drag.drag.attach(&client.toplevel(window), 40, 30);
+    start(client, drag, window);
+}
+
 fn wait_at(pila: &mut TestPila, app_id: &str, x: i64, y: i64) {
     pila.wait(&format!("{app_id} at {x},{y}"), |s| {
         window_in(s, app_id).is_some_and(|w| {
@@ -67,12 +84,8 @@ fn wait_at(pila: &mut TestPila, app_id: &str, x: i64, y: i64) {
 fn a_window_attached_to_a_drag_follows_the_pointer_and_stays_where_dropped() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
-    drag.drag.attach(&client.toplevel(window), 40, 30);
-    start(&client, &drag, window);
+    let (window, (x, y), drag) = app_pressed(&mut pila, &client);
+    carry(&client, &drag, window);
 
     pila.move_to(x as f64 + 240.0, y as f64 + 130.0);
     wait_at(&mut pila, "app", x + 200, y + 100);
@@ -139,8 +152,7 @@ fn ipc_events_hold_a_carried_window_until_the_drop() {
     let before = ipc_place(&next_line(&mut reader).unwrap());
 
     let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
-    drag.drag.attach(&client.toplevel(window), 40, 30);
-    start(&client, &drag, window);
+    carry(&client, &drag, window);
     pila.move_to(x as f64 + 240.0, y as f64 + 130.0);
     wait_at(&mut pila, "app", x + 200, y + 100);
     pila.move_by(-50.0, 20.0);
@@ -247,12 +259,8 @@ fn an_unmapped_window_is_let_go_and_another_can_be_attached() {
     let client = pila.client();
     let other = client.window("other").size(300, 200).create();
     pila.wait_focus("other");
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
-    drag.drag.attach(&client.toplevel(window), 40, 30);
-    start(&client, &drag, window);
+    let (window, (x, y), drag) = app_pressed(&mut pila, &client);
+    carry(&client, &drag, window);
     pila.move_to(x as f64 + 140.0, y as f64 + 130.0);
     wait_at(&mut pila, "app", x + 100, y + 100);
 
@@ -276,12 +284,8 @@ fn an_unmapped_window_is_let_go_and_another_can_be_attached() {
 fn a_window_carried_by_a_drag_comes_along_to_another_workspace() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
-    drag.drag.attach(&client.toplevel(window), 40, 30);
-    start(&client, &drag, window);
+    let (window, (x, y), drag) = app_pressed(&mut pila, &client);
+    carry(&client, &drag, window);
     pila.move_by(30.0, 30.0);
     wait_at(&mut pila, "app", x + 30, y + 30);
     pila.combo("Super+2");
@@ -299,10 +303,7 @@ fn a_window_carried_by_a_drag_comes_along_to_another_workspace() {
 fn an_offset_far_off_moves_the_window_without_overflow() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
+    let (window, (x, _), drag) = app_pressed(&mut pila, &client);
     drag.drag
         .attach(&client.toplevel(window), i32::MIN, i32::MAX);
     start(&client, &drag, window);
@@ -366,10 +367,7 @@ fn attaching_a_second_window_while_one_is_attached_is_an_error() {
 fn destroying_the_drag_object_before_its_drag_ends_is_an_error() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
+    let (window, _, drag) = app_pressed(&mut pila, &client);
     start(&client, &drag, window);
     client.expect_error();
     drag.drag.destroy();
@@ -391,12 +389,8 @@ fn destroying_the_drag_object_before_its_drag_ends_is_an_error() {
 fn the_drag_object_can_go_once_its_drag_ends() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
-    drag.drag.attach(&client.toplevel(window), 40, 30);
-    start(&client, &drag, window);
+    let (window, _, drag) = app_pressed(&mut pila, &client);
+    carry(&client, &drag, window);
     pila.release("left");
     client.wait_logged("drag", "Cancelled");
     drag.drag.destroy();
@@ -411,10 +405,7 @@ fn the_drag_object_can_go_once_its_drag_ends() {
 fn a_window_attached_after_the_drag_ends_opens_where_windows_do() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
+    let (window, _, drag) = app_pressed(&mut pila, &client);
     start(&client, &drag, window);
     pila.release("left");
     client.wait_logged("drag", "Cancelled");
@@ -442,10 +433,7 @@ fn a_window_attached_after_the_drag_ends_opens_where_windows_do() {
 fn a_drag_is_answered_before_the_clients_next_roundtrip() {
     let mut pila = TestPila::start();
     let client = pila.client();
-    let window = client.window("app").size(300, 200).create();
-    let state = pila.wait_focus("app");
-    let (x, y, ..) = geometry_in(&state, "app");
-    let drag = press_and_prepare(&mut pila, &client, x as f64 + 40.0, y as f64 + 30.0);
+    let (window, _, drag) = app_pressed(&mut pila, &client);
     // (No window attached: one carried isn't under the pointer for the
     // drag to enter.)
     // `start` ends with a roundtrip: what comes after it came too late.

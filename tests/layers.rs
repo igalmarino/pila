@@ -3,11 +3,12 @@
 
 mod common;
 
+use common::client::Client;
 use common::protocols::{LayerSpec, Placement, Surf};
 use common::*;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer,
-    zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity},
+    zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
 
 const RED: [u8; 4] = [255, 255, 0, 0];
@@ -333,8 +334,9 @@ fn a_fullscreen_window_only_covers_the_top_layer_of_its_own_output() {
     assert_eq!(pila.pixel((x + 10) as f64, (y + 10) as f64), rgba(BLUE));
 }
 
-#[test]
-fn an_exclusive_keyboard_layer_keeps_the_keyboard() {
+/// A window "a", and over it a launcher (an overlay layer surface taking
+/// the keyboard exclusively) that has the keyboard.
+fn launcher_over_a_window() -> (TestPila, Client, Surf, ZwlrLayerSurfaceV1) {
     let mut pila = TestPila::start();
     let client = pila.client();
     client.window("a").size(400, 300).create();
@@ -352,6 +354,12 @@ fn an_exclusive_keyboard_layer_keeps_the_keyboard() {
     pila.wait("the launcher has the keyboard", |s| {
         s["keyboard_focus"] == "layer:launcher"
     });
+    (pila, client, launcher, layer)
+}
+
+#[test]
+fn an_exclusive_keyboard_layer_keeps_the_keyboard() {
+    let (mut pila, client, launcher, layer) = launcher_over_a_window();
     client.wait("the client sees it", |s| {
         s.keyboard_name.as_deref() == Some("launcher")
     });
@@ -688,23 +696,7 @@ fn a_moved_window_without_a_title_bar_stops_at_a_top_bar() {
 /// the keyboard back to a window at once, with no new buffer and no click.
 #[test]
 fn a_layer_that_stops_taking_the_keyboard_gives_it_back() {
-    let mut pila = TestPila::start();
-    let client = pila.client();
-    client.window("a").size(400, 300).create();
-    pila.wait_focus("a");
-    let (launcher, layer) = client.layer_surface(
-        "launcher",
-        &LayerSpec {
-            layer: Layer::Overlay,
-            keyboard: KeyboardInteractivity::Exclusive,
-            ..LayerSpec::default()
-        },
-        BLUE,
-    );
-    client.wait_surface_configured(launcher);
-    pila.wait("the launcher has the keyboard", |s| {
-        s["keyboard_focus"] == "layer:launcher"
-    });
+    let (mut pila, client, launcher, layer) = launcher_over_a_window();
     layer.set_keyboard_interactivity(KeyboardInteractivity::None);
     client.wl_surface_of(launcher).commit();
     client.flush();

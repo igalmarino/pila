@@ -3,7 +3,8 @@
 
 mod common;
 
-use common::protocols::{LayerSpec, Placement};
+use common::client::Client;
+use common::protocols::{LayerSpec, Placement, Surf};
 use common::*;
 use wayland_protocols::ext::{
     foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1,
@@ -695,41 +696,8 @@ fn a_dock_menu_that_goes_away_leaves_no_grab_behind() {
         let shell = pila.client();
         let _manager: ZwlrForeignToplevelManagerV1 =
             shell.bind("zwlr_foreign_toplevel_manager_v1", 3);
-        let (dock, _) = shell.layer_surface(
-            "dock",
-            &LayerSpec {
-                anchor:
-                    wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor::Bottom,
-                size: (300, 60),
-                ..LayerSpec::default()
-            },
-            [0, 0, 255, 255],
-        );
-        shell.wait_surface_configured(dock);
-        pila.wait("the dock mapped", |s| {
-            s["layers"].as_array().is_some_and(|layers| {
-                layers
-                    .iter()
-                    .any(|l| l["namespace"] == "dock" && l["geometry"]["h"] == 60)
-            })
-        });
         let b = handle(&shell, "b");
-        // A right click on the dock (centered at the bottom: 490..790,
-        // 740..800) opens its menu above it, grabbing.
-        pila.move_to(640.0, 770.0);
-        pila.press("right");
-        shell.wait_pressed();
-        let placement = Placement {
-            size: (200, 100),
-            anchor_rect: (150, 0, 1, 1),
-            anchor: wayland_protocols::xdg::shell::client::xdg_positioner::Anchor::Top,
-            gravity: wayland_protocols::xdg::shell::client::xdg_positioner::Gravity::Top,
-            ..Placement::default()
-        };
-        let (menu, popup) = shell.popup("menu", Err(dock), &placement, true, [0, 255, 0, 255]);
-        shell.wait_surface_configured(menu);
-        pila.release("right");
-        pila.wait("the menu's grab", |s| s["pointer"]["grab"] == "popup");
+        let (_, popup) = dock_with_menu(&mut pila, &shell);
 
         // An entry: a click in the menu, then its request, and the menu goes.
         pila.move_to(640.0, 700.0);
@@ -832,6 +800,29 @@ fn a_dock_menu_dismissed_on_the_desktop_leaves_the_keyboard_to_a_window() {
     pila.wait_focus("a");
 
     let shell = pila.client();
+    let (menu, popup) = dock_with_menu(&mut pila, &shell);
+
+    // A click on the bare desktop, far from the window and the dock.
+    pila.click_at(60.0, 60.0);
+    shell.wait_surface_closed(menu);
+    popup.destroy();
+    shell.flush();
+    pila.key("a");
+    pila.wait("the keyboard on a window", |s| {
+        s["keyboard_grabbed"] == false && s["keyboard_focus"] == "a"
+    });
+}
+
+/// A dock on `shell` (a layer surface centered at the bottom: 490..790,
+/// 740..800) and its menu, opened above it by a right click on it and
+/// holding the pointer's grab: the menu's surface and popup.
+fn dock_with_menu(
+    pila: &mut TestPila,
+    shell: &Client,
+) -> (
+    Surf,
+    wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup,
+) {
     let (dock, _) = shell.layer_surface(
         "dock",
         &LayerSpec {
@@ -864,14 +855,5 @@ fn a_dock_menu_dismissed_on_the_desktop_leaves_the_keyboard_to_a_window() {
     shell.wait_surface_configured(menu);
     pila.release("right");
     pila.wait("the menu's grab", |s| s["pointer"]["grab"] == "popup");
-
-    // A click on the bare desktop, far from the window and the dock.
-    pila.click_at(60.0, 60.0);
-    shell.wait_surface_closed(menu);
-    popup.destroy();
-    shell.flush();
-    pila.key("a");
-    pila.wait("the keyboard on a window", |s| {
-        s["keyboard_grabbed"] == false && s["keyboard_focus"] == "a"
-    });
+    (menu, popup)
 }
