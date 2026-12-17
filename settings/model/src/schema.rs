@@ -105,6 +105,12 @@ const COLOR_ALPHA: Kind = Kind::Color { alpha: true };
 const TEXT: Kind = Kind::Text;
 const ANIMATION: Kind = Kind::Animation;
 const CORNER_RADIUS: Kind = Kind::Int { min: 0, max: 64 };
+/// A window rule's and a layer rule's.
+const OPACITY: Kind = Kind::Float {
+    min: 0.1,
+    max: 1.0,
+    above_min: false,
+};
 const POSITION: Kind = Kind::Pair {
     min: -1_000_000,
     max: 1_000_000,
@@ -585,16 +591,7 @@ pub const WINDOW_RULE: Table = Table {
             "Menus' corner radius",
             Rules,
         ),
-        key(
-            "opacity",
-            Kind::Float {
-                min: 0.1,
-                max: 1.0,
-                above_min: false,
-            },
-            "Opacity",
-            Rules,
-        ),
+        key("opacity", OPACITY, "Opacity", Rules),
         key(
             "block-out-from",
             BLOCK_OUT,
@@ -612,16 +609,7 @@ pub const LAYER_RULE: Table = Table {
         key("namespace", TEXT, "Namespace", Rules),
         key("animations", BOOL, "Animations", Rules),
         key("blur", BOOL, "Blur behind", Rules),
-        key(
-            "opacity",
-            Kind::Float {
-                min: 0.1,
-                max: 1.0,
-                above_min: false,
-            },
-            "Opacity",
-            Rules,
-        ),
+        key("opacity", OPACITY, "Opacity", Rules),
         key(
             "block-out-from",
             BLOCK_OUT,
