@@ -3022,14 +3022,14 @@ fn a_share_remembered_is_shared_again_without_asking() {
     let shares = screen_shares(&pila);
     assert_eq!(shares.len(), 1, "{shares:?}");
     // Its fields, as `docs/IPC.md` lists them: only ever add to these.
-    for field in ["id", "app", "app_id", "shares", "persistent"] {
+    for field in ["id", "app", "app_id", "target", "persistent"] {
         assert!(shares[0].get(field).is_some(), "no {field}: {}", shares[0]);
     }
     assert_eq!(shares[0]["id"], id.as_str());
     assert_eq!(shares[0]["app_id"], RECORDER);
     assert_eq!(shares[0]["persistent"], true);
     assert_eq!(
-        shares[0]["shares"],
+        shares[0]["target"],
         json!({ "kind": "output", "output": "HEADLESS-1" })
     );
     let listed = String::from_utf8_lossy(&pila.msg(&["screen-shares"]).stdout).into_owned();
@@ -3142,7 +3142,7 @@ fn a_remembered_share_not_there_is_asked_for_again() {
     assert_eq!(response, 0, "Start");
     let data = results["restore_data"].try_clone().unwrap();
     assert_eq!(
-        screen_shares(&pila)[0]["shares"],
+        screen_shares(&pila)[0]["target"],
         json!({ "kind": "window", "app_id": "doc", "title": "Report" })
     );
     portal.close("first");

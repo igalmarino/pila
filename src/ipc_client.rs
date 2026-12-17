@@ -304,21 +304,21 @@ fn waybar_line(captures: &[Value]) -> String {
 /// A screen share remembered: its id, the app, what it shares, and how long
 /// it's kept.
 fn screen_share_line(share: &Value) -> String {
-    let shares = &share["shares"];
-    let what = match shares["kind"].as_str() {
-        Some("output") => plain(&shares["output"]),
+    let target = &share["target"];
+    let what = match target["kind"].as_str() {
+        Some("output") => plain(&target["output"]),
         Some("region") => format!(
             "{} region {}x{}+{}+{}",
-            plain(&shares["output"]),
-            shares["width"],
-            shares["height"],
-            shares["x"],
-            shares["y"]
+            plain(&target["output"]),
+            target["width"],
+            target["height"],
+            target["x"],
+            target["y"]
         ),
         Some("window") => format!(
             "window {}: {}",
-            plain(&shares["app_id"]),
-            plain(&shares["title"])
+            plain(&target["app_id"]),
+            plain(&target["title"])
         ),
         _ => "?".to_string(),
     };

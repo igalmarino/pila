@@ -300,8 +300,9 @@ impl Ipc {
         serde_json::from_str(&line).unwrap_or_else(|_| panic!("bad line: {line:?}"))
     }
 
-    /// The answer to `request`, which must succeed with `protocol` 2 (2
-    /// since `capture-permissions` and `forget-capture-permission` went).
+    /// The answer to `request`, which must succeed with `protocol` 3 (2
+    /// since `capture-permissions` and `forget-capture-permission` went, 3
+    /// since `screen-shares`' `shares` is `target`).
     #[track_caller]
     fn ask(&mut self, request: Value) -> Value {
         let mut text = request.to_string();
@@ -309,7 +310,7 @@ impl Ipc {
         self.writer.write_all(text.as_bytes()).unwrap();
         let answer = self.line();
         assert_eq!(answer["ok"], true, "{request}: {answer}");
-        assert_eq!(answer["protocol"], 2, "{request}: {answer}");
+        assert_eq!(answer["protocol"], 3, "{request}: {answer}");
         answer
     }
 }
