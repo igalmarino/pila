@@ -343,23 +343,7 @@ impl Store {
     /// Follow the file: a change by someone else, with nothing waiting
     /// here, is shown.
     fn watch(self: &Rc<Self>) {
-        let file = gio::File::for_path(&self.path);
-        let Ok(monitor) =
-            file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
-        else {
-            return;
-        };
-        let weak: Weak<Store> = Rc::downgrade(self);
-        monitor.connect_changed(move |_, _, _, event| {
-            if !done_changing(event) {
-                return;
-            }
-            let Some(store) = weak.upgrade() else {
-                return;
-            };
-            if store.saving.get() || !store.pending.borrow().is_empty() {
-                return;
-            }
+        let monitor = self.monitor(&self.path, |store| {
             let Ok(text) = read(&store.path) else {
                 return;
             };
@@ -368,7 +352,7 @@ impl Store {
                 store.follow_includes();
             }
         });
-        *self.monitor.borrow_mut() = Some(monitor);
+        *self.monitor.borrow_mut() = monitor;
     }
 
     /// Follow the files the config includes, as it does now: one changed
@@ -385,30 +369,43 @@ impl Store {
         if wanted == followed {
             return;
         }
-        let mut monitors = Vec::new();
-        for path in wanted {
-            let file = gio::File::for_path(&path);
-            let Ok(monitor) =
-                file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
-            else {
-                continue;
-            };
-            let weak: Weak<Store> = Rc::downgrade(self);
-            monitor.connect_changed(move |_, _, _, event| {
-                if !done_changing(event) {
-                    return;
-                }
-                let Some(store) = weak.upgrade() else {
-                    return;
-                };
-                if store.saving.get() || !store.pending.borrow().is_empty() {
-                    return;
-                }
-                store.reload();
-            });
-            monitors.push((path, monitor));
-        }
+        let monitors = wanted
+            .into_iter()
+            .filter_map(|path| {
+                let monitor = self.monitor(&path, |store| store.reload())?;
+                Some((path, monitor))
+            })
+            .collect();
         *self.include_monitors.borrow_mut() = monitors;
+    }
+
+    /// A monitor of the file at `path` that runs `changed` once it's done
+    /// changing, unless this store is saving or has changes waiting (a
+    /// change of its own, or one it will save over); `None` if the file
+    /// can't be followed.
+    fn monitor(
+        self: &Rc<Self>,
+        path: &Path,
+        changed: impl Fn(&Rc<Store>) + 'static,
+    ) -> Option<gio::FileMonitor> {
+        let file = gio::File::for_path(path);
+        let monitor = file
+            .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+            .ok()?;
+        let weak: Weak<Store> = Rc::downgrade(self);
+        monitor.connect_changed(move |_, _, _, event| {
+            if !done_changing(event) {
+                return;
+            }
+            let Some(store) = weak.upgrade() else {
+                return;
+            };
+            if store.saving.get() || !store.pending.borrow().is_empty() {
+                return;
+            }
+            changed(&store);
+        });
+        Some(monitor)
     }
 }
 
