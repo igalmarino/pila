@@ -130,13 +130,6 @@ impl Saved {
     }
 }
 
-impl Session {
-    /// Its toplevels' saved states.
-    pub fn saved(&self) -> impl Iterator<Item = &Saved> {
-        self.toplevels.values()
-    }
-}
-
 /// The sessions in `sessions.json`'s text, which anything may have written
 /// (the `sessions` fuzz target reads it as this does).
 pub fn parse_sessions(text: &str) -> serde_json::Result<HashMap<String, Session>> {
