@@ -915,7 +915,10 @@ impl BlurCache {
         self.entries.retain(|k, _| !k.1.ends_with(CAPTURE_SUFFIX));
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the blur's source, its target and the passes' parameters"
+    )]
     fn prepare_entry(
         &mut self,
         target: &mut Target<'_>,

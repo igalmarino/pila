@@ -488,7 +488,10 @@ fn is_maximized(window: &Window) -> bool {
 /// scale rounded up (`scale::buffer_scale`), so they stay sharp on HiDPI
 /// outputs; a window spanning outputs of different scales re-rasterizes
 /// them for each.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the title bar's state: focus, hover, press, colors and layout"
+)]
 pub fn title_bar_elements(
     renderer: &mut GlesRenderer,
     window: &Window,

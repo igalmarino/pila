@@ -385,7 +385,10 @@ pub fn elements(
 
 /// A tile's title, under its preview in `area`, and the preview, front to
 /// back, onto `elements`.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the tile, its buffers and colors, and where it's drawn"
+)]
 fn tile_elements(
     renderer: &mut GlesRenderer,
     buffers: &mut Buffers,

@@ -393,7 +393,10 @@ fn rows_shown(area: Rectangle<i32, Logical>, tabbed: bool, remember: bool) -> us
 /// they're laid out, the buttons under them, the windows a list. With
 /// `remember`, the Remember row under them. `grow` wider for its text in a
 /// longer language (`panel::fit`), as far as `area` has room.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what the picker lists: outputs, buttons, windows, tab and selection"
+)]
 pub fn layout(
     area: Rectangle<i32, Logical>,
     outputs: &[(usize, Rectangle<i32, Logical>)],

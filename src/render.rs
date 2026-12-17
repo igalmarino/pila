@@ -832,7 +832,10 @@ fn layer_elements(
 /// A layer surface's elements (with its popups from the `first_popup`th on,
 /// `popup_elements`), its top-left at `location`, relative to `origin`, at
 /// `alpha` (`SceneLayer::opacity`).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a layer surface's place, popups and backdrop, as drawn"
+)]
 fn single_layer_elements(
     renderer: &mut GlesRenderer,
     layer: &LayerSurface,
@@ -1023,7 +1026,10 @@ pub enum Surfaces {
 /// black around it in fullscreen, then its shadow. The last three are part of
 /// it wherever it's drawn (a texture that animates, or a slide). From `first_popup` on: what's behind that popup
 /// (its flash is in front of them all).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a window's place, popups and backdrop, as drawn"
+)]
 fn single_window_elements(
     renderer: &mut GlesRenderer,
     entry: &SceneWindow,
@@ -1454,7 +1460,6 @@ type DrawAt<'a> =
 /// its textures): `draw` makes its elements relative to an origin, which go
 /// into its texture for this scale (covering `rect`), shown transformed by
 /// `effect`. `None` if that fails (draw it plainly then).
-#[allow(clippy::too_many_arguments)]
 fn animated_element(
     renderer: &mut GlesRenderer,
     user_data: &smithay::utils::user_data::UserDataMap,
@@ -1664,7 +1669,10 @@ fn slid_texture(
 /// drawn into `target` (the picture a workspace slide moves away): as a
 /// slide in progress (`slide`) shows them, if one is running there, so a
 /// new one starts from what's on screen. Whether it could be drawn.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the scene's windows, ghosts and slide, into one target"
+)]
 pub fn snapshot_windows(
     renderer: &mut GlesRenderer,
     windows: &[SceneWindow],
@@ -1793,7 +1801,10 @@ fn ghost_element(
 /// A window's elements by hand, as `Window::render_elements` makes them
 /// (popups in front, unclipped): its popups from the `first_popup`th on
 /// (`popup_elements`), then its own surfaces, clipped to `rounded` if given.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a window's place, corners, popups and backdrop, as drawn"
+)]
 fn window_tree_elements(
     renderer: &mut GlesRenderer,
     window: &Window,
@@ -1865,7 +1876,10 @@ pub(crate) fn popup_rect(
 /// Smithay's `render_elements` draw them, placed from `location` plus `base`
 /// (a window's geometry offset). Each has its blurred backdrop right behind
 /// it when `backdrop` is given and one was prepared (`blur.rs`).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a popup tree's place, alpha and backdrop, as drawn"
+)]
 fn popup_elements(
     renderer: &mut GlesRenderer,
     root: &WlSurface,
@@ -2095,7 +2109,10 @@ pub fn screen_elements(
 /// the host's unless magnified), Pila's marks on the screen alone
 /// (`screen_elements`), then the scene (`output_elements`). What every
 /// backend draws, and what the headless redraw check compares.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the renderer and its caches, and the output drawn"
+)]
 #[profiling::function]
 pub fn frame_elements(
     renderer: &mut GlesRenderer,

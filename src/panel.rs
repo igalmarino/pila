@@ -226,7 +226,10 @@ pub fn unarmed_veil<K: Eq + std::hash::Hash>(
 /// `elements` of a modal panel (`modal_elements`) with its consent control
 /// at `rect` veiled in front until it's `armed`: where the panel is drawn
 /// (`here`, its output) once its text is in.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the panel's buffers and place, and where it's drawn"
+)]
 pub fn veil_until_armed(
     elements: &mut Vec<PilaRenderElement>,
     armed: bool,
@@ -411,7 +414,10 @@ impl ModalText {
 /// A modal dialog's elements for the output `output_name` at `output_geo`,
 /// front to back: on its output `on`, once its text is drawn, the panel at
 /// `rect` (its text, `solids`, its frame); the dim on every output.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the panel's buffers, shape and contents, and the output"
+)]
 pub fn modal_elements(
     renderer: &mut GlesRenderer,
     buffers: &mut ModalBuffers,
@@ -455,7 +461,10 @@ pub fn modal_elements(
 /// text, shown at the panel's size (smaller than drawn where it was shrunk
 /// to fit its output), what goes `between` (its buttons' solids), and its
 /// frame.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the panel's text, frame and contents, and where it's drawn"
+)]
 pub fn body(
     renderer: &mut GlesRenderer,
     text: &mut ContentImage,
@@ -487,7 +496,10 @@ pub fn body(
 /// at `at` (global), drawn relative to `origin`: its texture kept in
 /// `cache` under `key` (which says what it shows, at what scale). None until
 /// the fonts have loaded; then the next frame draws it.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the label's cache key, text, color and size, and where it's drawn"
+)]
 pub fn label<K: Eq + std::hash::Hash>(
     renderer: &mut GlesRenderer,
     cache: &mut HashMap<K, MemoryRenderBuffer>,
@@ -759,7 +771,10 @@ pub fn footer(note: &str, y: i32, width: i32, colors: &Colors) -> Item {
 
 /// A keycap `cap_w` wide at (`x`, `y`) (physical pixels) with `text` on
 /// it: its fill inside an edge a pixel wide.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a keycap's pixels: the image, the text, its box and colors"
+)]
 fn draw_cap(
     pixels: &mut [u8],
     width: i32,
