@@ -248,6 +248,21 @@ pub struct Reservation {
     pub authority: crate::xauth::Xauthority,
 }
 
+/// Xwayland's process, as Pila runs it.
+pub enum Process {
+    /// Not started, or stopped and done with.
+    None,
+    /// Started: its event source, removed to stop it (`kill_xwayland`), and
+    /// its process id.
+    Running {
+        token: RegistrationToken,
+        pid: Option<u32>,
+    },
+    /// Stopped for being idle: its window manager's connection closing,
+    /// still to come, isn't a crash (`xwayland_gone`).
+    StoppedIdle,
+}
+
 /// Xwayland and the display it serves (`Pila::xwayland`).
 pub struct XwaylandState {
     /// The X display pila holds from startup, whether Xwayland runs or not.
@@ -260,10 +275,7 @@ pub struct XwaylandState {
     /// Its window manager, once it's ready.
     pub wm: Option<X11Wm>,
     pub shell_state: XWaylandShellState,
-    /// Its event source while it runs, removed to stop it (`kill_xwayland`),
-    /// and its process.
-    pub token: Option<RegistrationToken>,
-    pub pid: Option<u32>,
+    pub process: Process,
     /// When it failed lately (`may_restart`).
     pub failures: Vec<Instant>,
     /// The Wayland clipboard's and primary selection's MIME types, offered to
@@ -272,9 +284,6 @@ pub struct XwaylandState {
     pub primary: Option<Vec<String>>,
     /// The idle check's timer (`[xwayland] idle-timeout`), while one's due.
     pub idle_check: Option<RegistrationToken>,
-    /// Xwayland was stopped for being idle: its window manager's connection
-    /// closing isn't a crash (`xwayland_gone`).
-    pub stopped_idle: bool,
     /// The output X was last told is primary (`x11_primary.rs`), and the
     /// latest ask, which supersedes a thread still waiting.
     pub primary_output: Option<String>,
@@ -294,13 +303,11 @@ impl XwaylandState {
             listening: Vec::new(),
             wm: None,
             shell_state,
-            token: None,
-            pid: None,
+            process: Process::None,
             failures: Vec::new(),
             clipboard: None,
             primary: None,
             idle_check: None,
-            stopped_idle: false,
             primary_output: None,
             primary_ask: Default::default(),
             workarea: None,
@@ -320,6 +327,11 @@ impl XwaylandState {
     /// Whether Xwayland is up, with its window manager.
     pub fn running(&self) -> bool {
         self.wm.is_some()
+    }
+
+    /// Whether Xwayland's process was started and not stopped since.
+    fn started(&self) -> bool {
+        matches!(self.process, Process::Running { .. })
     }
 }
 
@@ -500,7 +512,7 @@ impl Pila {
     /// which takes the connection waiting in the socket.
     fn x11_app_connecting(&mut self) {
         self.stop_listening();
-        if self.xwayland.token.is_none() {
+        if !self.xwayland.started() {
             self.spawn_xwayland();
         }
     }
@@ -541,7 +553,7 @@ impl Pila {
             }
         };
         info!(display = number, "starting Xwayland for an X11 app");
-        self.xwayland.pid = xwayland.pid();
+        let pid = xwayland.pid();
         let inserted = self.loop_handle.insert_source(
             XWaylandSource {
                 xwayland,
@@ -583,7 +595,7 @@ impl Pila {
             },
         );
         match inserted {
-            Ok(token) => self.xwayland.token = Some(token),
+            Ok(token) => self.xwayland.process = Process::Running { token, pid },
             Err(err) => {
                 warn!(error = ?err.error, "failed to watch Xwayland");
                 self.xwayland_failed();
@@ -619,9 +631,8 @@ impl Pila {
         // The next Xwayland is told again.
         self.xwayland.primary_output = None;
         self.xwayland.workarea = None;
-        self.xwayland.pid = None;
-        self.xwayland.stopped_idle = false;
-        if let Some(token) = self.xwayland.token.take() {
+        let process = std::mem::replace(&mut self.xwayland.process, Process::None);
+        if let Process::Running { token, .. } = process {
             self.loop_handle.remove(token);
         }
         if let Some(token) = self.xwayland.idle_check.take() {
@@ -642,7 +653,7 @@ impl Pila {
     /// being idle, or died. The next X11 app starts it again, on the same
     /// display, unless it keeps dying.
     fn xwayland_gone(&mut self) {
-        if self.xwayland.stopped_idle {
+        if matches!(self.xwayland.process, Process::StoppedIdle) {
             info!("Xwayland stopped; it starts again when an X11 app connects");
             self.forget_xwayland();
             self.listen_for_x11();
@@ -717,10 +728,7 @@ impl Pila {
     /// Xwayland runs, leave it to its apps until it stops (`listen_for_x11`).
     /// Then time the idle check again.
     pub fn xwayland_config_changed(&mut self) {
-        if !self.config.xwayland.enabled
-            && !self.xwayland.running()
-            && self.xwayland.token.is_none()
-        {
+        if !self.config.xwayland.enabled && !self.xwayland.running() && !self.xwayland.started() {
             if self.xwayland.reservation.is_some() {
                 info!("Xwayland is turned off; X11 display released");
                 self.stop_xwayland();
@@ -755,13 +763,14 @@ impl Pila {
     /// The idle timeout is over with no X11 window: ask X, on a thread (it
     /// blocks), whether only pila's own clients are left.
     fn check_xwayland_idle(&mut self) {
-        let (Some(wm), Some(reservation), Some(pid)) = (
+        let (Some(wm), Some(reservation), Process::Running { pid: Some(pid), .. }) = (
             &self.xwayland.wm,
             &self.xwayland.reservation,
-            self.xwayland.pid,
+            &self.xwayland.process,
         ) else {
             return;
         };
+        let pid = *pid;
         let display = reservation.display.display_number();
         let cookie = reservation.authority.cookie();
         if self.config.xwayland.idle_timeout.is_none() || self.has_x11_windows() {
@@ -790,17 +799,18 @@ impl Pila {
                 info!("no X11 clients left; stopping Xwayland");
                 // Only the server: its window manager, which X may still send
                 // events to, goes when the connection closes (`xwayland_gone`).
-                self.xwayland.stopped_idle = true;
-                if let Some(token) = self.xwayland.token.take() {
-                    self.loop_handle.remove(token);
-                }
+                let Process::Running { token, pid } = self.xwayland.process else {
+                    return;
+                };
+                self.xwayland.process = Process::StoppedIdle;
+                self.loop_handle.remove(token);
                 // Dropping the source only marks its Wayland client dead,
                 // until a Wayland client's next request: end it at once. Not
                 // reaped before that client's cleanup, the process is still
                 // Xwayland.
                 // Never 0 or less: that would signal Pila's own process
                 // group, or every process it may signal.
-                let pid = self.xwayland.pid.and_then(|pid| i32::try_from(pid).ok());
+                let pid = pid.and_then(|pid| i32::try_from(pid).ok());
                 if let Some(pid) = pid.filter(|pid| *pid > 0) {
                     // SAFETY: a signal, to pila's own child.
                     unsafe { libc::kill(pid, libc::SIGTERM) };

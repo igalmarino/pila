@@ -2295,7 +2295,7 @@ Key flows and invariants:
     (`unmapped_window`) arms `arm_xwayland_idle_check` (housekeeping timer, not frame pacing). When
     it fires, a background thread queries XRes (`only_pilas_x11_clients`, authenticating via
     `xauth::connect`); if no external X11 clients remain, Pila terminates the server
-    (`stopped_idle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
+    (`Process::StoppedIdle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
     dispatch) and lets `xwayland_gone` tear down `X11Wm` cleanly (Pila's Smithay
     fork removes `X11Wm` event sources on drop so restart cycles don't leak); otherwise (a settings
     daemon, an app with no window yet) it checks again a timeout later.
