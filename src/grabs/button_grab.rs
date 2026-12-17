@@ -9,7 +9,7 @@ use smithay::{
         ButtonEvent, GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab,
         PointerInnerHandle,
     },
-    utils::{IsAlive, Logical, Point},
+    utils::{Logical, Point},
 };
 
 pub struct TitleButtonGrab {
@@ -34,8 +34,7 @@ impl PointerGrab<Pila> for TitleButtonGrab {
     ) {
         // While the grab is active, no client has pointer focus.
         handle.motion(data, None, event);
-        // Closed, minimized or moved to another workspace meanwhile.
-        if !self.window.alive() || data.space.element_location(&self.window).is_none() {
+        if super::window_left(&self.window, data) {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }

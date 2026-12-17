@@ -158,9 +158,7 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             // A drag: the move took the pointer, and shows its cursor.
             data.set_cursor(CursorImageStatus::Named(CursorIcon::Grabbing));
         }
-        // Minimized, moved to another workspace or closed meanwhile: the
-        // move is over (and must not map the window again).
-        if !self.window.alive() || data.space.element_location(&self.window).is_none() {
+        if super::window_left(&self.window, data) {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
