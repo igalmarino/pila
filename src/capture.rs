@@ -347,13 +347,13 @@ impl Captures {
             let ours = matches!(&session.target, Target::Output(o) if o.upgrade().as_ref() == Some(output));
             if !ours
                 || session.status != Status::Allowed
-                || !session.pending
+                || !session.pending()
                 || session.geometry != Some(geometry)
                 || (pointer_here && !session.paint_cursors)
             {
                 continue;
             }
-            let Some(frame) = session.frame.clone() else {
+            let Some(frame) = session.frame_resource() else {
                 continue;
             };
             let buffer = frame
@@ -457,9 +457,7 @@ pub struct Session {
     /// after `start_over`): a new tracker's first damage is the whole frame.
     tracker: Option<OutputDamageTracker>,
     /// The session's frame object, if the client has one.
-    frame: Option<ExtImageCopyCaptureFrameV1>,
-    /// `frame` asked to be captured and hasn't been yet.
-    pending: bool,
+    frame: Option<SessionFrame>,
     status: Status,
     /// The frame its output just composited filled or checked its pending
     /// frame in this event-loop iteration (`Captures::take_composited`):
@@ -478,6 +476,13 @@ enum Status {
     Waiting,
     Allowed,
     Stopped,
+}
+
+/// A session's frame object, and whether it asked to be captured and
+/// hasn't been yet.
+struct SessionFrame {
+    resource: ExtImageCopyCaptureFrameV1,
+    pending: bool,
 }
 
 /// A frame's buffer and whether `capture` was sent.
@@ -509,7 +514,6 @@ impl Session {
             geometry: None,
             tracker: None,
             frame: None,
-            pending: false,
             status: Status::Waiting,
             composited: false,
             last_presented: None,
@@ -534,7 +538,7 @@ impl Session {
         }
         self.status = Status::Stopped;
         self.resource.stopped();
-        if self.pending {
+        if self.pending() {
             self.fail(FailureReason::Stopped);
         }
     }
@@ -569,10 +573,26 @@ impl Session {
     }
 
     fn fail(&mut self, reason: FailureReason) {
-        self.pending = false;
-        if let Some(frame) = &self.frame {
-            frame.failed(reason);
+        if let Some(frame) = &mut self.frame {
+            frame.pending = false;
+            frame.resource.failed(reason);
         }
+    }
+
+    /// Its frame asked to be captured and hasn't been yet.
+    fn pending(&self) -> bool {
+        self.frame.as_ref().is_some_and(|frame| frame.pending)
+    }
+
+    /// Its frame was captured (or failed): no longer pending.
+    fn done(&mut self) {
+        if let Some(frame) = &mut self.frame {
+            frame.pending = false;
+        }
+    }
+
+    fn frame_resource(&self) -> Option<ExtImageCopyCaptureFrameV1> {
+        self.frame.as_ref().map(|frame| frame.resource.clone())
     }
 
     /// Advertise the buffer constraints for `geometry`.
@@ -761,12 +781,12 @@ impl Pila {
     /// capture that needs it (`after_frames` shares it with the screencopies).
     #[profiling::function]
     pub fn process_captures(&mut self, input: &mut Option<crate::render::FrameInput>) {
-        if !self.capture.sessions.iter().any(|s| s.pending) {
+        if !self.capture.sessions.iter().any(Session::pending) {
             return;
         }
         let mut sessions = std::mem::take(&mut self.capture.sessions);
         for session in sessions.iter_mut() {
-            if std::mem::take(&mut session.composited) || !session.pending {
+            if std::mem::take(&mut session.composited) || !session.pending() {
                 continue;
             }
             self.process_capture(session, input);
@@ -805,8 +825,7 @@ impl Pila {
         if self.is_locked() && matches!(session.target, Target::Toplevel(_)) {
             return;
         }
-        let Some(frame) = session.frame.clone() else {
-            session.pending = false;
+        let Some(frame) = session.frame_resource() else {
             return;
         };
         let Some(frame_data) = frame.data::<FrameData>() else {
@@ -898,7 +917,7 @@ impl Pila {
                 return;
             }
         };
-        session.pending = false;
+        session.done();
         let resource = session.resource.clone();
         session.last_presented = Some(shown);
         self.send_copied(resource, frame, damage, copied, shown);
@@ -966,7 +985,7 @@ impl Pila {
             self.request_redraw_as(output, crate::redraw::Content::Maybe);
             return;
         }
-        session.pending = false;
+        session.done();
         session.last_presented = Some(presented);
         self.send_copied(job.resource, job.frame, job.damage, copied, presented);
     }
@@ -1838,7 +1857,11 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, ()> for Pila {
                     );
                     return;
                 };
-                if session.frame.as_ref().is_some_and(|f| f.is_alive()) {
+                if session
+                    .frame
+                    .as_ref()
+                    .is_some_and(|f| f.resource.is_alive())
+                {
                     resource.post_error(
                         session::Error::DuplicateFrame,
                         "create_frame before the previous frame was destroyed",
@@ -1852,8 +1875,10 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, ()> for Pila {
                         state: Default::default(),
                     },
                 );
-                session.frame = Some(frame);
-                session.pending = false;
+                session.frame = Some(SessionFrame {
+                    resource: frame,
+                    pending: false,
+                });
             }
             session::Request::Destroy => {}
             _ => {}
@@ -1918,7 +1943,10 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for Pila {
                     resource.failed(FailureReason::Stopped);
                     return;
                 }
-                session.pending = true;
+                match &mut session.frame {
+                    Some(frame) if frame.resource == *resource => frame.pending = true,
+                    _ => return,
+                }
                 // Processed in `after_frames` of this very iteration, frame
                 // drawn or not: a first frame is copied right away.
                 state.capture_due = true;
@@ -1942,9 +1970,12 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for Pila {
         _: &FrameData,
     ) {
         for session in &mut state.capture.sessions {
-            if session.frame.as_ref() == Some(resource) {
+            if session
+                .frame
+                .as_ref()
+                .is_some_and(|f| f.resource == *resource)
+            {
                 session.frame = None;
-                session.pending = false;
             }
         }
     }
