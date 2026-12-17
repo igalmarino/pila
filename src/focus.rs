@@ -47,7 +47,10 @@ use crate::Pila;
 
 // `X11Surface` is large (over 400 bytes), but focus targets are cloned on
 // input paths, where a `Box` would add an allocation to every clone.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "cloned on input paths, where a `Box` would allocate"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyboardFocus {
     Surface(WlSurface),

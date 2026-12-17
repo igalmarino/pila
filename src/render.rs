@@ -221,7 +221,10 @@ pub struct Scene {
 
 /// A modal panel as a scene draws it: one at a time. Not boxed: a scene
 /// holds one, made with every frame.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made with every frame, where a `Box` would allocate"
+)]
 pub enum SceneModal {
     /// The screen-share picker, its dim over every output (`share_picker.rs`).
     SharePicker(crate::share_picker::ScenePicker),
