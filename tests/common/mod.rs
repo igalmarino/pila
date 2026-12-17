@@ -799,7 +799,6 @@ pub fn rgba([a, r, g, b]: [u8; 4]) -> [u8; 4] {
     [r, g, b, a]
 }
 
-/// A rectangle of the state as (x, y, w, h).
 /// Whether `veiled` is `lit` under a veil of `background` at `alpha` (a
 /// control that takes no input yet: `panel::unarmed_veil`), within a step
 /// or two of rounding.
@@ -810,6 +809,7 @@ pub fn is_veiled(veiled: [u8; 4], lit: [u8; 4], background: [u8; 4], alpha: f32)
     })
 }
 
+/// A rectangle of the state as (x, y, w, h).
 pub fn rect(value: &Value) -> (i64, i64, i64, i64) {
     (
         value["x"].as_i64().unwrap(),
