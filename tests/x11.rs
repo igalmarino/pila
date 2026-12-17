@@ -750,11 +750,11 @@ fn an_x11_window_that_takes_no_input_leaves_the_focus_where_it_is() {
         s["focused"] == "w"
     });
     pila.combo("Super+Left");
-    let (x, y, w, h) = rect(&window_in(&pila.state(), "w").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&pila.state(), "w");
     pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
     pila.wait("w on top", |s| stacking(s).last().unwrap() == "w");
     // Its right part, clear of w snapped to the left half.
-    let (x, y, w, _) = rect(&window_in(&pila.state(), "clock").unwrap()["geometry"]);
+    let (x, y, w, _) = geometry_in(&pila.state(), "clock");
     assert!(x + w > 650, "{x} {w}");
     pila.click_at((x + w - 10) as f64, (y + 10) as f64);
     pila.wait("the clock raised", |s| {
@@ -1180,15 +1180,15 @@ fn unfilling_an_x11_window_that_isnt_filled_leaves_it_where_it_is() {
     };
     let id = x.window("XApp", (400, 300), 0xff0000);
     let focused = pila.wait_focus("XApp");
-    let opened = rect(&window_in(&focused, "XApp").unwrap()["geometry"]);
+    let opened = geometry_in(&focused, "XApp");
     pila.combo("Super+Shift+Right");
     pila.combo("Super+Shift+Down");
     // In the bottom right quarter: both corners moved.
     let moved = pila.wait("snapped", |s| {
-        let now = rect(&window_in(s, "XApp").unwrap()["geometry"]);
+        let now = geometry_in(s, "XApp");
         now.0 != opened.0 && now.1 != opened.1
     });
-    let before = rect(&window_in(&moved, "XApp").unwrap()["geometry"]);
+    let before = geometry_in(&moved, "XApp");
     x.net_wm_state(id, false, &["_NET_WM_STATE_FULLSCREEN"]);
     x.net_wm_state(
         id,
@@ -1199,7 +1199,7 @@ fn unfilling_an_x11_window_that_isnt_filled_leaves_it_where_it_is() {
         ],
     );
     pila.stays("where it was", Duration::from_millis(300), |s| {
-        rect(&window_in(s, "XApp").unwrap()["geometry"]) == before
+        geometry_in(s, "XApp") == before
     });
 }
 
@@ -3175,7 +3175,7 @@ fn an_x11_window_on_an_output_at_a_negative_x_gets_its_clicks() {
     let state = pila.settle();
     let (gx, gy, ..) = rect(&x11_window(&state, "Left").unwrap()["geometry"]);
     assert!(gx + 300 < 1280, "not on A: {gx}");
-    let (wx, wy, ..) = rect(&window_in(&state, "w").unwrap()["geometry"]);
+    let (wx, wy, ..) = geometry_in(&state, "w");
     pila.click_at((wx + 10) as f64, (wy + 10) as f64);
     pila.wait_focus("w");
     x.pump();
@@ -4762,7 +4762,7 @@ fn an_x11_keyboard_grab_doesnt_keep_the_focus() {
     pila.wait("the grab", |s| s["shortcuts_inhibited"] == true);
     // The Wayland window, clear of the X11 one.
     let state = pila.settle();
-    let (bx, by, bw, bh) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (bx, by, bw, bh) = geometry_in(&state, "b");
     let (xx, xy, xw, xh) = rect(&x11_window(&state, "XApp").unwrap()["geometry"]);
     let spot = [
         (bx + 5, by + 5),

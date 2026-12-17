@@ -6,9 +6,6 @@ mod common;
 use common::client::Ev;
 use common::*;
 
-/// The accent, opaque: `[colors] snap-preview` ("#4477cc4d").
-const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
-
 /// The open menu (`window_menu` in the state), or Null.
 fn menu(state: &Value) -> &Value {
     &state["window_menu"]
@@ -31,7 +28,7 @@ fn one_window() -> (
     let client = pila.client();
     let a = client.window("a").size(400, 300).create();
     let state = pila.wait_focus("a");
-    let geometry = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let geometry = geometry_in(&state, "a");
     (pila, client, a, geometry)
 }
 
@@ -154,7 +151,7 @@ fn a_click_outside_the_window_menu_closes_it_and_reaches_nothing() {
     let other = pila.client();
     other.window("b").size(300, 200).create();
     let state = pila.wait_focus("b");
-    let (bx, by, ..) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (bx, by, ..) = geometry_in(&state, "b");
     pila.click_at(geometry.0 as f64 + 10.0, geometry.1 as f64 + 10.0);
     pila.wait_focus("a");
     open_from_title_bar(&mut pila, geometry);
@@ -230,7 +227,7 @@ fn an_app_can_open_its_window_menu() {
         .decorations(common::client::Decorations::Client)
         .create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     // A right press on its own title bar; it asks with that press's serial.
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.press("right");
@@ -288,7 +285,7 @@ fn a_right_click_elsewhere_closes_the_window_menu_and_counts() {
     let other = pila.client();
     other.window("b").size(300, 200).create();
     let state = pila.wait_focus("b");
-    let (bx, by, ..) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (bx, by, ..) = geometry_in(&state, "b");
     pila.move_to(bx as f64 + 10.0, by as f64 - 14.0);
     pila.click("right");
     pila.wait("b's menu", |s| menu(s)["window"] == "b");
@@ -334,7 +331,7 @@ fn an_app_can_open_its_window_menu_after_a_quick_click() {
         .decorations(common::client::Decorations::Client)
         .create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.click("right");
     client.wait("the release", |s| {
@@ -545,9 +542,7 @@ fn the_window_menu_of_a_window_partly_off_screen_stays_on_it() {
     pila.press("left");
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
     pila.move_to(100.0, (y + 100) as f64);
-    pila.wait("partly off the left", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).0 < 0
-    });
+    pila.wait("partly off the left", |s| geometry_in(s, "a").0 < 0);
     pila.release("left");
     pila.key_release("Super");
     pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
@@ -638,7 +633,7 @@ fn a_window_menu_opened_again_replaces_the_open_one() {
         .decorations(common::client::Decorations::Client)
         .create();
     let state = pila.wait_focus("a");
-    let (x, y, w, _) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, _) = geometry_in(&state, "a");
     assert!(x + w <= 1280, "a is on A alone");
     // A right press on it; it asks for the menu on B first, where nothing
     // else of it shows, then again on A.
@@ -741,7 +736,7 @@ fn an_app_cant_open_its_window_menu_while_locked() {
         .decorations(common::client::Decorations::Client)
         .create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.press("right");
     client.wait_pressed();

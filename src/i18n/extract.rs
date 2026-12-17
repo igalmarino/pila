@@ -3,8 +3,8 @@
 //! which includes this file): `tr`, `tr_with` and `tr_later` on a literal, in
 //! the code before its tests, comments left out. With what both tests make
 //! of them: the texts of a tree of files (`marked_under`), the template they
-//! write (`template`) and what they check catalogs with (`msgids`,
-//! `placeholders`).
+//! write (`template`) and the checks of the template and the catalogs
+//! against those texts (`Catalogs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -334,6 +334,107 @@ pub fn placeholders(text: &str) -> BTreeSet<&str> {
         .filter_map(|after| after.split_once('}').map(|(name, _)| name))
         .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
         .collect()
+}
+
+/// Where a project's translations are, for the checks both tests make:
+/// `po/<language>.po` beside a template, named in messages as from the
+/// repository's root.
+pub struct Catalogs<'a> {
+    /// The `po` directory.
+    pub dir: &'a Path,
+    /// `dir` as messages name it (`po`, `settings/po`).
+    pub shown: &'a str,
+    /// The template's file name in `dir`.
+    pub template: &'a str,
+    /// The command that writes the template again.
+    pub update: &'a str,
+    /// The catalogs embedded, by language.
+    pub embedded: &'a [(&'a str, &'a str)],
+}
+
+impl Catalogs<'_> {
+    /// The template is `expected`: else it's written with `PILA_UPDATE_POT`
+    /// set, or the test fails with what differs.
+    pub fn check_template(&self, texts: &BTreeMap<String, Found>, expected: &str) {
+        let path = self.dir.join(self.template);
+        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        if current == expected {
+            return;
+        }
+        if std::env::var_os("PILA_UPDATE_POT").is_some() {
+            std::fs::write(&path, expected).unwrap();
+            return;
+        }
+        let listed = polib::po_file::parse_from_reader(current.as_bytes())
+            .map(|pot| msgids(&pot))
+            .unwrap_or_default();
+        let code: BTreeSet<String> = texts.keys().cloned().collect();
+        panic!(
+            "{}/{} isn't the texts marked in the code: write it again with `{}`.\n\
+             In the code only: {:?}\nIn the template only: {:?}",
+            self.shown,
+            self.template,
+            self.update,
+            code.difference(&listed).collect::<Vec<_>>(),
+            listed.difference(&code).collect::<Vec<_>>(),
+        );
+    }
+
+    /// Every catalog in the directory is embedded, and each parses.
+    pub fn check_embedded(&self) {
+        let mut files: Vec<String> = std::fs::read_dir(self.dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "po"))
+            .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        let mut embedded: Vec<String> = self.embedded.iter().map(|(l, _)| l.to_string()).collect();
+        embedded.sort();
+        assert_eq!(files, embedded, "{}/*.po and `CATALOGS`", self.shown);
+        for (language, text) in self.embedded {
+            let catalog = polib::po_file::parse_from_reader(text.as_bytes());
+            assert!(catalog.is_ok(), "{language}: {:?}", catalog.err());
+        }
+    }
+
+    /// Each catalog translates only `texts` (one the code dropped or changed
+    /// fails here, not silently), each translation with its text's
+    /// placeholders. The catalogs, parsed, for checks of a project's own.
+    pub fn check_translations(
+        &self,
+        texts: &BTreeMap<String, Found>,
+    ) -> Vec<(&str, polib::catalog::Catalog)> {
+        let mut catalogs = Vec::new();
+        for (language, text) in self.embedded {
+            let catalog = polib::po_file::parse_from_reader(text.as_bytes()).unwrap();
+            let stale: Vec<String> = msgids(&catalog)
+                .into_iter()
+                .filter(|id| !texts.contains_key(id))
+                .collect();
+            let po = format!("{}/{language}.po", self.shown);
+            assert!(
+                stale.is_empty(),
+                "{po} has texts the code no longer shows (merge the template into it: \
+                 msgmerge -U {po} {}/{}): {stale:?}",
+                self.shown,
+                self.template,
+            );
+            for message in catalog.messages().filter(|m| m.is_translated()) {
+                let Ok(translation) = message.msgstr() else {
+                    continue;
+                };
+                assert_eq!(
+                    placeholders(message.msgid()),
+                    placeholders(translation),
+                    "{po}: {:?} → {translation:?}",
+                    message.msgid()
+                );
+            }
+            catalogs.push((*language, catalog));
+        }
+        catalogs
+    }
 }
 
 #[cfg(test)]

@@ -640,9 +640,6 @@ fn the_picker_takes_no_share_for_a_moment_after_it_shows() {
 
 #[test]
 fn the_picker_looks_like_pilas_other_panels() {
-    // The accent, opaque: `[colors] snap-preview` ("#4477cc4d") as the
-    // switcher's selected tile has it.
-    const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
     let (mut pila, bus, _pipewire) = start_with("HEADLESS-1:1280x720");
     let mut portal = Portal::connect(&bus.address);
     let started = portal.request("look", "org.example.Browser", 1);
@@ -1169,7 +1166,6 @@ fn an_app_can_share_a_window() {
 /// was selected on it; the tab shown is drawn in the accent.
 #[test]
 fn the_picker_switches_between_screens_and_windows() {
-    const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
     let (mut pila, bus, _pipewire) = start_with("HEADLESS-1:1280x720,HEADLESS-2:1280x720");
     let client = pila.client();
     for name in ["a", "b", "c"] {

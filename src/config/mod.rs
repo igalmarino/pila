@@ -41,6 +41,7 @@
 mod bindings;
 mod input;
 mod look;
+mod mode;
 mod outputs;
 mod paths;
 #[cfg(test)]
@@ -49,6 +50,7 @@ mod tests;
 pub use bindings::*;
 pub use input::*;
 pub use look::*;
+pub use mode::ModeSpec;
 pub use outputs::*;
 pub use paths::home;
 

@@ -217,9 +217,7 @@ fn a_taken_spot_cascades() {
     client.window("other").size(400, 300).create();
     pila.wait_focus("other");
     drag(&mut pila, (440, 264), -340.0, -136.0);
-    pila.wait("other moved", |s| {
-        rect(&window_in(s, "other").unwrap()["geometry"]) == MOVED
-    });
+    pila.wait("other moved", |s| geometry_in(s, "other") == MOVED);
     restore(&client, &session, "main");
     assert_eq!(
         rect(&pila.wait_window("a")["geometry"]),
@@ -244,9 +242,7 @@ fn a_window_partly_off_the_output_comes_back_inside() {
 fn a_window_closed_maximized_comes_back_maximized() {
     let (mut pila, client, session, window) = moved_in_session();
     pila.combo("Super+m");
-    pila.wait("maximized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 28, 1280, 772)
-    });
+    pila.wait("maximized", |s| geometry_in(s, "a") == (0, 28, 1280, 772));
     // Saved by the next iteration; a roundtrip gets there.
     client.roundtrip();
     close(&mut pila, &client, window);
@@ -288,9 +284,7 @@ fn a_window_that_never_floated_comes_back_maximized() {
 fn a_window_closed_fullscreen_comes_back_fullscreen() {
     let (mut pila, client, session, window) = moved_in_session();
     client.request(window, |t| t.set_fullscreen(None));
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
     client.roundtrip();
     close(&mut pila, &client, window);
     let restored = restore(&client, &session, "main");
@@ -303,9 +297,7 @@ fn a_window_closed_fullscreen_comes_back_fullscreen() {
 fn a_window_closed_snapped_comes_back_where_it_was_before() {
     let (mut pila, client, session, window) = moved_in_session();
     pila.combo("Super+Right");
-    pila.wait("snapped", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).0 == 640
-    });
+    pila.wait("snapped", |s| geometry_in(s, "a").0 == 640);
     client.roundtrip();
     close(&mut pila, &client, window);
     restore(&client, &session, "main");

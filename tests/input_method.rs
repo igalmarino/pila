@@ -1085,7 +1085,7 @@ fn a_window_on_two_outputs_gets_its_candidate_window_where_the_text_is() {
     let state = pila.wait("a across the outputs", |s| {
         window_in(s, "a").is_some_and(|a| a["geometry"]["x"] == 1280 - 300)
     });
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     assert_eq!((x, w), (980, 400));
     let ime = pila.client();
     let input_method = ime.input_method();
@@ -1305,7 +1305,7 @@ fn a_modifier_echoed_late_doesnt_outlive_its_keyboard_or_reach_a_click() {
                 "with its keyboard gone"
             );
         } else {
-            let (x, y, w, h) = rect(&window_in(&pila.state(), "a").unwrap()["geometry"]);
+            let (x, y, w, h) = geometry_in(&pila.state(), "a");
             pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
             pila.settle();
             app.roundtrip();

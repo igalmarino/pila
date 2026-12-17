@@ -11,7 +11,7 @@ use smithay::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
+    utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor,
         shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
@@ -179,9 +179,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         // While the grab is active, no client has pointer focus
         handle.motion(data, None, event);
 
-        // Minimized, moved to another workspace or closed meanwhile: the
-        // resize is over (and must not map the window again).
-        if !self.window.alive() || data.space.element_location(&self.window).is_none() {
+        if super::window_left(&self.window, data) {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }

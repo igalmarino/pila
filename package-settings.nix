@@ -28,6 +28,7 @@ rustPlatform.buildRustPackage {
       # (`#[path]`).
       ./src/i18n/locale.rs
       ./src/config/paths.rs
+      ./src/config/mode.rs
       ./docs/pila-settings.1
       ./resources/settings
       ./settings/Cargo.lock

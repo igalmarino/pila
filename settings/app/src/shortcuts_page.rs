@@ -21,16 +21,14 @@ use pila_settings_model::{
 
 use crate::{
     i18n::{tr, tr_with},
+    rebuilt::{self, Rebuilt, Shown},
     rows::{self, combo_row},
     store::Store,
 };
 
 struct View {
-    page: glib::WeakRef<adw::PreferencesPage>,
+    shown: Shown,
     store: Rc<Store>,
-    groups: RefCell<Vec<adw::PreferencesGroup>>,
-    /// A rebuild asked for and not done yet: several changes, one rebuild.
-    refill_asked: Cell<bool>,
 }
 
 /// What the page lists comes from.
@@ -39,23 +37,12 @@ const LISTS: [&str; 5] = [BINDINGS, GESTURES, "mod", "default-bindings", "worksp
 pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let view = Rc::new(View {
-        page: page.downgrade(),
+        shown: Shown::new(&page),
         store: store.clone(),
-        groups: RefCell::new(Vec::new()),
-        refill_asked: Cell::new(false),
     });
-    view.fill();
     // The modifier, the defaults' switch, the workspaces (one binding each)
     // and the bindings themselves change what's listed; nothing else does.
-    store.connect_changed(move |change| {
-        if view.page.upgrade().is_none() {
-            return false;
-        }
-        if LISTS.contains(&change.table()) {
-            view.refill();
-        }
-        true
-    });
+    rebuilt::follow(view, store, &LISTS);
     page
 }
 
@@ -96,25 +83,12 @@ fn set_or_restore(store: &Rc<Store>, change: Change) {
     store.change_binding(change);
 }
 
-impl View {
-    fn refill(self: &Rc<Self>) {
-        if self.refill_asked.replace(true) {
-            return;
-        }
-        let view = self.clone();
-        glib::idle_add_local_once(move || {
-            view.refill_asked.set(false);
-            view.fill();
-        });
+impl Rebuilt for View {
+    fn shown(&self) -> &Shown {
+        &self.shown
     }
 
-    fn fill(self: &Rc<Self>) {
-        let Some(page) = self.page.upgrade() else {
-            return;
-        };
-        for group in self.groups.borrow_mut().drain(..) {
-            page.remove(&group);
-        }
+    fn groups(self: &Rc<Self>) -> Vec<adw::PreferencesGroup> {
         let mut groups = vec![self.general_group()];
         let effective = self.store.read(|c| bindings::effective(c, BINDINGS));
         let mut bound = effective.bound.clone();
@@ -151,12 +125,11 @@ impl View {
             groups.push(self.off_group(&effective.off));
         }
         groups.push(self.gestures_group());
-        for group in groups {
-            page.add(&group);
-            self.groups.borrow_mut().push(group);
-        }
+        groups
     }
+}
 
+impl View {
     fn general_group(&self) -> adw::PreferencesGroup {
         let group = adw::PreferencesGroup::new();
         group.set_title(&tr("Keys"));
@@ -289,7 +262,7 @@ impl View {
 
     /// The dialog editing `binding`, or adding one.
     fn edit(self: &Rc<Self>, binding: Option<Binding>) {
-        let Some(page) = self.page.upgrade() else {
+        let Some(page) = self.shown.page() else {
             return;
         };
         Editor::open(self.store.clone(), binding, &page);

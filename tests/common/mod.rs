@@ -30,6 +30,15 @@ pub use client::Client;
 
 /// How long a condition may take before the test fails.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
+/// The title bar's height (`decoration::TITLE_BAR_HEIGHT`).
+pub const BAR: i64 = 28;
+/// A title bar button's width (`decoration::BUTTON_WIDTH`).
+pub const BUTTON: i64 = 36;
+/// Where nothing is drawn: `[colors] background`'s default ("#1f2126").
+pub const BACKGROUND: [u8; 4] = [31, 33, 38, 255];
+/// The accent, opaque: `[colors] snap-preview`'s default ("#4477cc4d"),
+/// as the switcher's selected tile and Pila's panels have it.
+pub const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
 
 /// What a test starts pila with.
 #[derive(Default)]
@@ -788,6 +797,16 @@ pub fn window_in<'a>(state: &'a Value, app_id: &str) -> Option<&'a Value> {
     first
 }
 
+/// The geometry (x, y, w, h) of the window with `app_id` in a state; panics
+/// if there's none.
+#[track_caller]
+pub fn geometry_in(state: &Value, app_id: &str) -> (i64, i64, i64, i64) {
+    let Some(window) = window_in(state, app_id) else {
+        panic!("no window {app_id:?}");
+    };
+    rect(&window["geometry"])
+}
+
 /// Whether two pixels' colors are within `tolerance` of each other in
 /// every channel but alpha.
 pub fn near(a: [u8; 4], b: [u8; 4], tolerance: i32) -> bool {
@@ -799,7 +818,6 @@ pub fn rgba([a, r, g, b]: [u8; 4]) -> [u8; 4] {
     [r, g, b, a]
 }
 
-/// A rectangle of the state as (x, y, w, h).
 /// Whether `veiled` is `lit` under a veil of `background` at `alpha` (a
 /// control that takes no input yet: `panel::unarmed_veil`), within a step
 /// or two of rounding.
@@ -810,6 +828,7 @@ pub fn is_veiled(veiled: [u8; 4], lit: [u8; 4], background: [u8; 4], alpha: f32)
     })
 }
 
+/// A rectangle of the state as (x, y, w, h).
 pub fn rect(value: &Value) -> (i64, i64, i64, i64) {
     (
         value["x"].as_i64().unwrap(),

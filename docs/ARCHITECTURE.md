@@ -29,7 +29,8 @@ privileges); each feature beyond it has its own module (named in the flows below
 Key flows and invariants:
 
 - **Configuration** (`config/`: `mod.rs` parses the file, `bindings.rs`, `input.rs`, `look.rs`
-  and `outputs.rs` its sections, `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
+  and `outputs.rs` its sections, `mode.rs` a monitor's `mode` (which pila-settings includes too),
+  `paths.rs` the files a config names, `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
   in `config.example.toml`. On first launch without `--config`, if no file or symlink exists at the
   default path, `main` writes `config.example.toml` there via `config::create_default_file` before
   starting the event loop (failures are logged only).

@@ -514,7 +514,6 @@ fn a_minimized_window_whose_client_dies_is_forgotten() {
 
 // --- The switcher Pila draws (`switcher_view.rs`) ----------------------------
 
-const ACCENT: [u8; 4] = [68, 119, 204, 255];
 /// `[colors] bar-inactive`, the panel's.
 const PANEL: [u8; 4] = [38, 39, 43, 255];
 

@@ -603,7 +603,7 @@ fn with_animations_the_windows_glide_to_their_places_and_back() {
         s["overview"]["open"] == false && s["overview"]["shown"].as_f64().unwrap() > 0.0
     });
     assert_eq!(state["focused"], "b");
-    let (x, y, w, h) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "b");
     pila.wait("closed", |s| s["overview"]["shown"] == 0.0);
     // The windows are back where they were, and get clicks again.
     pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
@@ -637,9 +637,6 @@ fn strip(state: &Value) -> Vec<Value> {
         .cloned()
         .unwrap_or_default()
 }
-
-/// The accent color, `[colors] snap-preview` made opaque.
-const ACCENT: [u8; 4] = [68, 119, 204, 255];
 
 #[test]
 fn the_strip_has_a_thumbnail_per_workspace_above_the_windows_the_active_one_marked() {
@@ -760,7 +757,7 @@ fn a_thumbnail_shows_its_workspaces_windows_live() {
     pila.wait("workspace 2", |s| s["workspace"] == 2);
     let b = client.window("b").color([255, 200, 30, 30]).create();
     let state = pila.wait_focus("b");
-    let (bx, by, bw, bh) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (bx, by, bw, bh) = geometry_in(&state, "b");
     pila.combo("Super+1");
     pila.wait_focus("a");
     let state = open(&mut pila);
@@ -1109,7 +1106,7 @@ fn the_hot_corner_does_nothing_over_a_fullscreen_window_or_with_a_button_held() 
     let state = pila.wait("back", |s| {
         window_in(s, "a").unwrap()["fullscreen"] == false
     });
-    let (x, y) = center(rect(&window_in(&state, "a").unwrap()["geometry"]));
+    let (x, y) = center(geometry_in(&state, "a"));
     pila.move_to(x, y);
     pila.press("left");
     pila.move_to(0.0, 0.0);
@@ -1871,7 +1868,7 @@ fn a_centered_fullscreen_window_shows_without_its_black() {
     });
     client.draw(a, Some((400, 300)));
     pila.wait("a centered", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (440, 250, 400, 300)
+        geometry_in(s, "a") == (440, 250, 400, 300)
     });
     pila.wait_pixel(10.0, 10.0, [0, 0, 0, 255]);
     let state = open(&mut pila);

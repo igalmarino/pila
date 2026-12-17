@@ -127,8 +127,7 @@ mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use extract::{msgids, placeholders};
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     // The template and the catalogs against the code.
@@ -153,78 +152,32 @@ mod tests {
         )
     }
 
+    fn catalogs(dir: &std::path::Path) -> extract::Catalogs<'_> {
+        extract::Catalogs {
+            dir,
+            shown: "po",
+            template: "pila.pot",
+            update: "PILA_UPDATE_POT=1 cargo test --lib i18n",
+            embedded: CATALOGS,
+        }
+    }
+
     #[test]
     fn the_template_has_every_text_the_code_marks() {
         let texts = marked();
         assert!(texts.contains_key("Quit Pila?"), "{texts:?}");
-        let path = root().join("po/pila.pot");
-        let expected = template(&texts);
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        if current == expected {
-            return;
-        }
-        if std::env::var_os("PILA_UPDATE_POT").is_some() {
-            std::fs::write(&path, expected).unwrap();
-            return;
-        }
-        let pot = polib::po_file::parse_from_reader(current.as_bytes()).unwrap();
-        let listed = msgids(&pot);
-        let code: BTreeSet<String> = texts.keys().cloned().collect();
-        panic!(
-            "po/pila.pot isn't the code's texts: write it again with \
-             `PILA_UPDATE_POT=1 cargo test --lib i18n`.\n\
-             In the code only: {:?}\nIn the template only: {:?}",
-            code.difference(&listed).collect::<Vec<_>>(),
-            listed.difference(&code).collect::<Vec<_>>(),
-        );
+        catalogs(&root().join("po")).check_template(&texts, &template(&texts));
     }
 
     #[test]
     fn every_catalog_is_embedded_and_parses() {
-        let mut files: Vec<String> = std::fs::read_dir(root().join("po"))
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "po"))
-            .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
-            .collect();
-        files.sort();
-        let mut embedded: Vec<String> = CATALOGS.iter().map(|(l, _)| l.to_string()).collect();
-        embedded.sort();
-        assert_eq!(files, embedded, "po/*.po and `CATALOGS`");
-        for (language, text) in CATALOGS {
-            let catalog = polib::po_file::parse_from_reader(text.as_bytes());
-            assert!(catalog.is_ok(), "{language}: {:?}", catalog.err());
-        }
+        catalogs(&root().join("po")).check_embedded();
     }
 
-    /// A catalog's texts are the code's (one the code dropped or changed
-    /// fails here, not silently), and each translation keeps its text's
-    /// placeholders.
+    /// A catalog's texts are the code's, and each translation keeps its
+    /// text's placeholders.
     #[test]
     fn every_catalog_translates_only_the_codes_texts_with_their_placeholders() {
-        let code = marked();
-        for (language, text) in CATALOGS {
-            let catalog = polib::po_file::parse_from_reader(text.as_bytes()).unwrap();
-            let stale: Vec<String> = msgids(&catalog)
-                .into_iter()
-                .filter(|id| !code.contains_key(id))
-                .collect();
-            assert!(
-                stale.is_empty(),
-                "po/{language}.po has texts the code no longer shows (merge the \
-                 template into it: msgmerge -U po/{language}.po po/pila.pot): {stale:?}"
-            );
-            for message in catalog.messages().filter(|m| m.is_translated()) {
-                let Ok(translation) = message.msgstr() else {
-                    continue;
-                };
-                assert_eq!(
-                    placeholders(message.msgid()),
-                    placeholders(translation),
-                    "po/{language}.po: {:?} → {translation:?}",
-                    message.msgid()
-                );
-            }
-        }
+        catalogs(&root().join("po")).check_translations(&marked());
     }
 }

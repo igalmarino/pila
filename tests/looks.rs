@@ -10,7 +10,6 @@ use std::time::Duration;
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const RED: [u8; 4] = [255, 255, 0, 0];
 const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
-const BAR: i64 = 28;
 
 /// A black shadow, half as strong without focus, on white.
 fn shadow(offset: [i32; 2]) -> String {

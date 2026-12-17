@@ -3,9 +3,10 @@
 
 mod common;
 
-use common::{client::Decorations, *};
-
-const BAR: i64 = 28;
+use common::{
+    client::{Client, Decorations},
+    *,
+};
 
 #[test]
 fn a_new_binding_works_after_a_reload() {
@@ -388,7 +389,7 @@ fn an_output_disabled_by_the_config_moves_its_windows() {
     let state = pila.wait("a moved onto A", |s| {
         window_in(s, "a").unwrap()["output"] == "A"
     });
-    let (x, y, w, h) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "a");
     assert!(
         x >= 0 && y >= BAR && x + w <= 1280 && y + h <= 800,
         "{x},{y} {w}x{h}"
@@ -774,11 +775,9 @@ fn reload_notices(pila: &TestPila) -> usize {
     pila.log().matches("summary=\"Config reloaded\"").count()
 }
 
-/// An included file that's a link (to a theme tool's output elsewhere)
-/// applies as the file it points to is written: that file's directory is
-/// watched too.
-#[test]
-fn a_symlinked_included_file_applies_as_its_target_is_written() {
+/// Pila with a config that includes `colors.toml`, watching it, and a
+/// window with a title bar: the window's client, and a point of its bar.
+fn window_including_colors() -> (TestPila, Client, (f64, f64)) {
     let mut pila = TestPila::with_config("include = [\"colors.toml\"]\n");
     pila.wait_log("watching the config for changes");
     let client = pila.client();
@@ -790,24 +789,39 @@ fn a_symlinked_included_file_applies_as_its_target_is_written() {
     pila.wait_focus("a");
     pila.settle();
     let (x, y, _, _) = pila.geometry("a");
-    let (bar_x, bar_y) = ((x + 4) as f64, (y - BAR / 2) as f64);
-    let bar_is = |pila: &mut TestPila, rgb: [u8; 3], what: &str| {
-        pila.wait_pixel_is(bar_x, bar_y, what, |px| {
-            px[..3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1)
-        });
-    };
+    (pila, client, ((x + 4) as f64, (y - BAR / 2) as f64))
+}
+
+/// Wait for the title bar at `(x, y)` to be drawn `rgb`.
+fn bar_is(pila: &mut TestPila, (x, y): (f64, f64), rgb: [u8; 3], what: &str) {
+    pila.wait_pixel_is(x, y, what, |px| {
+        px[..3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1)
+    });
+}
+
+/// An included file that's a link (to a theme tool's output elsewhere)
+/// applies as the file it points to is written: that file's directory is
+/// watched too.
+#[test]
+fn a_symlinked_included_file_applies_as_its_target_is_written() {
+    let (mut pila, _client, bar) = window_including_colors();
     let theme = pila.dir.join("theme");
     std::fs::create_dir_all(&theme).unwrap();
     let target = theme.join("pila.toml");
     std::fs::write(&target, "[colors]\nbar = \"#102030\"\n").unwrap();
     let config_dir = pila.config_path.parent().unwrap().to_path_buf();
     std::os::unix::fs::symlink(&target, config_dir.join("colors.toml")).unwrap();
-    bar_is(&mut pila, [16, 32, 48], "the linked file's bar color");
+    bar_is(&mut pila, bar, [16, 32, 48], "the linked file's bar color");
     // Rewritten where it is, as the tool does.
     let tmp = theme.join("pila.toml.tmp");
     std::fs::write(&tmp, "[colors]\nbar = \"#304050\"\n").unwrap();
     std::fs::rename(&tmp, &target).unwrap();
-    bar_is(&mut pila, [48, 64, 80], "the rewritten target's bar color");
+    bar_is(
+        &mut pila,
+        bar,
+        [48, 64, 80],
+        "the rewritten target's bar color",
+    );
 }
 
 /// A file the config includes (a theme tool's colors, Noctalia's): written
@@ -816,23 +830,7 @@ fn a_symlinked_included_file_applies_as_its_target_is_written() {
 /// "Config reloaded" notification: the tool rewrites it on its own.
 #[test]
 fn an_included_file_applies_as_it_is_written_quietly() {
-    let mut pila = TestPila::with_config("include = [\"colors.toml\"]\n");
-    pila.wait_log("watching the config for changes");
-    let client = pila.client();
-    client
-        .window("a")
-        .size(400, 300)
-        .decorations(Decorations::Server)
-        .create();
-    pila.wait_focus("a");
-    pila.settle();
-    let (x, y, _, _) = pila.geometry("a");
-    let (bar_x, bar_y) = ((x + 4) as f64, (y - BAR / 2) as f64);
-    let bar_is = |pila: &mut TestPila, rgb: [u8; 3], what: &str| {
-        pila.wait_pixel_is(bar_x, bar_y, what, |px| {
-            px[..3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1)
-        });
-    };
+    let (mut pila, _client, bar) = window_including_colors();
     let config_dir = pila.config_path.parent().unwrap().to_path_buf();
     let notices = reload_notices(&pila);
 
@@ -842,12 +840,12 @@ fn an_included_file_applies_as_it_is_written_quietly() {
         "[colors]\nbar = \"#102030\"\n",
     )
     .unwrap();
-    bar_is(&mut pila, [16, 32, 48], "the included bar color");
+    bar_is(&mut pila, bar, [16, 32, 48], "the included bar color");
     // Rewritten, as editors and tools that replace a file do.
     let tmp = config_dir.join("colors.toml.tmp");
     std::fs::write(&tmp, "[colors]\nbar = \"#304050\"\n").unwrap();
     std::fs::rename(&tmp, config_dir.join("colors.toml")).unwrap();
-    bar_is(&mut pila, [48, 64, 80], "the rewritten bar color");
+    bar_is(&mut pila, bar, [48, 64, 80], "the rewritten bar color");
     assert_eq!(reload_notices(&pila), notices, "{}", pila.log_tail());
 
     // Another file, in another directory: the config's change says so.
@@ -865,7 +863,7 @@ fn an_included_file_applies_as_it_is_written_quietly() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     std::fs::write(&other, "[colors]\nbar = \"#506070\"\n").unwrap();
-    bar_is(&mut pila, [80, 96, 112], "the other file's bar color");
+    bar_is(&mut pila, bar, [80, 96, 112], "the other file's bar color");
     // The first one isn't followed any more.
     let before = reloads(&pila);
     std::fs::write(

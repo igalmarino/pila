@@ -8,11 +8,6 @@ use common::*;
 use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 
-/// Title bar height (`decoration::TITLE_BAR_HEIGHT`).
-const BAR: i64 = 28;
-/// Width of each title bar button (`decoration::BUTTON_WIDTH`).
-const BUTTON: i64 = 36;
-
 #[test]
 fn a_window_opens_centered_below_its_title_bar() {
     let mut pila = TestPila::start();
@@ -182,7 +177,7 @@ fn pointer_events_end_with_a_frame() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     let frames = |client: &Client| client.lock().pointer_frames;
     for step in 0..3 {
         let before = frames(&client);
@@ -327,10 +322,7 @@ fn the_title_bar_maximize_button_toggles_maximized() {
         let w = window_in(s, "a").unwrap();
         w["maximized"] == false && w["geometry"]["w"] == 400
     });
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x, y, 400, 300)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x, y, 400, 300));
 }
 
 #[test]
@@ -576,7 +568,7 @@ fn a_double_click_on_the_title_bar_maximizes_and_restores() {
     pila.click_at(bar_x, (BAR / 2) as f64);
     pila.click_at(bar_x, (BAR / 2) as f64);
     pila.wait("restored", |s| {
-        !maximized(s) && rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, 400, 300)
+        !maximized(s) && geometry_in(s, "a") == (x, y, 400, 300)
     });
     client.wait_configure(a, "restored configure", |c| !c.has(states::MAXIMIZED));
     pila.settle();
@@ -619,7 +611,7 @@ fn a_middle_click_on_the_title_bar_lowers_the_window() {
     let state = pila.wait("c focused", |s| s["focused"] == "c");
     assert_eq!(stacking(&state), ["a", "b", "c"]);
     let bar = |state: &serde_json::Value, app: &str| {
-        let (x, y, _, _) = rect(&window_in(state, app).unwrap()["geometry"]);
+        let (x, y, _, _) = geometry_in(state, app);
         // The left end, which the windows cascaded over it leave clear.
         ((x + 10) as f64, (y - BAR / 2) as f64)
     };
@@ -658,10 +650,7 @@ fn the_title_bar_drags_the_window() {
     pila.move_by(-10.0, 0.0);
     pila.release("left");
     let state = pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x - 110, y + 50, 400, 300)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x - 110, y + 50, 400, 300));
     // The client never saw the drag's click.
     assert!(client.buttons().is_empty());
 }
@@ -777,7 +766,7 @@ fn a_child_stays_above_its_parent_when_the_parent_is_focused() {
     let state = pila.wait_focus("other");
     assert_eq!(stacking(&state), vec!["parent", "child", "other"]);
     // Clear of the child (centered on the parent) and of the other window.
-    let parent = rect(&window_in(&state, "parent").unwrap()["geometry"]);
+    let parent = geometry_in(&state, "parent");
     pila.click_at(parent.0 as f64 + 10.0, parent.1 as f64 + 10.0);
     let state = pila.wait_focus("parent");
     assert_eq!(stacking(&state), vec!["other", "parent", "child"]);
@@ -846,7 +835,7 @@ fn drag_parent(pila: &mut TestPila, to: (i64, i64)) -> (i64, i64, i64, i64) {
     pila.release("left");
     pila.key_release("Super");
     let state = pila.wait("moved", |s| s["pointer"]["grabbed"] == false);
-    rect(&window_in(&state, "parent").unwrap()["geometry"])
+    geometry_in(&state, "parent")
 }
 
 /// A dialog opens centered over its parent, on the parent's output, not on
@@ -872,7 +861,7 @@ fn a_dialog_opens_centered_over_its_parent() {
         .before_commit(|t| t.set_parent(Some(&toplevel)))
         .create();
     let state = pila.wait_focus("child");
-    let child = rect(&window_in(&state, "child").unwrap()["geometry"]);
+    let child = geometry_in(&state, "child");
     assert_eq!((child.0, child.1), (px + 100, py + 100), "{state}");
 }
 
@@ -893,7 +882,7 @@ fn a_dialog_over_a_parent_off_the_edge_stays_on_the_output() {
         .before_commit(|t| t.set_parent(Some(&toplevel)))
         .create();
     let state = pila.wait_focus("child");
-    let child = rect(&window_in(&state, "child").unwrap()["geometry"]);
+    let child = geometry_in(&state, "child");
     assert_eq!(
         (child.0 + child.2, child.1 + child.3),
         (1280, 800),
@@ -913,7 +902,7 @@ fn moving_a_parent_keeps_its_child_above() {
     });
     assert_eq!(stacking(&state), vec!["parent", "child"]);
     // The parent moved, this time, with the child still above it.
-    let parent = rect(&window_in(&state, "parent").unwrap()["geometry"]);
+    let parent = geometry_in(&state, "parent");
     // At its far end: the child, on top, fills the left half once it takes
     // its new size, which covers the parent's left end.
     pila.click_at((parent.0 + parent.2) as f64 - 5.0, parent.1 as f64 + 5.0);
@@ -1370,7 +1359,7 @@ fn lowering_the_focused_window_skips_always_on_top_ones() {
     let state = pila.wait("c focused", |s| s["focused"] == "c");
     assert_eq!(stacking(&state), ["a", "c", "pip"]);
     let bar = |state: &serde_json::Value, app: &str| {
-        let (x, y, _, _) = rect(&window_in(state, app).unwrap()["geometry"]);
+        let (x, y, _, _) = geometry_in(state, app);
         ((x + 10) as f64, (y - BAR / 2) as f64)
     };
 

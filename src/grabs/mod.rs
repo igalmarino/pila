@@ -79,7 +79,9 @@ pub use resize_grab::ResizeSurfaceGrab;
 use crate::Pila;
 use smithay::{
     backend::input::ButtonState,
+    desktop::Window,
     input::pointer::{ButtonEvent, ClickGrab, GrabStartData, PointerHandle, PointerInnerHandle},
+    utils::IsAlive,
 };
 
 /// Whether one of Pila's grabs has the pointer (a move, a resize, a menu, a
@@ -106,4 +108,11 @@ pub(crate) fn start_button_done(
     let pressed_again =
         moved && event.state == ButtonState::Pressed && event.button == start_data.button;
     pressed_again || !handle.current_pressed().contains(&start_data.button)
+}
+
+/// Whether the window a grab acts on is gone from the screen meanwhile:
+/// closed, minimized or moved to another workspace. The grab is then over,
+/// and must not map the window again.
+pub(crate) fn window_left(window: &Window, data: &Pila) -> bool {
+    !window.alive() || data.space.element_location(window).is_none()
 }

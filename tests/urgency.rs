@@ -91,7 +91,7 @@ fn an_urgent_window_has_the_urgent_title_bar() {
     let client = pila.client();
     let a = client.window("a").size(400, 300).create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     let other = pila.client();
     other.window("b").size(400, 300).create();
     pila.wait_focus("b");

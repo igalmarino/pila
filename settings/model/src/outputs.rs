@@ -21,6 +21,10 @@ use wayland_protocols_wlr::output_management::v1::client::{
 
 use crate::document::{Config, Source};
 
+/// How Pila reads and picks a mode: its own code, so the two can't differ.
+#[path = "../../../src/config/mode.rs"]
+mod mode;
+
 /// The array of the monitors' sections.
 pub const ARRAY: &str = "output";
 
@@ -117,7 +121,7 @@ pub struct Head {
 }
 
 impl Head {
-    /// The mode Pila picks for `spec` (`ModeSpec::pick` in the compositor):
+    /// The mode Pila picks for `spec` (`ModeSpec::pick`, the compositor's):
     /// the size asked for, at the refresh closest to the one asked; with no
     /// refresh, the preferred mode if it's that size, else the fastest. No
     /// spec: the preferred mode, else the first.
@@ -126,18 +130,12 @@ impl Head {
         let Some(spec) = spec else {
             return preferred.or((!self.modes.is_empty()).then_some(0));
         };
-        let (width, height, refresh) = parse_mode(spec)?;
-        let fits = |i: &usize| (self.modes[*i].width, self.modes[*i].height) == (width, height);
-        let candidates = (0..self.modes.len()).filter(fits);
-        match refresh {
-            Some(hz) => candidates.min_by(|a, b| {
-                let off = |i: &usize| (f64::from(self.modes[*i].refresh) / 1000.0 - hz).abs();
-                off(a).total_cmp(&off(b))
-            }),
-            None => preferred
-                .filter(fits)
-                .or_else(|| candidates.max_by_key(|i| self.modes[*i].refresh)),
-        }
+        let modes: Vec<((i32, i32), i32)> = self
+            .modes
+            .iter()
+            .map(|m| ((m.width, m.height), m.refresh))
+            .collect();
+        mode::ModeSpec::parse(spec).ok()?.pick(&modes, preferred)
     }
 
     /// Its size in the layout, in logical pixels, with `mode`, `scale` and
@@ -254,28 +252,10 @@ pub fn from_origin(places: &mut [(i32, i32)]) {
     }
 }
 
-/// `"WxH"` or `"WxH@HZ"`, as Pila reads `mode`.
+/// `"WxH"` or `"WxH@HZ"`, as Pila reads `mode` (`ModeSpec::parse`).
 pub fn parse_mode(text: &str) -> Option<(i32, i32, Option<f64>)> {
-    let (size, refresh) = match text.split_once('@') {
-        Some((size, refresh)) => (size, Some(refresh)),
-        None => (text, None),
-    };
-    let (w, h) = size.split_once('x')?;
-    let (w, h): (i32, i32) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
-    if w <= 0 || h <= 0 {
-        return None;
-    }
-    let refresh = match refresh {
-        Some(r) => Some(
-            r.trim()
-                .trim_end_matches("Hz")
-                .parse::<f64>()
-                .ok()
-                .filter(|r| r.is_finite() && *r > 0.0)?,
-        ),
-        None => None,
-    };
-    Some((w, h, refresh))
+    let mode = mode::ModeSpec::parse(text).ok()?;
+    Some((mode.width, mode.height, mode.refresh_hz))
 }
 
 /// The section of `monitor` (whole: an array comes from one file) and

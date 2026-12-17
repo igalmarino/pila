@@ -124,26 +124,7 @@ fn a_magnified_named_cursor_is_drawn_bigger_around_its_hotspot() {
 fn a_client_cursor_surface_is_drawn_bigger_too() {
     let mut pila = start(&format!("{ON}{LONG_HOLD}"));
     let client = pila.client();
-    client.window("a").size(500, 400).create();
-    pila.wait_focus("a");
-    let (x, y, ..) = pila.geometry("a");
-    let (px, py) = ((x + 300) as f64, (y + 150) as f64);
-    pila.move_to(px, py);
-    client.wait("pointer enter", |s| s.pointer_name.as_deref() == Some("a"));
-    let serial = client.lock().pointer_enter_serial;
-    let cursor = {
-        let compositor = client.lock().compositor.clone().unwrap();
-        let surface = compositor.create_surface(&client.qh, ());
-        let shm = client.lock().shm.clone().unwrap();
-        common::client::paint(&shm, &client.qh, &surface, WHITE, (16, 16));
-        surface
-    };
-    let pointer = client.lock().pointer.clone().expect("a pointer");
-    pointer.set_cursor(serial, Some(&cursor), 0, 0);
-    client.flush();
-    pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
-    pila.wait_pixel(px + 8.0, py + 8.0, WHITE);
-    let window = pila.pixel(px + 30.0, py + 30.0);
+    let (px, py, window) = white_cursor_over_a_window(&mut pila, &client);
     assert_ne!(window, WHITE);
     // Within the window, so the cursor stays the client's.
     pila.shake_pointer(px, py);

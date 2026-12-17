@@ -10,7 +10,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
 
-const BAR: i64 = 28;
 const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
 
 fn top(state: &Value) -> String {
@@ -465,7 +464,7 @@ fn a_window_on_all_workspaces_goes_along_above_what_comes_in() {
     assert_eq!(stacking(&state), ["two", "pin"]);
     assert_eq!(window_in(&state, "pin").unwrap()["mapped"], true);
     assert_eq!(window_in(&state, "pin").unwrap()["workspace"], 2);
-    assert_eq!(rect(&window_in(&state, "pin").unwrap()["geometry"]), before);
+    assert_eq!(geometry_in(&state, "pin"), before);
     // The focus goes to the workspace's own window.
     assert_eq!(state["focused"], "two");
     assert_eq!(window_in(&state, "two").unwrap()["mapped"], true);
@@ -611,17 +610,14 @@ fn a_window_moves_to_the_next_output_and_back_around() {
     pila.combo("Super+Shift+o");
     let state = pila.wait("on B", |s| window_in(s, "a").unwrap()["output"] == "B");
     assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
+        geometry_in(&state, "a"),
         (x + 1280, y, w, h),
         "the same place on the other output"
     );
     assert_eq!(state["focused"], "a");
     pila.combo("Super+Shift+o");
     let state = pila.wait("on A", |s| window_in(s, "a").unwrap()["output"] == "A");
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x, y, w, h)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
 }
 
 #[test]
@@ -653,7 +649,7 @@ fn a_window_too_big_for_the_next_output_stays_on_it() {
     pila.wait_focus("a");
     pila.combo("Super+Shift+o");
     let state = pila.wait("on B", |s| window_in(s, "a").unwrap()["output"] == "B");
-    let (x, y, w, h) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "a");
     assert!(x >= 1280 && x + w <= 1280 + 800, "{x} {w}");
     assert!(y >= BAR && y + h <= 600, "{y} {h}");
 }
@@ -679,11 +675,7 @@ fn a_filled_window_fills_the_next_output_and_comes_back_there() {
             let a = window_in(s, "a").unwrap();
             a[field] == false && a["geometry"]["w"] == w
         });
-        assert_eq!(
-            rect(&window_in(&state, "a").unwrap()["geometry"]),
-            (x + 1280, y, w, h),
-            "{field}"
-        );
+        assert_eq!(geometry_in(&state, "a"), (x + 1280, y, w, h), "{field}");
     }
 }
 
@@ -726,13 +718,13 @@ fn a_dialog_goes_to_the_next_output_with_its_window() {
     pila.wait_focus("dialog");
     pila.combo("Super+Tab");
     let state = pila.state();
-    let before = rect(&window_in(&state, "dialog").unwrap()["geometry"]);
+    let before = geometry_in(&state, "dialog");
     pila.combo("Super+Shift+o");
     let state = pila.wait("on B", |s| {
         window_in(s, "dialog").unwrap()["output"] == "B"
             && window_in(s, "parent").unwrap()["output"] == "B"
     });
-    let after = rect(&window_in(&state, "dialog").unwrap()["geometry"]);
+    let after = geometry_in(&state, "dialog");
     assert_eq!(after.0, before.0 + 1280);
     assert_eq!(after.1, before.1);
 }
@@ -745,7 +737,7 @@ fn outputs_of_other_scales_take_a_moved_window() {
     pila.wait_focus("a");
     pila.combo("Super+Shift+o");
     let state = pila.wait("on B", |s| window_in(s, "a").unwrap()["output"] == "B");
-    let (x, _, w, _) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, _, w, _) = geometry_in(&state, "a");
     assert!(x >= 1280 && x + w <= 1280 + 640, "{x} {w}");
 }
 
@@ -762,10 +754,7 @@ fn with_one_output_nothing_moves() {
     let after = pila.state();
     assert_eq!(after["focused"], "a");
     assert_eq!(after["pointer"]["x"], before["pointer"]["x"]);
-    assert_eq!(
-        pila.geometry("a"),
-        rect(&window_in(&before, "a").unwrap()["geometry"])
-    );
+    assert_eq!(pila.geometry("a"), geometry_in(&before, "a"));
 }
 
 #[test]
@@ -853,9 +842,7 @@ fn the_quarters_take_a_quarter_of_the_output() {
             has.iter().all(|s| c.has(*s)) && !hasnt.iter().any(|s| c.has(*s))
         });
         let _ = state;
-        let state = pila.wait("its size", |s| {
-            rect(&window_in(s, "a").unwrap()["geometry"]) == geometry
-        });
+        let state = pila.wait("its size", |s| geometry_in(s, "a") == geometry);
         assert_eq!(window_in(&state, "a").unwrap()["snapped"], side);
     }
     // Again: restored to where it was before the first.
@@ -934,9 +921,7 @@ fn the_top_and_bottom_halves_take_half_of_the_output() {
         client.wait_configure(window, side, |c| {
             has.iter().all(|s| c.has(*s)) && !c.has(hasnt)
         });
-        pila.wait("its size", |s| {
-            rect(&window_in(s, "a").unwrap()["geometry"]) == geometry
-        });
+        pila.wait("its size", |s| geometry_in(s, "a") == geometry);
     }
     // Again: restored to where it was before the first.
     pila.combo("Super+2");
@@ -959,9 +944,7 @@ fn a_quarter_without_a_title_bar_takes_all_of_it() {
         .create();
     pila.wait_focus("a");
     pila.combo("Super+y");
-    pila.wait("its size", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (640, 400, 640, 400)
-    });
+    pila.wait("its size", |s| geometry_in(s, "a") == (640, 400, 640, 400));
 }
 
 #[test]
@@ -985,7 +968,7 @@ fn dragging_to_a_corner_snaps_to_a_quarter_with_a_preview() {
     });
     assert!(state["snap_preview"].is_null());
     pila.wait("its size", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 400 + BAR, 640, 400 - BAR)
+        geometry_in(s, "a") == (0, 400 + BAR, 640, 400 - BAR)
     });
 }
 

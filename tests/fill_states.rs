@@ -8,8 +8,6 @@ use common::client::Decorations;
 use common::*;
 use std::time::Duration;
 
-const BAR: i64 = 28;
-
 #[test]
 fn a_client_can_maximize_and_unmaximize_itself() {
     let mut pila = TestPila::start();
@@ -22,15 +20,13 @@ fn a_client_can_maximize_and_unmaximize_itself() {
         c.has(states::MAXIMIZED) && c.size == (1280, 772)
     });
     pila.wait("maximized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
     client.request(a, |t| t.unset_maximized());
     client.wait_configure(a, "restored", |c| {
         !c.has(states::MAXIMIZED) && c.size == (400, 300)
     });
-    pila.wait("restored", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("restored", |s| geometry_in(s, "a") == before);
 }
 
 #[test]
@@ -44,13 +40,9 @@ fn a_client_can_go_fullscreen_and_back() {
     client.wait_configure(a, "fullscreen", |c| {
         c.has(states::FULLSCREEN) && c.size == (1280, 800)
     });
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
     client.request(a, |t| t.unset_fullscreen());
-    pila.wait("back", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("back", |s| geometry_in(s, "a") == before);
 }
 
 #[test]
@@ -72,12 +64,10 @@ fn fullscreen_over_maximized_comes_back_maximized() {
     assert!(c.has(states::FULLSCREEN));
     pila.combo("Super+f");
     pila.wait("maximized again", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
     pila.combo("Super+m");
-    pila.wait("its own size", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("its own size", |s| geometry_in(s, "a") == before);
 }
 
 #[test]
@@ -90,13 +80,13 @@ fn a_window_that_opens_maximized_is_restored_to_two_thirds_centered() {
     // Its first configure is already maximized.
     assert!(client.configures(a)[0].has(states::MAXIMIZED));
     pila.wait("maximized size", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
     pila.combo("Super+m");
     // 2/3 of 1280x800 is 853x533, centered with its bar:
     // ((1280 - 853) / 2, (800 - 533 - 28) / 2 + 28).
     pila.wait("two thirds", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (213, 119 + BAR, 853, 533)
+        geometry_in(s, "a") == (213, 119 + BAR, 853, 533)
     });
 }
 
@@ -106,9 +96,7 @@ fn a_window_that_opens_fullscreen_fills_the_output() {
     let client = pila.client();
     client.window("a").fullscreen().create();
     pila.wait_window("a");
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
 }
 
 /// Maximized, a window fills the output it is mostly on, the one it is
@@ -128,7 +116,7 @@ fn maximizing_fills_the_output_the_window_is_mostly_on() {
     pila.wait_focus("a");
     // 880 x 20 on A, 520 x 300 on B; its middle (1100, 850) on neither.
     let state = pila.wait("placed across both", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (400, 700, 1400, 300)
+        geometry_in(s, "a") == (400, 700, 1400, 300)
     });
     assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
     client.request(a, |t| t.set_maximized());
@@ -137,7 +125,7 @@ fn maximizing_fills_the_output_the_window_is_mostly_on() {
         window["maximized"] == true && rect(&window["geometry"]).2 != 1400
     });
     assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
+        geometry_in(&state, "a"),
         (1280, 0, 1920, 1080),
         "maximized on B"
     );
@@ -161,7 +149,7 @@ fn fullscreen_on_a_named_output() {
         .expect("output B");
     client.request(a, |t| t.set_fullscreen(Some(&output_b)));
     let state = pila.wait("fullscreen on B", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (1280, 0, 1024, 768)
+        geometry_in(s, "a") == (1280, 0, 1024, 768)
     });
     assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
 }
@@ -255,7 +243,7 @@ fn fullscreen_moved_to_a_smaller_output_stays_there_through_a_late_frame() {
     let (output_a, output_b) = (output("A"), output("B"));
     client.request(a, |t| t.set_fullscreen(Some(&output_b)));
     pila.wait("fullscreen on B", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (1280, 0, 2560, 1440)
+        geometry_in(s, "a") == (1280, 0, 2560, 1440)
     });
     pila.settle();
     client.roundtrip();
@@ -268,9 +256,7 @@ fn fullscreen_moved_to_a_smaller_output_stays_there_through_a_late_frame() {
     pila.settle();
     client.ack(a);
     client.set_auto_ack(a, true);
-    let state = pila.wait("on A at its size", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).2 == 1280
-    });
+    let state = pila.wait("on A at its size", |s| geometry_in(s, "a").2 == 1280);
     let window = window_in(&state, "a").unwrap();
     assert_eq!(rect(&window["geometry"]), (0, 0, 1280, 720), "filling A");
     assert_eq!(window["output"], "A");
@@ -289,7 +275,7 @@ fn maximized_windows_refit_when_the_output_changes_mode() {
     pila.write_config("[[output]]\nname = \"HEADLESS-1\"\nmode = \"1024x768\"\n");
     client.wait_configure(a, "the new size", |c| c.size == (1024, 768 - 28));
     pila.wait("refit", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1024, 768 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1024, 768 - BAR)
     });
 }
 
@@ -309,9 +295,7 @@ fn a_maximized_window_keeps_its_restore_geometry_across_workspaces() {
     pila.combo("Super+2");
     pila.wait_focus("a");
     pila.combo("Super+m");
-    pila.wait("restored", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("restored", |s| geometry_in(s, "a") == before);
 }
 
 #[test]
@@ -331,9 +315,7 @@ fn maximizing_a_snapped_window_restores_to_before_the_snap() {
     });
     assert!(window_in(&state, "a").unwrap()["snapped"].is_null());
     pila.combo("Super+m");
-    pila.wait("restored", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("restored", |s| geometry_in(s, "a") == before);
 }
 
 /// A snapped window the app puts fullscreen (a video in a browser on half
@@ -349,23 +331,17 @@ fn a_snapped_window_leaving_fullscreen_is_snapped_again() {
     let state = pila.wait("snapped", |s| {
         window_in(s, "a").unwrap()["geometry"]["w"] == 640
     });
-    let half = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let half = geometry_in(&state, "a");
     client.request(a, |t| t.set_fullscreen(None));
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
     client.request(a, |t| t.unset_fullscreen());
-    let state = pila.wait("its half again", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == half
-    });
+    let state = pila.wait("its half again", |s| geometry_in(s, "a") == half);
     assert!(!window_in(&state, "a").unwrap()["snapped"].is_null());
     let c = client.last_configure(a);
     assert!(c.has(states::TILED_LEFT) && !c.has(states::FULLSCREEN));
     // Unsnapped, it goes back to where it was before the snap.
     pila.combo("Super+Left");
-    pila.wait("restored", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("restored", |s| geometry_in(s, "a") == before);
 }
 
 /// A snapped window that went fullscreen, was snapped from there and then
@@ -383,9 +359,7 @@ fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
         window_in(s, "a").unwrap()["geometry"]["w"] == 640
     });
     client.request(a, |t| t.set_fullscreen(None));
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
     // Snapped from fullscreen, then floated.
     pila.combo("Super+Left");
     pila.wait("snapped from fullscreen", |s| {
@@ -399,7 +373,7 @@ fn a_window_floated_after_fullscreen_isnt_snapped_by_the_next() {
     });
     client.request(a, |t| t.set_fullscreen(None));
     pila.wait("fullscreen again", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+        geometry_in(s, "a") == (0, 0, 1280, 800)
     });
     client.request(a, |t| t.unset_fullscreen());
     pila.wait("back where it floated, not snapped", |s| {
@@ -458,7 +432,7 @@ fn a_click_on_the_title_bar_of_a_filled_window_doesnt_restore_it() {
         let a = window_in(s, "a").unwrap();
         a["snapped"] == "left" && a["geometry"]["w"] == 640
     });
-    let (x, y, w, h) = rect(&window_in(&snapped, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&snapped, "a");
     pila.click_at((x + w / 2) as f64, (y - BAR / 2) as f64);
     pila.stays(
         "snapped after a click on its title bar",
@@ -474,7 +448,7 @@ fn a_click_on_the_title_bar_of_a_filled_window_doesnt_restore_it() {
         let a = window_in(s, "a").unwrap();
         a["maximized"] == true && a["geometry"]["w"] == 1280
     });
-    let (x, y, w, h) = rect(&window_in(&maximized, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&maximized, "a");
     pila.click_at((x + w / 2) as f64, (y - BAR / 2) as f64);
     pila.stays(
         "maximized after a click on its title bar",
@@ -510,10 +484,8 @@ fn unfilling_a_window_that_isnt_filled_leaves_it_where_it_is() {
     pila.wait_focus("a");
     pila.combo("Super+Shift+Right");
     pila.combo("Super+Shift+Down");
-    let before = pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).0 != 440
-    });
-    let before = rect(&window_in(&before, "a").unwrap()["geometry"]);
+    let before = pila.wait("moved", |s| geometry_in(s, "a").0 != 440);
+    let before = geometry_in(&before, "a");
     let configures = client.configures(a).len();
     client.request(a, |t| t.unset_fullscreen());
     client.request(a, |t| t.unset_maximized());
@@ -522,7 +494,7 @@ fn unfilling_a_window_that_isnt_filled_leaves_it_where_it_is() {
         s.windows[a.0].configures.len() >= configures + 2
     });
     pila.stays("where it was", Duration::from_millis(300), |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
+        geometry_in(s, "a") == before
     });
 }
 
@@ -558,10 +530,8 @@ fn asking_twice_to_fill_then_undoing_it_comes_back_where_it_was() {
     pila.wait_focus("a");
     pila.combo("Super+Shift+Right");
     pila.combo("Super+Shift+Down");
-    let moved = pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).0 != 440
-    });
-    let before = rect(&window_in(&moved, "a").unwrap()["geometry"]);
+    let moved = pila.wait("moved", |s| geometry_in(s, "a").0 != 440);
+    let before = geometry_in(&moved, "a");
     for key in ["maximized", "fullscreen"] {
         for _ in 0..2 {
             if key == "maximized" {
@@ -607,7 +577,7 @@ fn a_fill_before_the_app_redraws_comes_back_to_the_size_asked_for() {
     client.wait("two configures", |s| s.windows[a.0].configures.len() >= 3);
     client.draw(a, Some((1280, 800 - 28)));
     pila.wait("the late maximized buffer", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).2 == 1280
+        geometry_in(s, "a").2 == 1280
     });
     pila.combo("Super+f");
     pila.wait("fullscreen", |s| {
@@ -621,7 +591,7 @@ fn a_fill_before_the_app_redraws_comes_back_to_the_size_asked_for() {
     client.set_auto_draw(a, true);
     client.draw(a, None);
     pila.wait("back to the size asked for", |s| {
-        let g = rect(&window_in(s, "a").unwrap()["geometry"]);
+        let g = geometry_in(s, "a");
         (g.2, g.3) == (before.2, before.3)
     });
 }
@@ -728,7 +698,7 @@ fn a_fullscreen_window_smaller_than_the_output_is_centered_on_black() {
     client.wait_configure(a, "fullscreen", |c| c.has(states::FULLSCREEN));
     client.draw(a, Some((400, 300)));
     pila.wait("a centered", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (440, 250, 400, 300)
+        geometry_in(s, "a") == (440, 250, 400, 300)
     });
     pila.wait_pixel(10.0, 10.0, [0, 0, 0, 255]);
     pila.wait_pixel(1270.0, 790.0, [0, 0, 0, 255]);
@@ -744,12 +714,12 @@ fn a_fullscreen_window_smaller_than_the_output_is_centered_on_black() {
     // fills the output, there's no black left.
     client.draw(a, Some((640, 480)));
     pila.wait("a centered again", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (320, 160, 640, 480)
+        geometry_in(s, "a") == (320, 160, 640, 480)
     });
     pila.wait_pixel(10.0, 10.0, [0, 0, 0, 255]);
     client.draw(a, Some((1280, 800)));
     pila.wait("a fills the output", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+        geometry_in(s, "a") == (0, 0, 1280, 800)
     });
     pila.wait_pixel_is(10.0, 10.0, "a's own", |px| px != [0, 0, 0, 255]);
     client.draw(a, Some((400, 300)));
@@ -785,7 +755,7 @@ fn a_window_restored_after_its_minimum_grew_gets_that_minimum() {
         window_in(s, "a").unwrap()["maximized"] == false
             && window_in(s, "a").unwrap()["geometry"]["w"] == 900
     });
-    let (x, y, w, h) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "a");
     assert!(
         x >= 0 && y >= BAR && x + w <= 1280 && y + h <= 800,
         "{x},{y} {w}x{h}"

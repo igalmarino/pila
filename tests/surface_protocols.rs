@@ -754,7 +754,7 @@ fn a_warp_during_a_move_does_nothing_but_one_with_a_button_held_goes() {
     warp.warp_pointer(&surface, &client.pointer(), 300.0, 150.0, serial);
     client.flush();
     pila.stays("unmoved", std::time::Duration::from_millis(300), |s| {
-        pointer_at(s) == (120.0, 120.0) && rect(&window_in(s, "a").unwrap()["geometry"]).0 == 100
+        pointer_at(s) == (120.0, 120.0) && geometry_in(s, "a").0 == 100
     });
     pila.release("left");
     pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);

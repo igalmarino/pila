@@ -280,7 +280,7 @@ fn a_window_menu_asked_for_far_off_stays_on_the_output() {
         .decorations(common::client::Decorations::Client)
         .create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.move_to(x as f64 + 50.0, y as f64 + 10.0);
     pila.press("right");
     client.wait_pressed();
@@ -337,7 +337,7 @@ fn a_drag_icon_offset_adding_up_far_off_is_drawn_without_overflow() {
     let client = pila.client();
     let window = client.window("source").size(400, 300).create();
     let state = pila.wait_focus("source");
-    let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "source");
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
     client.wait_pressed();
