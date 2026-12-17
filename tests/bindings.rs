@@ -402,8 +402,9 @@ fn mod_arrow_toward_the_side_a_quarter_is_against_restores() {
 /// The other bindings may name the action too.
 #[test]
 fn snap_takes_a_direction() {
-    let (mut pila, _client, _, _) =
-        one_window("[bindings]\n\"Mod+h\" = \"snap left\"\n\"Mod+k\" = \"snap up\"\n");
+    let (mut pila, _client, _, _) = one_window(
+        "[bindings]\n\"Mod+h\" = \"snap-toward left\"\n\"Mod+k\" = \"snap-toward up\"\n",
+    );
     pila.combo("Super+h");
     wait_snapped(&mut pila, Some("left"), (0, BAR, 640, 800 - BAR));
     pila.combo("Super+k");

@@ -141,13 +141,35 @@ fn every_named_action_parses_to_itself() {
     }
     assert_eq!(Action::parse("none"), Ok(None));
     let err = Action::parse("explode").unwrap_err();
-    assert!(err.contains("spawn <command>, terminal,") && err.ends_with("quit, confirm-quit, focus-output <next|prev>, move-to-output <next|prev>, workspace <n|next|prev|back>, move-to-workspace <n|next|prev|back> [follow], switch-layout <n|next|prev>, snap <left|right|up|down>, overview <open|close> or none)"), "{err}");
+    assert!(err.contains("spawn <command>, terminal,") && err.ends_with("quit, confirm-quit, focus-output <next|prev>, move-to-output <next|prev>, workspace <n|next|prev|back>, move-to-workspace <n|next|prev|back> [follow], switch-layout <n|next|prev>, snap-toward <left|right|up|down>, overview <open|close> or none)"), "{err}");
     assert_eq!(
-        Action::parse("snap up"),
+        Action::parse("snap-toward up"),
         Ok(Some(Action::SnapToward(Direction::Up)))
     );
     let err = Action::parse("snap sideways").unwrap_err();
     assert!(err.contains("must be left, right, up or down"), "{err}");
+}
+
+/// An action renamed is still read by its old name, with a warning to
+/// rename it, in a binding or a gesture (`renamed::renamed_action`).
+#[test]
+fn renamed_actions_are_read_by_their_old_names() {
+    assert_eq!(
+        Action::parse("snap left"),
+        Action::parse("snap-toward left")
+    );
+    assert_eq!(renamed_action("snap up").as_deref(), Some("snap-toward up"));
+    assert_eq!(renamed_action("snap-left"), None);
+    assert_eq!(renamed_action("spawn snap left"), None);
+    let config = read_with_includes(
+        "renamed-actions",
+        "[bindings]\n\"Mod+h\" = \"snap left\"\n[gestures]\n\"swipe-3-up\" = \"snap up\"\n",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(config.warnings.len(), 2, "{:?}", config.warnings);
+    assert!(config.warnings[0].contains("\"snap-toward left\""));
+    assert!(config.warnings[1].contains("gesture \"swipe-3-up\""));
 }
 
 #[test]

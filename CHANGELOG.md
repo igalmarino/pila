@@ -18,6 +18,10 @@
   `open-position`, `always-on-top` is `open-always-on-top` and `all-workspaces` is
   `open-on-all-workspaces`. The old names are still read, with a warning to rename them.
 
+- **Changed (breaking):** the action `snap <left|right|up|down>` (the default Mod+arrows) is now
+  `snap-toward <left|right|up|down>`, apart from `snap-left`, `snap-top` and the others, which snap
+  straight to a half or a quarter. `snap left` is still read, with a warning to rename it.
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so

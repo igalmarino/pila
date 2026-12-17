@@ -54,7 +54,7 @@ pub use look::*;
 pub use mode::ModeSpec;
 pub use outputs::*;
 pub use paths::home;
-pub use renamed::RENAMED;
+pub use renamed::{renamed_action, RENAMED};
 
 use paths::{absolute_dir, config_dir, resolve_include};
 
@@ -970,6 +970,16 @@ fn old_names(table: &toml::Table, shown: &str) -> Vec<String> {
         .collect()
 }
 
+/// A warning for an action written by its old name (`renamed.rs`), bound
+/// to `bound` (`binding "Mod+Left"`).
+fn old_action(bound: &str, action: &str) -> Option<String> {
+    let new = renamed_action(action)?;
+    Some(format!(
+        "{bound}: {action:?} is now written {new:?}: rename it, as the old name may stop \
+         working in a later release"
+    ))
+}
+
 /// An included file's text, if it's one to trust as the config file is (it
 /// may name commands to run): a regular file (a FIFO would block on read),
 /// root's or the user's, that others may not write in (`trusted_include`).
@@ -1337,6 +1347,7 @@ impl Config {
                 }
                 written_by_user.push((combo, written, action));
             }
+            binding_warnings.extend(old_action(&format!("binding {written:?}"), action));
             let action =
                 Action::parse(action).map_err(|err| format!("binding {written:?}: {err}"))?;
             let held_key = matches!(combo.trigger, Trigger::Key(sym) if tap_sym(sym).is_none());
@@ -1374,6 +1385,7 @@ impl Config {
         let user = file.gestures.iter().map(|(g, a)| (g.as_str(), a.as_str()));
         for (written, action) in defaults.chain(user) {
             let gesture = Gesture::parse(written)?;
+            binding_warnings.extend(old_action(&format!("gesture {written:?}"), action));
             let action =
                 Action::parse(action).map_err(|err| format!("gesture {written:?}: {err}"))?;
             gestures.retain(|(g, _)| *g != gesture);

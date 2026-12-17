@@ -87,7 +87,8 @@ Key flows and invariants:
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
     every default) is a `Config::warnings` entry, since it can change nothing; so is a key any of
-    the files names by its old name (`config::old_names`: serde's `alias` reads it). Noctalia's template
+    the files names by its old name (`config::old_names`: serde's `alias` reads it), and an action
+    written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
@@ -2430,7 +2431,7 @@ Key flows and invariants:
   pending size, an X11 window's last configure), not the one drawn, so quick presses add up.
   `Side` also names the top and bottom halves (`snap-top`, `snap-bottom`, from the keyboard
   only) and the four quarters (`snap-top-left`, ... or a drag near a corner: `edge_target`);
-  each is tiled on the edges it touches. `snap <direction>` (the default Mod+arrows,
+  each is tiled on the edges it touches. `snap-toward <direction>` (the default Mod+arrows,
   `Pila::snap_toward`) takes one step from where the window is (floating, maximized,
   fullscreen or snapped: `Placement`) on the grid of halves and quarters, the table being the
   pure `snap::step`; its result goes through `snap_window`, `set_fill_state` or

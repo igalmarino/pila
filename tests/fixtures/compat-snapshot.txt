@@ -32,13 +32,13 @@ action show-desktop
 action show-shortcuts
 action shrink-height
 action shrink-width
-action snap
 action snap-bottom-left
 action snap-bottom-right
 action snap-left
 action snap-right
 action snap-top-left
 action snap-top-right
+action snap-toward
 action spawn
 action switch-layout
 action terminal

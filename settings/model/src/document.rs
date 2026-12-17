@@ -30,7 +30,7 @@ mod renamed;
 /// A file may hold a key by its old name (Pila's `renamed.rs`): it's read,
 /// and a change or a reset takes it out, so the file never has both, which
 /// Pila refuses.
-pub use renamed::RENAMED;
+pub use renamed::{renamed_action, RENAMED};
 
 /// The old name of the key at `path`, if it was renamed.
 fn old_name(path: &[&str]) -> Option<&'static str> {

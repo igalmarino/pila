@@ -81,7 +81,7 @@ pub const WITH_ARGUMENT: &[WithArgument] = &[
         argument: "<n|next|prev>",
     },
     WithArgument {
-        name: "snap",
+        name: "snap-toward",
         argument: "<left|right|up|down>",
     },
     WithArgument {
@@ -121,10 +121,10 @@ pub const CHOICES: &[(&str, &str)] = &[
     ("maximize", "Maximize or restore"),
     ("fullscreen", "Fullscreen"),
     ("restore", "Restore the window's size"),
-    ("snap left", "Snap left: halves, then quarters"),
-    ("snap right", "Snap right: halves, then quarters"),
-    ("snap up", "Snap up: maximize"),
-    ("snap down", "Snap down: restore"),
+    ("snap-toward left", "Snap left: halves, then quarters"),
+    ("snap-toward right", "Snap right: halves, then quarters"),
+    ("snap-toward up", "Snap up: maximize"),
+    ("snap-toward down", "Snap down: restore"),
     ("snap-left", "Left half"),
     ("snap-right", "Right half"),
     ("snap-top", "Top half"),
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(describe("teleport"), None);
         assert_eq!(group("spawn kitty"), Group::Apps);
         assert_eq!(group("workspace-next"), Group::Workspaces);
-        assert_eq!(group("snap left"), Group::Windows);
+        assert_eq!(group("snap-toward left"), Group::Windows);
         assert_eq!(group("quit"), Group::Pila);
     }
 }

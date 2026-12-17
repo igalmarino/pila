@@ -8,7 +8,7 @@ use toml_edit::{InlineTable, Item, TableLike, Value};
 
 use crate::{
     actions,
-    document::{Config, Source},
+    document::{renamed_action, Config, Source},
 };
 
 pub const BINDINGS: &str = "bindings";
@@ -101,15 +101,18 @@ pub fn same_keys(combo: &str, mod_key: &str) -> Option<(Vec<String>, String)> {
     Some((mods, key))
 }
 
-/// A binding's value: its action alone, or a table with the rest.
+/// A binding's value: its action alone, or a table with the rest. An
+/// action by its old name is read by its new one (`renamed_action`), which
+/// a change writes.
 fn read(item: &Item) -> Option<(String, bool, bool)> {
-    if let Some(action) = item.as_str() {
-        return Some((action.to_string(), false, false));
+    let action = |text: &str| renamed_action(text).unwrap_or_else(|| text.to_string());
+    if let Some(text) = item.as_str() {
+        return Some((action(text), false, false));
     }
     let table = item.as_table_like()?;
-    let action = table.get("action")?.as_str()?.to_string();
+    let text = table.get("action")?.as_str()?;
     let flag = |key: &str| table.get(key).and_then(Item::as_bool).unwrap_or(false);
-    Some((action, flag("repeat"), flag("allow-when-locked")))
+    Some((action(text), flag("repeat"), flag("allow-when-locked")))
 }
 
 /// What `table` (`BINDINGS`, `GESTURES`) has in effect.
@@ -385,6 +388,21 @@ mod tests {
 
     /// `mod`'s other spellings Pila takes are its names: `Mod+Q` and
     /// `Super+Q` are the same keys with `mod = "win"`.
+    #[test]
+    fn an_action_by_its_old_name_is_read_by_its_new_one() {
+        let c = config("[bindings]\n\"Mod+H\" = { action = \"snap left\", repeat = true }\n");
+        let bound = effective(&c, BINDINGS).bound;
+        let h = bound.iter().find(|b| b.combo == "Mod+H").unwrap();
+        assert_eq!(h.action, "snap-toward left");
+        assert!(h.repeat);
+        // What the default does: the line goes.
+        let c = config("[bindings]\n\"Mod+Left\" = \"snap left\"\n");
+        assert!(matches!(
+            set_or_restore(&c, set("Mod+Left", "snap-toward left")),
+            Change::Restore { .. }
+        ));
+    }
+
     #[test]
     fn mods_other_spellings_are_its_names() {
         for (written, name) in [("win", "super"), ("Logo", "super"), ("control", "ctrl")] {

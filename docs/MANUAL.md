@@ -171,7 +171,7 @@ the bottom edge to snap it to the bottom half (so it never ends up under a botto
 edge to maximize it, or near a corner along either of them for that corner's quarter. A translucent preview highlights the
 target area before you release the button.
 
-With the keyboard, `Mod` + arrow keys (`snap <left|right|up|down>`) step smoothly between states:
+With the keyboard, `Mod` + arrow keys (`snap-toward <left|right|up|down>`) step smoothly between states:
 - `Mod+Left` snaps to the left half; pressing `Mod+Up` or `Mod+Down` then narrows it to the top or
   bottom quarter.
 - `Mod+Right` shifts a left quarter over to the right quarter; pressing the opposite vertical arrow
@@ -742,7 +742,7 @@ Windows:
 - `minimize`, `maximize` (toggles), `fullscreen` (toggles).
 - `snap-left`, `snap-right`, `snap-top`, `snap-bottom`: snap to a half.
 - `snap-top-left`, `snap-top-right`, `snap-bottom-left`, `snap-bottom-right`: snap to a quarter.
-- `snap <left|right|up|down>`: step through halves, quarters, maximize and restore, as
+- `snap-toward <left|right|up|down>`: step through halves, quarters, maximize and restore, as
   `Mod+Arrow` does.
 - `restore`: undo a snap or a maximize.
 - `move-left`, `move-right`, `move-up`, `move-down`: move the window 40 px.
