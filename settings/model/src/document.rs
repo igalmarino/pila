@@ -15,6 +15,10 @@ use std::{
 
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
+/// Where Pila finds a config's files: its own code, so the two can't differ.
+#[path = "../../../src/config/paths.rs"]
+mod paths;
+
 /// Pila's defaults: the example config, as Pila embeds it.
 pub const EXAMPLE: &str = include_str!("../../../config.example.toml");
 
@@ -161,27 +165,18 @@ impl Config {
         format!("{}{gap}{body}", self.header)
     }
 
-    /// The files `include` names, as Pila finds them: `~/` is the home
-    /// directory, a relative path is in the config's directory.
+    /// The files `include` names, as Pila finds them (`paths.rs`, Pila's
+    /// own): `~/` is the home directory, a relative path is in the
+    /// config's directory.
     pub fn include_paths(&self) -> Vec<PathBuf> {
-        let dir = self
-            .path
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
+        let dir = paths::config_dir(Some(&self.path));
         let Some(names) = self.doc.get("include").and_then(Item::as_array) else {
             return Vec::new();
         };
         names
             .iter()
             .filter_map(Value::as_str)
-            .map(|name| match name.strip_prefix("~/") {
-                Some(rest) => match std::env::var_os("HOME") {
-                    Some(home) => PathBuf::from(home).join(rest),
-                    None => dir.join(name),
-                },
-                None => dir.join(name),
-            })
+            .map(|name| paths::resolve_include(&dir, name))
             .collect()
     }
 
