@@ -38,6 +38,7 @@ use tracing::debug;
 use crate::{
     config::AnimationKind,
     render::{self, Surfaces},
+    sync::Locked,
     Pila,
 };
 
@@ -410,7 +411,7 @@ fn committed_size(window: &Window) -> smithay::utils::Size<i32, Logical> {
                 states
                     .data_map
                     .get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>()
-                    .and_then(|state| state.lock().ok()?.surface_size())
+                    .and_then(|state| state.locked().surface_size())
             });
             if let Some(size) = size {
                 return size;

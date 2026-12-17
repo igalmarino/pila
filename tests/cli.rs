@@ -73,6 +73,33 @@ fn check_config_accepts_a_valid_file() {
     assert!(String::from_utf8_lossy(&out.stdout).contains(": OK"));
 }
 
+/// A `RUST_LOG` that doesn't read (a typo) is said, not taken for unset;
+/// unset or empty, it's quiet.
+#[test]
+fn a_rust_log_that_doesnt_read_is_said() {
+    let path = temp_config("rust-log", "workspaces = 3\n");
+    let check = |rust_log: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pila"));
+        command.args(["--check-config", "--config", path.to_str().unwrap()]);
+        match rust_log {
+            Some(value) => command.env("RUST_LOG", value),
+            None => command.env_remove("RUST_LOG"),
+        };
+        let out = command.output().expect("run pila");
+        assert_eq!(out.status.code(), Some(0));
+        String::from_utf8_lossy(&out.stderr).to_string()
+    };
+    let stderr = check(Some("pila=debugg"));
+    assert!(
+        stderr.contains("RUST_LOG") && stderr.contains("pila=debugg"),
+        "{stderr}"
+    );
+    for quiet in [None, Some(""), Some("pila=debug")] {
+        let stderr = check(quiet);
+        assert!(!stderr.contains("RUST_LOG"), "{quiet:?}: {stderr}");
+    }
+}
+
 /// `--check-config` runs no command, so the session's own flags along with
 /// it (a greeter's `--quit-with-command`) change nothing.
 #[test]

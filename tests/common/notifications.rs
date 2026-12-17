@@ -123,7 +123,10 @@ struct FakeDaemon {
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl FakeDaemon {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Notify method's own arguments"
+    )]
     fn notify(
         &self,
         app_name: String,

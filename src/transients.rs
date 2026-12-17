@@ -26,7 +26,7 @@ use smithay::{
     },
 };
 
-use crate::{workspaces::is_override_redirect, Pila};
+use crate::{sync::Locked, workspaces::is_override_redirect, Pila};
 
 /// The window a dialog was set on when it last got the focus
 /// (`Pila::remember_parent`): a portal's dialog, set on an app's window
@@ -45,12 +45,7 @@ fn is_modal(window: &Window) -> bool {
             states
                 .data_map
                 .get::<XdgToplevelSurfaceData>()
-                .and_then(|data| {
-                    data.lock()
-                        .ok()
-                        .map(|data| data.dialog_hint == ToplevelDialogHint::Modal)
-                })
-                .unwrap_or(false)
+                .is_some_and(|data| data.locked().dialog_hint == ToplevelDialogHint::Modal)
         })
     })
 }

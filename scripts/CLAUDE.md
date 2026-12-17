@@ -212,3 +212,8 @@ A `pila-tty.log` where it runs counts only if it's the user's own file, not a li
 written to a new private file and moved into place.
 `tests/cli.rs` tests it (`PILA_REPORT_SYSFS` and `PILA_REPORT_PCI_IDS` stand in for `/sys` and
 `pci.ids`).
+
+## Layer namespaces
+
+`scripts/layer-namespaces [config]` runs like `scripts/tty` (the user, on the host) and lists the
+namespaces of the layer surfaces the user's tools open, for writing `[[layer-rule]]` sections.

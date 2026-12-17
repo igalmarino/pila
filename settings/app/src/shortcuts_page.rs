@@ -319,14 +319,7 @@ fn combo_text(modifiers: &[&str], key: &str, mod_key: &str) -> String {
 /// The keycaps of `combo`: its modifiers (`Mod` by the key it is), then
 /// its key, as a person reads it.
 pub fn caps(combo: &str, mod_key: &str) -> Vec<String> {
-    let modifier = |part: &str| match part.to_ascii_lowercase().as_str() {
-        "mod" => Some(mod_key.to_string()),
-        "control" | "ctrl" => Some("ctrl".into()),
-        "logo" | "win" | "super" => Some("super".into()),
-        "alt" => Some("alt".into()),
-        "shift" => Some("shift".into()),
-        _ => None,
-    };
+    let modifier = |part: &str| bindings::modifier(part, mod_key);
     let modifier_label = |name: &str| match name {
         "super" => "Super".to_string(),
         "ctrl" => "Ctrl".to_string(),
@@ -628,10 +621,7 @@ impl Editor {
         let mod_key = self.store.read(bindings::mod_key);
         let is_key = combo.as_deref().is_some_and(|c| {
             let wheel = c.to_ascii_lowercase().contains("wheelscroll");
-            let tap = bindings::same_keys(c, &mod_key).is_some_and(|(mods, key)| {
-                mods.len() == 1 && key.ends_with("_l") && !c.contains('+')
-            });
-            !wheel && !tap
+            !wheel && !bindings::is_tap(c, &mod_key)
         });
         self.repeat.set_visible(is_key);
         self.save.set_sensitive(

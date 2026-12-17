@@ -172,7 +172,7 @@ pub(super) fn configure_pointer(device: &mut libinput::Device, config: &PointerC
         );
     }
     for (what, err) in &failed {
-        debug!(device = name, what, ?err, "input setting not applied");
+        warn!(device = name, what, ?err, "input setting not applied");
     }
     info!(device = name, ?config, "configured pointer device");
 }

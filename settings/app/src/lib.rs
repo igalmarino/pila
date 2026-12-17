@@ -6,6 +6,7 @@
 pub mod displays_page;
 pub mod i18n;
 pub mod keyboard_page;
+pub mod monitors;
 pub mod pages;
 pub mod rebuilt;
 pub mod rows;

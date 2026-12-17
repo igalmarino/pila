@@ -26,14 +26,23 @@ fn socket(pila: &Headless) -> std::path::PathBuf {
 fn pila_says_its_config_and_windows() {
     let pila = Headless::start("ipc", "HEADLESS-1:640x480", "# Pila's.\n");
     let socket = socket(&pila);
-    assert_eq!(ipc::config_path_at(&socket), Some(pila.config.clone()));
+    assert_eq!(ipc::config_path_at(&socket).unwrap(), pila.config);
     assert_eq!(ipc::windows_at(&socket).unwrap(), []);
     let refused =
         ipc::request_at(&socket, &json!({ "request": "no-such-request" })).expect_err("refused");
     assert!(refused.to_string().contains("no-such-request"), "{refused}");
 
     let nobody = pila.dir.join("pila-nobody.sock");
-    assert_eq!(ipc::config_path_at(&nobody), None);
+    assert!(ipc::is_nobody(&ipc::config_path_at(&nobody).unwrap_err()));
+    // A socket left by a Pila that's gone: no one either.
+    let gone = pila.dir.join("pila-gone.sock");
+    drop(std::os::unix::net::UnixListener::bind(&gone).unwrap());
+    assert!(ipc::is_nobody(&ipc::config_path_at(&gone).unwrap_err()));
+    // A Pila that doesn't answer is something wrong, not no one.
+    let silent = pila.dir.join("pila-silent.sock");
+    let _listener = std::os::unix::net::UnixListener::bind(&silent).unwrap();
+    let err = ipc::config_path_at(&silent).unwrap_err();
+    assert!(!ipc::is_nobody(&err), "{err:?}");
     assert!(ipc::windows_at(&nobody).is_err());
 }
 

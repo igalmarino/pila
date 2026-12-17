@@ -1526,7 +1526,8 @@ fn new_stream(
                 return;
             };
             let mut info = VideoInfoRaw::new();
-            if info.parse(param).is_err() {
+            if let Err(err) = info.parse(param) {
+                warn!(%err, "portal: can't read the format negotiated: the share gets no buffers");
                 return;
             }
             let (width, height) = (info.size().width, info.size().height);

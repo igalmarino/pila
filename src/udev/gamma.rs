@@ -33,6 +33,132 @@ pub(super) enum GammaCause {
     Modeset,
 }
 
+impl UdevData {
+    /// The length of the output's gamma ramps (0 = no gamma support).
+    pub fn gamma_size(&self, output: &Output) -> Option<u32> {
+        let id = self.output_id(output)?;
+        self.drm_device(id)?
+            .get_crtc(id.crtc)
+            .ok()
+            .map(|info| info.gamma_length())
+            .filter(|n| *n > 0)
+    }
+
+    /// Set the output's gamma ramps (`None`: linear) and remember them.
+    pub fn set_gamma(&mut self, output: &Output, ramp: Option<&[u16]>) -> bool {
+        let Some(id) = self.output_id(output) else {
+            return false;
+        };
+        let Some(size) = self.gamma_size(output) else {
+            return false;
+        };
+        let linear;
+        let ramp = match ramp {
+            Some(ramp) if ramp.len() == size as usize * 3 => ramp,
+            Some(_) => return false,
+            None => {
+                linear = linear_ramp(size);
+                &linear
+            }
+        };
+        let active = self.session.is_active();
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return false;
+        };
+        if !active || surface.drm_output.is_none() {
+            // On another VT (no DRM master: setting it would fail, and the
+            // client's control with it) or powered off: remembered, and set
+            // when the CRTC is back (`reapply_gamma`).
+            surface.gamma_pending = None;
+        } else if surface.gamma_lut.is_some() {
+            // Sent when the CRTC is free, without blocking (`gamma.rs`); a
+            // newer change before then replaces it.
+            surface.gamma_pending = Some(ramp.to_vec());
+            self.schedule_render();
+        } else if !self
+            .drm_device(id)
+            .is_some_and(|drm| apply_gamma(drm, id.crtc, ramp, size, GammaCause::Client))
+        {
+            return false;
+        }
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return false;
+        };
+        surface.gamma = ramp_if_set(ramp, size);
+        info!(
+            name = surface.output.name(),
+            custom = surface.gamma.is_some(),
+            "gamma set"
+        );
+        true
+    }
+
+    /// Put the output's gamma back after the CRTC was set up again or
+    /// another compositor had the device (VT switch back, mode change,
+    /// power on): the remembered ramps, or linear when no client set any
+    /// (whoever had the CRTC may have left theirs).
+    /// Blocking, which a modeset is too. Ramps still pending go with it.
+    pub(super) fn reapply_gamma(&mut self, id: OutputId) {
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return;
+        };
+        surface.gamma_pending = None;
+        let output = surface.output.clone();
+        let Some(size) = self.gamma_size(&output) else {
+            return;
+        };
+        let Some(surface) = self.outputs.get_mut(&id) else {
+            return;
+        };
+        // Set for the CRTC's size then; should it have changed since, the
+        // ramps are dropped rather than read past their end.
+        if surface
+            .gamma
+            .as_ref()
+            .is_some_and(|ramp| !ramp_fits(ramp, size))
+        {
+            warn!(
+                name = output.name(),
+                size, "the CRTC's gamma size changed: its ramps go back to linear"
+            );
+            surface.gamma = None;
+            // Its client is told, to make a control of the new size and set
+            // its ramps again (wlsunset does), not to think them still set.
+            let lost = output.clone();
+            self.loop_handle
+                .insert_idle(move |state| state.gamma_control_lost(&lost));
+        }
+        let surface = &self.outputs[&id];
+        let linear;
+        let ramp = match &surface.gamma {
+            Some(ramp) => ramp,
+            None => {
+                linear = linear_ramp(size);
+                &linear
+            }
+        };
+        let applied = self
+            .drm_device(id)
+            .is_some_and(|drm| apply_gamma(drm, id.crtc, ramp, size, GammaCause::Modeset));
+        if !applied {
+            warn!(name = surface.output.name(), "failed to re-apply gamma");
+        }
+    }
+
+    /// Linear gamma on every output: on exit, so the next compositor on
+    /// the seat doesn't inherit a client's ramps.
+    pub fn reset_gamma(&mut self) {
+        let ids: Vec<_> = self.outputs.keys().copied().collect();
+        for id in ids {
+            if let Some(surface) = self.outputs.get_mut(&id) {
+                if surface.gamma.take().is_some() {
+                    self.reapply_gamma(id);
+                }
+            }
+        }
+    }
+}
+
 /// Set a CRTC's gamma ramps through the legacy ioctl, which atomic drivers
 /// serve too, as a blocking commit.
 pub(super) fn apply_gamma(
@@ -248,5 +374,18 @@ mod tests {
         assert_eq!(entries, [1, 3, 5, 0, 2, 4, 6, 0]);
         // `struct drm_color_lut` is 8 bytes.
         assert_eq!(bytes.len(), 2 * 8);
+    }
+
+    #[test]
+    fn linear_ramps_are_recognized() {
+        let linear = linear_ramp(256);
+        assert_eq!(linear.len(), 3 * 256);
+        assert_eq!((linear[0], linear[255], linear[256]), (0, 0xffff, 0));
+        assert_eq!(ramp_if_set(&linear, 256), None);
+        let mut dimmed = linear.clone();
+        dimmed[100] /= 2;
+        assert_eq!(ramp_if_set(&dimmed, 256), Some(dimmed.clone()));
+        // A size of one doesn't divide by zero.
+        assert_eq!(linear_ramp(1), vec![0, 0, 0]);
     }
 }

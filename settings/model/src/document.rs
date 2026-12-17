@@ -147,11 +147,6 @@ impl Config {
         Ok(())
     }
 
-    /// The file this config is.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// The config file's text, as it would be written.
     pub fn text(&self) -> String {
         let body = self.doc.to_string();
@@ -454,12 +449,6 @@ impl Config {
         }
     }
 
-    /// Take the array `name` out of the config file: the included file's or
-    /// the default applies again.
-    pub fn reset_array(&mut self, name: &str) {
-        self.doc.remove(name);
-    }
-
     /// The table at `path` in each file that has it, in the order Pila
     /// merges them: the defaults', the included files', the config file's.
     pub fn layers(&self, path: &[&str]) -> Vec<(Source, &dyn TableLike)> {
@@ -480,28 +469,6 @@ impl Config {
                     .map(|table| (source, table))
             })
             .collect()
-    }
-
-    /// The keys of the table at `path` that any of the files set (the
-    /// bindings, the gestures), in the defaults' order, then the
-    /// included files', then the config file's.
-    pub fn keys(&self, path: &[&str]) -> Vec<String> {
-        let mut keys: Vec<String> = Vec::new();
-        let example = EXAMPLE_DOCUMENT.as_ref().map(DocumentMut::as_table);
-        let files = example
-            .into_iter()
-            .chain(self.includes.iter().map(|(_, doc)| doc.as_table()))
-            .chain([self.doc.as_table()]);
-        for file in files {
-            if let Some(table) = lookup(file, path).and_then(Item::as_table_like) {
-                for (key, _) in table.iter() {
-                    if !keys.iter().any(|k| k == key) {
-                        keys.push(key.to_string());
-                    }
-                }
-            }
-        }
-        keys
     }
 }
 
@@ -984,16 +951,6 @@ mod tests {
         assert_eq!(config.text(), "[[window-rule]]\napp-id = \"kitty\"\n");
         let (rules, source) = config.array("window-rule");
         assert_eq!((rules.len(), source), (1, Source::File));
-        config.reset_array("window-rule");
-        assert_eq!(config.text(), "");
-    }
-
-    #[test]
-    fn bindings_list_the_defaults_then_the_files() {
-        let config = config("[bindings]\n\"Mod+F9\" = \"spawn foot\"\n");
-        let keys = config.keys(&["bindings"]);
-        assert!(keys.len() > 10, "{keys:?}");
-        assert_eq!(keys.last().map(String::as_str), Some("Mod+F9"));
     }
 
     #[test]

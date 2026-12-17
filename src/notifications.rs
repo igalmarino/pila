@@ -93,15 +93,22 @@ fn run(receiver: mpsc::Receiver<Notification>) {
         let result = match &notification.bus {
             None => Err("no D-Bus session bus".to_string()),
             Some(bus) => {
+                let mut refused = None;
                 if connection
                     .as_ref()
                     .is_none_or(|(address, _)| address != bus)
                 {
-                    connection = connect(bus).map(|c| (bus.clone(), c)).ok();
+                    connection = connect(bus)
+                        .map(|c| (bus.clone(), c))
+                        .map_err(|err| refused = Some(err))
+                        .ok();
                     shown.clear();
                 }
                 match &connection {
-                    None => Err(format!("can't connect to the session bus at {bus}")),
+                    None => Err(format!(
+                        "can't connect to the session bus at {bus}: {}",
+                        refused.map(|err| err.to_string()).unwrap_or_default()
+                    )),
                     Some((_, bus)) => {
                         let replaces = notification.replace.and_then(|r| shown.get(&r).copied());
                         notify(bus, &notification, replaces.unwrap_or(0)).map(|id| {

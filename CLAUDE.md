@@ -78,8 +78,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
 - Fixing a bug: first write a test that reproduces it and see it fail, then fix it; the test
   stays in the suite to verify the fix and keep the bug from coming back. If a bug can't be
   tested automatically (bare metal, looks), say so and why.
-- Run nested: `cargo run` opens a window on the host desktop and blocks (see above).
-  `cargo run -- -c '<cmd>'` runs `<cmd>` at startup after the config file's own `autostart`
+- `cargo run -- -c '<cmd>'` runs `<cmd>` at startup after the config file's own `autostart`
   (without `-c`, the `autostart` list in `config.example.toml` by default; no terminal starts by itself).
 - Config: `config.example.toml` (written to `~/.config/pila/config.toml` if missing, or
   `--config`); `pila --check-config [--config FILE]` validates a file as Pila reads it, plus the
@@ -104,34 +103,26 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   checks and when a feature adds a scenario: `scripts/CLAUDE.md`.
 - Real apps: `scripts/apps [APP ...]` drags, clicks,
   maximizes and snaps real apps' windows with real input on a sealed headless Pila and checks
-  they follow the pointer and leave no grab; `fcitx5-foot` and `fcitx5-gtk4` type Chinese
-  through fcitx5 into a terminal and a GTK text field (`scripts/CLAUDE.md`): after changing
-  grabs, decorations, fill states, input or input methods (CI runs it on every push too).
-- Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila into
-  `pila-demo.mp4`, `pila-demo-short.mp4` (not committed) and the README's animated
-  `docs/demo.webp` (`--shots` to check the scenes quickly; `scripts/CLAUDE.md`); show them to
-  the user before they're committed or published.
+  they follow the pointer and leave no grab, and types Chinese through fcitx5
+  (`scripts/CLAUDE.md`): after changing grabs, decorations, fill states, input or input methods.
+- Demo video: `scripts/demo-video` records captioned scenes on a sealed headless Pila
+  (`scripts/CLAUDE.md`); show the videos to the user before they're committed or published.
 - Debugging: `WAYLAND_DEBUG=1` on a client for protocol traces, `RUST_LOG=debug` for the
-  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes (see
-  "Performance pillar"). To watch an animation frame by frame: `[animations] speed = 4`
-  and `grim` in a loop from a script run with `cargo run -- -c`.
+  compositor, `RUST_LOG=pila::frames=debug` for frame times and missed refreshes; an
+  animation frame by frame: the `verify` skill.
 - The login session (the user, on the host) is installed by `scripts/install`
   (`scripts/CLAUDE.md`). Its log is in the journal (`journalctl -t pila -b`) and in
   `~/.local/state/pila/pila.log`, mounted here read-only as `/run/host-pila/pila.log`
   (previous run: `pila.log.old`).
   Taking a change into the session means logging out and back in, which ends this
   Claude session; the user does it.
-- Packages (Arch, Debian/Fedora, Nix, and each one's `pila-desktop` metapackage of the
-  default tools, whose lists change together): a file added to `scripts/install-paths`'
-  `install_files`, a newly linked library or a changed default tool also goes in them, so
-  read the `release` skill first.
+- Packages (Arch, Debian/Fedora, Nix, each with a `pila-desktop` metapackage of the default
+  tools): a file installed, a library linked or a default tool changed: the `release` skill.
 - TTY runs (the user, on the host): `scripts/tty [config]` runs the release build
   (`--debug` for the debug one) by hand on a spare VT, under `dbus-run-session`, while the
   login session keeps running; read `pila-tty.log` and the previous run's
   `pila-tty.log.old` in the repo root afterwards. The user's own config lives outside the
   repo (`~/.config/pila`); keep `config.example.toml` valid (a test parses it).
-  `scripts/layer-namespaces [config]` runs the same way and lists the namespaces of the layer
-  surfaces the user's tools open, for writing `[[layer-rule]]` sections.
 - Git: small commits straight to `main`, after the user has checked anything visual or
   hardware-related; push to GitHub (`origin`, public, GPL-3.0-or-later) only when asked.
 
@@ -168,9 +159,8 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
   Renoir), typical scenes, **at most 4 ms per output** (a quarter of 60 Hz, still room at
   144 Hz).
 - **Measure it:** any change that touches rendering, input or the event loop is checked
-  with `RUST_LOG=pila::frames=debug` (`frame_stats.rs`) and `scripts/check --nested` (release
-  build) before it's committed; bare-metal numbers come from the user with `scripts/check`
-  (see Commands). What each logged number means: the `frame-stats` skill.
+  with `RUST_LOG=pila::frames=debug` (`frame_stats.rs`) and `scripts/check --nested` before it's
+  committed. What each logged number means: the `frame-stats` skill.
 - **Rules:**
   - Nothing blocks the event loop: I/O, D-Bus and font loading go to threads or run in the
     background, like `text.rs` and `export_environment`; but for the render where KMS can't
@@ -242,6 +232,20 @@ gives none, keyboard-shortcuts-inhibit and ext-idle-notify, are made again hidde
 `clients::hide_from_sandboxes`), Pila's own as `clients::privileged_global` (grep it for
 the list; xwayland-keyboard-grab is shown to Xwayland alone, by Smithay). A new
 global that exposes or controls other clients, input or outputs must get it too.
+
+## Principles
+
+Every change keeps to:
+- KISS, DRY and YAGNI: the simplest code that does the job, no layer or option for one
+  caller; each piece of logic or knowledge written once and reused (code `settings/` shares
+  with Pila is Pila's, taken with `#[path]`; what tests share goes in `tests/common`);
+  nothing for a need that isn't here yet, and code nothing calls goes (tests and fuzz
+  targets count as callers). A repetition kept says why.
+- One concern per module, the one its doc names (SRP).
+- Illegal states unrepresentable: an enum, not flags that exclude each other.
+- Least astonishment: names, defaults and behavior are what one expects; alike things alike.
+- Error handling: an error that means something went wrong is logged or answered with its
+  cause, never dropped (panics: "Architecture").
 
 ## Architecture
 

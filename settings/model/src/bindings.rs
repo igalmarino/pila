@@ -47,11 +47,26 @@ pub fn mod_key(config: &Config) -> String {
         .and_then(Value::as_str)
         .unwrap_or("super")
         .to_ascii_lowercase();
-    match written.as_str() {
-        "win" | "logo" => "super".to_string(),
-        "control" => "ctrl".to_string(),
-        _ => written,
+    modifier(&written, "super").unwrap_or(written)
+}
+
+/// The modifier `part` of a combo names, as Pila takes it (`Mod` as
+/// `mod_key`, `win` and `logo` as Super, `control` as Ctrl), whatever its
+/// case; `None` for what isn't one.
+pub fn modifier(part: &str, mod_key: &str) -> Option<String> {
+    match part.to_ascii_lowercase().as_str() {
+        "mod" => Some(mod_key.to_string()),
+        "control" => Some("ctrl".into()),
+        "logo" | "win" => Some("super".into()),
+        name if MODIFIERS.contains(&name) => Some(name.to_string()),
+        _ => None,
     }
+}
+
+/// Whether `combo` is a modifier tapped alone (`Mod`, `Alt`), which has no
+/// key to repeat.
+pub fn is_tap(combo: &str, mod_key: &str) -> bool {
+    !combo.contains('+') && modifier(combo.trim(), mod_key).is_some()
 }
 
 /// What makes two combos the same keys, whatever their spelling: their
@@ -63,13 +78,7 @@ pub fn same_keys(combo: &str, mod_key: &str) -> Option<(Vec<String>, String)> {
         .map(|p| p.trim().to_ascii_lowercase())
         .collect();
     let key = parts.pop().filter(|k| !k.is_empty())?;
-    let modifier = |part: &str| match part {
-        "mod" => Some(mod_key.to_string()),
-        "control" => Some("ctrl".into()),
-        "logo" | "win" => Some("super".into()),
-        name if MODIFIERS.contains(&name) => Some(name.to_string()),
-        _ => None,
-    };
+    let modifier = |part: &str| modifier(part, mod_key);
     let mut mods = parts
         .iter()
         .map(|p| modifier(p))
@@ -396,6 +405,16 @@ mod tests {
         assert_eq!(same_keys("Mod+Q", "alt"), keys("Alt+Q"));
         assert_eq!(keys("Hyper+Q"), None);
         assert_eq!(keys("Mod+"), None);
+    }
+
+    #[test]
+    fn a_modifier_alone_is_a_tap() {
+        for combo in ["Mod", "alt", "Ctrl", " Super "] {
+            assert!(is_tap(combo, "super"), "{combo}");
+        }
+        for combo in ["Mod+Q", "Q", "Super_L", "Alt+Tab"] {
+            assert!(!is_tap(combo, "super"), "{combo}");
+        }
     }
 
     #[test]

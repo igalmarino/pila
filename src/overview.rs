@@ -152,8 +152,7 @@ struct Open {
     hovered: Option<Rectangle<i32, Logical>>,
     /// The window under the pointer (or its close button), which shows the
     /// button; and whether the pointer is on the button.
-    pointed: Option<Window>,
-    on_close: bool,
+    pointed: Option<(Window, bool)>,
     /// A button held down on a window: its release picks it, or drops it
     /// on a workspace once it's dragged.
     press: Option<Press>,
@@ -163,6 +162,13 @@ struct Open {
 }
 
 /// A press on a window in the overview.
+impl Open {
+    /// Whether the pointer is on the close button.
+    fn on_close(&self) -> bool {
+        self.pointed.as_ref().is_some_and(|(_, on)| *on)
+    }
+}
+
 struct Press {
     window: Window,
     button: u32,
@@ -598,7 +604,6 @@ impl Pila {
             laid_out: Vec::new(),
             hovered: None,
             pointed: None,
-            on_close: false,
             press: None,
             filter: String::new(),
         });
@@ -909,10 +914,9 @@ impl Pila {
             Some((window, _)) if on_close => Some(window.clone()),
             _ => self.overview_window_at(location),
         };
-        let was_on = self.overview.open.as_ref().is_some_and(|o| o.on_close);
+        let was_on = self.overview.open.as_ref().is_some_and(Open::on_close);
         if let Some(open) = self.overview.open.as_mut() {
-            open.pointed = pointed;
-            open.on_close = on_close;
+            open.pointed = pointed.map(|window| (window, on_close));
         }
         let after = self.overview_close_button();
         if before != after || was_on != on_close {
@@ -929,7 +933,7 @@ impl Pila {
         if open.press.as_ref().is_some_and(|press| press.dragging) {
             return None;
         }
-        let window = open.pointed.as_ref()?;
+        let (window, _) = open.pointed.as_ref()?;
         let slot = self
             .overview_slots()
             .into_iter()
@@ -1071,7 +1075,7 @@ impl Pila {
         let pointed_gone = open
             .pointed
             .as_ref()
-            .is_some_and(|w| !laid_out.iter().any(|(other, _)| other == w));
+            .is_some_and(|(w, _)| !laid_out.iter().any(|(other, _)| other == w));
         // A window held (pressed or dragged) that's gone is let go: its
         // release, still suppressed, goes nowhere.
         let held_gone = open
@@ -1085,7 +1089,6 @@ impl Pila {
             }
             if pointed_gone {
                 open.pointed = None;
-                open.on_close = false;
             }
             if held_gone {
                 open.press = None;
@@ -1478,7 +1481,7 @@ impl Pila {
             selected,
             rounding,
             close: self.overview_close_button().map(|(_, rect)| {
-                let on = self.overview.open.as_ref().is_some_and(|o| o.on_close);
+                let on = self.overview.open.as_ref().is_some_and(Open::on_close);
                 (rect, on)
             }),
             shown: self.overview_shown(self.animation_time()) as f32,
@@ -1559,7 +1562,7 @@ impl Pila {
             "close_button": self.overview_close_button().map(|(window, at)| serde_json::json!({
                 "app_id": crate::foreign_toplevel::app_id(&window),
                 "rect": rect(at),
-                "hot": open.on_close,
+                "hot": open.on_close(),
             })),
             "slots": self.overview_slots().iter().map(|slot| serde_json::json!({
                 "app_id": crate::foreign_toplevel::app_id(&slot.window),
