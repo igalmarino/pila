@@ -8,6 +8,11 @@
   upgrade the distro, or stay on 0.15.0, which the repositories keep for two more releases. When a
   distro ships a new release, the next Pila release moves to it.
 
+- **Changed (breaking):** `[animations] speed` is now `slowness`, which says which way it goes
+  (2.0 makes animations twice as slow), and `[cursor] hide-after-inactive-ms` is now
+  `hide-after-inactive`, in milliseconds as before. Pila still reads the old names, with a warning
+  to rename them; Pila Settings writes the new name in the old one's place.
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so

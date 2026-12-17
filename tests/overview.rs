@@ -1002,7 +1002,7 @@ fn no_ripple_for(pila: &mut TestPila, duration: Duration) {
 #[test]
 fn the_hot_corner_leaves_a_ripple_that_fades_when_it_opens_or_closes_it() {
     // Slowed down to be seen: a 4 s ripple.
-    let mut pila = TestPila::with_config("[animations]\nspeed = 4.0\nhot-corner = 1000\n");
+    let mut pila = TestPila::with_config("[animations]\nslowness = 4.0\nhot-corner = 1000\n");
     let _client = windows(&mut pila, &["a"]);
     pila.move_to(100.0, 100.0);
     // Opened and closed by the shortcut: no ripple either way.
@@ -1034,7 +1034,7 @@ fn the_hot_corner_leaves_a_ripple_that_fades_when_it_opens_or_closes_it() {
 
 #[test]
 fn the_hot_corner_ripple_can_be_turned_off_and_isnt_shown_when_refused() {
-    let mut pila = TestPila::with_config("[animations]\nspeed = 4.0\nhot-corner = false\n");
+    let mut pila = TestPila::with_config("[animations]\nslowness = 4.0\nhot-corner = false\n");
     let _client = windows(&mut pila, &["a"]);
     pila.move_to(100.0, 100.0);
     pila.move_to(0.0, 0.0);
@@ -1042,7 +1042,7 @@ fn the_hot_corner_ripple_can_be_turned_off_and_isnt_shown_when_refused() {
     no_ripple_for(&mut pila, Duration::from_millis(300));
 
     // On, but refused (a button held): no ripple either.
-    let mut pila = TestPila::with_config("[animations]\nspeed = 4.0\nhot-corner = 1000\n");
+    let mut pila = TestPila::with_config("[animations]\nslowness = 4.0\nhot-corner = 1000\n");
     let _client = windows(&mut pila, &["a"]);
     pila.move_to(100.0, 100.0);
     pila.press("left");
@@ -1074,7 +1074,7 @@ fn a_ripple_on_an_output_unplugged_meanwhile_ends() {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1024x768".into()),
         config: "[overview]\nhot-corner-position = \"top-right\"\n\
-                 [animations]\nspeed = 4.0\nhot-corner = 1000\n"
+                 [animations]\nslowness = 4.0\nhot-corner = 1000\n"
             .into(),
         ..Options::default()
     });

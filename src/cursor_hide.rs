@@ -1,6 +1,6 @@
 //! The cursor hidden while typing (`[cursor] hide-when-typing`: a key a
 //! window gets) or after a while without pointer input
-//! (`hide-after-inactive-ms`), until the pointer is used again.
+//! (`hide-after-inactive`), until the pointer is used again.
 //!
 //! While it's hidden, `Pila::cursor_status` is `Hidden`: whatever draws or
 //! captures the cursor, and the nested host, has nothing to show, with no
@@ -30,7 +30,7 @@ pub struct CursorHide {
     saved: Option<CursorImageStatus>,
     /// When the pointer was last used.
     last_pointer_input: Instant,
-    /// The inactivity timer, while armed, and the `hide-after-inactive-ms`
+    /// The inactivity timer, while armed, and the `hide-after-inactive`
     /// it was armed for.
     timer: Option<(RegistrationToken, u32)>,
 }
@@ -77,11 +77,11 @@ impl Pila {
         self.arm_cursor_hide_timer();
     }
 
-    /// Start counting `hide-after-inactive-ms`, unless counting already for
+    /// Start counting `hide-after-inactive`, unless counting already for
     /// it or it's 0: at the start, on pointer input, and on a reload
     /// (`apply_config`), where a new time takes the old timer's place.
     pub fn arm_cursor_hide_timer(&mut self) {
-        let after = self.config.cursor.hide_after_inactive_ms;
+        let after = self.config.cursor.hide_after_inactive;
         match self.cursor_hide.timer {
             Some((_, armed)) if armed == after => return,
             Some((timer, _)) => {

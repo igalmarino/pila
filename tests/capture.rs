@@ -1948,7 +1948,7 @@ fn a_window_blocked_out_from_captures_is_black_in_them() {
 #[test]
 fn a_blocked_window_sliding_away_is_not_in_a_capture() {
     let mut pila = TestPila::with_config(&format!(
-        "{SECRET_RULE}[animations]\nenabled = true\nspeed = 4.0\n"
+        "{SECRET_RULE}[animations]\nenabled = true\nslowness = 4.0\n"
     ));
     let client = pila.client();
     client.window("secret").size(400, 300).color(RED).create();
@@ -2047,7 +2047,7 @@ fn a_blur_over_a_blocked_windows_ghost_is_the_captures_own() {
         "{SECRET_RULE}position = [500, 300]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
          size = [200, 200]\nposition = [540, 300]\nalways-on-top = true\n\
-         [animations]\nenabled = true\nspeed = 4.0\nwindow-close = 1000\n"
+         [animations]\nenabled = true\nslowness = 4.0\nwindow-close = 1000\n"
     ));
     let client = pila.client();
     client.window("glass").color([0, 0, 0, 0]).create();
@@ -2379,7 +2379,7 @@ fn has_blue(pixels: &[u8]) -> bool {
 fn a_blocked_layer_surface_is_in_no_capture_fading_in_or_out() {
     let mut pila = TestPila::with_config(
         "[[layer-rule]]\nnamespace = \"secret\"\nblock-out-from = \"capture\"\n\
-         [animations]\nenabled = true\nspeed = 4.0\nlayer = 1000\n",
+         [animations]\nenabled = true\nslowness = 4.0\nlayer = 1000\n",
     );
     let client = pila.client();
     let spec = |anchor: Anchor| LayerSpec {
@@ -2543,7 +2543,7 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
          [[window-rule]]\napp-id = \"other\"\nposition = [800, 400]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
          size = [200, 200]\nposition = [250, 200]\nalways-on-top = true\n\
-         [animations]\nenabled = true\nspeed = 4.0\nwindow-open = 1000\n\
+         [animations]\nenabled = true\nslowness = 4.0\nwindow-open = 1000\n\
          window-close = 1000\nminimize = 1000\nmaximize = 1000\nworkspace = 1000\n\
          overview = 1000\n"
     ));

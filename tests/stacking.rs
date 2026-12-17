@@ -10,7 +10,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
 
-const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
+const SLOW: &str = "[animations]\nenabled = true\nslowness = 4\n";
 
 fn top(state: &Value) -> String {
     stacking(state).last().cloned().unwrap_or_default()

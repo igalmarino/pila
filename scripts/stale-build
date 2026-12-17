@@ -14,7 +14,7 @@
 # translations, the tools' configs and the session script under resources/).
 # With --settings, BIN is the settings app's build (settings/target/*/
 # pila-settings): its workspace, the example config it embeds and the files of
-# Pila's it includes (src/i18n/locale.rs, src/config/paths.rs,
+# Pila's it includes (src/i18n/locale.rs, src/config/paths.rs, src/config/renamed.rs,
 # src/config/mode.rs).
 # For the scripts run from this checkout (tty, check --nested, apps,
 # demo-video); not installed.
@@ -26,7 +26,8 @@ given=${PILA_BIN:-}
 given_name=PILA_BIN
 if [ "${1:-}" = "--settings" ]; then
     sources=(settings/app settings/model settings/po settings/Cargo.toml settings/Cargo.lock
-        config.example.toml src/i18n/locale.rs src/config/paths.rs src/config/mode.rs)
+        config.example.toml src/i18n/locale.rs src/config/paths.rs src/config/renamed.rs
+        src/config/mode.rs)
     given=${PILA_SETTINGS_BIN:-}
     given_name=PILA_SETTINGS_BIN
     shift

@@ -55,8 +55,8 @@ impl AnimationKind {
 
 /// The longest an animation may be configured to last, in milliseconds.
 pub const MAX_ANIMATION_MS: u32 = 1000;
-/// The range of `[animations] speed`.
-pub(super) const ANIMATION_SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=4.0;
+/// The range of `[animations] slowness`.
+pub(super) const ANIMATION_SLOWNESS: std::ops::RangeInclusive<f64> = 0.25..=4.0;
 
 /// `[animations]`, validated.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,7 +65,7 @@ pub struct AnimationsConfig {
     /// 0 when it's off.
     durations: [u32; 8],
     /// Multiplies every duration (2: twice as slow).
-    speed: f64,
+    slowness: f64,
     /// `enabled`: off, everything that would animate changes at once.
     enabled: bool,
 }
@@ -74,24 +74,24 @@ impl AnimationsConfig {
     /// How long `kind` lasts, or `None` if it's off.
     pub fn duration(&self, kind: AnimationKind) -> Option<std::time::Duration> {
         let index = AnimationKind::ALL.iter().position(|k| *k == kind)?;
-        let ms = f64::from(self.durations[index]) * self.speed;
+        let ms = f64::from(self.durations[index]) * self.slowness;
         (ms >= 1.0).then(|| std::time::Duration::from_secs_f64(ms / 1000.0))
     }
 
-    /// `ms` at the configured speed, for a change with no `[animations]` entry
+    /// `ms` at the configured slowness, for a change with no `[animations]` entry
     /// of its own (the cursor growing, `shake_cursor.rs`); zero with
     /// animations off.
     pub fn scaled(&self, ms: u32) -> std::time::Duration {
         if !self.enabled {
             return std::time::Duration::ZERO;
         }
-        self.at_speed(ms)
+        self.slowed(ms)
     }
 
-    /// `ms` at the configured speed, animations on or off: how long
+    /// `ms` at the configured slowness, animations on or off: how long
     /// something stays before it animates (the cursor stays big a moment).
-    pub fn at_speed(&self, ms: u32) -> std::time::Duration {
-        std::time::Duration::from_secs_f64(f64::from(ms) * self.speed / 1000.0)
+    pub fn slowed(&self, ms: u32) -> std::time::Duration {
+        std::time::Duration::from_secs_f64(f64::from(ms) * self.slowness / 1000.0)
     }
 }
 
@@ -112,7 +112,9 @@ pub(super) enum AnimationFile {
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub(super) struct AnimationsFile {
     pub(super) enabled: Option<bool>,
-    pub(super) speed: Option<f64>,
+    /// `speed` before 0.16, its old name.
+    #[serde(alias = "speed")]
+    pub(super) slowness: Option<f64>,
     pub(super) window_open: Option<AnimationFile>,
     pub(super) window_close: Option<AnimationFile>,
     pub(super) minimize: Option<AnimationFile>,
@@ -132,7 +134,7 @@ impl AnimationsFile {
         };
         AnimationsFile {
             enabled: self.enabled.or(example.enabled),
-            speed: self.speed.or(example.speed),
+            slowness: self.slowness.or(example.slowness),
             window_open: entry(self.window_open, example.window_open),
             window_close: entry(self.window_close, example.window_close),
             minimize: entry(self.minimize, example.minimize),
@@ -145,12 +147,12 @@ impl AnimationsFile {
     }
 
     pub(super) fn validate(self) -> Result<AnimationsConfig, String> {
-        let speed = need(self.speed, "animations.speed")?;
-        if !ANIMATION_SPEEDS.contains(&speed) {
+        let slowness = need(self.slowness, "animations.slowness")?;
+        if !ANIMATION_SLOWNESS.contains(&slowness) {
             return Err(format!(
-                "[animations] speed {speed} is outside {}..{}",
-                ANIMATION_SPEEDS.start(),
-                ANIMATION_SPEEDS.end()
+                "[animations] slowness {slowness} is outside {}..{}",
+                ANIMATION_SLOWNESS.start(),
+                ANIMATION_SLOWNESS.end()
             ));
         }
         let all_on = need(self.enabled, "animations.enabled")?;
@@ -188,7 +190,7 @@ impl AnimationsFile {
         }
         Ok(AnimationsConfig {
             durations,
-            speed,
+            slowness,
             enabled: all_on,
         })
     }
@@ -344,10 +346,10 @@ pub struct CursorConfig {
     /// (`cursor_hide.rs`).
     pub hide_when_typing: bool,
     /// Milliseconds without pointer input that hide the cursor; 0 never.
-    pub hide_after_inactive_ms: u32,
+    pub hide_after_inactive: u32,
 }
 
-/// The longest `hide-after-inactive-ms`: an hour.
+/// The longest `hide-after-inactive`: an hour.
 pub(super) const MAX_HIDE_AFTER_INACTIVE_MS: u32 = 3_600_000;
 
 /// The cursor sizes `[cursor] size` takes, in logical pixels.
@@ -362,7 +364,9 @@ pub(super) struct CursorFile {
     pub(super) theme: Option<String>,
     pub(super) size: Option<u32>,
     pub(super) hide_when_typing: Option<bool>,
-    pub(super) hide_after_inactive_ms: Option<u32>,
+    /// `hide-after-inactive-ms` before 0.16, its old name.
+    #[serde(alias = "hide-after-inactive-ms")]
+    pub(super) hide_after_inactive: Option<u32>,
 }
 
 impl CursorFile {
@@ -376,7 +380,7 @@ impl CursorFile {
                 theme,
                 size,
                 hide_when_typing,
-                hide_after_inactive_ms
+                hide_after_inactive
             }
         )
     }
@@ -399,9 +403,9 @@ impl CursorFile {
         if let Some(size) = self.size {
             in_range(size, "cursor.size", CURSOR_SIZES, "")?;
         }
-        let key = "cursor.hide-after-inactive-ms";
-        let hide_after_inactive_ms = in_range(
-            need(self.hide_after_inactive_ms, key)?,
+        let key = "cursor.hide-after-inactive";
+        let hide_after_inactive = in_range(
+            need(self.hide_after_inactive, key)?,
             key,
             0..=MAX_HIDE_AFTER_INACTIVE_MS,
             "ms",
@@ -412,7 +416,7 @@ impl CursorFile {
             theme: self.theme,
             size: self.size,
             hide_when_typing: need(self.hide_when_typing, "cursor.hide-when-typing")?,
-            hide_after_inactive_ms,
+            hide_after_inactive,
         })
     }
 }

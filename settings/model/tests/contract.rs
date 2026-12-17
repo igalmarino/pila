@@ -16,10 +16,11 @@ use std::{
 
 use pila_settings_model::{
     actions,
-    document::{at, Config, EXAMPLE},
+    document::{self, at, Config, EXAMPLE},
     save::{self, SaveError},
     schema::{self, Kind, Table},
 };
+use toml_edit::Value;
 
 mod common;
 
@@ -99,6 +100,7 @@ fn known_keys(table: &Table) -> BTreeSet<String> {
         .collect()
 }
 
+/// Old names of renamed keys count as known: they're `document::RENAMED`'s.
 #[test]
 fn each_table_has_every_key_pila_takes_shown_or_left_to_the_file() {
     for table in schema::TABLES {
@@ -108,12 +110,59 @@ fn each_table_has_every_key_pila_takes_shown_or_left_to_the_file() {
             .iter()
             .map(|k| k.name)
             .chain(table.hidden.iter().map(|(name, _)| *name))
+            .chain(
+                document::RENAMED
+                    .iter()
+                    .filter(|(name, _, _)| *name == table.name)
+                    .map(|(_, _, old)| *old),
+            )
             .map(str::to_string)
             .collect();
         assert_eq!(
             app, known,
             "[{}]: the app's keys (left) aren't Pila's (right)",
             table.name
+        );
+    }
+}
+
+/// Each key Pila renamed: it still takes the old name, and the app, which
+/// reads it, writes the new one in its place, which Pila takes too.
+#[test]
+fn renamed_keys_are_read_by_their_old_names_and_changed_to_the_new() {
+    let every_key = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/every-key.toml"),
+    )
+    .unwrap();
+    let every_key = Config::from_text(Path::new("/x/config.toml"), &every_key).unwrap();
+    for (name, key, old) in document::RENAMED {
+        let table = schema::TABLES.iter().find(|t| t.name == *name).unwrap();
+        let first = at(0);
+        let path: Vec<&str> = if table.array {
+            vec![name, &first, key]
+        } else {
+            vec![name, key]
+        };
+        let value = every_key.value(&path).0.unwrap().to_string();
+        let text = with_value(table, old, value.trim());
+        assert!(check(&text).0, "{name}: Pila refuses the old {old}");
+        let mut config = Config::from_text(Path::new("/x/config.toml"), &text).unwrap();
+        assert_eq!(
+            config.value(&path).0.map(Value::to_string),
+            Some(value.clone())
+        );
+        config.set(&path, value.trim().parse::<Value>().unwrap());
+        assert!(
+            !config.text().contains(&format!("{old} =")),
+            "{}",
+            config.text()
+        );
+        assert!(check(&config.text()).0, "{name}: {}", config.text());
+        config.reset(&path);
+        assert!(
+            !config.text().contains(&format!("{old} =")),
+            "{}",
+            config.text()
         );
     }
 }

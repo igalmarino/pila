@@ -198,11 +198,11 @@ background = "#1f2126"           # solid fallback background (without swaybg)
 snap-preview = "#4477cc4d"       # drag-snap overlay (supports #rrggbbaa)
 
 # Short, subtle animations. Set `enabled = false` to disable all animations,
-# or adjust `speed` (0.25 to 4.0; 2.0 = twice as slow). Individual animations
+# or adjust `slowness` (0.25 to 4.0; 2.0 = twice as slow). Individual animations
 # accept a duration in ms (1 to 1000), false (off), or true (default duration).
 [animations]
 enabled = true
-speed = 1.0
+slowness = 1.0
 window-open = 200                # rise and fade in
 window-close = 180               # shrink, drop, and fade out
 minimize = 200                   # minimize and restore
@@ -223,8 +223,8 @@ shake-to-find = true             # temporarily enlarge cursor when shaken
 shake-magnification = 3.0        # maximum scale factor (1.5 to 5.0)
 # hide-when-typing = true          # e.g.: hide it when a window gets a key, until the pointer moves
 hide-when-typing = false
-# hide-after-inactive-ms = 3000    # e.g.: hide it after 3 s without pointer input (up to 3600000)
-hide-after-inactive-ms = 0       # 0 = never
+# hide-after-inactive = 3000       # e.g.: hide it after 3000 ms without pointer input (up to 3600000)
+hide-after-inactive = 0          # 0 = never
 
 # Overview settings (opened with `overview` / Mod+W).
 [overview]

@@ -54,7 +54,7 @@ config animations.layer
 config animations.maximize
 config animations.minimize
 config animations.overview
-config animations.speed
+config animations.slowness
 config animations.window-close
 config animations.window-open
 config animations.workspace
@@ -72,7 +72,7 @@ config colors.icon
 config colors.icon-inactive
 config colors.snap-preview
 config corner-radius
-config cursor.hide-after-inactive-ms
+config cursor.hide-after-inactive
 config cursor.hide-when-typing
 config cursor.shake-magnification
 config cursor.shake-to-find

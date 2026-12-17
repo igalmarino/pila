@@ -368,7 +368,7 @@ have short animations configured under `[animations]`:
 
 ```toml
 [animations]
-speed = 2.0             # scale all durations (0.25 to 4; 2.0 = half speed)
+slowness = 2.0          # scale all durations (0.25 to 4; 2.0 = twice as slow)
 window-close = false    # disable closing animation
 workspace = 150         # workspace slide duration in ms (1 to 1000)
 # enabled = false       # disable all animations
@@ -553,7 +553,7 @@ shake-magnification = 2.0   # 1.5 to 5
 ```
 
 **Hiding the cursor.** `hide-when-typing = true` hides the cursor when a window gets a key (not
-a modifier alone), and `hide-after-inactive-ms` hides it after that long without pointer input (0,
+a modifier alone), and `hide-after-inactive` hides it after that many milliseconds without pointer input (0,
 the default, never does). Both are off by default; moving the pointer, clicking or scrolling
 shows it again, as the app under it last set it. A hidden cursor isn't in screen captures either.
 
@@ -564,7 +564,7 @@ cursor until restarted, except over X11 windows that set no cursor of their own,
 one at once, and X11 apps that read XSETTINGS (GTK on X), which get the new theme and size there,
 while `cursor-shape` clients like GTK 4, Qt, `foot`, and `kitty` update automatically). XSETTINGS
 also tells X11 apps to draw at 96 DPI (`Xft/DPI`), the scale Xwayland runs at. Pila picks larger bitmap sizes from the cursor theme while magnifying so the
-pointer stays sharp. `[animations] speed` scales the grow/shrink animation (instant when animations
+pointer stays sharp. `[animations] slowness` scales the grow/shrink animation (instant when animations
 are off).
 
 Note: mouse, touchpad, and gesture settings only apply on bare metal (login session or TTY); in

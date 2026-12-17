@@ -1246,7 +1246,7 @@ fn animations_are_on_by_default_and_configurable() {
     );
 
     let config = Config::from_toml(
-        "[animations]\nspeed = 2\nminimize = false\nlayer = 100\nworkspace = true",
+        "[animations]\nslowness = 2\nminimize = false\nlayer = 100\nworkspace = true",
         &no_env,
     )
     .unwrap();
@@ -1270,12 +1270,56 @@ fn animations_are_on_by_default_and_configurable() {
         .all(|kind| off.animations.duration(*kind).is_none()));
 
     let err = |text| Config::from_toml(text, &no_env).unwrap_err();
-    assert!(err("[animations]\nspeed = 0").contains("outside"));
+    assert!(err("[animations]\nslowness = 0").contains("outside"));
     assert!(err("[animations]\nlayer = 5000").contains("1 to 1000"));
     assert!(err("[animations]\nlayer = 0").contains("false turns it off"));
     assert!(err("[animations]\nfade = 100").contains("unknown field"));
     // The form it used to take.
     assert!(err("[animations]\nlayer = { duration = 100 }").contains("a duration in ms"));
+}
+
+/// A key renamed is still read by its old name (CHANGELOG, "Changed
+/// (breaking)"), so a file written before keeps working, with a warning to
+/// rename it, an included file's too. Each of `renamed::RENAMED`, with
+/// `tests/fixtures/every-key.toml`'s value.
+#[test]
+fn renamed_keys_are_read_by_their_old_names() {
+    let every_key = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/every-key.toml"
+    ))
+    .unwrap();
+    let no_env = |_: &str| None;
+    let read = |text: &str| format!("{:?}", Config::from_toml(text, &no_env).unwrap());
+    for (at, name, old) in renamed::RENAMED {
+        // The first line setting it, under its table's header.
+        let mut header = "";
+        let value = every_key
+            .lines()
+            .find_map(|line| {
+                if line.starts_with('[') {
+                    header = line;
+                }
+                let ours = header.trim_matches(['[', ']']) == *at;
+                line.strip_prefix(&format!("{name} = ")).filter(|_| ours)
+            })
+            .unwrap();
+        let text = |key: &str| format!("{header}\n{key} = {value}\n");
+        assert_eq!(read(&text(old)), read(&text(name)), "{at}: {old}");
+        let config = read_with_includes("renamed", &text(old), &[]).unwrap();
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        assert!(config.warnings[0].contains(&format!("[{at}] {old} is now called {name}")));
+        let main = "include = [\"old.toml\"]\n";
+        let config = read_with_includes("renamed", main, &[("old.toml", &text(old))]).unwrap();
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        assert!(
+            config.warnings[0].contains("old.toml: "),
+            "{:?}",
+            config.warnings
+        );
+        let config = read_with_includes("renamed", &text(name), &[]).unwrap();
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    }
 }
 
 #[test]

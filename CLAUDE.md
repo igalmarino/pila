@@ -187,7 +187,7 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
     - one redraw when a consent panel starts taking input (`Pila::redraw_when_armed`);
     - an app's 5 s to answer a ping, a hidden window's 3 s before it's suspended
       (`not_responding.rs`, `suspend.rs`);
-    - the cursor hidden after `[cursor] hide-after-inactive-ms` without pointer input
+    - the cursor hidden after `[cursor] hide-after-inactive` without pointer input
       (`cursor_hide.rs`);
     - delays that pace no frame: the bell's flash, the switcher's and the hot corner's, a
       binding's key repeat, a failed frame's retry (`udev/recovery.rs`); grep `Timer::` for the rest.

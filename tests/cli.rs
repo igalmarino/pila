@@ -951,7 +951,7 @@ fn scripts_check_leaves_out_what_it_should_however_it_is_written() {
     .unwrap();
     std::fs::write(
         conf.join("more.toml"),
-        "corner-radius = 3\n\n[ \"animations\" ]\nspeed = 0.25\n\n\
+        "corner-radius = 3\n\n[ \"animations\" ]\nslowness = 0.25\n\n\
          [[ permission ]]\nexecutable = \"/usr/bin/dotted-z\"\naccess = \"allow\"\n",
     )
     .unwrap();
@@ -976,7 +976,7 @@ fn scripts_check_leaves_out_what_it_should_however_it_is_written() {
         "dotted-z",
         "enabled = false",
         "enforce",
-        "speed",
+        "slowness",
         "render-late",
         "= 9",
     ] {

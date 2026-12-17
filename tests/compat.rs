@@ -145,7 +145,16 @@ fn the_config_with_every_key_has_every_key() {
         let known = known_keys(path, header);
         assert!(!known.is_empty(), "[{path}]: {known:?}");
         let written = keys_written(&config, path);
-        let missing: Vec<_> = known.difference(&written).collect();
+        // An old name still read (`config::RENAMED`) goes with the new one.
+        let old: BTreeSet<String> = pila::config::RENAMED
+            .iter()
+            .filter(|(at, _, _)| *at == path)
+            .map(|(_, _, old)| old.to_string())
+            .collect();
+        let missing: Vec<_> = known
+            .difference(&written)
+            .filter(|k| !old.contains(*k))
+            .collect();
         assert!(
             missing.is_empty(),
             "tests/fixtures/every-key.toml lacks {missing:?} in [{path}]: add them"

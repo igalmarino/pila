@@ -12,7 +12,7 @@ use std::time::Duration;
 const ON: &str = "[cursor]\nshake-to-find = true\n";
 /// Animations off, but the cursor stays big four times as long (1.6 s), so
 /// a test sees it before it shrinks.
-const LONG_HOLD: &str = "[animations]\nenabled = false\nspeed = 4\n";
+const LONG_HOLD: &str = "[animations]\nenabled = false\nslowness = 4\n";
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 
@@ -69,7 +69,7 @@ fn moving_without_shaking_leaves_the_cursor_alone() {
 #[test]
 fn it_grows_while_shaken_and_shrinks_back_gradually() {
     // Growing all the way takes 2 s of shaking at speed 4, more than the shake.
-    let mut pila = start(&format!("{ON}[animations]\nenabled = true\nspeed = 4\n"));
+    let mut pila = start(&format!("{ON}[animations]\nenabled = true\nslowness = 4\n"));
     pila.move_to(640.0, 400.0);
     pila.shake_pointer(640.0, 400.0);
     let grown = magnification(&pila.state());
@@ -298,11 +298,11 @@ fn typing_leaves_the_cursor_by_default() {
     });
 }
 
-/// `hide-after-inactive-ms`: no pointer input for that long hides the
+/// `hide-after-inactive`: no pointer input for that long hides the
 /// cursor; the pointer moving shows it again, and starts counting anew.
 #[test]
 fn the_cursor_hides_after_the_pointer_rests() {
-    let mut pila = start("[cursor]\nhide-after-inactive-ms = 400\n");
+    let mut pila = start("[cursor]\nhide-after-inactive = 400\n");
     pila.move_to(640.0, 400.0);
     pila.wait("hidden", |s| cursor(s) == "hidden");
     pila.move_by(5.0, 0.0);
@@ -316,20 +316,20 @@ fn the_cursor_hides_after_the_pointer_rests() {
     pila.wait("hidden after resting", |s| cursor(s) == "hidden");
 }
 
-/// `hide-after-inactive-ms` counts from the start too: a pointer never used
+/// `hide-after-inactive` counts from the start too: a pointer never used
 /// since hides.
 #[test]
 fn the_cursor_hides_after_resting_since_the_start() {
-    let mut pila = start("[cursor]\nhide-after-inactive-ms = 400\n");
+    let mut pila = start("[cursor]\nhide-after-inactive = 400\n");
     pila.wait("hidden", |s| cursor(s) == "hidden");
 }
 
-/// A reload that shortens `hide-after-inactive-ms` counts the new time, not
+/// A reload that shortens `hide-after-inactive` counts the new time, not
 /// the rest of the old one.
 #[test]
 fn a_reload_shortening_the_rest_before_hiding_applies_at_once() {
-    let mut pila = start("[cursor]\nhide-after-inactive-ms = 600000\n");
+    let mut pila = start("[cursor]\nhide-after-inactive = 600000\n");
     pila.move_to(640.0, 400.0);
-    pila.write_config("[cursor]\nhide-after-inactive-ms = 400\n");
+    pila.write_config("[cursor]\nhide-after-inactive = 400\n");
     pila.wait("hidden", |s| cursor(s) == "hidden");
 }

@@ -250,7 +250,7 @@ pub const ANIMATIONS: Table = Table {
     keys: &[
         key("enabled", BOOL, "Animations", Looks),
         key(
-            "speed",
+            "slowness",
             Kind::Float {
                 min: 0.25,
                 max: 4.0,
@@ -290,7 +290,7 @@ pub const CURSOR: Table = Table {
         ),
         key("hide-when-typing", BOOL, "Hide while typing", Looks),
         key(
-            "hide-after-inactive-ms",
+            "hide-after-inactive",
             Kind::Int {
                 min: 0,
                 max: 3_600_000,

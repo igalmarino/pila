@@ -49,7 +49,7 @@ snap-preview = "#4477cc4d"
 
 [animations]
 enabled = true
-speed = 1.5
+slowness = 1.5
 window-open = 200
 window-close = false
 minimize = true
@@ -65,7 +65,7 @@ size = 24
 shake-to-find = true
 shake-magnification = 2.5
 hide-when-typing = true
-hide-after-inactive-ms = 5000
+hide-after-inactive = 5000
 
 [xwayland]
 idle-timeout = 30

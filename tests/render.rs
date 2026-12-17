@@ -191,7 +191,7 @@ fn rounded_corners_include_the_bar_and_go_square_when_maximized() {
 
 #[test]
 fn the_bell_flash_lightens_the_window() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     let a = client
         .window("a")
@@ -1316,7 +1316,7 @@ fn was_mixed(pila: &mut TestPila, y: f64, done: impl Fn(&mut TestPila) -> bool) 
     seen
 }
 
-const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
+const SLOW: &str = "[animations]\nenabled = true\nslowness = 4\n";
 
 #[test]
 fn a_blurred_window_opens_with_its_backdrop() {

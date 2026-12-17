@@ -113,7 +113,7 @@ fn enabled_false_turns_them_all_off() {
 #[test]
 fn speed_stretches_the_durations() {
     let mut pila =
-        TestPila::with_config("[animations]\nenabled = true\nspeed = 4\nwindow-open = 200\n");
+        TestPila::with_config("[animations]\nenabled = true\nslowness = 4\nwindow-open = 200\n");
     let client = pila.client();
     client.window("a").create();
     pila.wait_window("a");
@@ -126,7 +126,7 @@ fn speed_stretches_the_durations() {
 
 #[test]
 fn a_window_animates_through_a_texture_while_opening() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     client.window("a").create();
     let state = pila.wait("a animating", |s| {
@@ -155,7 +155,7 @@ fn nothing_is_drawn_while_nothing_changes() {
 
 #[test]
 fn an_animation_keeps_drawing_until_it_ends() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     client.window("a").create();
     pila.wait_focus("a");
@@ -175,7 +175,7 @@ fn an_animation_keeps_drawing_until_it_ends() {
 
 #[test]
 fn a_new_animation_starts_from_where_the_last_one_was() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     client.window("a").create();
     pila.wait_focus("a");
@@ -192,7 +192,7 @@ fn a_new_animation_starts_from_where_the_last_one_was() {
 
 #[test]
 fn locking_drops_running_animations() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     client.window("a").create();
     pila.wait("animating", |s| s["animations"]["running"] == true);
@@ -213,7 +213,7 @@ fn slide_textures(state: &Value) -> u64 {
 /// and come back when it ends.
 #[test]
 fn a_slides_textures_are_ready_before_it_and_kept_after() {
-    let mut pila = TestPila::with_config("[animations]\nenabled = true\nspeed = 4\n");
+    let mut pila = TestPila::with_config("[animations]\nenabled = true\nslowness = 4\n");
     let client = pila.client();
     client.window("a").create();
     pila.wait_focus("a");

@@ -44,6 +44,7 @@ mod look;
 mod mode;
 mod outputs;
 mod paths;
+mod renamed;
 #[cfg(test)]
 mod tests;
 
@@ -53,6 +54,7 @@ pub use look::*;
 pub use mode::ModeSpec;
 pub use outputs::*;
 pub use paths::home;
+pub use renamed::RENAMED;
 
 use paths::{absolute_dir, config_dir, resolve_include};
 
@@ -900,17 +902,14 @@ struct WithIncludes {
 /// file is checked on its own first, for errors that say where they are.
 fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String> {
     let file: ConfigFile = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
+    let main: toml::Table = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
+    let mut warnings = old_names(&main, "");
     let names = file.include.clone().unwrap_or_default();
     if names.is_empty() {
-        return Ok(WithIncludes {
-            file,
-            warnings: Vec::new(),
-        });
+        return Ok(WithIncludes { file, warnings });
     }
     let dir = config_dir(path);
-    let main: toml::Table = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
     let mut merged = toml::Table::new();
-    let mut warnings = Vec::new();
     for name in &names {
         let included = resolve_include(&dir, name);
         let shown = included.display().to_string();
@@ -934,6 +933,7 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
         }
         let table: toml::Table =
             toml::from_str(&text).map_err(|err| format!("{shown}: {}", toml_error(&text, &err)))?;
+        warnings.extend(old_names(&table, &format!("{shown}: ")));
         for key in overridden(&table, &main) {
             warnings.push(format!(
                 "{shown}: the config file sets everything it sets in {key}, and the config file \
@@ -947,6 +947,27 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
         .try_into::<ConfigFile>()
         .map_err(|err| format!("with what it includes: {}", err.message().trim()))?;
     Ok(WithIncludes { file, warnings })
+}
+
+/// A warning for each key `table` (a file's, `shown` before what's said)
+/// names by its old name (`renamed.rs`).
+fn old_names(table: &toml::Table, shown: &str) -> Vec<String> {
+    renamed::RENAMED
+        .iter()
+        .filter(|(at, _, old)| match table.get(*at) {
+            Some(toml::Value::Table(table)) => table.contains_key(*old),
+            Some(toml::Value::Array(items)) => items
+                .iter()
+                .any(|item| item.as_table().is_some_and(|t| t.contains_key(*old))),
+            _ => false,
+        })
+        .map(|(at, name, old)| {
+            format!(
+                "{shown}[{at}] {old} is now called {name}: rename it, as the old name may stop \
+                 working in a later release"
+            )
+        })
+        .collect()
 }
 
 /// An included file's text, if it's one to trust as the config file is (it

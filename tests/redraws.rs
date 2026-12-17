@@ -410,8 +410,9 @@ fn setting_the_same_cursor_again_redraws_nothing() {
 #[test]
 fn an_animating_window_isnt_drawn_for_an_output_it_isnt_on() {
     let mut pila = TestPila::start_with(Options {
-        config: "[[output]]\nname = \"B\"\nscale = 2\n\n[animations]\nenabled = true\nspeed = 4\n"
-            .into(),
+        config:
+            "[[output]]\nname = \"B\"\nscale = 2\n\n[animations]\nenabled = true\nslowness = 4\n"
+                .into(),
         outputs: Some("A:1280x800,B:1280x800".into()),
         ..Options::default()
     });

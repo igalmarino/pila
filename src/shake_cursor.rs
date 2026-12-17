@@ -212,7 +212,7 @@ impl Pila {
             }
         }
         if shake.hold.is_none() {
-            let hold = self.config.animations.at_speed(HOLD_MS);
+            let hold = self.config.animations.slowed(HOLD_MS);
             shake.hold = self
                 .loop_handle
                 .insert_source(Timer::from_duration(hold), |_, _, state| {
@@ -234,7 +234,7 @@ impl Pila {
             self.shake_cursor.hold = None;
             return TimeoutAction::Drop;
         };
-        let ends = last + self.config.animations.at_speed(HOLD_MS);
+        let ends = last + self.config.animations.slowed(HOLD_MS);
         if now < ends {
             return TimeoutAction::ToDuration(ends - now);
         }

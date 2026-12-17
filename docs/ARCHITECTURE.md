@@ -30,7 +30,8 @@ Key flows and invariants:
 
 - **Configuration** (`config/`: `mod.rs` parses the file, `bindings.rs`, `input.rs`, `look.rs`
   and `outputs.rs` its sections, `mode.rs` a monitor's `mode` (which pila-settings includes too),
-  `paths.rs` the files a config names, `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
+  `paths.rs` the files a config names, `renamed.rs` the keys renamed (`config::RENAMED`, which
+  pila-settings includes too), `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
   in `config.example.toml`. On first launch without `--config`, if no file or symlink exists at the
   default path, `main` writes `config.example.toml` there via `config::create_default_file` before
   starting the event loop (failures are logged only).
@@ -85,7 +86,8 @@ Key flows and invariants:
     (`config::read_include`, opened without blocking and checked by `fstat`: a FIFO would hang the
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
-    every default) is a `Config::warnings` entry, since it can change nothing. Noctalia's template
+    every default) is a `Config::warnings` entry, since it can change nothing; so is a key any of
+    the files names by its old name (`config::old_names`: serde's `alias` reads it). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
@@ -407,7 +409,7 @@ Key flows and invariants:
   shaking, frozen at the last shake: frames come from the motion, which redraws the cursor);
   a calloop timer `HOLD_MS` after the last shake starts `Phase::Shrinking`, an `Animation`
   that `step_animations` steps and `animating` counts, on the pointer's output, locked or not.
-  `[animations]` `speed` scales all three, and with animations off growing and shrinking are
+  `[animations]` `slowness` scales all three, and with animations off growing and shrinking are
   instant. `Pila::cursor_magnification` is the factor (`None` at rest), taken into
   `FrameInput::magnification`: `render::pointer_elements` draws a named cursor from
   `get_magnified` at the theme's size times it and a client's surface through
@@ -416,7 +418,7 @@ Key flows and invariants:
   (nested, who draws a named shape changes). A bigger cursor than the cursor plane is
   composed (Smithay falls back by itself). Turning it off in a reload puts the cursor back at
   once (`reset_shake_cursor`).
-- **Cursor hiding** (`cursor_hide.rs`, `[cursor] hide-when-typing`, `hide-after-inactive-ms`):
+- **Cursor hiding** (`cursor_hide.rs`, `[cursor] hide-when-typing`, `hide-after-inactive`):
   a key press forwarded to a client that isn't a modifier alone (`on_keyboard`'s `typed`) calls
   `Pila::cursor_typed`; pointer motion, buttons, scrolling and a gesture's begin call
   `Pila::cursor_pointer_input` in `process_input_event`, before their handlers look at the
@@ -1463,7 +1465,7 @@ Key flows and invariants:
   binding it right then: clients are told at once, and it's destroyed `GLOBAL_RETIRE_DELAY`
   (10 s) later.
 - **Animations** (`animation.rs`, `[animations]` / `config::AnimationsConfig`): Short, subtle
-  animations governed by `enabled`, `speed`, and per-kind durations (`Animation` values sampled
+  animations governed by `enabled`, `slowness`, and per-kind durations (`Animation` values sampled
   once per `scene()` on `Pila::clock`), visual only (input always sees real geometry).
 
   - *Window and layer transitions:* Windows animate on open (`animate_open` from `place_new_window`,
