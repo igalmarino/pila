@@ -151,18 +151,15 @@ const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
 /// A redraw is asked for while a commit is in flight: if its vblank is long
 /// overdue, the kernel driver lost it, and the output stays frozen (no
 /// frame is drawn until it comes). Said once a commit; nothing can be done.
-fn flip_overdue(output: &smithay::output::Output, crtc: &mut super::CrtcState) {
-    let Some(since) = crtc.pending_since else {
-        return;
-    };
-    if crtc.overdue_logged || since.elapsed() < FLIP_TIMEOUT {
+fn flip_overdue(output: &smithay::output::Output, in_flight: &mut super::InFlight) {
+    if in_flight.overdue_logged || in_flight.since.elapsed() < FLIP_TIMEOUT {
         return;
     }
-    crtc.overdue_logged = true;
+    in_flight.overdue_logged = true;
     warn!(
         name = output.name(),
-        waited_ms = since.elapsed().as_millis() as u64,
-        gamma = crtc.gamma_in_flight,
+        waited_ms = in_flight.since.elapsed().as_millis() as u64,
+        gamma = matches!(in_flight.commit, super::Commit::Gamma),
         "page flip timed out: the output stays frozen (a kernel driver bug)"
     );
 }
@@ -185,8 +182,8 @@ fn prepare(state: &mut Pila, id: OutputId) -> Option<Ready> {
     let active = data.session.is_active();
     let surface = data.outputs.get_mut(&id)?;
     let content = surface.redraw?;
-    if surface.crtc_state.frame_pending {
-        flip_overdue(&surface.output, &mut surface.crtc_state);
+    if let Some(in_flight) = &mut surface.crtc_state.in_flight {
+        flip_overdue(&surface.output, in_flight);
     }
     if !surface.can_commit(active) {
         return None;
@@ -371,7 +368,7 @@ fn draw(
     let others_pending = outputs
         .iter()
         .filter(|(other, surface)| {
-            **other != id && other.node == id.node && surface.crtc_state.frame_pending
+            **other != id && other.node == id.node && surface.crtc_state.in_flight.is_some()
         })
         .count();
     // Checked above; the commits applied since (`signal_commit_timers`)
@@ -582,8 +579,28 @@ fn draw(
                 match drm_output.queue_frame(Some(feedback)) {
                     Ok(()) => {
                         let queue = queue_started.elapsed();
-                        surface.crtc_state.committed(committed);
-                        surface.crtc_state.queued_held = held.is_some();
+                        // The first frame after a modeset starts a new grid
+                        // of vblanks: nothing to measure it against.
+                        let request =
+                            request
+                                .filter(|_| !surface.crtc_state.first_frame)
+                                .map(|r| Request {
+                                    drawn: Some(now),
+                                    after: in_flight_shown(
+                                        surface.last_vblank_time,
+                                        r.in_flight,
+                                        surface.crtc_state.torn,
+                                    ),
+                                    ..r
+                                });
+                        let held_late = held.is_some();
+                        surface.crtc_state.committed(
+                            committed,
+                            Commit::Frame {
+                                held: held_late,
+                                request,
+                            },
+                        );
                         // What it took to be ready, once its GPU work is
                         // done too (`render_late.rs`).
                         let waits = if direct {
@@ -613,19 +630,6 @@ fn draw(
                                 "direct scanout"
                             );
                         }
-                        // The first frame after a modeset starts a new grid
-                        // of vblanks: nothing to measure it against.
-                        surface.crtc_state.queued_request = request
-                            .filter(|_| !surface.crtc_state.first_frame)
-                            .map(|r| Request {
-                                drawn: Some(now),
-                                after: in_flight_shown(
-                                    surface.last_vblank_time,
-                                    r.in_flight,
-                                    surface.crtc_state.torn,
-                                ),
-                                ..r
-                            });
                         if scene.locked {
                             surface.crtc_state.lock_frame = LockFrame::Queued;
                         }
@@ -914,13 +918,13 @@ pub(super) fn frame_finish(
     // One event at most is an older commit's (`OutputSurface::stale_flip`):
     // whichever this is, the next is the commit in flight's own.
     let stale_possible = std::mem::take(&mut surface.stale_flip);
-    if !std::mem::take(&mut surface.crtc_state.frame_pending) {
+    let Some(in_flight) = surface.crtc_state.in_flight.take() else {
         debug!(
             name = surface.output.name(),
             "a vblank from before the output was set up again: ignored"
         );
         return;
-    }
+    };
     // The same, read only once the new setup had queued a frame: stamped
     // before that commit. Its own event is still to come. (`stamped`: the
     // kernel's vblank timestamp, when it gives a monotonic one.)
@@ -932,31 +936,26 @@ pub(super) fn frame_finish(
             frame.is_some_and(|frame| frame.presentation_mode == PresentationMode::Async)
         })
     });
-    if flip_predates_commit(
-        stale_possible,
-        stamped,
-        surface.crtc_state.committed_at,
-        torn,
-    ) {
-        surface.crtc_state.frame_pending = true;
+    if flip_predates_commit(stale_possible, stamped, in_flight.at, torn) {
         info!(
             name = surface.output.name(),
             stamped_us = stamped.map(|t| t.as_micros() as u64),
-            committed_us = surface
-                .crtc_state
-                .committed_at
-                .map(|t| t.as_micros() as u64),
+            committed_us = in_flight.at.map(|t| t.as_micros() as u64),
             "a page flip from before the commit in flight: ignored"
         );
+        surface.crtc_state.in_flight = Some(in_flight);
         return;
     }
-    // A gamma change's vblank (`gamma.rs`), not a frame's: nothing new was
-    // shown, and `last_vblank` stays the last frame's, so a running
-    // animation counts this refresh as missed.
-    if std::mem::take(&mut surface.crtc_state.gamma_in_flight) {
-        render_output(state, id, true);
-        return;
-    }
+    let (held, request) = match in_flight.commit {
+        Commit::Frame { held, request } => (held, request),
+        // A gamma change's vblank (`gamma.rs`), not a frame's: nothing new
+        // was shown, and `last_vblank` stays the last frame's, so a running
+        // animation counts this refresh as missed.
+        Commit::Gamma => {
+            render_output(state, id, true);
+            return;
+        }
+    };
     if surface.crtc_state.lock_frame == LockFrame::Queued {
         surface.crtc_state.lock_frame = LockFrame::Shown;
     }
@@ -977,7 +976,6 @@ pub(super) fn frame_finish(
     // (`frame_stats::late_refreshes`). With adaptive sync vblanks have no
     // fixed grid to measure by.
     let shown = stamped.unwrap_or_else(|| now.into());
-    let request = surface.crtc_state.queued_request.take();
     let late = request
         .filter(|_| !surface.crtc_state.presented_variable && !torn)
         .map_or(0, |r| {
@@ -1000,7 +998,7 @@ pub(super) fn frame_finish(
     }
     // A frame held to be drawn late (`render_late.rs`) that still came late:
     // that output draws at once for a while.
-    if std::mem::take(&mut surface.crtc_state.queued_held) && (late > 0 || missed > 0) {
+    if held && (late > 0 || missed > 0) {
         surface.render_timing.showed_late(now.into());
         debug!(
             target: "pila::frames",
@@ -1083,7 +1081,7 @@ pub(super) fn frame_finish(
             // A frame held to be drawn late (`render_late.rs`) is on its
             // way too.
             let on_its_way =
-                surface.crtc_state.frame_pending || surface.crtc_state.render_at.is_some();
+                surface.crtc_state.in_flight.is_some() || surface.crtc_state.render_at.is_some();
             surface.crtc_state.back_to_back = back_to_back(animating, on_its_way);
         }
     }
@@ -1322,15 +1320,17 @@ mod tests {
                 serial_number: String::new(),
             },
         );
-        let mut crtc = super::super::CrtcState::default();
-        flip_overdue(&output, &mut crtc);
-        assert!(!crtc.overdue_logged, "nothing in flight");
-        crtc.pending_since = Some(std::time::Instant::now());
-        flip_overdue(&output, &mut crtc);
-        assert!(!crtc.overdue_logged, "just made");
-        crtc.pending_since = std::time::Instant::now().checked_sub(Duration::from_secs(2));
-        flip_overdue(&output, &mut crtc);
-        assert!(crtc.overdue_logged, "two seconds late");
+        let mut in_flight = super::super::InFlight {
+            since: std::time::Instant::now(),
+            at: None,
+            overdue_logged: false,
+            commit: Commit::Gamma,
+        };
+        flip_overdue(&output, &mut in_flight);
+        assert!(!in_flight.overdue_logged, "just made");
+        in_flight.since = std::time::Instant::now() - Duration::from_secs(2);
+        flip_overdue(&output, &mut in_flight);
+        assert!(in_flight.overdue_logged, "two seconds late");
     }
 
     #[test]
@@ -1402,21 +1402,17 @@ mod tests {
     #[test]
     fn a_frame_still_on_its_way_when_the_session_is_back_is_waited_for() {
         let now = std::time::Instant::now();
-        let crtc = super::super::CrtcState::reset_with(true, now);
-        assert!(crtc.frame_pending && crtc.pending_since == Some(now));
+        let crtc = super::super::CrtcState::reset_with(Some(Commit::NEW_SETUP), now);
+        let in_flight = crtc.in_flight.as_ref().expect("waited for");
+        assert!(in_flight.since == now && in_flight.at.is_none());
         assert!(crtc.first_frame && !crtc.recovery.blocks_render());
         // Its own event: `start_over` marks no older one to come
         // (`OutputSurface::stale_flip`) for a frame Smithay still has.
         let stamped = Some(Duration::from_millis(5));
-        assert!(!flip_predates_commit(
-            false,
-            stamped,
-            crtc.committed_at,
-            false
-        ));
+        assert!(!flip_predates_commit(false, stamped, in_flight.at, false));
 
-        let crtc = super::super::CrtcState::reset_with(false, now);
-        assert!(!crtc.frame_pending && crtc.pending_since.is_none());
+        let crtc = super::super::CrtcState::reset_with(None, now);
+        assert!(crtc.in_flight.is_none());
     }
 
     #[test]

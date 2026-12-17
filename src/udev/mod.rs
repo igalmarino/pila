@@ -429,18 +429,9 @@ struct OutputSurface {
 /// from another VT): `CrtcState::default` (`CrtcState::reset_with` after a
 /// device reset), never field by field.
 struct CrtcState {
-    /// A frame was queued and its vblank hasn't arrived yet.
-    frame_pending: bool,
-    /// When the commit in flight (`frame_pending`) was made: one whose
-    /// vblank never comes (a driver that lost it) freezes the output, said
-    /// once in the log (`draw::flip_overdue`).
-    pending_since: Option<std::time::Instant>,
-    /// The same, by the monotonic clock the kernel stamps vblanks with: a
-    /// page flip event stamped before it is an older commit's
-    /// (`draw::flip_predates_commit`).
-    committed_at: Option<Duration>,
-    /// That was said for the commit in flight.
-    overdue_logged: bool,
+    /// A commit (a frame, a gamma ramp) was queued and its vblank hasn't
+    /// arrived yet.
+    in_flight: Option<InFlight>,
     /// The sequence number of the vblank that showed the last frame.
     last_vblank: Option<u64>,
     /// Pila wanted a new frame at every vblank after `last_vblank` (an
@@ -448,8 +439,6 @@ struct CrtcState {
     back_to_back: bool,
     /// Progress of the frame that confirms a session lock.
     lock_frame: LockFrame,
-    /// The commit on its way (`frame_pending`) is a gamma change, not a frame.
-    gamma_in_flight: bool,
     /// Frames that failed at the DRM level (`recovery.rs`): drawing waits
     /// for a retry instead of failing again on every event.
     recovery: Recovery,
@@ -473,16 +462,13 @@ struct CrtcState {
     /// past one a client's new picture waits too, past `SURE_STREAK` even a
     /// change of Pila's own (`draw::idle_wait`).
     idle_streak: u32,
-    /// The first such request since the last redraw, then the one of the
-    /// frame in flight: how late it shows is measured (`frame_stats.rs`).
+    /// The first such request since the last redraw, then the frame in
+    /// flight's (`Commit::Frame`): how late it shows is measured
+    /// (`frame_stats.rs`).
     request: Option<Request>,
-    queued_request: Option<Request>,
     /// Held to be drawn then, its margin before the next vblank
     /// (`render_late.rs`); a timer draws it. Cleared when drawn.
     render_at: Option<render_late::Hold>,
-    /// The frame in flight was held so (`render_at`): if it shows late,
-    /// rendering late backs off.
-    queued_held: bool,
     /// The last frame shown was torn (`tearing.rs`): not held, a game that
     /// tears wants its frames at once.
     torn: bool,
@@ -497,26 +483,48 @@ struct CrtcState {
     scanout_failures: u32,
 }
 
+/// A commit on its way to the CRTC, until its page flip event.
+struct InFlight {
+    /// When it was made: one whose vblank never comes (a driver that lost
+    /// it) freezes the output, said once in the log (`draw::flip_overdue`).
+    since: std::time::Instant,
+    /// The same, by the monotonic clock the kernel stamps vblanks with: a
+    /// page flip event stamped before it is an older commit's
+    /// (`draw::flip_predates_commit`). Unknown for one Smithay still had
+    /// when the device was reset (`CrtcState::reset_with`).
+    at: Option<Duration>,
+    /// That it's overdue was said.
+    overdue_logged: bool,
+    commit: Commit,
+}
+
+/// What a commit in flight carries.
+#[derive(Clone, Copy, Debug)]
+enum Commit {
+    /// A gamma ramp (`gamma.rs`): nothing new is shown at its vblank.
+    Gamma,
+    /// A frame. `held`: it was held to be drawn late (`render_at`), and if
+    /// it shows late, rendering late backs off.
+    Frame {
+        held: bool,
+        request: Option<Request>,
+    },
+}
+
 impl Default for CrtcState {
     fn default() -> Self {
         Self {
-            frame_pending: false,
-            pending_since: None,
-            committed_at: None,
-            overdue_logged: false,
+            in_flight: None,
             last_vblank: None,
             back_to_back: false,
             lock_frame: LockFrame::None,
-            gamma_in_flight: false,
             recovery: Recovery::default(),
             presented_variable: false,
             first_frame: true,
             idle_until: None,
             idle_streak: 0,
             request: None,
-            queued_request: None,
             render_at: None,
-            queued_held: false,
             torn: false,
             failed_scanout: None,
             scanout_failures: 0,
@@ -534,32 +542,52 @@ impl CrtcState {
     /// never release either (`draw::frame_finish`): the output would freeze.
     /// The event is taken as the frame's own: there's no commit time to
     /// compare its stamp with (`draw::flip_predates_commit`).
-    fn reset_with(in_flight: bool, now: std::time::Instant) -> Self {
+    fn reset_with(in_flight: Option<Commit>, now: std::time::Instant) -> Self {
         Self {
-            frame_pending: in_flight,
-            pending_since: in_flight.then_some(now),
+            in_flight: in_flight.map(|commit| InFlight {
+                since: now,
+                at: None,
+                overdue_logged: false,
+                commit,
+            }),
             ..Self::default()
         }
     }
 
     /// The CRTC took a new mode: its state starts over, but for a commit
     /// still on its way, whose vblank is still waited for (`reset_with`),
-    /// and taken for what it is (a gamma ramp's isn't a frame's).
+    /// and taken for what it is (a gamma ramp's isn't a frame's; a frame's
+    /// is measured no more).
     fn remodeled(&self, now: std::time::Instant) -> Self {
-        Self {
-            gamma_in_flight: self.gamma_in_flight,
-            ..Self::reset_with(self.frame_pending, now)
-        }
+        let commit = self
+            .in_flight
+            .as_ref()
+            .map(|in_flight| match in_flight.commit {
+                Commit::Gamma => Commit::Gamma,
+                Commit::Frame { .. } => Commit::NEW_SETUP,
+            });
+        Self::reset_with(commit, now)
     }
 
-    /// A commit (a frame, or a gamma ramp) was queued at `at` (monotonic):
-    /// its page flip event is waited for.
-    fn committed(&mut self, at: Duration) {
-        self.frame_pending = true;
-        self.pending_since = Some(std::time::Instant::now());
-        self.committed_at = Some(at);
-        self.overdue_logged = false;
+    /// A commit was queued at `at` (monotonic): its page flip event is
+    /// waited for.
+    fn committed(&mut self, at: Duration, commit: Commit) {
+        self.in_flight = Some(InFlight {
+            since: std::time::Instant::now(),
+            at: Some(at),
+            overdue_logged: false,
+            commit,
+        });
     }
+}
+
+impl Commit {
+    /// A frame of a setup gone (a device reset, a new mode): nothing to
+    /// measure it against.
+    const NEW_SETUP: Commit = Commit::Frame {
+        held: false,
+        request: None,
+    };
 }
 
 /// A redraw asked for with something new to show (`CrtcState::request`).
@@ -595,7 +623,7 @@ impl OutputSurface {
     /// on its way, the CRTC is set up, the session `active` and no recovery
     /// holds it back.
     fn can_commit(&self, active: bool) -> bool {
-        !self.crtc_state.frame_pending
+        self.crtc_state.in_flight.is_none()
             && self.drm_output.is_some()
             && active
             && !self.crtc_state.recovery.blocks_render()
@@ -637,7 +665,7 @@ impl OutputSurface {
     /// Everything about the CRTC's frames starts over; a commit still in
     /// flight may yet send its page flip event (`stale_flip`).
     fn reset_crtc_state(&mut self) {
-        self.stale_flip |= self.crtc_state.frame_pending;
+        self.stale_flip |= self.crtc_state.in_flight.is_some();
         self.crtc_state = CrtcState::default();
     }
 
@@ -656,7 +684,7 @@ impl OutputSurface {
         if self.crtc_state.request.is_none() {
             self.crtc_state.request = self.last_vblank_time.map(|vblank| Request {
                 at: now,
-                in_flight: self.crtc_state.frame_pending,
+                in_flight: self.crtc_state.in_flight.is_some(),
                 vblank,
                 held: false,
                 drawn: None,
@@ -749,8 +777,9 @@ impl UdevData {
         // A commit Pila waited for that Smithay no longer has may still send
         // its page flip event (`OutputSurface::stale_flip`); one it still has
         // is waited for, and its event is its own.
-        surface.stale_flip |= surface.crtc_state.frame_pending && !in_flight;
-        surface.crtc_state = CrtcState::reset_with(in_flight, std::time::Instant::now());
+        surface.stale_flip |= surface.crtc_state.in_flight.is_some() && !in_flight;
+        let commit = in_flight.then_some(Commit::NEW_SETUP);
+        surface.crtc_state = CrtcState::reset_with(commit, std::time::Instant::now());
         surface.needs_redraw();
         let (connector, name) = (surface.connector, surface.output.name());
         let Some(device) = self.devices.get(&id.node).filter(|d| !d.needs_activate) else {
@@ -1842,25 +1871,60 @@ mod tests {
     #[test]
     fn a_gamma_ramp_on_its_way_through_a_mode_change_stays_one() {
         let mut state = CrtcState::default();
-        state.committed(Duration::from_secs(1));
-        state.gamma_in_flight = true;
+        state.committed(Duration::from_secs(1), Commit::Gamma);
         let state = state.remodeled(std::time::Instant::now());
-        assert!(state.frame_pending && state.gamma_in_flight);
-        assert!(state.first_frame && state.committed_at.is_none());
+        assert!(matches!(
+            state.in_flight,
+            Some(InFlight {
+                commit: Commit::Gamma,
+                at: None,
+                ..
+            })
+        ));
+        assert!(state.first_frame);
+        let mut state = CrtcState::default();
+        let request = Request {
+            at: Duration::ZERO,
+            in_flight: false,
+            vblank: Duration::ZERO,
+            held: false,
+            drawn: None,
+            after: None,
+        };
+        let frame = Commit::Frame {
+            held: true,
+            request: Some(request),
+        };
+        state.committed(Duration::from_secs(1), frame);
+        let state = state.remodeled(std::time::Instant::now());
+        assert!(
+            matches!(
+                state.in_flight,
+                Some(InFlight {
+                    commit: Commit::Frame {
+                        held: false,
+                        request: None
+                    },
+                    at: None,
+                    ..
+                })
+            ),
+            "not measured"
+        );
         let state = CrtcState::default().remodeled(std::time::Instant::now());
-        assert!(!state.frame_pending && !state.gamma_in_flight);
+        assert!(state.in_flight.is_none());
     }
 
     #[test]
     fn a_crtc_set_up_again_starts_with_its_first_frame_and_nothing_on_its_way() {
         let state = CrtcState::default();
         assert!(state.first_frame);
-        assert!(!state.frame_pending && !state.gamma_in_flight && !state.queued_held);
+        assert!(state.in_flight.is_none());
         assert!(state.lock_frame == LockFrame::None);
         // The vblanks before aren't counted against the ones after.
         assert!(state.last_vblank.is_none() && !state.back_to_back);
         assert!(state.render_at.is_none() && state.idle_until.is_none());
-        assert!(state.request.is_none() && state.queued_request.is_none());
+        assert!(state.request.is_none());
         assert!(!state.recovery.blocks_render());
     }
 

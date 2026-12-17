@@ -474,15 +474,16 @@ Key flows and invariants:
     from `cursor::CursorTheme` (loaded on a startup thread; built-in arrow until ready).
   - *Vblank pacing and idle throttling:* Redraw requests mark `OutputSurface::ask_redraw` and
     schedule one idle `render_all`. An output with a frame in flight waits for `frame_finish` (which
-    also delivers kernel-timestamped presentation feedback; stray vblanks with `frame_pending`
-    unset are ignored, and so is one stamped before the commit in flight, `CrtcState::committed_at`
+    also delivers kernel-timestamped presentation feedback; stray vblanks with no commit in
+    flight (`CrtcState::in_flight`, an `InFlight` carrying a `Commit`: a frame or a gamma ramp)
+    are ignored, and so is one stamped before the commit in flight, `InFlight::at`
     by the kernel's monotonic clock (`draw::flip_predates_commit`, 1 ms of slack, not for a torn
     flip): an event of the CRTC's setup before it was cleared and set up again, read only after the
     new setup queued its frame, since Smithay's event names only the CRTC; checked only for the first
     event after a reset that found a commit in flight, `OutputSurface::stale_flip` (kept across an output
     set up again on its CRTC, `UdevData::stale_flips`), since one dropped
     wrongly freezes the output). A vblank a driver lost leaves the output frozen for good: a redraw asked
-    for over a second after the commit (`CrtcState::pending_since`) logs it once a commit
+    for over a second after the commit (`InFlight::since`) logs it once a commit
     (`draw::flip_overdue`; no timer). If a redraw produces nothing to present, `draw::idle_until`
     (`CrtcState::idle_until`, woken by `schedule_idle_redraw`) throttles subsequent potentially-empty
     redraws (`draw::idle_wait`) until half a period before the next vblank, capping loops of empty
@@ -502,7 +503,7 @@ Key flows and invariants:
     after a modeset, while a lock waits, during animations, or for 300 ms after a window/layer
     appears or resizes (`Pila::start_settling` from `animate_open`, `layer_committed`, and
     `geometry_committed`'s `DrawnSize` → `render_late::settling`). Leaving steady state releases
-    held frames immediately (`render_late::still_held`); a late/missed held frame (`queued_held`)
+    held frames immediately (`render_late::still_held`); a late/missed held frame (`Commit::Frame`'s `held`)
     backs off late rendering on that output for 2 s. Held frames count as in-flight for
     `back_to_back` missed-refresh checks.
   - *Failure recovery, CRTC lifecycle, and link retraining:* DRM render/queue failures isolate only
@@ -522,7 +523,7 @@ Key flows and invariants:
     counted the frame in its damage tracker (a failed render) or its swapchain (a failed queue), so the retry draws whole. Per-CRTC runtime state (`CrtcState`) always resets wholesale via `CrtcState::default`
     on `OutputSurface::crtc_cleared`, `crtc_set_up`, and `ActivateSession` (there
     `CrtcState::reset_with`: a frame Smithay still has on its way, its page flip event not read
-    yet, stays `frame_pending`, else the next frame would be queued behind it and freeze; and on a
+    yet, stays in flight, else the next frame would be queued behind it and freeze; and on a
     mode change, `CrtcState::remodeled`: whatever commit is on its way, a gamma ramp's still taken for
     one, not counted as a frame shown). CRTC setup
     (`enable_output`, `set_output_power`) uses `initialize_with_fallback` (up to 8 tries along
@@ -1910,8 +1911,8 @@ Key flows and invariants:
   udev (`udev/gamma.rs`): a client's ramps wait in `OutputSurface.gamma_pending` (a newer
   change replaces them) until the CRTC is free, then go out as an atomic commit of
   `GAMMA_LUT` alone that doesn't wait, with a page-flip event (`commit_pending_gamma`, first
-  thing in `draw::prepare`, before a pass's scene is built): it takes the vblank a frame would (`frame_pending`,
-  `gamma_in_flight`), and at its event `frame_finish` presents nothing, leaves `last_vblank`
+  thing in `draw::prepare`, before a pass's scene is built): it takes the vblank a frame would (`CrtcState::in_flight`,
+  `Commit::Gamma`), and at its event `frame_finish` presents nothing, leaves `last_vblank`
   (a running animation counts the refresh missed) and draws. Smithay's DRM compositor can't
   carry `GAMMA_LUT` in a frame's commit. The legacy `set_gamma` ioctl, which atomic drivers
   serve with a blocking commit that holds the event loop a whole refresh, is left for
