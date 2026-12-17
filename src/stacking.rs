@@ -196,7 +196,9 @@ impl Pila {
         else {
             return marked;
         };
-        let output = self.window_output(fullscreen);
+        // The output it fills, not the one its old size still overlaps most
+        // while it takes the size of another (sent to a smaller output).
+        let output = self.fullscreen_output(fullscreen);
         let (below, above): (Vec<Window>, Vec<Window>) = marked
             .into_iter()
             .partition(|w| output.is_some() && self.window_output(w) == output);

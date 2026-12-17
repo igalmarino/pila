@@ -593,8 +593,9 @@ impl Pila {
         self.space.output_geometry(&self.fullscreen_output(window)?)
     }
 
-    /// The output a fullscreen window fills (`fullscreen_area`).
-    fn fullscreen_output(&self, window: &Window) -> Option<Output> {
+    /// The output a fullscreen window fills (`fullscreen_area`; the windows
+    /// kept on top it goes above, `kept_on_top`).
+    pub(crate) fn fullscreen_output(&self, window: &Window) -> Option<Output> {
         self.fullscreen_on(window)
             .or_else(|| self.output_for_window(window))
     }
