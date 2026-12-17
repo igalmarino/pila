@@ -930,7 +930,7 @@ Key flows and invariants:
   method holds the keyboard takes the pointer only (a device has one grab, and Smithay can't
   give the input method's back): the keyboard stays on the window, and the input method
   passes on the keys it doesn't use. That menu is marked pointer-only
-  (`InputState::menu_pointer_only`, its grab in `menu_grab`), as it may be another surface's than
+  (`MenuGrab::pointer_only`, with its grab in `InputState::menu_grab`), as it may be another surface's than
   the keyboard's (a panel's). Another app asking for a menu grab while a menu's holds
   the input has its menu dismissed (it can't answer a fresh press: the open menu has every
   input; Smithay's topmost-popup error is for an app's own menus). Smithay checks no grab's serial, so Pila
