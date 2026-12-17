@@ -268,6 +268,25 @@ mod tests {
         set: Arc<Mutex<Vec<String>>>,
     }
 
+    impl FakeSystemd {
+        /// One on `bus`, served while the connection lives, and what it's
+        /// been set.
+        fn serve(bus: &Bus) -> (zbus::Connection, Arc<Mutex<Vec<String>>>) {
+            let set = Arc::new(Mutex::new(Vec::new()));
+            let systemd = zbus::block_on(
+                zbus::connection::Builder::address(bus.address.as_str())
+                    .name("org.freedesktop.systemd1")
+                    .serve_at(
+                        "/org/freedesktop/systemd1",
+                        FakeSystemd { set: set.clone() },
+                    )
+                    .build(),
+            )
+            .unwrap();
+            (systemd, set)
+        }
+    }
+
     #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
     impl FakeSystemd {
         fn set_environment(&self, assignments: Vec<String>) {
@@ -310,17 +329,7 @@ mod tests {
     fn on_the_systemd_user_bus_systemd_gets_the_environment_too() {
         let dir = temp_dir("session-bus-systemd");
         let Some(bus) = Bus::start(&dir) else { return };
-        let set = Arc::new(Mutex::new(Vec::new()));
-        let _systemd = zbus::block_on(
-            zbus::connection::Builder::address(bus.address.as_str())
-                .name("org.freedesktop.systemd1")
-                .serve_at(
-                    "/org/freedesktop/systemd1",
-                    FakeSystemd { set: set.clone() },
-                )
-                .build(),
-        )
-        .unwrap();
+        let (_systemd, set) = FakeSystemd::serve(&bus);
         export(&bus.address, true, &vars(), TIMEOUT).unwrap();
         let expected: Vec<String> = vars()
             .into_iter()
@@ -339,17 +348,7 @@ mod tests {
     fn systemd_gets_only_the_names_it_takes() {
         let dir = temp_dir("session-bus-systemd-names");
         let Some(bus) = Bus::start(&dir) else { return };
-        let set = Arc::new(Mutex::new(Vec::new()));
-        let _systemd = zbus::block_on(
-            zbus::connection::Builder::address(bus.address.as_str())
-                .name("org.freedesktop.systemd1")
-                .serve_at(
-                    "/org/freedesktop/systemd1",
-                    FakeSystemd { set: set.clone() },
-                )
-                .build(),
-        )
-        .unwrap();
+        let (_systemd, set) = FakeSystemd::serve(&bus);
         let mut all = vars();
         all.push(("my-var".into(), "1".into()));
         all.push(("2FA".into(), "1".into()));
