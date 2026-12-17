@@ -769,21 +769,31 @@ impl Pila {
         debug!(session, id, ?signal, "portal: shortcut");
         let timestamp = self.clock.now();
         let millis = Into::<std::time::Duration>::into(timestamp).as_millis() as u64;
-        let sender = self.app_shortcuts.signals.get_or_insert_with(|| {
-            let (sender, receiver) = std::sync::mpsc::channel::<(String, String, Signal, u64)>();
-            let spawned = std::thread::Builder::new()
-                .name("pila-shortcut-signals".into())
-                .spawn(move || {
-                    for (session, id, signal, millis) in receiver {
-                        crate::portal::emit_shortcut(&connection, &session, &id, signal, millis);
-                    }
-                });
-            if let Err(err) = spawned {
-                warn!(?err, "can't send apps' shortcuts");
+        let mut emitted = (session.clone(), id.clone(), signal, millis);
+        if let Some(sender) = &self.app_shortcuts.signals {
+            match sender.send(emitted) {
+                Ok(()) => return,
+                // The thread is gone (it can't panic, but if it did): a new one.
+                Err(std::sync::mpsc::SendError(unsent)) => emitted = unsent,
             }
-            sender
-        });
-        let _ = sender.send((session.clone(), id.clone(), signal, millis));
+        }
+        let (sender, receiver) = std::sync::mpsc::channel::<(String, String, Signal, u64)>();
+        let spawned = std::thread::Builder::new()
+            .name("pila-shortcut-signals".into())
+            .spawn(move || {
+                for (session, id, signal, millis) in receiver {
+                    crate::portal::emit_shortcut(&connection, &session, &id, signal, millis);
+                }
+            });
+        // Kept only with a thread behind it, so that the next one tries again.
+        if let Err(err) = spawned {
+            warn!(?err, "can't send apps' shortcuts");
+            self.app_shortcuts.signals = None;
+            return;
+        }
+        // The receiver is alive: the thread just took it.
+        let _ = sender.send(emitted);
+        self.app_shortcuts.signals = Some(sender);
     }
 
     /// The panel for `Pila::scene`, while it asks.
