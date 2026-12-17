@@ -40,7 +40,7 @@ fn locking_shows_only_the_lock_surface_and_gives_it_the_keyboard() {
     let (mut pila, _apps, locker, _lock) = locked();
     let state = pila.settle();
     assert_eq!(state["keyboard_focus"], "lock");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     assert_eq!(pila.pixel((x + 10) as f64, (y + 10) as f64), LOCK_RGBA);
     assert_eq!(pila.pixel(1.0, 1.0), LOCK_RGBA);
     pila.key("a");
@@ -275,7 +275,7 @@ fn unlocking_gives_the_screen_and_keyboard_back() {
     } else {
         pila.wait_focus("a")
     };
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.settle();
     assert_ne!(pila.pixel((x + 10) as f64, (y + 10) as f64), LOCK_RGBA);
 }
@@ -527,7 +527,7 @@ fn nothing_but_the_lock_gets_input_or_shows_while_locked() {
     });
     let a = apps.window("a").size(400, 300).create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     // A token and a press serial from before the lock.
     pila.move_to((x + 20) as f64, (y + 20) as f64);
     pila.click("left");

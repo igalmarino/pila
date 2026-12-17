@@ -55,7 +55,7 @@ fn all_on_a_and_clicks_work(pila: &mut TestPila, client: &Client) {
         s["pointer"]["grabbed"] == false && s["keyboard_grabbed"] == false
     });
     let state = pila.wait("a on A", |s| window_in(s, "a").unwrap()["output"] == "A");
-    let (x, y, w, h) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "a");
     assert!(
         x >= 0 && y >= 0 && x + w <= 1280 && y + h <= 800,
         "a whole on A: {:?}",
@@ -279,10 +279,7 @@ fn unplugging_an_output_moves_its_windows_and_the_pointer() {
         window_in(s, "b").unwrap()["output"] == "A"
     });
     // Centered on A (where the pointer went).
-    assert_eq!(
-        rect(&window_in(&state, "b").unwrap()["geometry"]),
-        (440, 264, 400, 300)
-    );
+    assert_eq!(geometry_in(&state, "b"), (440, 264, 400, 300));
     let px = state["pointer"]["x"].as_f64().unwrap();
     assert!(px < 1280.0, "the pointer is still off every output: {px}");
 }
@@ -300,17 +297,14 @@ fn windows_go_back_to_a_monitor_plugged_in_again() {
     pila.wait_focus("m");
     pila.combo("Super+m");
     let on_b = (1280, BAR, 1024, 768 - BAR);
-    pila.wait("m maximized on B", |s| {
-        rect(&window_in(s, "m").unwrap()["geometry"]) == on_b
-    });
+    pila.wait("m maximized on B", |s| geometry_in(s, "m") == on_b);
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     pila.wait("both on A", |s| {
         window_in(s, "b").unwrap()["output"] == "A" && window_in(s, "m").unwrap()["output"] == "A"
     });
     pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
     pila.wait("both back on B", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == b
-            && rect(&window_in(s, "m").unwrap()["geometry"]) == on_b
+        geometry_in(s, "b") == b && geometry_in(s, "m") == on_b
     });
     // Restored, the maximized one is on B too.
     pila.combo("Super+m");
@@ -377,11 +371,11 @@ fn windows_off_the_screen_go_back_to_a_monitor_plugged_in_again() {
         .unwrap();
     let on_a = |(x, y, w, h): (i64, i64, i64, i64)| (a.0 + x, a.1 + y, w, h);
     pila.wait("the shown window back on A", |s| {
-        rect(&window_in(s, "s").unwrap()["geometry"]) == on_a(shown)
+        geometry_in(s, "s") == on_a(shown)
     });
     // Where the minimized one comes back when shown: where it was, on A.
     pila.wait("the minimized one back on A", |s| {
-        rect(&window_in(s, "m").unwrap()["geometry"]) == on_a(hidden)
+        geometry_in(s, "m") == on_a(hidden)
     });
 }
 
@@ -406,17 +400,15 @@ fn a_window_mostly_on_a_monitor_that_goes_is_moved_whole() {
     let state = pila.wait("30 px on A", |s| {
         window_in(s, "b").unwrap()["geometry"]["x"] == 1250
     });
-    let placed = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let placed = geometry_in(&state, "b");
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     let state = pila.wait("moved onto A", |s| {
         window_in(s, "b").unwrap()["geometry"]["x"] != 1250
     });
-    let (x, _, w, _) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (x, _, w, _) = geometry_in(&state, "b");
     assert!(x >= 0 && x + w <= 1280, "{x} {w}");
     pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
-    pila.wait("back where it was", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == placed
-    });
+    pila.wait("back where it was", |s| geometry_in(s, "b") == placed);
 }
 
 /// A window moved after its monitor went stays where it was put when the
@@ -432,15 +424,13 @@ fn a_window_moved_after_its_monitor_went_stays_where_it_was_put() {
     pila.wait("b on A", |s| window_in(s, "b").unwrap()["output"] == "A");
     pila.combo("Super+Left");
     let snapped = (0, BAR, 640, 800 - BAR);
-    pila.wait("b snapped left", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == snapped
-    });
+    pila.wait("b snapped left", |s| geometry_in(s, "b") == snapped);
     pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
     pila.wait("two outputs", |s| {
         s["outputs"].as_array().unwrap().len() == 2
     });
     pila.stays("b where it was put", Duration::from_millis(300), |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == snapped
+        geometry_in(s, "b") == snapped
     });
 }
 
@@ -494,17 +484,17 @@ fn a_maximized_window_on_an_unplugged_output_refits_and_restores_onto_another() 
     pila.wait_focus("b");
     pila.combo("Super+m");
     pila.wait("maximized on B", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == (1280, BAR, 1024, 768 - BAR)
+        geometry_in(s, "b") == (1280, BAR, 1024, 768 - BAR)
     });
     pila.request(json!({ "cmd": "output_remove", "name": "B" }));
     pila.wait("maximized on A", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "b") == (0, BAR, 1280, 800 - BAR)
     });
     pila.combo("Super+m");
     let state = pila.wait("restored", |s| {
         window_in(s, "b").unwrap()["geometry"]["w"] == 400
     });
-    let (x, y, w, h) = rect(&window_in(&state, "b").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "b");
     assert!(
         x >= 0 && x + w <= 1280 && y >= BAR && y + h <= 800,
         "{x},{y} {w}x{h}"
@@ -591,7 +581,7 @@ fn windows_opened_with_no_output_come_onto_the_next_one() {
             .all(|app| window_in(s, app).unwrap()["output"] == "OTHER")
     });
     let inside = |state: &Value, app: &str| {
-        let (x, y, w, h) = rect(&window_in(state, app).unwrap()["geometry"]);
+        let (x, y, w, h) = geometry_in(state, app);
         assert!(
             x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 768,
             "{app}: {x},{y} {w}x{h}"
@@ -601,8 +591,7 @@ fn windows_opened_with_no_output_come_onto_the_next_one() {
     inside(&state, "before");
     assert_eq!(inside(&state, "plain").2, 500);
     let state = pila.wait("max and full fill OTHER", |s| {
-        rect(&window_in(s, "max").unwrap()["geometry"]).2 > 900
-            && rect(&window_in(s, "full").unwrap()["geometry"]) == (0, 0, 1024, 768)
+        geometry_in(s, "max").2 > 900 && geometry_in(s, "full") == (0, 0, 1024, 768)
     });
     inside(&state, "max");
     assert_eq!(window_in(&state, "max").unwrap()["maximized"], true);
@@ -812,10 +801,7 @@ fn a_layout_starting_left_of_the_origin_is_shifted_to_it() {
     let state = pila.settle();
     assert_eq!(rect(&state["outputs"][0]["geometry"]), (0, 0, 1280, 800));
     assert_eq!(rect(&state["outputs"][1]["geometry"]), (1280, 0, 1280, 800));
-    assert_eq!(
-        rect(&window_in(&state, "b").unwrap()["geometry"]),
-        (1380, 100, 400, 300)
-    );
+    assert_eq!(geometry_in(&state, "b"), (1380, 100, 400, 300));
     assert_eq!(
         (
             state["pointer"]["x"].as_f64(),
@@ -856,10 +842,7 @@ fn a_layout_starting_left_of_the_origin_is_shifted_to_it() {
     let state = pila.settle();
     assert_eq!(rect(&state["outputs"][0]["geometry"]), (1280, 0, 1280, 800));
     assert_eq!(rect(&state["outputs"][1]["geometry"]), (0, 0, 1280, 800));
-    assert_eq!(
-        rect(&window_in(&state, "b").unwrap()["geometry"]),
-        (100, 100, 400, 300)
-    );
+    assert_eq!(geometry_in(&state, "b"), (100, 100, 400, 300));
     assert_eq!(
         (
             state["pointer"]["x"].as_f64(),
@@ -2132,8 +2115,7 @@ fn windows_follow_their_output_when_it_moves() {
     });
     pila.write_config(&format!("{rules}[[output]]\nname = \"A\"\nscale = 2\n"));
     pila.wait("b moved with B", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == (740, 100, 400, 300)
-            && window_in(s, "b").unwrap()["output"] == "B"
+        geometry_in(s, "b") == (740, 100, 400, 300) && window_in(s, "b").unwrap()["output"] == "B"
     });
     pila.combo("Super+Tab");
     pila.wait("c back where it was on B", |s| {
@@ -2161,7 +2143,7 @@ fn a_title_bar_stays_inside_an_output_that_shrinks() {
     set_scale_with_a_tool(&mut pila, "B", 2.0);
     // B is 512 wide now: b's right edge on it.
     pila.wait("b back inside B", |s| {
-        rect(&window_in(s, "b").unwrap()["geometry"]) == (1280 + 512 - 400, 100 + BAR, 400, 300)
+        geometry_in(s, "b") == (1280 + 512 - 400, 100 + BAR, 400, 300)
     });
 }
 

@@ -55,9 +55,7 @@ fn mod_drag_follows_the_configured_mod_key() {
         pila.press("left");
         pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
         pila.move_by(30.0, 20.0);
-        pila.wait("moved", |s| {
-            rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 30, y + 20, w, h)
-        });
+        pila.wait("moved", |s| geometry_in(s, "a") == (x + 30, y + 20, w, h));
         pila.release("left");
         pila.key_release(key);
         pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
@@ -76,9 +74,7 @@ fn mod_left_drag_moves_and_the_client_never_sees_the_click() {
     assert_eq!(state["pointer"]["cursor"], "grabbing");
     pila.move_by(-30.0, 20.0);
     pila.move_by(-30.0, 20.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 60, y + 40, w, h)
-    });
+    pila.wait("moved", |s| geometry_in(s, "a") == (x - 60, y + 40, w, h));
     pila.release("left");
     pila.key_release("Super");
     let state = pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
@@ -100,9 +96,7 @@ fn mod_right_drag_resizes_from_the_nearest_corner() {
     pila.move_by(40.0, 30.0);
     let c = client.wait_configure(window, "resizing", |c| c.size == (440, 330));
     assert!(c.has(states::RESIZING));
-    pila.wait("resized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w + 40, h + 30)
-    });
+    pila.wait("resized", |s| geometry_in(s, "a") == (x, y, w + 40, h + 30));
     pila.release("right");
     pila.key_release("Super");
     client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
@@ -121,7 +115,7 @@ fn a_mod_right_drag_past_the_opposite_edge_leaves_the_window_at_its_smallest() {
     pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
     pila.move_to(0.0, 0.0);
     pila.wait("at its smallest", |s| {
-        let (_, _, rw, rh) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        let (_, _, rw, rh) = geometry_in(s, "a");
         rw < w && rh < h
     });
     pila.release("right");
@@ -196,7 +190,7 @@ fn a_window_unmapped_mid_resize_and_mapped_again_isnt_placed_by_the_old_resize()
     pila.release("left");
     pila.key_release("Super");
     pila.wait("moved", |s| {
-        let (mx, my, ..) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        let (mx, my, ..) = geometry_in(s, "a");
         (mx, my) == (x - 120, y + 80)
     });
     pila.settle();
@@ -207,7 +201,7 @@ fn a_window_unmapped_mid_resize_and_mapped_again_isnt_placed_by_the_old_resize()
         "where it was moved",
         std::time::Duration::from_millis(200),
         |s| {
-            let (mx, my, ..) = rect(&window_in(s, "a").unwrap()["geometry"]);
+            let (mx, my, ..) = geometry_in(s, "a");
             (mx, my) == (x - 120, y + 80)
         },
     );
@@ -267,7 +261,7 @@ fn resizing_from_the_top_left_moves_the_window_once_it_commits() {
     client.wait_configure(window, "bigger", |c| c.size == (440, 330));
     // The bottom-right corner stays put.
     pila.wait("resized up and left", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 40, y - 30, w + 40, h + 30)
+        geometry_in(s, "a") == (x - 40, y - 30, w + 40, h + 30)
     });
     pila.release("right");
     pila.key_release("Super");
@@ -276,10 +270,7 @@ fn resizing_from_the_top_left_moves_the_window_once_it_commits() {
     client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
     client.roundtrip();
     let state = pila.settle();
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x - 40, y - 30, w + 40, h + 30)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x - 40, y - 30, w + 40, h + 30));
 }
 
 /// After a resize from the top left, the client commits a frame at the
@@ -300,7 +291,7 @@ fn a_frame_before_the_last_resize_ack_doesnt_move_the_corner() {
     client.wait_configure(window, "bigger", |c| c.size == (440, 330));
     client.ack(window);
     pila.wait("resized up and left", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 40, y - 30, w + 40, h + 30)
+        geometry_in(s, "a") == (x - 40, y - 30, w + 40, h + 30)
     });
     pila.move_by(-20.0, -15.0);
     client.wait_configure(window, "bigger still", |c| c.size == (460, 345));
@@ -314,7 +305,7 @@ fn a_frame_before_the_last_resize_ack_doesnt_move_the_corner() {
     client.ack(window);
     client.roundtrip();
     pila.wait("the corner where it was", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 60, y - 45, w + 60, h + 45)
+        geometry_in(s, "a") == (x - 60, y - 45, w + 60, h + 45)
     });
     client.set_auto_ack(window, true);
 }
@@ -451,10 +442,7 @@ fn a_scroll_or_two_finger_gesture_during_a_grab_reaches_no_app() {
         two_finger_gestures(&mut pila);
         let state = pila.settle();
         assert_eq!(state["pointer"]["grab"], grab, "the {grab} grab stays");
-        assert_eq!(
-            rect(&window_in(&state, "a").unwrap()["geometry"]),
-            (x, y, w, h)
-        );
+        assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
         client.roundtrip();
         assert!(
             !scrolled(&client.lock()),
@@ -474,10 +462,7 @@ fn a_scroll_or_two_finger_gesture_during_a_grab_reaches_no_app() {
             pila.key_release(key);
         }
         let state = pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
-        assert_eq!(
-            rect(&window_in(&state, "a").unwrap()["geometry"]),
-            (x, y, w, h)
-        );
+        assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
     }
 }
 
@@ -582,7 +567,7 @@ fn the_invisible_border_resizes() {
     pila.move_by(-50.0, 0.0);
     client.wait_configure(window, "wider", |c| c.size == (450, 300));
     pila.wait("resized leftwards", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 50, y, w + 50, h)
+        geometry_in(s, "a") == (x - 50, y, w + 50, h)
     });
     pila.release("left");
 }
@@ -600,7 +585,7 @@ fn a_window_maximized_before_its_resize_ends_fills_the_output() {
     pila.move_by(-50.0, 0.0);
     client.wait_configure(window, "wider", |c| c.size == (450, 300));
     pila.wait("resized leftwards", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 50, y, w + 50, h)
+        geometry_in(s, "a") == (x - 50, y, w + 50, h)
     });
     // A busy app: it acks neither the resize's end nor the maximize yet.
     client.set_auto_ack(window, false);
@@ -612,7 +597,7 @@ fn a_window_maximized_before_its_resize_ends_fills_the_output() {
     });
     client.ack(window);
     pila.wait("maximized at the output's top left", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
 }
 
@@ -651,9 +636,7 @@ fn a_client_can_start_a_move_while_its_button_is_held() {
     client.request(window, |t| t._move(&seat, serial));
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
     pila.move_by(25.0, 35.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 25, y + 35, w, h)
-    });
+    pila.wait("moved", |s| geometry_in(s, "a") == (x + 25, y + 35, w, h));
     pila.release("left");
 }
 
@@ -740,18 +723,13 @@ fn a_move_asked_for_on_the_press_waits_for_a_motion() {
     });
     let state = pila.wait("no grab", |s| s["pointer"]["grabbed"] == false);
     assert_eq!(state["pointer"]["focus"], "a");
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x, y, w, h)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
 
     press_and_ask(&mut pila);
     pila.move_by(30.0, 20.0);
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
     pila.move_by(30.0, 20.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 60, y + 40, w, h)
-    });
+    pila.wait("moved", |s| geometry_in(s, "a") == (x + 60, y + 40, w, h));
     pila.release("left");
     pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
 }
@@ -777,7 +755,7 @@ fn a_resize_asked_for_twice_is_one_resize() {
         c.size == (w as i32 + 20, h as i32 + 10) && c.has(states::RESIZING)
     });
     pila.wait("grown up and left", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 20, y - 10, w + 20, h + 10)
+        geometry_in(s, "a") == (x - 20, y - 10, w + 20, h + 10)
     });
     pila.release("left");
 }
@@ -969,11 +947,11 @@ fn dragging_a_maximized_window_restores_it_under_the_pointer() {
         let a = window_in(s, "a").unwrap();
         a["maximized"] == false && a["geometry"]["w"] == w
     });
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     // Centered under the pointer, which is on its title bar.
     assert_eq!(x, 640 - w / 2);
     assert_eq!(y, BAR / 2 + 100 + BAR / 2);
-    assert_eq!(rect(&window_in(&state, "a").unwrap()["geometry"]).3, h);
+    assert_eq!(geometry_in(&state, "a").3, h);
     client.wait_configure(window, "not maximized", |c| !c.has(states::MAXIMIZED));
     pila.release("left");
 }
@@ -1054,9 +1032,7 @@ fn a_new_press_of_the_moving_button_ends_the_move() {
     pila.press("left");
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
     pila.move_by(-30.0, 20.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 30, y + 20, w, h)
-    });
+    pila.wait("moved", |s| geometry_in(s, "a") == (x - 30, y + 20, w, h));
     pila.key_release("Super");
     pila.press("left");
     pila.wait("the move ends", |s| s["pointer"]["grabbed"] == false);
@@ -1079,9 +1055,7 @@ fn a_new_press_of_the_resizing_button_ends_the_resize() {
     pila.press("right");
     pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
     pila.move_by(40.0, 30.0);
-    pila.wait("resized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w + 40, h + 30)
-    });
+    pila.wait("resized", |s| geometry_in(s, "a") == (x, y, w + 40, h + 30));
     pila.key_release("Super");
     pila.press("right");
     pila.wait("the resize ends", |s| s["pointer"]["grabbed"] == false);
@@ -1127,9 +1101,7 @@ fn a_snapped_window_dragged_out_of_fullscreen_floats() {
         window_in(s, "a").unwrap()["geometry"]["w"] == 640
     });
     client.request(window, |t| t.set_fullscreen(None));
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
     pila.move_to(640.0, 400.0);
     pila.key_press("Super");
     pila.press("left");
@@ -1212,7 +1184,7 @@ fn header_drag(
     }
     pila.release("left");
     let state = pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
-    rect(&window_in(&state, "a").unwrap()["geometry"])
+    geometry_in(&state, "a")
 }
 
 #[test]
@@ -1237,7 +1209,7 @@ fn a_click_on_a_gtk_header_moves_nothing() {
     });
     pila.click("left");
     pila.stays("where it was", std::time::Duration::from_millis(300), |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
+        geometry_in(s, "a") == before
     });
 }
 
@@ -1252,15 +1224,15 @@ fn a_filled_gtk_window_dragged_by_its_header_comes_back_under_the_pointer() {
             let a = window_in(s, "a").unwrap();
             a["geometry"]["w"] != w && (a["maximized"] == true || !a["snapped"].is_null())
         });
-        let (fx, fy, fw, _) = rect(&window_in(&filled, "a").unwrap()["geometry"]);
+        let (fx, fy, fw, _) = geometry_in(&filled, "a");
         let at = (fx + fw / 2, fy + 10);
         header_drag(&mut pila, &client, at, (40.0, 120.0));
         // The client draws its old size once more before the new one.
         let state = pila.wait(&format!("{what}: back to its size"), |s| {
-            let g = rect(&window_in(s, "a").unwrap()["geometry"]);
+            let g = geometry_in(s, "a");
             (g.2, g.3) == (w, h)
         });
-        let (x, y, rw, rh) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+        let (x, y, rw, rh) = geometry_in(&state, "a");
         let (px, py) = (at.0 + 40, at.1 + 120);
         assert!(
             (x..x + rw).contains(&px) && (y..y + common::client::GTK_HEADER as i64).contains(&py),
@@ -1287,11 +1259,11 @@ fn escape_puts_a_moved_window_back() {
     pila.wait("a preview", |s| !s["snap_preview"].is_null());
     pila.key("Escape");
     pila.wait("back, without a preview", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w, h) && s["snap_preview"].is_null()
+        geometry_in(s, "a") == (x, y, w, h) && s["snap_preview"].is_null()
     });
     pila.move_by(60.0, 40.0);
     pila.stays("still back", std::time::Duration::from_millis(200), |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w, h)
+        geometry_in(s, "a") == (x, y, w, h)
     });
     pila.release("left");
     let state = pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
@@ -1427,14 +1399,9 @@ fn a_client_move_keeps_the_pointer_until_it_moves_a_whole_pixel() {
     });
     let state = pila.settle();
     assert_eq!(state["pointer"]["focus"], "a");
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x, y, w, h)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
     pila.move_by(29.6, 20.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 30, y + 20, w, h)
-    });
+    pila.wait("moved", |s| geometry_in(s, "a") == (x + 30, y + 20, w, h));
     pila.release("left");
     pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
 }
@@ -1450,24 +1417,17 @@ fn escape_puts_a_resized_window_back() {
     pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
     pila.move_by(-50.0, 0.0);
     client.wait_configure(window, "wider", |c| c.size == (450, 300));
-    pila.wait("resized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x - 50, y, w + 50, h)
-    });
+    pila.wait("resized", |s| geometry_in(s, "a") == (x - 50, y, w + 50, h));
     pila.key("Escape");
     client.wait_configure(window, "its size again", |c| c.size == (400, 300));
-    pila.wait("back", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w, h)
-    });
+    pila.wait("back", |s| geometry_in(s, "a") == (x, y, w, h));
     pila.move_by(-30.0, 0.0);
     pila.release("left");
     let last = client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
     assert_eq!(last.size, (400, 300));
     client.roundtrip();
     let state = pila.settle();
-    assert_eq!(
-        rect(&window_in(&state, "a").unwrap()["geometry"]),
-        (x, y, w, h)
-    );
+    assert_eq!(geometry_in(&state, "a"), (x, y, w, h));
     assert!(client.keys().is_empty());
 }
 

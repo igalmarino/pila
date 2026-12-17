@@ -375,7 +375,7 @@ fn mod_up_from_a_top_quarter_maximizes() {
     pila.stays(
         "still maximized",
         std::time::Duration::from_millis(200),
-        |s| rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR),
+        |s| geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR),
     );
     pila.combo("Super+Down");
     wait_snapped(&mut pila, None, before);
@@ -439,9 +439,7 @@ fn mod_shift_arrows_move_by_40() {
         ("Super+Shift+Down", 0, 0),
     ] {
         pila.combo(keys);
-        pila.wait(keys, |s| {
-            rect(&window_in(s, "a").unwrap()["geometry"]) == (x + dx, y + dy, w, h)
-        });
+        pila.wait(keys, |s| geometry_in(s, "a") == (x + dx, y + dy, w, h));
     }
 }
 
@@ -482,9 +480,7 @@ fn mod_ctrl_arrows_resize_by_40() {
         ("Super+Ctrl+Up", 0, 0),
     ] {
         pila.combo(keys);
-        pila.wait(keys, |s| {
-            rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, w + dw, h + dh)
-        });
+        pila.wait(keys, |s| geometry_in(s, "a") == (x, y, w + dw, h + dh));
     }
 }
 
@@ -504,9 +500,7 @@ fn keyboard_resizes_stop_at_40() {
     for _ in 0..12 {
         pila.combo("Super+Ctrl+Left");
     }
-    pila.wait("40 wide", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, 40, 300)
-    });
+    pila.wait("40 wide", |s| geometry_in(s, "a") == (x, y, 40, 300));
 }
 
 /// Keyboard resizes keep within the window's minimum and maximum size, as
@@ -528,7 +522,7 @@ fn keyboard_resizes_keep_within_the_size_limits() {
         pila.combo("Super+Ctrl+Left");
     }
     pila.wait("at its minimum width", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, 300, 300)
+        geometry_in(s, "a") == (x, y, 300, 300)
     });
     pila.settle();
     client.roundtrip();
@@ -541,13 +535,13 @@ fn keyboard_resizes_keep_within_the_size_limits() {
     assert_eq!(narrowest, Some(300), "{:?}", client.configures(window));
     pila.combo("Super+Ctrl+Right");
     pila.wait("40 wider at once", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, 340, 300)
+        geometry_in(s, "a") == (x, y, 340, 300)
     });
     for _ in 0..5 {
         pila.combo("Super+Ctrl+Down");
     }
     pila.wait("at its maximum height", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, y, 340, 400)
+        geometry_in(s, "a") == (x, y, 340, 400)
     });
     pila.settle();
     client.roundtrip();
@@ -577,7 +571,7 @@ fn keyboard_resizes_leave_a_fixed_size_window_alone() {
     pila.stays(
         "the same size",
         std::time::Duration::from_millis(200),
-        |s| rect(&window_in(s, "a").unwrap()["geometry"]) == before,
+        |s| geometry_in(s, "a") == before,
     );
     client.roundtrip();
     assert_eq!(client.configures(window).len(), configures);
@@ -616,7 +610,7 @@ fn moving_or_resizing_a_filled_window_does_nothing() {
     pila.stays(
         "still maximized",
         std::time::Duration::from_millis(200),
-        |s| rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR),
+        |s| geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR),
     );
 }
 
@@ -629,9 +623,7 @@ fn mod_c_centers() {
         window_in(s, "a").unwrap()["geometry"]["x"] == before.0 - 40
     });
     pila.combo("Super+c");
-    pila.wait("centered", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == before
-    });
+    pila.wait("centered", |s| geometry_in(s, "a") == before);
 }
 
 #[test]
@@ -1231,7 +1223,7 @@ fn hold_mod_shift_right(pila: &mut TestPila) {
 }
 
 fn x_of(state: &Value) -> i64 {
-    rect(&window_in(state, "a").unwrap()["geometry"]).0
+    geometry_in(state, "a").0
 }
 
 /// `repeat = true`: held, the binding runs again at the keyboard's repeat

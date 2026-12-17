@@ -26,7 +26,7 @@ fn switching_parks_the_windows_and_brings_them_back() {
     pila.combo("Super+1");
     let state = pila.wait_focus("a");
     assert_eq!(state["workspace"], 1);
-    assert_eq!(rect(&window_in(&state, "a").unwrap()["geometry"]), before);
+    assert_eq!(geometry_in(&state, "a"), before);
 }
 
 #[test]

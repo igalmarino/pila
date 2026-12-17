@@ -386,7 +386,7 @@ fn an_output_disabled_by_the_config_moves_its_windows() {
     let state = pila.wait("a moved onto A", |s| {
         window_in(s, "a").unwrap()["output"] == "A"
     });
-    let (x, y, w, h) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "a");
     assert!(
         x >= 0 && y >= BAR && x + w <= 1280 && y + h <= 800,
         "{x},{y} {w}x{h}"

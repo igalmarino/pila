@@ -797,6 +797,16 @@ pub fn window_in<'a>(state: &'a Value, app_id: &str) -> Option<&'a Value> {
     first
 }
 
+/// The geometry (x, y, w, h) of the window with `app_id` in a state; panics
+/// if there's none.
+#[track_caller]
+pub fn geometry_in(state: &Value, app_id: &str) -> (i64, i64, i64, i64) {
+    let Some(window) = window_in(state, app_id) else {
+        panic!("no window {app_id:?}");
+    };
+    rect(&window["geometry"])
+}
+
 /// Whether two pixels' colors are within `tolerance` of each other in
 /// every channel but alpha.
 pub fn near(a: [u8; 4], b: [u8; 4], tolerance: i32) -> bool {

@@ -875,9 +875,7 @@ fn a_subscriber_gets_only_what_it_asked_for_and_a_drag_once_done() {
     for _ in 0..5 {
         pila.move_by(20.0, 10.0);
     }
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]).0 == x + 100
-    });
+    pila.wait("moved", |s| geometry_in(s, "a").0 == x + 100);
     let moving = windows.during(Duration::from_millis(300));
     assert!(moving.is_empty(), "{moving:?}");
     pila.release("left");

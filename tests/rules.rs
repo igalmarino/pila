@@ -134,7 +134,7 @@ fn title_bar_true_decorates_a_window_that_draws_its_own() {
     client.wait_configure(a, "wider", |c| c.size == (450, 300));
     pila.release("left");
     pila.wait("resized leftwards", |s| {
-        rect(&window_in(s, "own").unwrap()["geometry"]) == (x - 50, y, w + 50, h)
+        geometry_in(s, "own") == (x - 50, y, w + 50, h)
     });
     // Its maximize button maximizes it below the bar.
     pila.click_at((x - 50 + w + 50 - 36 - 18) as f64, (y - BAR / 2) as f64);
@@ -142,7 +142,7 @@ fn title_bar_true_decorates_a_window_that_draws_its_own() {
         c.has(states::MAXIMIZED) && c.size == (1280, 800 - BAR as i32)
     });
     pila.wait("maximized below the bar", |s| {
-        rect(&window_in(s, "own").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "own") == (0, BAR, 1280, 800 - BAR)
     });
 }
 
@@ -375,11 +375,11 @@ fn a_bar_hidden_by_reload_moves_a_maximized_window_up() {
     pila.wait_focus("a");
     pila.combo("Super+m");
     pila.wait("maximized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
     pila.write_config("[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n");
     pila.wait("refit without a bar", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
+        geometry_in(s, "a") == (0, 0, 1280, 800)
     });
 }
 
@@ -481,7 +481,7 @@ fn opacity_can_only_lower_what_a_window_draws() {
         .create();
     pila.wait_window("clear");
     let state = pila.settle();
-    let (x, y, ..) = rect(&window_in(&state, "clear").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "clear");
     assert_eq!(
         pila.pixel((x + 200) as f64, (y + 150) as f64),
         [31, 33, 38, 255]

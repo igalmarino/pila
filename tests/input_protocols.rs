@@ -583,9 +583,7 @@ fn a_pointer_lock_asked_during_a_move_waits_for_it_to_end() {
     client.roundtrip();
     pila.settle();
     pila.move_by(40.0, 20.0);
-    pila.wait("moved", |s| {
-        rect(&window_in(s, "game").unwrap()["geometry"]).0 == x + 40
-    });
+    pila.wait("moved", |s| geometry_in(s, "game").0 == x + 40);
     client.roundtrip();
     assert!(
         !client.has_logged("locked", "Locked"),
@@ -696,7 +694,7 @@ fn a_confined_pointer_left_outside_a_shrinking_window_comes_back_in() {
     pila.wait_focus("game");
     client.request(window, |t| t.set_fullscreen(None));
     pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "game").unwrap()["geometry"]) == (0, 0, 1280, 800)
+        geometry_in(s, "game") == (0, 0, 1280, 800)
     });
     pila.move_to(1200.0, 750.0);
     let _confined = confine_pointer(&client, &client.surface(window), None, "confined");
@@ -705,7 +703,7 @@ fn a_confined_pointer_left_outside_a_shrinking_window_comes_back_in() {
     let state = pila.wait("restored", |s| {
         window_in(s, "game").unwrap()["geometry"]["w"] == 400
     });
-    let (x, y, w, h) = rect(&window_in(&state, "game").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&state, "game");
     assert!(x + w < 1200 || y + h < 750, "still under the pointer");
     pila.move_by(5.0, 5.0);
     let state = pila.settle();
@@ -1025,7 +1023,7 @@ fn an_inhibitor_gets_mod_clicks_and_no_move_or_resize_starts() {
     );
     client.flush();
     client.wait_logged("inhibitor", "Active");
-    let (x, y, w, h) = rect(&window_in(&pila.state(), "vm").unwrap()["geometry"]);
+    let (x, y, w, h) = geometry_in(&pila.state(), "vm");
     pila.move_to((x + 100) as f64, (y + 100) as f64);
     pila.key_press("Super");
     for button in ["left", "right"] {
@@ -1040,10 +1038,7 @@ fn an_inhibitor_gets_mod_clicks_and_no_move_or_resize_starts() {
     pila.key_release("Super");
     pila.settle();
     client.roundtrip();
-    assert_eq!(
-        rect(&window_in(&pila.state(), "vm").unwrap()["geometry"]),
-        (x, y, w, h)
-    );
+    assert_eq!(geometry_in(&pila.state(), "vm"), (x, y, w, h));
     assert_eq!(client.buttons().len(), 4, "{:?}", client.buttons());
 }
 
@@ -1151,8 +1146,8 @@ fn a_drag_reaches_another_window_follows_the_pointer_and_drops() {
     target_client.flush();
 
     // The target opens cascaded from the source: grab the source's visible corner.
-    let (sx, sy, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
-    let (tx, ty, tw, th) = rect(&window_in(&state, "target").unwrap()["geometry"]);
+    let (sx, sy, ..) = geometry_in(&state, "source");
+    let (tx, ty, tw, th) = geometry_in(&state, "target");
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
     source_client.wait_pressed();
@@ -1220,8 +1215,8 @@ fn dragging(source: Option<&str>) -> Dragging {
     let state = pila.wait_focus("target");
     let _device = target_client.data_device("dnd");
     target_client.flush();
-    let (sx, sy, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
-    let target = rect(&window_in(&state, "target").unwrap()["geometry"]);
+    let (sx, sy, ..) = geometry_in(&state, "source");
+    let target = geometry_in(&state, "target");
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
     source_client.wait_pressed();
@@ -1466,7 +1461,7 @@ fn a_client_that_stops_reading_a_while_keeps_its_connection() {
     let client = pila.client();
     client.window("a").size(400, 300).create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.move_to(x as f64 + 10.0, y as f64 + 10.0);
     pila.settle();
     client.roundtrip();
@@ -1501,7 +1496,7 @@ fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
     let client = pila.client();
     let window = client.window("source").size(400, 300).create();
     let state = pila.wait_focus("source");
-    let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "source");
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
     client.wait_pressed();
@@ -1516,15 +1511,11 @@ fn a_move_with_a_drags_serial_leaves_the_window_in_place() {
 
     pila.move_by(120.0, 80.0);
     pila.stays("the window in place", Duration::from_millis(300), |state| {
-        rect(&window_in(state, "source").unwrap()["geometry"]).0 == x
+        geometry_in(state, "source").0 == x
     });
     pila.release("left");
     let state = pila.settle();
-    assert_eq!(
-        rect(&window_in(&state, "source").unwrap()["geometry"]).0,
-        x,
-        "{state}"
-    );
+    assert_eq!(geometry_in(&state, "source").0, x, "{state}");
 }
 
 /// A drop nobody accepted cancels the drag: the source hears it, the window
@@ -1542,8 +1533,8 @@ fn a_drop_nobody_accepts_is_cancelled_and_clicks_work_again() {
     let _device = target_client.data_device("dnd");
     target_client.flush();
 
-    let (sx, sy, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
-    let (tx, ty, tw, th) = rect(&window_in(&state, "target").unwrap()["geometry"]);
+    let (sx, sy, ..) = geometry_in(&state, "source");
+    let (tx, ty, tw, th) = geometry_in(&state, "target");
     pila.move_to(sx as f64 + 8.0, sy as f64 + 8.0);
     pila.press("left");
     source_client.wait_pressed();
@@ -1589,7 +1580,7 @@ fn locking_cancels_a_drag_and_takes_its_icon_away() {
     let client = pila.client();
     let window = client.window("source").size(400, 300).create();
     let state = pila.wait_focus("source");
-    let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "source");
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
     client.wait_pressed();
@@ -1633,7 +1624,7 @@ fn a_drag_shows_its_icon_under_the_pointer() {
     let client = pila.client();
     let window = client.window("source").size(400, 300).create();
     let state = pila.wait_focus("source");
-    let (x, y, ..) = rect(&window_in(&state, "source").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "source");
     pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
     pila.press("left");
     client.wait_pressed();
@@ -2143,7 +2134,7 @@ fn a_pointer_serial_of_another_surface_doesnt_activate() {
     let thief = pila.client();
     let window = thief.window("thief").size(300, 200).create();
     let state = pila.wait_focus("thief");
-    let (x, y, ..) = rect(&window_in(&state, "thief").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "thief");
     pila.move_to(x as f64 + 20.0, y as f64 + 20.0);
     pila.click("left");
     thief.wait("the click", |s| {
@@ -2177,7 +2168,7 @@ fn hovering_a_window_doesnt_let_it_take_the_focus() {
     let owner = pila.client();
     owner.window("owner").size(200, 100).create();
     let state = pila.wait_focus("owner");
-    let (x, y, ..) = rect(&window_in(&state, "thief").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "thief");
     pila.move_to(x as f64 + 10.0, y as f64 + 10.0);
     thief.wait("the pointer's enter", |s| s.pointer_enter_serial != 0);
     let serial = thief.lock().pointer_enter_serial;
@@ -2199,7 +2190,7 @@ fn a_click_before_the_focus_moved_on_doesnt_activate() {
     let thief = pila.client();
     let window = thief.window("thief").size(800, 600).create();
     let state = pila.wait_focus("thief");
-    let (x, y, ..) = rect(&window_in(&state, "thief").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "thief");
     pila.move_to(x as f64 + 10.0, y as f64 + 10.0);
     pila.click("left");
     thief.wait("the click", |s| {

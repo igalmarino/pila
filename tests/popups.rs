@@ -155,7 +155,7 @@ fn window_moved_on_two_outputs(
     pila.release("left");
     pila.key_release("Super");
     let state = pila.wait("moved", |s| s["pointer"]["grabbed"] == false);
-    let x = rect(&window_in(&state, "a").unwrap()["geometry"]).0;
+    let x = geometry_in(&state, "a").0;
     (pila, client, window, x)
 }
 

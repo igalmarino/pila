@@ -94,7 +94,7 @@ fn a_filled_windows_frames_dont_redraw_the_output_next_to_it() {
         assert_eq!(pila.wait_window("a")["output"], "A");
         pila.combo(combo);
         pila.wait("the window to fill A", |s| {
-            let (x, _, w, _) = rect(&window_in(s, "a").unwrap()["geometry"]);
+            let (x, _, w, _) = geometry_in(s, "a");
             (x, w) == (0, 1280)
         });
         let before = pila.settle();
@@ -129,7 +129,7 @@ fn a_window_across_two_outputs_redraws_both() {
         pila.combo("Super+Shift+Right");
     }
     pila.wait("the window across both outputs", |s| {
-        let (x, _, w, _) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        let (x, _, w, _) = geometry_in(s, "a");
         x < 1280 && x + w > 1280
     });
     let before = pila.settle();
@@ -216,7 +216,7 @@ fn a_window_dragged_onto_another_output_is_redrawn_there() {
     pila.move_to(1280.0 + 500.0, 400.0);
     client.window("a").size(400, 300).color(RED).create();
     let state = pila.wait_focus("a");
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     assert!(x >= 1280, "the window opens on B");
     // Grabbed near its right edge, dragged left until 200 px of it are on A:
     // the pointer ends 150 px into B.
@@ -233,7 +233,7 @@ fn a_window_dragged_onto_another_output_is_redrawn_there() {
         pila.settle();
     }
     pila.wait("the window across both outputs", |s| {
-        let (x, ..) = rect(&window_in(s, "a").unwrap()["geometry"]);
+        let (x, ..) = geometry_in(s, "a");
         x <= 1280 - 180
     });
     assert!(pila.state()["pointer"]["x"].as_f64().unwrap() > 1280.0);
@@ -300,7 +300,7 @@ fn hovering_the_window_menu_on_one_output_doesnt_redraw_another() {
     let state = pila.wait_focus("a");
     assert_eq!(window_in(&state, "a").unwrap()["output"], "A");
     client.roundtrip();
-    let (x, y, ..) = rect(&window_in(&state, "a").unwrap()["geometry"]);
+    let (x, y, ..) = geometry_in(&state, "a");
     pila.move_to(x as f64 + 60.0, y as f64 - 14.0);
     pila.click("right");
     pila.wait("the menu", |s| !s["window_menu"].is_null());

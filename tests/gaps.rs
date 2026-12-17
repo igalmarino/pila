@@ -14,7 +14,7 @@ const RED: [u8; 4] = [255, 255, 0, 0];
 const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];
 
 fn geometry(state: &Value, app_id: &str) -> (i64, i64, i64, i64) {
-    rect(&window_in(state, app_id).unwrap()["geometry"])
+    geometry_in(state, app_id)
 }
 
 fn one_window(config: &str) -> (TestPila, Client) {

@@ -759,7 +759,7 @@ fn taskbar_requests_for_the_current_state_change_nothing() {
     let (mut pila, _app, taskbar) = taskbar_with(&["b", "a"]);
     pila.combo("Super+Shift+Right");
     pila.combo("Super+Shift+Down");
-    let place = |s: &serde_json::Value| rect(&window_in(s, "a").unwrap()["geometry"]);
+    let place = |s: &serde_json::Value| geometry_in(s, "a");
     let moved = pila.wait("a moved", |s| place(s).0 != 440);
     let before = place(&moved);
     let a = handle(&taskbar, "a");

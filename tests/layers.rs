@@ -77,11 +77,11 @@ fn a_moved_window_keeps_its_title_bar_below_a_top_bar() {
     // Up into the bar (short of the top edge, which would maximize).
     pila.move_to((x + 20) as f64, 20.0);
     pila.wait("stopped below the bar", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, 40 + BAR, 400, 300)
+        geometry_in(s, "a") == (x, 40 + BAR, 400, 300)
     });
     pila.move_to((x + 60) as f64, 200.0);
     pila.wait("following again", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x + 40, 200 + BAR / 2, 400, 300)
+        geometry_in(s, "a") == (x + 40, 200 + BAR / 2, 400, 300)
     });
     pila.move_to((x + 20) as f64, 20.0);
     pila.release("left");
@@ -105,13 +105,11 @@ fn windows_open_and_maximize_inside_the_usable_area() {
     assert_eq!(rect(&w["geometry"]), (440, 30 + 221 + BAR, 400, 300));
     pila.combo("Super+m");
     pila.wait("maximized below the bar", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 30 + BAR, 1280, 770 - BAR)
+        geometry_in(s, "a") == (0, 30 + BAR, 1280, 770 - BAR)
     });
     // Fullscreen takes the whole output anyway.
     pila.combo("Super+f");
-    pila.wait("fullscreen", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 0, 1280, 800)
-    });
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
 }
 
 #[test]
@@ -131,13 +129,13 @@ fn maximized_windows_refit_when_the_zone_changes_or_goes() {
     client.wl_surface_of(bar).commit();
     client.flush();
     pila.wait("refit to the taller bar", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 60 + BAR, 1280, 740 - BAR)
+        geometry_in(s, "a") == (0, 60 + BAR, 1280, 740 - BAR)
     });
     layer.destroy();
     client.wl_surface_of(bar).destroy();
     client.flush();
     pila.wait("refit to the whole output", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
 }
 
@@ -174,7 +172,7 @@ fn snapped_windows_refit_when_the_zone_changes() {
     pila.wait_focus("a");
     pila.combo("Super+Left");
     pila.wait("snapped", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 640, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 640, 800 - BAR)
     });
     // Another window in front of it, which the refit leaves there.
     client.window("b").create();
@@ -182,7 +180,7 @@ fn snapped_windows_refit_when_the_zone_changes() {
     let (bar, _) = client.layer_surface("bar", &top_bar(30), BLUE);
     client.wait_surface_configured(bar);
     let state = pila.wait("refit below the bar", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, 30 + BAR, 640, 770 - BAR)
+        geometry_in(s, "a") == (0, 30 + BAR, 640, 770 - BAR)
     });
     let stack = |app: &str| window_in(&state, app).unwrap()["stack"].as_u64().unwrap();
     assert!(stack("a") < stack("b"), "a stays behind b");
@@ -199,7 +197,7 @@ fn hidden_snapped_windows_refit_when_the_zone_changes() {
     pila.wait_focus("a");
     pila.combo("Super+Left");
     pila.wait("snapped", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 640, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 640, 800 - BAR)
     });
     pila.combo("Super+n");
     pila.wait("minimized", |s| {
@@ -227,7 +225,7 @@ fn hidden_maximized_windows_refit_when_the_zone_changes() {
     pila.wait_focus("a");
     pila.combo("Super+m");
     pila.wait("maximized", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (0, BAR, 1280, 800 - BAR)
+        geometry_in(s, "a") == (0, BAR, 1280, 800 - BAR)
     });
     pila.combo("Super+n");
     pila.wait("minimized", |s| {
@@ -679,7 +677,7 @@ fn a_moved_window_without_a_title_bar_stops_at_a_top_bar() {
     // Up past the bar (short of the top edge, which would maximize).
     pila.move_to((x + 100) as f64, 20.0);
     pila.wait("stopped at the bar's edge", |s| {
-        rect(&window_in(s, "a").unwrap()["geometry"]) == (x, 40, 400, 300)
+        geometry_in(s, "a") == (x, 40, 400, 300)
     });
     pila.release("left");
     pila.key_release("Super");
