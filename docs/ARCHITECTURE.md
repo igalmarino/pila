@@ -1146,8 +1146,10 @@ Key flows and invariants:
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
   (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays
   when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
-  request (all `activate_window`: on the window's workspace, nothing while locked) and show
-  desktop bring them back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
+  request (all `activate_window`: on the window's workspace, nothing while locked), the
+  `restore` action with no snap or maximize to undo (`Pila::restore_last_minimized`: the last
+  minimized on the active workspace, through `activate_window` too) and show desktop bring them
+  back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
   and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`); one
   opening on another workspace (a rule's, its parent's, its launch's) is minimized with that
   workspace as its own, where restoring it brings it.

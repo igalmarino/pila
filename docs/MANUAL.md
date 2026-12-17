@@ -278,7 +278,8 @@ completed download), its title bar turns amber (`[colors] bar-urgent`) and compa
 workspace. Focusing the window clears the urgent state.
 
 **Minimizing.** `Mod+N` or the title bar minimize button hides a window. Restore it through
-`Mod+Tab`, the overview, or your taskbar. `Mod+H` minimizes all windows on the current workspace
+`Mod+Tab`, the overview, your taskbar, or a three-finger swipe down (`restore`: the window minimized
+last). `Mod+H` minimizes all windows on the current workspace
 (show desktop); press `Mod+H` again to restore them.
 
 **Always on top and all workspaces.** `Mod+T` keeps a window above all others, but for a fullscreen
@@ -534,8 +535,8 @@ workspaces, controlled by `wheel-binding-cooldown`) and count the wheel's notche
 | Gesture | Action |
 |---|---|
 | `swipe-3-left`, `swipe-3-right` | Switch windows (like `Mod+Tab` / `Mod+Shift+Tab`); keep swiping to step further |
-| `swipe-3-up` | Toggle maximize |
-| `swipe-3-down` | Restore a snapped or maximized window |
+| `swipe-3-up` | Maximize a floating window, as `Mod+Up` does |
+| `swipe-3-down` | Restore a snapped or maximized window, else bring back the window minimized last |
 | `swipe-4-left`, `swipe-4-right` | Next / previous workspace |
 | `swipe-4-up`, `swipe-4-down` | Open / close the overview |
 
@@ -744,7 +745,8 @@ Windows:
 - `snap-top-left`, `snap-top-right`, `snap-bottom-left`, `snap-bottom-right`: snap to a quarter.
 - `snap-toward <left|right|up|down>`: step through halves, quarters, maximize and restore, as
   `Mod+Arrow` does.
-- `restore`: undo a snap or a maximize.
+- `restore`: undo a snap or a maximize; on a window with neither, bring back the window minimized
+  last on the workspace.
 - `move-left`, `move-right`, `move-up`, `move-down`: move the window 40 px.
 - `grow-width`, `shrink-width`, `grow-height`, `shrink-height`: resize the window by 40 px.
 - `center`: center the window on its monitor.

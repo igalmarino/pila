@@ -572,18 +572,24 @@ impl Pila {
         match step(from, dir) {
             Step::Snap(side) => self.snap_window(window, side),
             Step::Maximize => self.set_fill_state(window, true, false),
-            Step::Restore => self.restore_window_size(window),
+            Step::Restore => {
+                self.restore_window_size(window);
+            }
             Step::Nothing => {}
         }
     }
 
-    /// The `restore` action: undo a snap or a maximize.
-    pub fn restore_window_size(&mut self, window: &Window) {
+    /// The `restore` action on a window: undo a snap or a maximize; false
+    /// if it had neither.
+    pub fn restore_window_size(&mut self, window: &Window) -> bool {
         if snapped_side(window).is_some() {
             self.unsnap_window(window, None);
         } else if let (true, fullscreen) = fill_state(window) {
             self.set_fill_state(window, false, fullscreen);
+        } else {
+            return false;
         }
+        true
     }
 
     /// Mod+Shift+arrows: move by `delta`. A snapped window is unsnapped

@@ -653,8 +653,8 @@ msgstr "分辨率"
 msgid "Resolution and refresh rate"
 msgstr "分辨率和刷新率"
 
-msgid "Restore the window's size"
-msgstr "还原窗口大小"
+msgid "Restore the window's size, or the window minimized last"
+msgstr "还原窗口大小，或还原最近最小化的窗口"
 
 msgid "Right half"
 msgstr "右半屏"

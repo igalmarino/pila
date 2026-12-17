@@ -283,7 +283,8 @@ pub enum Action {
     Snap(Side),
     /// One step on the grid of halves and quarters (`snap::step`).
     SnapToward(Direction),
-    /// Undo a snap or a maximize.
+    /// Undo a snap or a maximize, else bring back the window minimized
+    /// last (`Pila::restore_last_minimized`).
     Restore,
     /// Move by (x, y) / resize by (w, h) logical pixels.
     MoveWindow(i32, i32),

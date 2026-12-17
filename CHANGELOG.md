@@ -26,6 +26,14 @@
   as in `captures`, no longer in `shares`; the IPC `protocol` is now 3. A script reading
   `.shares` reads `.target` instead.
 
+- **Changed:** a three-finger swipe up (`swipe-3-up`) now runs `snap-toward up`, as `Mod+Up` does,
+  rather than `maximize`: it maximizes a floating window, but a second swipe no longer restores it,
+  and on a window snapped to a half it snaps to the top quarter. To keep the old swipe, set
+  `"swipe-3-up" = "maximize"` under `[gestures]`.
+
+- **Changed:** `restore` (a three-finger swipe down by default) on a window with no snap or
+  maximize to undo brings back the window minimized last on the workspace, focused.
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so

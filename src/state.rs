@@ -1609,9 +1609,13 @@ impl Pila {
                     self.snap_toward(&window, dir);
                 }
             }
+            // The focused window's size, else the window minimized last.
             Action::Restore => {
-                if let Some(window) = self.focused_window() {
-                    self.restore_window_size(&window);
+                let restored = self
+                    .focused_window()
+                    .is_some_and(|window| self.restore_window_size(&window));
+                if !restored {
+                    self.restore_last_minimized();
                 }
             }
             Action::MoveWindow(x, y) => {

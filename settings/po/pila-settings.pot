@@ -870,7 +870,7 @@ msgid "Resolution and refresh rate"
 msgstr ""
 
 #: model/src/actions.rs
-msgid "Restore the window's size"
+msgid "Restore the window's size, or the window minimized last"
 msgstr ""
 
 #: model/src/actions.rs
