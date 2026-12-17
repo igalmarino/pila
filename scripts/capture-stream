@@ -11,7 +11,6 @@ WAYLAND_DISPLAY).
 import os
 import struct
 import sys
-import tempfile
 import time
 
 # The script's own directory, where its wire is (installed beside it too):
@@ -29,20 +28,8 @@ wire = wayland_wire.Connection()
 bound, SESSION, (width, height), formats = wire.capture_first_output(time.monotonic() + 5)
 shm_format = formats[0]
 
-stride = width * 4
-size = stride * height
-# Some Python builds lack os.memfd_create (one on NixOS did): an unlinked
-# file in the runtime directory serves as well.
-if hasattr(os, "memfd_create"):
-    fd = os.memfd_create("pila-capture-stream")
-else:
-    fd, path = tempfile.mkstemp(prefix="pila-capture-stream-", dir=os.environ.get("XDG_RUNTIME_DIR"))
-    os.unlink(path)
-os.ftruncate(fd, size)
-POOL, BUFFER = wire.new_id(), wire.new_id()
-wire.send(bound["wl_shm"], 0, struct.pack("<Ii", POOL, size), fds=[fd])  # create_pool
-wire.send(POOL, 0, struct.pack("<IiiiiI", BUFFER, 0, width, height, stride, shm_format))
-os.close(fd)
+(BUFFER,), _ = wire.shm_buffers(bound["wl_shm"], (width, height), shm_format, 1,
+                                "pila-capture-stream")
 
 ready = failed = 0
 deadline = time.monotonic() + seconds

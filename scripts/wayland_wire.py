@@ -6,15 +6,18 @@ scripts/sandbox-socket. They import it from their own directory.
 
 `Connection` holds the socket and hands out object ids, binds globals
 (`bind_globals`) and starts a capture of the first output
-(`capture_first_output`); `string` and `read_string` write and read a
+(`capture_first_output`), and makes shared-memory buffers
+(`shm_buffers`); `string` and `read_string` write and read a
 Wayland string. A protocol error, or the
 compositor closing the connection while a script waits for an event, ends
 the script with a message naming it (exit status 1)."""
 
+import mmap
 import os
 import socket
 import struct
 import sys
+import tempfile
 import time
 
 DISPLAY = 1
@@ -179,6 +182,35 @@ class Connection:
         if size is None or not formats:
             fail(f"no buffer constraints (size {size}, formats {formats})")
         return bound, session, size, formats
+
+    def shm_buffers(self, wl_shm, size, shm_format, count, name):
+        """`count` wl_buffers of `size` (width, height) at 4 bytes a pixel, in
+        one pool of `wl_shm`, and the pool's memory mapped: buffer `i` is
+        `size` bytes from `i * width * height * 4`. Some Python builds lack
+        os.memfd_create (one on NixOS did): an unlinked file in the runtime
+        directory serves as well."""
+        width, height = size
+        stride = width * 4
+        length = stride * height
+        if hasattr(os, "memfd_create"):
+            fd = os.memfd_create(name)
+        else:
+            fd, path = tempfile.mkstemp(prefix=name + "-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+            os.unlink(path)
+        try:
+            os.ftruncate(fd, length * count)
+            memory = mmap.mmap(fd, length * count)
+            pool = self.new_id()
+            self.send(wl_shm, 0, struct.pack("<Ii", pool, length * count), fds=[fd])  # create_pool
+        finally:
+            os.close(fd)
+        buffers = []
+        for i in range(count):
+            buffer = self.new_id()
+            self.send(pool, 0, struct.pack("<IiiiiI", buffer, i * length, width, height, stride,
+                                           shm_format))  # create_buffer
+            buffers.append(buffer)
+        return buffers, memory
 
     def wait_closed(self):
         """Wait for the compositor to close the connection."""
