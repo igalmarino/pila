@@ -267,6 +267,24 @@ fn a_window_unmapped_by_its_client_leaves_and_maps_again() {
     pila.wait_focus("a");
 }
 
+/// A window unmapped whose next commit (its new initial one) is answered
+/// before the app maps it again: it maps with that configure, as no other
+/// comes.
+#[test]
+fn a_window_maps_again_with_the_configure_its_first_commit_got() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").create();
+    pila.wait_window("a");
+    client.unmap(a);
+    pila.wait("a unmapped", |s| window_in(s, "a").is_none());
+    client.surface(a).commit();
+    client.roundtrip();
+    client.remap(a);
+    pila.wait_window("a");
+    pila.wait_focus("a");
+}
+
 #[test]
 fn a_dead_client_takes_its_windows_along() {
     let mut pila = TestPila::start();
