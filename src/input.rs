@@ -47,8 +47,11 @@ pub(crate) struct ModalKey {
     pub mods: smithay::input::keyboard::ModifiersState,
 }
 
-/// What a held key does again (`Pila::start_binding_repeat`).
+/// What a held key does again (`Pila::start_repeat`).
 enum Repeated {
+    /// A key the client got: its repeat (`KeyboardHandle::input_repeat`),
+    /// which clients binding wl_seat 10 leave to Pila.
+    Key,
     /// A binding with `repeat = true`.
     Binding { action: Action, when_locked: bool },
     /// A key the overview took (`Pila::overview_key`), and what it types.
@@ -323,12 +326,15 @@ impl Pila {
             keycode,
             key_state,
             |state, mods, handle| {
-                // A repeating binding stops when its key is released, or
-                // another is pressed (xkb repeats the last key pressed).
-                if let Some(repeating) = state.input.binding_repeat.as_ref().map(|r| r.keycode) {
+                // A repeating key stops when it's released, or another that
+                // repeats is pressed (xkb repeats the last of those pressed;
+                // a modifier changes what it types instead).
+                if let Some(repeating) = state.input.repeat.as_ref().map(|r| r.keycode) {
                     let pressed = key_state == KeyState::Pressed;
-                    if (pressed && repeating != keycode) || (!pressed && repeating == keycode) {
-                        state.stop_binding_repeat();
+                    if (pressed && repeating != keycode && keyboard.key_repeats(keycode))
+                        || (!pressed && repeating == keycode)
+                    {
+                        state.stop_repeat();
                     }
                 }
                 // Any other key pressed means a held modifier isn't tapped
@@ -531,6 +537,9 @@ impl Pila {
                 if typed {
                     self.cursor_typed();
                 }
+                if key_state == KeyState::Pressed && keyboard.key_repeats(keycode) {
+                    self.start_repeat(keycode, Repeated::Key);
+                }
                 None
             }
         };
@@ -552,7 +561,7 @@ impl Pila {
                 // Enter closed it, and Escape either closed it or took the
                 // text away, which a repeat mustn't take as closing it).
                 if self.overview_open() && sym != Keysym::Escape {
-                    self.start_binding_repeat(keycode, Repeated::OverviewKey(sym, typed));
+                    self.start_repeat(keycode, Repeated::OverviewKey(sym, typed));
                 }
             }
             Taken::Binding {
@@ -570,7 +579,7 @@ impl Pila {
                 });
                 self.run_binding(action, serial, when_locked);
                 if let Some(repeated) = again {
-                    self.start_binding_repeat(keycode, repeated);
+                    self.start_repeat(keycode, repeated);
                 }
             }
         }
@@ -592,13 +601,13 @@ impl Pila {
         acted
     }
 
-    /// A binding with `repeat = true` was pressed and has run (or a key the
-    /// overview took: `Repeated`): run it again while its key is held, after
-    /// the keyboard's repeat delay and at its rate, as xkb repeats a key for a
-    /// client. Its release, another key's press, `release_all_keys` or the
-    /// lock stop it.
-    fn start_binding_repeat(&mut self, keycode: Keycode, repeated: Repeated) {
-        self.stop_binding_repeat();
+    /// A key was pressed and has been handled (`Repeated`: sent to the
+    /// client, or a binding with `repeat = true` run, or the overview's):
+    /// repeat it while it's held, after the keyboard's repeat delay and at its
+    /// rate. Its release, another repeating key's press, `release_all_keys`,
+    /// the lock or (the client's) a focus change stop it.
+    fn start_repeat(&mut self, keycode: Keycode, repeated: Repeated) {
+        self.stop_repeat();
         let kb = &self.config.keyboard;
         // A rate of 0 turns repeat off, as for clients.
         if kb.repeat_rate <= 0 {
@@ -606,6 +615,7 @@ impl Pila {
         }
         let delay = Duration::from_millis(kb.repeat_delay.max(0) as u64);
         let every = Duration::from_secs_f64(1.0 / f64::from(kb.repeat_rate));
+        let for_client = matches!(repeated, Repeated::Key);
         let timer = Timer::from_duration(delay);
         let inserted = self.loop_handle.insert_source(timer, move |_, _, state| {
             // The checks a press goes through (`on_keyboard`), again.
@@ -620,9 +630,15 @@ impl Pila {
                         && (!state.shortcuts_inhibited() || action.escapes_inhibitor())
                 }
                 Repeated::OverviewKey(..) => state.overview_open() && !state.is_locked(),
+                // What took its press since: the keys go there now.
+                Repeated::Key => {
+                    state.window_menu.is_none()
+                        && !state.modal_panel_open()
+                        && !state.overview_open()
+                }
             };
             if !allowed {
-                state.input.binding_repeat = None;
+                state.input.repeat = None;
                 return TimeoutAction::Drop;
             }
             // A held key is activity, though it sends nothing more.
@@ -634,6 +650,7 @@ impl Pila {
                     when_locked,
                 } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
                 Repeated::OverviewKey(sym, typed) => state.overview_key(*sym, *typed),
+                Repeated::Key => state.repeat_key(keycode),
             }
             if std::mem::take(&mut state.input.repeat_firing) == RepeatFiring::Stopped {
                 return TimeoutAction::Drop;
@@ -642,9 +659,45 @@ impl Pila {
         });
         match inserted {
             Ok(timer) => {
-                self.input.binding_repeat = Some(crate::state::BindingRepeat { keycode, timer });
+                self.input.repeat = Some(crate::state::KeyRepeat {
+                    keycode,
+                    for_client,
+                    timer,
+                });
             }
-            Err(err) => tracing::warn!(?err, "can't repeat a binding"),
+            Err(err) => tracing::warn!(?err, "can't repeat a key"),
+        }
+    }
+
+    /// A held key's repeat, to the client with keyboard focus: through the
+    /// keyboard's grab (a menu's; an input method's repeats keys itself), but
+    /// while locked straight to the lock surface, as its press went
+    /// (`forward_key`).
+    fn repeat_key(&mut self, keycode: Keycode) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let serial = SERIAL_COUNTER.next_serial();
+        let time = InputTime::now();
+        let seat = self.seat.clone();
+        keyboard.input_repeat::<(), _>(self, keycode, serial, time, |state, _, key| {
+            if !state.is_locked() {
+                return FilterResult::Forward;
+            }
+            if let Some(focus) = keyboard.current_focus() {
+                smithay::input::keyboard::KeyboardTarget::key_repeat(
+                    &focus, &seat, state, key, serial, time,
+                );
+            }
+            FilterResult::Intercept(())
+        });
+    }
+
+    /// A focus change: the key repeating for the client that had it stops,
+    /// as it would were the client repeating it (a binding's goes on).
+    pub(crate) fn stop_client_repeat(&mut self) {
+        if self.input.repeat.as_ref().is_some_and(|r| r.for_client) {
+            self.stop_repeat();
         }
     }
 
@@ -658,9 +711,9 @@ impl Pila {
         }
     }
 
-    /// End a binding's repeat, if one runs.
-    pub(crate) fn stop_binding_repeat(&mut self) {
-        let Some(repeat) = self.input.binding_repeat.take() else {
+    /// End a key's repeat, if one runs.
+    pub(crate) fn stop_repeat(&mut self) {
+        let Some(repeat) = self.input.repeat.take() else {
             return;
         };
         if self.input.repeat_firing == RepeatFiring::Running {
@@ -746,7 +799,7 @@ impl Pila {
         let time = InputTime::now();
         // A modifier held as focus went (the host's Alt+Tab) wasn't tapped.
         self.input.mod_tap = None;
-        self.stop_binding_repeat();
+        self.stop_repeat();
         for keycode in keyboard.pressed_keys() {
             let serial = SERIAL_COUNTER.next_serial();
             let released = keyboard.input_intercept::<bool, _>(

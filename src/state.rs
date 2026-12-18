@@ -377,8 +377,8 @@ pub struct InputState {
     /// Mouse wheel bindings: when one last ran on each axis, for
     /// `wheel-binding-cooldown`.
     pub wheel_ran: [Option<std::time::Instant>; 2],
-    /// The binding running again while its key is held (`input.rs`).
-    pub binding_repeat: Option<BindingRepeat>,
+    /// The key repeating while it's held (`input.rs`).
+    pub repeat: Option<KeyRepeat>,
     /// Whether the repeat is running its action, which may stop the repeat.
     pub repeat_firing: RepeatFiring,
     /// The last menu that took a grab: `dismiss_popup_grab` ends it whole,
@@ -386,12 +386,12 @@ pub struct InputState {
     pub menu_grab: Option<MenuGrab>,
 }
 
-/// A binding's repeat, as its timer runs its action.
+/// A key's repeat, as its timer runs it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RepeatFiring {
     #[default]
     Idle,
-    /// Running it: `stop_binding_repeat` leaves the timer to end itself.
+    /// Running it: `stop_repeat` leaves the timer to end itself.
     Running,
     /// Stopped while running it.
     Stopped,
@@ -406,10 +406,11 @@ pub struct MenuGrab {
     pub pointer_only: bool,
 }
 
-/// A binding with `repeat = true` whose key is held: its keycode and the
-/// timer that runs it again.
-pub struct BindingRepeat {
+/// A held key repeating: its keycode, whether its client gets the repeats
+/// (else it's Pila's: a binding's, the overview's), and the timer.
+pub struct KeyRepeat {
     pub keycode: Keycode,
+    pub for_client: bool,
     pub timer: calloop::RegistrationToken,
 }
 
@@ -580,8 +581,11 @@ impl Pila {
                 ),
             );
         }
-        if kb.numlock {
-            if let Some(keyboard) = seat.get_keyboard() {
+        if let Some(keyboard) = seat.get_keyboard() {
+            // Pila repeats held keys (`input.rs`): clients binding wl_seat 10
+            // get a rate of 0 and leave it to Pila; older ones repeat them.
+            keyboard.set_compositor_side_repeat(true);
+            if kb.numlock {
                 // No client yet to tell; keyboards connected later take the
                 // LEDs from the seat (`udev/input.rs`).
                 lock_num_lock(&keyboard);

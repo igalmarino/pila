@@ -689,6 +689,31 @@ impl Client {
         keyboard
     }
 
+    /// The keys the keyboard logged as `tag` got repeats of (wl_seat 10:
+    /// Pila's key repeat), in order.
+    pub fn repeats(&self, tag: &str) -> Vec<u32> {
+        self.logged(tag)
+            .iter()
+            .filter(|e| e.contains("Repeated"))
+            .map(|e| {
+                let key = e.split("key: ").nth(1).unwrap();
+                key.split(',').next().unwrap().parse().unwrap()
+            })
+            .collect()
+    }
+
+    /// No more repeats come to the keyboard logged as `tag` for a while
+    /// (one may have been on its way).
+    #[track_caller]
+    pub fn assert_repeats_stopped(&self, tag: &str) {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        self.roundtrip();
+        let stopped = self.repeats(tag).len();
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        self.roundtrip();
+        assert_eq!(self.repeats(tag).len(), stopped, "{tag}: repeats went on");
+    }
+
     /// Multiply `surface`'s alpha by `multiplier` (wp-alpha-modifier), from
     /// its next commit.
     pub fn fade(&self, surface: &WlSurface, multiplier: f64) {

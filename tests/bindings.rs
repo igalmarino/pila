@@ -1374,6 +1374,22 @@ fn another_key_stops_a_repeating_binding() {
     pila.key_release("Super");
 }
 
+/// A modifier pressed while a binding repeats doesn't stop it: xkb repeats
+/// the last key pressed that repeats, and modifiers don't.
+#[test]
+fn a_modifier_pressed_doesnt_stop_a_repeating_binding() {
+    let (mut pila, _client, _, (x, ..)) = one_window(REPEATING);
+    hold_mod_shift_right(&mut pila);
+    pila.wait("a move or more", |s| x_of(s) >= x + 40);
+    pila.key_press("Control");
+    let moved = x_of(&pila.state());
+    pila.wait("two more moves", |s| x_of(s) >= moved + 2 * 40);
+    pila.key_release("Control");
+    pila.key_release("Right");
+    pila.key_release("Shift");
+    pila.key_release("Super");
+}
+
 /// A modal panel that shows while a binding repeats (the quit dialog,
 /// opened from elsewhere) stops it: nothing runs behind the panel.
 #[test]

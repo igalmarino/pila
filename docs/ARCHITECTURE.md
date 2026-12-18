@@ -126,13 +126,22 @@ Key flows and invariants:
   that only hides the cheatsheet), and
   `on_keyboard` acts on it in one `match` once the key is handled.
 
-  - *Key repeat:* Bindings with `repeat = true` (`config::Binding::repeat`, parsed via
-    `config::BindingFile`), and the keys the overview takes, arm a calloop timer
-    (`start_binding_repeat`, with an `input::Repeated`) at `repeat-delay` then
-    `1 / repeat-rate` s, re-checking lock, window menu, modal panel (`modal_panel_open`) and
-    inhibitor state (the overview's: that it's still open and not locked) on each tick. Releasing
-    the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
-    `InputState::repeat_firing`, a `RepeatFiring`, handles self-cancellation).
+  - *Key repeat:* Pila repeats held keys (Smithay's compositor-side repeat, turned on in
+    `Pila::new`): a client binding `wl_seat` 10 is told a rate of 0 and gets `repeated` key
+    events from Pila; older ones get the real rate and repeat keys themselves, and
+    an input method's grab, whose `repeat_info` has no such 0, repeats them itself. One calloop
+    timer (`start_repeat`, with an `input::Repeated`) at `repeat-delay` then `1 / repeat-rate` s
+    (none at rate 0) repeats a key sent to the client and that the keymap repeats
+    (`KeyboardHandle::input_repeat`, through the grab; while locked straight to the lock surface,
+    as `forward_key` does: `repeat_key`), a binding with `repeat = true`
+    (`config::Binding::repeat`, parsed via `config::BindingFile`), or a key the overview took.
+    Each tick re-checks what its press went through: for a binding the lock, window menu, modal
+    panel (`modal_panel_open`) and inhibitor; for the overview's key that it's still open and not
+    locked; for a client's that no window menu, modal panel or overview took the keys since.
+    Releasing the key, pressing another key that repeats (xkb repeats the last of those; a
+    modifier pressed changes what the key types), `release_all_keys`, or for a client's key a
+    focus change (`stop_client_repeat`, from `focus_changed`: the lock's too) cancels it
+    (`stop_repeat`; `InputState::repeat_firing`, a `RepeatFiring`, handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
     (`Config::binding_for` skips `tap_sym` keysyms); instead, press arms `InputState::mod_tap`. Any other key
     press, pointer button, scroll, gesture, touch, or `release_all_keys` disarms it. If still armed

@@ -1026,3 +1026,33 @@ fn a_programs_modifier_held_before_the_lock_is_let_go_of_while_locked() {
         }) == Some(0)
     });
 }
+
+/// A key held in a window as the session locks stops repeating for it; one
+/// held on the lock screen repeats there (Pila's repeat, wl_seat 10).
+#[test]
+fn locking_stops_a_key_repeating_and_the_lock_screen_gets_its_own() {
+    let mut pila = TestPila::with_config("[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n");
+    let app = pila.client();
+    app.window("a").create();
+    pila.wait_focus("a");
+    app.keyboard_at_seat_version(10, "kb10");
+    app.wait_logged("kb10", "Enter");
+    pila.key_press("a");
+    app.wait("a repeating", |s| s.has_logged("kb10", "Repeated"));
+    let locker = pila.client();
+    locker.keyboard_at_seat_version(10, "kb10");
+    let lock = locker.lock_session();
+    let surf = locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+    locker.wait_surface_configured(surf);
+    locker.wait_logged("lock", "Locked");
+    locker.wait_logged("kb10", "Enter");
+    app.assert_repeats_stopped("kb10");
+    // a went down before the lock: the lock screen gets no repeat of it.
+    assert!(locker.repeats("kb10").is_empty());
+    pila.key_release("a");
+    pila.key_press("q");
+    locker.wait("q repeating", |s| s.has_logged("kb10", "Repeated"));
+    pila.key_release("q");
+    locker.assert_repeats_stopped("kb10");
+    assert!(locker.repeats("kb10").iter().all(|&k| k == KEY_Q));
+}
