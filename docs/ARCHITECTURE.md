@@ -56,7 +56,7 @@ Key flows and invariants:
     `Pila::spawn` injects CLI config flags (`tool_configs::with_configs`) into unmodified example
     commands (`config::is_example_command` for `launcher`, `autostart` and `[bindings]` spawns,
     including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_config` finds no user config (checked at
-    every spawn so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
+    every spawn, for the tools the command names only, so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
     on via reload writes them on the first matching spawn.
   - *Parsing and defaults:* `Config::from_toml` is pure and unit-tested (`PILA_*` env vars override
     it). `Config::load` falls back to the defaults on startup errors (parsed again without the
@@ -253,7 +253,8 @@ Key flows and invariants:
   kitty waits for that around a `wl_display.sync` and cancels a drag that sends nothing by
   then. Its icon (`Pila::dnd_icon`) is
   `Scene::dnd_icon`, drawn by `output_elements` at the pointer plus its offset (moved by the
-  icon's `buffer_delta`, `handle_dnd_icon_commit`) above everything but the cursor, given frame
+  icon's `buffer_delta`, `handle_dnd_icon_commit`) above the scene (windows, layers), behind Pila's own panels (the window menu, a modal panel, the
+  cheatsheet, the switcher, the overview's front) and the cursor, given frame
   callbacks with the cursor (`frame::other_trees`), redrawn as the pointer moves, and dropped
   by `DndGrabHandler::dropped`/`cancelled`. Smithay never sends the source
   `wl_data_source.target`. Nor does it end a drag whose source is destroyed (its app died): the
@@ -442,6 +443,20 @@ Key flows and invariants:
   `Outputs::overrides` and `is_internal` go by the connector. Set before the output's settings
   are read, removed when it goes. Serials aren't logged. Headless outputs get a monitor from
   their spec.
+- **Windows when outputs change** (`windows_return.rs`; every backend, wlr-output-management's
+  changes too): an output removed runs `Pila::output_removed` (`fixup_windows`, which first moves
+  windows along with an output that moved since they were last fit to the outputs,
+  `Outputs::places`: another plugged in to its left, a scale changed on one beside it, the layout
+  shifted to start at 0,0; off the `Space` too, and their restored places, and the pointer with its
+  output; then a title bar left outside the usable area of an output that moved or shrank comes back
+  in, `Pila::follow_outputs`, as a connected output does too; the gone output's windows (off the
+  `Space` too, at the place they come back to) noted to go back when an output of that name comes
+  again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`, from
+  `refresh_output_heads`); a window mostly on it is moved whole even with a sliver on another
+  output, `windows_return::just_left`; a window's move or resize ends first if the pointer must jump
+  to a remaining output, which the grab would take for a drag; then the pointer's focus refreshed:
+  the pointer put back on a remaining output keeps its focus otherwise, on what was under it there,
+  a lock surface just dropped while locked).
 - **Bare metal (udev):** `udev/mod.rs` owns the seat session, `UdevData`, and per-GPU `GpuDevice`
   entries in `UdevData::devices` (outputs keyed by `OutputId`: device node + CRTC). Submodules:
   `outputs.rs` (connectors/outputs), `draw.rs` (frames/vblanks), `render_late.rs` (frames drawn
@@ -568,18 +583,7 @@ Key flows and invariants:
     connector connected needs), and a changed list that keeps the mode is taken
     (`outputs::rescanned`); a scan that read no modes or no EDID changes nothing, and an output with
     a bad link is left to `retrain_bad_links`. Removed outputs
-    run `Pila::output_removed` (`fixup_windows`, which first moves windows along with an output
-    that moved since they were last fit to the outputs, `Outputs::places`: another plugged in to
-    its left, a scale changed on one beside it, the layout shifted to start at 0,0; off the
-    `Space` too, and their restored places, and the pointer with its output;
-    then a title bar left outside the usable area of an output that moved or shrank comes back in,
-    `Pila::follow_outputs`, `windows_return.rs`, as a connected output does too; the gone
-    output's windows (off the `Space` too, at the place they come back to) noted to go back when an output of that name comes again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`); a window mostly on it is moved whole even with a
-    sliver on another output, `windows_return::just_left`: `windows_return.rs`, from
-    `refresh_output_heads`; a window's move or resize ends first if the pointer must jump to a
-    remaining output, which the grab would take for a drag; then the pointer's focus refreshed:
-    the pointer put back on a remaining output keeps its focus otherwise, on what was under it there, a lock
-    surface just dropped while locked) and retire `wl_output` globals via
+    run `Pila::output_removed` (see *Windows when outputs change*) and retire `wl_output` globals via
     `clients::retire_global` (disabled immediately, destroyed 10 s later). `keep_a_screen_on`
     turns one output back on if none is (`output_management::output_to_keep`: the internal panel,
     `is_internal`: eDP/LVDS/DSI, else the leftmost; the next if its CRTC can't be set up), at the
@@ -682,7 +686,7 @@ Key flows and invariants:
   commit with a first buffer, a new extent or a title bar come or gone (`window_shape_committed`),
   an X11 window's surface associated (it may be mapped before) and a layer surface shown, hidden, moved or destroyed
   (`handle_layer_commit`, `remove_layer`) set `Pila::pointer_focus_stale`; `after_frames` then
-  calls `refresh_stale_pointer_focus` once per iteration, which re-picks the focus
+  queues `refresh_stale_pointer_focus` (`defer_redraws`) once per iteration, which re-picks the focus
   (`refresh_pointer_focus`, a motion where the pointer is) only if what it entered isn't what's on
   top under it now, and waits while the pointer is grabbed (the grab picks the focus; checked
   again once it ends). What changes the scene without the `Space` (locking, unlocking and a lock
@@ -1100,8 +1104,8 @@ Key flows and invariants:
   calls `keep_transients_above` after it. Minimizing hides
   the descendants too, marked to come back with the parent (`show_window`); one minimized
   alone stays minimized. `move_focused_to_workspace` parks the family, a child opens on its
-  parent's workspace unless a rule says otherwise. A drag carrying a window to another
-  workspace carries only that window. X11 can make cycles, so walks don't assume a tree.
+  parent's workspace unless a rule says otherwise. A window the pointer carries to another
+  workspace brings its transient family, as `move_window_to_workspace` does (*Workspaces*). X11 can make cycles, so walks don't assume a tree.
   An X11 window set on one that isn't managed (its group's never-mapped leader, as Qt and Java
   do for dialogs without a parent, or the root) is a group transient: a child of the windows of
   its `WM_HINTS` `window_group` that aren't transient themselves (`transient_parent` takes the
@@ -1170,8 +1174,9 @@ Key flows and invariants:
   dropped from both (`forget_off_space`); both keep location and workspace in the same
   user-data record (`workspaces::leave_space`/`space_location`). Invariant: a window in the `Space` is on the
   active workspace. `switch_workspace` (refused while locked) ends Mod+Tab and popup grabs,
-  swaps the windows (a window in Pila's move/resize grab comes along with its transient family; other pointer
-  grabs, e.g. a client's DnD, are left alone), focuses the most recent one of its own there
+  swaps the windows (the window the pointer holds, `grabbed_window`: Pila's move or resize, or a window an app's
+  drag carries, comes along with its transient family; other pointer grabs, a plain DnD or a held
+  click, are left alone), focuses the most recent one of its own there
   (`focus_arriving_window`, never one that takes no input: else none) and refreshes pointer focus. The workspace it leaves becomes
   `Workspaces::previous`, which `workspace back` (`WorkspaceTarget::Back`, `workspaces::resolve`)
   goes to, so twice comes back. `move-to-workspace <n> follow` moves the window
@@ -1350,7 +1355,7 @@ Key flows and invariants:
     square pill of the panels' look sized to the text, the selected one's on the accent; fading in
     with the overview; none for a window dragged); a press there is a press on the window
     (`overview_slot_at`), and a title or app id changed redraws it (`overview_committed`, from
-    `title_changed`, as a minimized window has no place on the `Space`). Other bindings close the overview before
+    `title_changed`, `app_id_changed` and X11's `property_notify`, as a minimized window has no place on the `Space`). Other bindings close the overview before
     running except `Action::keeps_overview` (overview, workspace switches, moves to workspace,
     keyboard layout). Workspace switches while open skip workspace slides (`show_workspace`).
   - *Hot corner and animations:* `hot_corner.rs` (`Pila::hot_corner` from `pointer_motion`)
@@ -2186,7 +2191,7 @@ Key flows and invariants:
   `Binding::when_locked`, and, once the client holding the lock is gone, the spawn of its
   program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client;
   `input.rs`'s `run_binding` spawns them itself), nor does
-  `run_action` itself, save `runs_while_locked`, a VT switch and Quit in debug builds). `lock` ends grabs before the state changes (ending one sends its focus a motion);
+  `run_action` itself, save `runs_while_locked`, a VT switch and `quit`/`confirm-quit` in debug builds, `Action::quits`). `lock` ends grabs before the state changes (ending one sends its focus a motion);
   so does `drop_lock_surface` (an output gone) for a grab on the lock surface it drops (a button
   held there), before it's no longer one of the lock's.
   Pila's own panels (share picker, color picker, app shortcuts, capture permission prompt, quit dialog, window menu) take input before
@@ -2289,12 +2294,15 @@ Key flows and invariants:
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`). Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
-    (`may_restart`), after which `stop_xwayland` releases the display. Either way
+    (`may_restart`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
+    a startup failure has no windows yet and only `kill_xwayland`s)
     `forget_xwayland` unmaps the X11 windows and moves the pointer focus off them (a Wayland drag
     over one leaves it) before the window manager goes: Smithay's `xwm_state` has nothing to
     return without one.
-  - *Idle shutdown:* When `[xwayland] idle-timeout` is set, closing the last X11 window
-    (`unmapped_window`) arms `arm_xwayland_idle_check` (housekeeping timer, not frame pacing). When
+  - *Idle shutdown:* When `[xwayland] idle-timeout` is set, `arm_xwayland_idle_check` arms
+    a check (housekeeping timer, not frame pacing) when Xwayland is ready, when the last X11 window
+    closes (`unmapped_window`), on an `[xwayland]` change, and again after a check that found X
+    clients. When
     it fires, a background thread queries XRes (`only_pilas_x11_clients`, authenticating via
     `xauth::connect`); if no external X11 clients remain, Pila terminates the server
     (`Process::StoppedIdle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
@@ -2308,7 +2316,7 @@ Key flows and invariants:
     Xwayland). An `off_loop` thread connects as Pila's own X client (counted as Pila's by the
     idle check), finds the output by name and sets it; an output Pila just added that X hasn't
     made yet (Xwayland makes it once it has bound the `wl_output`) is waited for on RandR's
-    events, no timer. A newer choice supersedes a waiting thread (`x11_primary::Ask`), which
+    events, no timer. A newer choice supersedes a waiting thread (`xwayland::LatestAsk`, `XwaylandState::primary_ask`), which
     gives up at X's next RandR event; Xwayland stopping ends it too.
   - *Work area* (`x11_workarea.rs`): the root window's `_NET_WORKAREA`, what panels leave of the
     screen (Wine, Qt's `availableGeometry` and Java maximize and place menus by it): one rectangle,
@@ -2317,13 +2325,14 @@ Key flows and invariants:
     the window manager starts, from `refit_to_usable_area` (an exclusive zone changed) and from
     `refresh_output_heads`, when it changed (`xwayland.workarea`, reset with Xwayland), by an
     `off_loop` thread connecting as Pila's own X client, as for the primary output; a newer area
-    supersedes a thread that hasn't written yet (`x11_workarea::Ask`).
+    supersedes a thread that hasn't written yet (`xwayland::LatestAsk`, `XwaylandState::workarea_ask`).
   - *Windows, focus, and selections:* X11 windows live in the same `Space` (`Window::new_x11_window`),
     so generic window code must never assume `window.toplevel()` is `Some`—use `wl_surface()`,
     `fill_state`, `close_window`, `focus_target`, and branch on `x11_surface()`. A window may get
     its `wl_surface` after it's mapped, even after that surface's commit (X names it last):
-    `surface_associated` then redraws everything, as what it shows appears, and moves the focus shown
-    to it.
+    `surface_associated` then redraws everything (what it shows appears, and with a surface it counts
+    as focused, so the window focused before draws its title bar unfocused) and marks the pointer
+    focus stale (`pointer_focus_stale`): the window is only now under the pointer.
     Keyboard focus uses `focus::KeyboardFocus` (compare via `Pila::keyboard_focus()`). A window
     that takes no input (`xwayland::takes_no_input`: `WM_HINTS` input False and no `WM_TAKE_FOCUS`,
     xclock or conky, a splash screen, `xwayland::is_splash`, or a dock, desktop or notification by

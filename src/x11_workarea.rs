@@ -8,7 +8,8 @@
 //! Told when Xwayland starts, when an exclusive zone changes
 //! (`refit_to_usable_area`) and when the outputs do (`refresh_output_heads`),
 //! from an X client of Pila's own on a thread, as `x11_primary.rs` does.
-//! A newer area supersedes a thread that hasn't written yet (`Ask`).
+//! A newer area supersedes a thread that hasn't written yet
+//! (`xwayland::LatestAsk`).
 
 use smithay::utils::{Logical, Rectangle};
 use tracing::debug;

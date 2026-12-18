@@ -7,7 +7,7 @@
 //! for X's answers, and a monitor just plugged in reaches X a moment after
 //! Pila has it (Xwayland makes its RandR output once it has bound the new
 //! `wl_output`), so the thread waits for X's RandR events until X has it.
-//! A newer choice supersedes a thread still waiting (`Ask`).
+//! A newer choice supersedes a thread still waiting (`xwayland::LatestAsk`).
 
 use tracing::{debug, info};
 use x11rb::{
