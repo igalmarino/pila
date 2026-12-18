@@ -71,8 +71,8 @@ msgid "Capturing the screen"
 msgstr "正在捕获屏幕"
 
 #: src/color_pick.rs
-msgid "Click to pick a color"
-msgstr "点击以拾取颜色"
+msgid "Click, or move with the arrows and press Enter, to pick a color"
+msgstr "点击，或用方向键移动后按回车键，以拾取颜色"
 
 #: src/shortcuts_view.rs src/window_menu.rs
 msgid "Close"
@@ -103,12 +103,12 @@ msgid "Deny"
 msgstr "拒绝"
 
 #: src/share_region.rs
-msgid "Drag over what to share"
-msgstr "拖动选择要共享的内容"
+msgid "Drag over what to share, or use the arrows"
+msgstr "拖动选择要共享的内容，或使用方向键"
 
 #: src/share_region.rs
-msgid "Drag over what to take"
-msgstr "拖动选择要截取的内容"
+msgid "Drag over what to take, or use the arrows"
+msgstr "拖动选择要截取的内容，或使用方向键"
 
 #: src/quit_dialog.rs
 msgid "Every window will close."
@@ -407,12 +407,12 @@ msgid "{program} isn't installed"
 msgstr "未安装 {program}"
 
 #: src/share_region.rs
-msgid "{size}: let go to share it"
-msgstr "{size}：松开即可共享"
+msgid "{size}: let go or press Enter to share it"
+msgstr "{size}：松开或按回车键即可共享"
 
 #: src/share_region.rs
-msgid "{size}: let go to take it"
-msgstr "{size}：松开即可截取"
+msgid "{size}: let go or press Enter to take it"
+msgstr "{size}：松开或按回车键即可截取"
 
 #: src/not_responding.rs
 msgid "{title} (not responding)"

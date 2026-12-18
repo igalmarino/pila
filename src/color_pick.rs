@@ -2,7 +2,8 @@
 //! the Screenshot interface: GTK's color chooser, GIMP, Inkscape): the
 //! pointer becomes a crosshair, a panel at the top of the output under it
 //! says what to do, and a click answers with the color of the pixel under
-//! it, as the screen shows it; Escape answers cancelled. Modal while it's
+//! it, as the screen shows it; Escape answers cancelled. From the keyboard,
+//! the arrows move the pointer and Enter (or Space) picks under it. Modal while it's
 //! on: every key and press is its (`input.rs`), `Pila::under` hits nothing,
 //! so no app gets the click. Locking cancels it; one at a time.
 //!
@@ -66,7 +67,7 @@ pub struct ScenePick {
 
 /// The panel's line.
 fn line() -> &'static str {
-    tr("Click to pick a color")
+    tr("Click, or move with the arrows and press Enter, to pick a color")
 }
 
 /// The panel's width: `WIDTH`, or what its line needs.
@@ -125,10 +126,20 @@ impl Pila {
         }
     }
 
-    /// A key while it's on (it takes them all): Escape cancels.
-    pub fn color_pick_key(&mut self, sym: Keysym) {
-        if sym == Keysym::Escape {
-            self.cancel_color_pick();
+    /// A key while it's on (it takes them all): Escape cancels, Enter (or
+    /// Space) picks the color under the pointer, and the arrows move it
+    /// (`input::arrow_step`).
+    pub fn color_pick_key(&mut self, sym: Keysym, mods: &smithay::input::keyboard::ModifiersState) {
+        match sym {
+            Keysym::Escape => self.cancel_color_pick(),
+            Keysym::Return | Keysym::KP_Enter | Keysym::space => {
+                self.color_pick_press(self.pointer_location())
+            }
+            sym => {
+                if let Some(step) = crate::input::arrow_step(sym, mods) {
+                    self.nudge_pointer(step.to_f64());
+                }
+            }
         }
     }
 

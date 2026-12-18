@@ -872,6 +872,18 @@ impl Pila {
         );
     }
 
+    /// Move the pointer `delta` from the keyboard (the color picker's
+    /// arrows), as the mouse moves it: kept on the outputs.
+    pub(crate) fn nudge_pointer(&mut self, delta: Point<f64, Logical>) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let current = pointer.current_location();
+        let to = current + delta;
+        let location = self.clamp_to_outputs(current, to);
+        self.pointer_motion(location, to - location, delta, delta, InputTime::now());
+    }
+
     /// `to` if it's on an output, else `to` clamped to the output `from` is on.
     fn clamp_to_outputs(
         &self,
@@ -1546,6 +1558,28 @@ impl Pila {
 /// `to` kept on the output of `geo`, up to its last pixel; at its corner if
 /// it has no size (a nested window the host collapsed), where `f64::clamp`
 /// would panic.
+/// How far an arrow moves Pila's crosshair or a region selected, in logical
+/// pixels; with Ctrl, one, to place it exactly.
+const ARROW_STEP: i32 = 10;
+
+/// The step an arrow key takes in Pila's panels that move something (the
+/// color picker's pointer, a region selected): `ARROW_STEP` its way, a
+/// pixel with Ctrl; none for another key.
+pub(crate) fn arrow_step(
+    sym: Keysym,
+    mods: &smithay::input::keyboard::ModifiersState,
+) -> Option<Point<i32, Logical>> {
+    let step = if mods.ctrl { 1 } else { ARROW_STEP };
+    let (x, y) = match sym {
+        Keysym::Left | Keysym::KP_Left => (-1, 0),
+        Keysym::Right | Keysym::KP_Right => (1, 0),
+        Keysym::Up | Keysym::KP_Up => (0, -1),
+        Keysym::Down | Keysym::KP_Down => (0, 1),
+        _ => return None,
+    };
+    Some(Point::from((x * step, y * step)))
+}
+
 fn clamp_into(
     to: Point<f64, Logical>,
     geo: smithay::utils::Rectangle<i32, Logical>,

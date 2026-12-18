@@ -73,8 +73,8 @@ msgid "Capturing the screen"
 msgstr "Capturando la pantalla"
 
 #: src/color_pick.rs
-msgid "Click to pick a color"
-msgstr "Haz clic para elegir un color"
+msgid "Click, or move with the arrows and press Enter, to pick a color"
+msgstr "Haz clic, o muévete con las flechas y pulsa Intro, para elegir un color"
 
 #: src/shortcuts_view.rs src/window_menu.rs
 msgid "Close"
@@ -105,12 +105,12 @@ msgid "Deny"
 msgstr "Denegar"
 
 #: src/share_region.rs
-msgid "Drag over what to share"
-msgstr "Arrastra sobre lo que quieras compartir"
+msgid "Drag over what to share, or use the arrows"
+msgstr "Arrastra sobre lo que quieras compartir, o usa las flechas"
 
 #: src/share_region.rs
-msgid "Drag over what to take"
-msgstr "Arrastra sobre lo que quieras capturar"
+msgid "Drag over what to take, or use the arrows"
+msgstr "Arrastra sobre lo que quieras capturar, o usa las flechas"
 
 #: src/quit_dialog.rs
 msgid "Every window will close."
@@ -422,12 +422,12 @@ msgid "{program} isn't installed"
 msgstr "{program} no está instalado"
 
 #: src/share_region.rs
-msgid "{size}: let go to share it"
-msgstr "{size}: suelta para compartirlo"
+msgid "{size}: let go or press Enter to share it"
+msgstr "{size}: suelta o pulsa Intro para compartirlo"
 
 #: src/share_region.rs
-msgid "{size}: let go to take it"
-msgstr "{size}: suelta para capturarlo"
+msgid "{size}: let go or press Enter to take it"
+msgstr "{size}: suelta o pulsa Intro para capturarlo"
 
 #: src/not_responding.rs
 msgid "{title} (not responding)"

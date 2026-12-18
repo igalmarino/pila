@@ -1056,10 +1056,15 @@ impl Pila {
             .is_some_and(|shown| matches!(shown.ask, Ask::Screenshot(_)))
     }
 
-    /// A key pressed while it's shown (it takes them all: `input.rs`).
-    pub fn share_picker_key(&mut self, sym: Keysym) {
+    /// A key pressed while it's shown (it takes them all: `input.rs`), with
+    /// the modifiers held.
+    pub fn share_picker_key(
+        &mut self,
+        sym: Keysym,
+        mods: &smithay::input::keyboard::ModifiersState,
+    ) {
         if self.region_selecting() {
-            return self.region_key(sym);
+            return self.region_key(sym, mods);
         }
         let Some(shown) = self.share_picker.shown.as_ref() else {
             return;

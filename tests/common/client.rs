@@ -150,6 +150,9 @@ pub struct WindowData {
     pub auto_ack: bool,
     /// The serial of the latest configure not acked yet (`auto_ack` off).
     pub unacked: Option<u32>,
+    /// A configure acked and not drawn (`auto_draw` off); `unmap` clears it,
+    /// so `remap` knows whether one answered a commit since.
+    pub undrawn_configure: bool,
     pub outputs: Vec<String>,
     pub preferred_scale: Option<i32>,
     pub bounds: Option<(i32, i32)>,
@@ -520,6 +523,7 @@ impl<'a> WindowBuilder<'a> {
             auto_draw: true,
             auto_ack: true,
             unacked: None,
+            undrawn_configure: false,
             outputs: Vec::new(),
             preferred_scale: None,
             bounds: None,
@@ -791,6 +795,7 @@ impl Client {
         let serial = w.unacked.take().expect("a configure to ack");
         w.xdg_surface.ack_configure(serial);
         w.acked += 1;
+        w.undrawn_configure = !w.auto_draw;
         if w.auto_draw {
             let size = configured_size(w);
             draw(&shm, &self.qh, w, size);
@@ -870,6 +875,7 @@ impl Client {
             // the one answering a late ack of it) until `remap`: as an app
             // that unmapped its window, since drawing would map it again.
             w.auto_draw = false;
+            w.undrawn_configure = false;
         });
         self.flush();
     }
@@ -877,14 +883,24 @@ impl Client {
     /// Map an unmapped window again, as a client following xdg-shell does:
     /// unmapping discarded its attributes, so it sets its app id again, then
     /// makes a new initial commit (it draws on the configure that answers).
+    /// If a commit of its since the unmap was already answered (it was its
+    /// initial commit, and the compositor sends no other configure), it
+    /// draws with that configure instead.
     pub fn remap(&self, window: Window) {
-        self.with_window(window, |w| {
-            w.auto_draw = true;
-            if let Some(toplevel) = w.toplevel.as_ref().filter(|_| !w.app_id.is_empty()) {
-                toplevel.set_app_id(w.app_id.clone());
-            }
+        let mut s = self.lock();
+        let shm = s.shm.clone().expect("wl_shm");
+        let w = &mut s.windows[window.0];
+        w.auto_draw = true;
+        if let Some(toplevel) = w.toplevel.as_ref().filter(|_| !w.app_id.is_empty()) {
+            toplevel.set_app_id(w.app_id.clone());
+        }
+        if std::mem::take(&mut w.undrawn_configure) {
+            let size = configured_size(w);
+            draw(&shm, &self.qh, w, size);
+        } else {
             w.surface.commit();
-        });
+        }
+        drop(s);
         self.flush();
     }
 
@@ -1305,6 +1321,7 @@ impl Dispatch<XdgSurface, usize> for Handler {
             }
             xdg_surface.ack_configure(serial);
             w.acked += 1;
+            w.undrawn_configure = !w.auto_draw;
             if w.auto_draw && w.toplevel.is_some() {
                 let size = configured_size(w);
                 draw(shm.as_ref().expect("wl_shm"), qh, w, size);
