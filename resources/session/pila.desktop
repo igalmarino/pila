@@ -1,6 +1,8 @@
 [Desktop Entry]
 Name=Pila
 Comment=A stacking Wayland compositor
+Comment[es]=Un compositor de Wayland de ventanas apiladas
+Comment[zh_CN]=堆叠式 Wayland 合成器
 Exec=@BINDIR@/pila-session
 Icon=pila
 Type=Application

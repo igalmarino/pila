@@ -56,7 +56,9 @@ marks (`i18n::tr`, `i18n::tr_with`, `i18n::tr_later` on a literal), written agai
 `PILA_UPDATE_POT=1 cargo test --lib i18n` after changing one (a test fails until it is).
 
 - **A new language:** `msginit -i po/pila.pot -l <language> -o po/<language>.po`, translate it
-  (Poedit or any `.po` editor), and add it to `CATALOGS` in `src/i18n.rs`.
+  (Poedit or any `.po` editor), and add it to `CATALOGS` in `src/i18n.rs`. The login screen's
+  entry, `resources/session/pila.desktop`, gets its `Comment[<language>]` (a test fails until it
+  has).
 - **After the template changes:** `msgmerge -U po/<language>.po po/pila.pot`. Texts the code no
   longer has become obsolete (`#~`); a test fails on any left as live entries.
 - **Length:** panels grow to fit a translation (English's sizes are their least), so translate
@@ -72,7 +74,9 @@ marks (`i18n::tr`, `i18n::tr_with`, `i18n::tr_later` on a literal), written agai
 The settings app has catalogs of its own, `settings/po/<language>.po`, from
 `settings/po/pila-settings.pot` (written with `PILA_UPDATE_POT=1 cargo test --manifest-path
 settings/Cargo.toml -p pila-settings i18n`; its `CATALOGS` is in `settings/app/src/i18n.rs`). The
-same rules hold, but a catalog there translates every text (a test fails otherwise), and its
+same rules hold, but a catalog there translates every text (a test fails otherwise), the app's
+entry, `resources/settings/io.github.igalmarino.pila.Settings.desktop`, gets its `Comment` and
+`Keywords` in the language, and its
 context is the app's window: `LANG=<language>.UTF-8 settings/target/debug/pila-settings`.
 
 ## Compatibility
