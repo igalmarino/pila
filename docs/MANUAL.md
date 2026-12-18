@@ -1123,9 +1123,9 @@ or on the Rules page of [the settings app](#the-settings-app).
 **Direct screen capture permissions:** Unsandboxed Wayland tools such as `grim`, `wf-recorder`, and
 screen lockers that blur a screenshot capture the screen directly via `wlr-screencopy` or
 `ext-image-copy-capture` without going through the desktop portal. (Sandboxed apps, such as
-Flatpaks, never see these protocols.) By default, any unsandboxed program is allowed. To require
-confirmation before an unlisted program captures the screen, enable `[permissions]` and add
-`[[permission]]` rules for tools you trust:
+Flatpaks, never see these protocols, but [X11 apps aren't sandboxed](#games-and-x11-apps).) By
+default, any unsandboxed program is allowed. To require confirmation before an unlisted program
+captures the screen, enable `[permissions]` and add `[[permission]]` rules for tools you trust:
 
 ```toml
 [permissions]
@@ -1335,6 +1335,11 @@ until needed. Access is authenticated with a per-session cookie in `XAUTHORITY` 
 `$XDG_RUNTIME_DIR`, readable only by your user; Flatpak apps with X11 permission receive it through
 Flatpak). Clipboard sharing works both ways between Wayland and X11, and games can lock or confine
 the pointer.
+
+**X11 apps aren't sandboxed:** X11 has no boundary between apps. Any X11 app, a Flatpak with X11
+permission included, can read the clipboard at any time (whatever app copied it), see the keys typed
+into other X11 windows and capture their contents. The limits Pila puts on sandboxed apps hold only
+over Wayland. To keep X11 apps out altogether, disable Xwayland (below).
 
 Once launched, Xwayland normally stays running until Pila exits. To shut it down automatically when
 no X11 clients remain (restarting if another opens later):
