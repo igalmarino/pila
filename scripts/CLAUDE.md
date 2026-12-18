@@ -217,3 +217,14 @@ written to a new private file and moved into place.
 
 `scripts/layer-namespaces [config]` runs like `scripts/tty` (the user, on the host) and lists the
 namespaces of the layer surfaces the user's tools open, for writing `[[layer-rule]]` sections.
+
+# scripts/third-party-licenses
+
+`scripts/third-party-licenses` writes `resources/licenses/pila.txt` and `pila-settings.txt`, which
+the packages install: each crate built into the program (for the architectures packaged, build
+and proc-macro crates included), its license and authors, then each license's text with the crates
+under it. It runs `cargo-about` (`resources/licenses/about.toml`, the licenses accepted, all
+compatible with GPL-3.0-or-later, in the order one is picked; `about.hbs`, the layout). Run it
+after a lock file changes: `packaging::the_license_files_list_the_crates_built_in` compares the
+files' lists with `cargo tree`. A crate shipping no license file gets the license's standard text;
+its authors are in the list.

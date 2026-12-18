@@ -39,7 +39,7 @@ wayland-scanner = "0.31"
 # its pure-Rust backend has it, the feature names libwayland's version that
 # added it to the C one, which Pila doesn't link.
 wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
-toml = { version = "0.8", default-features = false, features = ["parse"] }
+toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
 # libinput (`udev/input.rs`), the version Smithay uses, with what Smithay
 # doesn't ask for: disable-while-trackpointing (libinput 1.21, from 2022) and
 # a device's udev properties (a pointing stick is a trackpoint).
@@ -189,6 +189,10 @@ x11rb = { version = "0.14", features = ["xfixes", "randr", "sync"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 
+
+# Every `unsafe` block says why it's sound (lib, binary and tests alike).
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
 
 # The wallpaper's PNG (`wallpaper::png`, 3840x2160, written at every start
 # into the tools' directory) took half a second to compress in a debug build

@@ -31,6 +31,8 @@ contents:
     dst: /usr/share/man/man1/
   - src: stage/usr/share/doc/pila/*
     dst: /usr/share/doc/pila/
+  - src: stage/usr/share/licenses/pila/*
+    dst: /usr/share/licenses/pila/
   - src: stage/usr/share/xdg-desktop-portal/portals/*
     dst: /usr/share/xdg-desktop-portal/portals/
   - src: stage/etc/xdg/xdg-desktop-portal/*

@@ -2,7 +2,8 @@
 //! the AUR's `PKGBUILD`, nfpm's `.deb` and `.rpm`, `flake.nix` and the
 //! commands of `docs/INSTALL.md` (the `release` skill: "update all four
 //! places together"); `pila-settings`' files are `scripts/install`'s in each
-//! of its packages, and its version is Pila's; the AUR packages share one.
+//! of its packages, and its version is Pila's; the AUR packages share one;
+//! the third-party license files they install list the crates built in.
 
 use std::collections::BTreeSet;
 
@@ -128,7 +129,7 @@ fn settings_files() -> Vec<(String, String)> {
 #[test]
 fn the_settings_packages_install_the_files_scripts_install_does() {
     let files = settings_files();
-    assert_eq!(files.len(), 3, "{files:?}");
+    assert_eq!(files.len(), 4, "{files:?}");
     let nfpm = read("packaging/nfpm-settings.yaml");
     let pkgbuild = read("packaging/aur/pila-settings-git/PKGBUILD");
     let nix = read("package-settings.nix");
@@ -298,4 +299,59 @@ fn the_aur_packages_have_one_version() {
     assert_eq!(version("pila-settings-git"), pila, "pila-settings-git");
     assert_eq!(version("pila-desktop"), pila, "pila-desktop");
     assert!(pila.starts_with("1:"), "epoch 1: {pila}");
+}
+
+/// The third-party license files (`resources/licenses/`, which the packages
+/// install) list the crates each lock file builds into its program, for the
+/// architectures packaged: a lock file changed without
+/// `scripts/third-party-licenses` fails here.
+#[test]
+fn the_license_files_list_the_crates_built_in() {
+    let root = env!("CARGO_MANIFEST_DIR");
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    for (manifest, file) in [
+        ("Cargo.toml", "resources/licenses/pila.txt"),
+        (
+            "settings/Cargo.toml",
+            "resources/licenses/pila-settings.txt",
+        ),
+    ] {
+        let text = read(file);
+        let listed: BTreeSet<&str> = text
+            .lines()
+            .skip_while(|l| !l.starts_with("Crates ("))
+            .skip(2)
+            .take_while(|l| !l.is_empty())
+            .map(|l| l.split_once(':').unwrap().0)
+            .collect();
+        let tree = std::process::Command::new(&cargo)
+            .args(["tree", "--locked", "--manifest-path", manifest])
+            .args(["-e", "normal,build", "--prefix", "none", "--format", "{p}"])
+            .args(["--target", "x86_64-unknown-linux-gnu"])
+            .args(["--target", "aarch64-unknown-linux-gnu"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(tree.stdout).unwrap();
+        assert!(
+            tree.status.success(),
+            "cargo tree: {}",
+            String::from_utf8_lossy(&tree.stderr)
+        );
+        // `name vVERSION (source)`; the workspace's own crates are paths.
+        let built: BTreeSet<String> = stdout
+            .lines()
+            .filter(|l| !l.is_empty() && !l.contains(" (/"))
+            .map(|l| {
+                let mut words = l.split(' ');
+                let (name, version) = (words.next().unwrap(), words.next().unwrap());
+                format!("{name} {}", version.trim_start_matches('v'))
+            })
+            .collect();
+        let built: BTreeSet<&str> = built.iter().map(String::as_str).collect();
+        assert_eq!(
+            listed, built,
+            "{file} lists other crates than {manifest}'s lock builds: run scripts/third-party-licenses"
+        );
+    }
 }

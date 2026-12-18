@@ -226,7 +226,10 @@ struct Cast {
     /// Changes since the last frame sent; `None` before the first.
     tracker: Option<OutputDamageTracker>,
     /// Bumped when the stream's buffers change and when the cast ends: a
-    /// copy in flight into one of the old ones is dropped.
+    /// copy in flight into one of the old ones is dropped. A buffer's memory
+    /// goes at once, in `remove_buffer`, during the PipeWire loop's
+    /// `iterate`; its bump follows in `handle_cast_events`, in the same
+    /// callback, before anything else could write into it.
     buffers: Rc<Cell<u64>>,
     /// Ended by Pila (its output or window went away, an error): told to
     /// the app.
@@ -1446,8 +1449,8 @@ unsafe fn chunks<'a>(
 /// Write `pixels` (`w` by `h`) into a dequeued `buffer`'s memory and say so
 /// in its chunk.
 ///
-/// SAFETY: `buffer` is a dequeued buffer of a live stream mapped with
-/// `MAP_BUFFERS`.
+/// SAFETY: `buffer` is a dequeued buffer of a live stream, whose memory
+/// Pila mapped (`Buffers::add`) and still has: its generation unchanged.
 unsafe fn fill(
     buffer: *mut pw::sys::pw_buffer,
     pixels: &ReadBack<'_>,

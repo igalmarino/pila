@@ -1079,9 +1079,10 @@ fn shm_buffer(
     let stride = width * 4;
     let len = (stride * height) as usize;
     assert_eq!(data.len(), len, "a buffer's data fills it");
-    // SAFETY: a new fd owned by `file`.
+    // SAFETY: a name and flags, as memfd_create wants.
     let fd = unsafe { libc::memfd_create(c"pila-test".as_ptr(), libc::MFD_CLOEXEC) };
     assert!(fd >= 0, "memfd_create");
+    // SAFETY: just made, and owned by the File alone.
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
     file.write_all(data).unwrap();
     let pool = shm.create_pool(file.as_fd(), len as i32, qh, ());

@@ -234,7 +234,7 @@ jobs:
           shellcheck --severity=warning --external-sources \
             scripts/check scripts/coverage scripts/dev scripts/install scripts/layer-namespaces \
             scripts/link-wayland scripts/report scripts/stale-build scripts/tty scripts/demo-video \
-            scripts/uninstall resources/session/pila-session \
+            scripts/third-party-licenses scripts/uninstall resources/session/pila-session \
             .devcontainer/post-start.sh
       - name: Python scripts
         run: |

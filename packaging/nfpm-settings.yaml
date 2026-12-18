@@ -26,6 +26,8 @@ contents:
     dst: /usr/share/applications/io.github.igalmarino.pila.Settings.desktop
   - src: docs/pila-settings.1
     dst: /usr/share/man/man1/pila-settings.1
+  - src: resources/licenses/pila-settings.txt
+    dst: /usr/share/licenses/pila-settings/third-party.txt
 
 overrides:
   # Built where `pila` is (Debian 13, Fedora 45). The app takes GTK 4.10 and

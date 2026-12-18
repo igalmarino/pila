@@ -50,6 +50,8 @@ install_files=(
     "resources/xdg/xdg-desktop-portal/pila-portals.conf:$SYSCONFDIR/xdg/xdg-desktop-portal/pila-portals.conf:644"
     # Noctalia's template for [colors] (`include` in resources/noctalia.toml).
     "resources/noctalia-template.toml:$DATADIR/pila/noctalia-template.toml:644"
+    # The licenses of the crates built into pila (scripts/third-party-licenses).
+    "resources/licenses/pila.txt:$DATADIR/licenses/pila/third-party.txt:644"
 )
 
 # pila-settings (settings/, its own cargo workspace): installed with Pila when
@@ -60,6 +62,7 @@ settings_files=(
     "settings/target/release/pila-settings:$BINDIR/pila-settings:755"
     "resources/settings/io.github.igalmarino.pila.Settings.desktop:$DATADIR/applications/io.github.igalmarino.pila.Settings.desktop:644"
     "docs/pila-settings.1:$DATADIR/man/man1/pila-settings.1:644"
+    "resources/licenses/pila-settings.txt:$DATADIR/licenses/pila-settings/third-party.txt:644"
 )
 
 # What an older install put there and Pila no longer has: scripts/install and
@@ -81,6 +84,9 @@ install_dirs=(
     "$CHECKDIR"
     "$(dirname "$CHECKDIR")"
     "$DATADIR/pila"
+    "$DATADIR/licenses/pila"
+    "$DATADIR/licenses/pila-settings"
+    "$DATADIR/licenses"
     "$DATADIR/applications"
     "$DATADIR/wayland-sessions"
     "$SYSTEMDUSERUNITDIR"

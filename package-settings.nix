@@ -31,6 +31,7 @@ rustPlatform.buildRustPackage {
       ./src/config/renamed.rs
       ./src/config/mode.rs
       ./docs/pila-settings.1
+      ./resources/licenses/pila-settings.txt
       ./resources/settings
       ./settings/Cargo.lock
       ./settings/Cargo.toml
@@ -70,6 +71,8 @@ rustPlatform.buildRustPackage {
     install -Dm644 resources/settings/io.github.igalmarino.pila.Settings.desktop \
       -t $out/share/applications
     install -Dm644 docs/pila-settings.1 -t $out/share/man/man1
+    install -Dm644 resources/licenses/pila-settings.txt \
+      $out/share/licenses/pila-settings/third-party.txt
   '';
 
   meta = {
