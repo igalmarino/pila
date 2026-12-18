@@ -223,7 +223,10 @@ namespaces of the layer surfaces the user's tools open, for writing `[[layer-rul
 `scripts/third-party-licenses` writes `resources/licenses/pila.txt` and `pila-settings.txt`, which
 the packages install: each crate built into the program (for the architectures packaged, build
 and proc-macro crates included), its license and authors, then each license's text with the crates
-under it. It runs `cargo-about` (`resources/licenses/about.toml`, the licenses accepted, all
+under it. It runs `cargo-about`, the version it names (`about_version`; another writes other
+files, and Arch's is older: the dev container installs it from crates.io, and
+`packaging::the_dev_container_has_the_cargo_about_the_license_script_asks_for` checks they agree),
+with `resources/licenses/about.toml` (the licenses accepted, all
 compatible with GPL-3.0-or-later, in the order one is picked; `about.hbs`, the layout). Run it
 after a lock file changes: `packaging::the_license_files_list_the_crates_built_in` compares the
 files' lists with `cargo tree`. A crate shipping no license file gets the license's standard text;

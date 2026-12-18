@@ -19,6 +19,7 @@ on a TTY with `scripts/check` or manually by the user) or it is purely visual. K
 | Pila's .deb/.rpm (nfpm, a staged install) and Nix package install every file `scripts/install` does (`install_files`); the AUR package runs it | `packaging::the_packages_install_the_files_scripts_install_does` |
 | `pila-settings`' AUR PKGBUILD, .deb/.rpm (nfpm) and Nix package install the files `scripts/install` does (`settings_files`), where it does | `packaging::the_settings_packages_install_the_files_scripts_install_does` |
 | The third-party license files the packages install (`resources/licenses/`, `scripts/third-party-licenses`) list the crates each lock file builds in, for x86_64 and aarch64 | `packaging::the_license_files_list_the_crates_built_in` |
+| The dev container installs the cargo-about version `scripts/third-party-licenses` asks for (the script refuses another, which writes other files) | `packaging::the_dev_container_has_the_cargo_about_the_license_script_asks_for` |
 | `pila-settings`' Nix package has the files of Pila's that its code includes (`#[path]`, as `src/i18n/locale.rs`) | `packaging::the_settings_nix_package_has_the_files_the_app_includes` |
 | `pila-settings` has Pila's version | `packaging::the_settings_app_has_pilas_version` |
 | The AUR packages (`pila-git`, `pila-settings-git`, `pila-desktop`) carry one version, with epoch 1, in the PKGBUILD and the .SRCINFO alike | `packaging::the_aur_packages_have_one_version` |
