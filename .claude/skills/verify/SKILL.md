@@ -21,8 +21,8 @@ env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$S/run" setsid timeout 900 \
   `DISPLAY`. `pila msg` reads `PILA_SOCKET` (also in `$S/env`).
 - Input and screenshots: the control socket, `$S/run/<WAYLAND_DISPLAY>.control`, one JSON
   line per request (`src/test_control.rs`): `{"cmd":"move","x":..,"y":..}`,
-  `{"cmd":"button","button":"left","action":"press|release|click"}`,
-  `{"cmd":"key","key":"Escape","action":"tap"}`, `{"cmd":"state"}` (focus, grabs),
+  `{"cmd":"button","button":"left","state":"press|release|click"}`,
+  `{"cmd":"key","key":"Escape","state":"press|release|tap"}`, `{"cmd":"state"}` (focus, grabs),
   `{"cmd":"pixels","x":..,"y":..,"w":..,"h":..}` (`rgba`: a list of bytes, row by row; write
   a PNG and look at it). Each answer is one JSON line; read it whole (`state` is long).
 - Stop it by its pid when done; it's yours.
