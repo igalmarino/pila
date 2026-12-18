@@ -1315,3 +1315,69 @@ fn a_modifier_echoed_late_doesnt_outlive_its_keyboard_or_reach_a_click() {
         }
     }
 }
+
+/// While locked, a key held on the lock screen repeats there though an
+/// input method held the keyboard (which repeats keys itself, but sees
+/// none typed there).
+#[test]
+fn a_key_held_on_the_lock_screen_repeats_past_the_input_method() {
+    let (mut pila, _app, _text_input, ime, input_method) = typing_in_a((20, 30, 2, 20));
+    let _grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    let locker = pila.client();
+    locker.keyboard_at_seat_version(10, "kb10");
+    let lock = locker.lock_session();
+    let surf = locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+    locker.wait_surface_configured(surf);
+    locker.wait_logged("lock", "Locked");
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["keyboard_focus"] == "lock"
+    });
+    locker.wait_logged("kb10", "Enter");
+    pila.key_press("q");
+    locker.wait("q repeating", |s| s.has_logged("kb10", "Repeated"));
+    pila.key_release("q");
+    locker.assert_repeats_stopped("kb10");
+}
+
+/// An input method holding the keyboard repeats a held key itself, as
+/// fcitx5 does: its grab is told the real rate (its repeat_info has no
+/// "the compositor repeats"), it hands the key back as a release and a press
+/// each time, and the window gets no repeat of Pila's on top of those.
+#[test]
+fn an_input_method_repeats_a_held_key_itself_and_pila_adds_none() {
+    let (mut pila, app, _text_input, ime, input_method) = typing_in_a((10, 10, 2, 20));
+    app.keyboard_at_seat_version(10, "kb10");
+    app.wait_logged("kb10", "RepeatInfo { rate: 0,");
+    let _grab = ime.grab_keyboard(&input_method);
+    pila.wait("the input method's grab", |s| {
+        s["keyboard_grab"] == "input_method"
+    });
+    ime.wait_logged("ime_grab", "RepeatInfo { rate: 25,");
+    let keyboard = virtual_keyboard(&ime, &keymap_of(&app));
+    pila.key_press("q");
+    ime.wait_logged("ime_grab", "key: 16");
+    keyboard.key(1, KEY_Q, 1);
+    keyboard.key(2, KEY_Q, 0);
+    keyboard.key(3, KEY_Q, 1);
+    ime.flush();
+    app.wait("q pressed twice", |s| {
+        s.logged("kb10")
+            .iter()
+            .filter(|e| e.contains("key: 16, state: Value(Pressed)"))
+            .count()
+            == 2
+    });
+    // Past the delay (200 ms) and a few repeats at 25 a second.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    app.roundtrip();
+    ime.roundtrip();
+    assert!(app.repeats("kb10").is_empty(), "{:?}", app.logged("kb10"));
+    assert!(!ime.has_logged("ime_grab", "Repeated"));
+    pila.key_release("q");
+    keyboard.key(4, KEY_Q, 0);
+    ime.flush();
+    app.wait_logged("kb10", "key: 16, state: Value(Released)");
+}

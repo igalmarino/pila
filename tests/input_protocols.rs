@@ -2329,3 +2329,152 @@ fn a_virtual_keyboard_keymap_shorter_than_its_size_is_refused() {
         })
     });
 }
+
+// --- Key repeat: Pila's, for wl_seat 10 ------------------------------------
+
+/// Quick repeats.
+const QUICK_REPEAT: &str = "[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n";
+const KEY_A: u32 = 30;
+const KEY_B: u32 = 48;
+
+/// A window "a" focused, its client with keyboards of wl_seat 10 ("kb10")
+/// and 9 ("kb9") that have the focus.
+fn keyboards_in_a(config: &str) -> (TestPila, Client) {
+    let mut pila = TestPila::with_config(config);
+    let app = pila.client();
+    app.window("a").create();
+    pila.wait_focus("a");
+    app.keyboard_at_seat_version(10, "kb10");
+    app.keyboard_at_seat_version(9, "kb9");
+    app.wait_logged("kb10", "Enter");
+    app.wait_logged("kb9", "Enter");
+    (pila, app)
+}
+
+/// Pila repeats a held key: a client of wl_seat 10 is told a rate of 0 and
+/// gets the repeats, at the keyboard's delay and rate, until the key is
+/// released; an older one is told the rate and repeats keys itself.
+#[test]
+fn pila_repeats_a_held_key_for_clients_of_wl_seat_10() {
+    let (mut pila, app) = keyboards_in_a(QUICK_REPEAT);
+    app.wait_logged("kb10", "RepeatInfo { rate: 0, delay: 150 }");
+    app.wait_logged("kb9", "RepeatInfo { rate: 20, delay: 150 }");
+    pila.key_press("a");
+    app.wait("three repeats", |s| {
+        s.logged("kb10")
+            .iter()
+            .filter(|e| e.contains("Repeated"))
+            .count()
+            >= 3
+    });
+    pila.key_release("a");
+    app.assert_repeats_stopped("kb10");
+    assert!(app.repeats("kb10").iter().all(|&k| k == KEY_A));
+    assert!(app.repeats("kb9").is_empty(), "{:?}", app.logged("kb9"));
+    assert!(app.has_logged("kb9", "state: Value(Released)"));
+}
+
+/// The last key pressed that repeats is the one repeating; a modifier
+/// pressed alone repeats nothing and doesn't stop it, as xkb repeats keys.
+#[test]
+fn the_last_key_pressed_repeats_and_a_modifier_doesnt() {
+    let (mut pila, app) = keyboards_in_a(QUICK_REPEAT);
+    pila.key_press("Shift");
+    std::thread::sleep(Duration::from_millis(400));
+    app.roundtrip();
+    assert!(app.repeats("kb10").is_empty(), "Shift repeated");
+    pila.key_press("a");
+    app.wait("a repeating", |s| s.has_logged("kb10", "Repeated"));
+    pila.key_release("Shift");
+    pila.key_press("Control");
+    let before = app.repeats("kb10").len();
+    app.wait("a repeating on", |s| {
+        s.logged("kb10")
+            .iter()
+            .filter(|e| e.contains("Repeated"))
+            .count()
+            >= before + 2
+    });
+    pila.key_release("Control");
+    pila.key_press("b");
+    app.wait("b repeating", |s| {
+        s.logged("kb10")
+            .iter()
+            .any(|e| e.contains("Repeated") && e.contains(&format!("key: {KEY_B},")))
+    });
+    // b's release, not a's, stops it.
+    pila.key_release("a");
+    let before = app.repeats("kb10").len();
+    app.wait("b repeating on", |s| {
+        s.logged("kb10")
+            .iter()
+            .filter(|e| e.contains("Repeated"))
+            .count()
+            >= before + 2
+    });
+    pila.key_release("b");
+    app.assert_repeats_stopped("kb10");
+    let keys = app.repeats("kb10");
+    let first_b = keys.iter().position(|&k| k == KEY_B).unwrap();
+    assert!(keys[..first_b].iter().all(|&k| k == KEY_A), "{keys:?}");
+    assert!(keys[first_b..].iter().all(|&k| k == KEY_B), "{keys:?}");
+}
+
+/// A held key stops repeating when its window loses the keyboard, as a
+/// client repeating it itself stops; the window that gets it doesn't get
+/// the repeats either.
+#[test]
+fn a_key_stops_repeating_when_the_focus_moves() {
+    let (mut pila, app) = keyboards_in_a(QUICK_REPEAT);
+    pila.key_press("a");
+    app.wait("a repeating", |s| s.has_logged("kb10", "Repeated"));
+    let other = pila.client();
+    other.keyboard_at_seat_version(10, "kb10");
+    other.window("b").create();
+    pila.wait_focus("b");
+    other.wait_logged("kb10", "Enter");
+    app.assert_repeats_stopped("kb10");
+    std::thread::sleep(Duration::from_millis(300));
+    other.roundtrip();
+    assert!(
+        other.repeats("kb10").is_empty(),
+        "{:?}",
+        other.logged("kb10")
+    );
+    pila.key_release("a");
+}
+
+/// `repeat-rate = 0` turns repeat off: Pila repeats nothing, and tells
+/// older clients so too.
+#[test]
+fn no_key_repeats_at_a_rate_of_0() {
+    let (mut pila, app) = keyboards_in_a("[keyboard]\nrepeat-rate = 0\n");
+    app.wait_logged("kb9", "RepeatInfo { rate: 0,");
+    pila.key_press("a");
+    std::thread::sleep(Duration::from_millis(800));
+    app.roundtrip();
+    assert!(app.repeats("kb10").is_empty(), "{:?}", app.logged("kb10"));
+    pila.key_release("a");
+}
+
+/// What takes the keys, shown while a key repeats for a window (from
+/// elsewhere: a modal panel, the window menu, the overview), stops it.
+#[test]
+fn what_takes_the_keys_stops_a_key_repeating_for_a_window() {
+    for (action, shown) in [
+        ("confirm-quit", "/quit_dialog/shown"),
+        ("window-menu", "/window_menu"),
+        ("overview", "/overview/open"),
+    ] {
+        let (mut pila, app) = keyboards_in_a(QUICK_REPEAT);
+        pila.key_press("a");
+        app.wait("a repeating", |s| s.has_logged("kb10", "Repeated"));
+        assert!(pila.msg(&["action", action]).status.success());
+        pila.wait(action, |s| {
+            s.pointer(shown)
+                .is_some_and(|v| !v.is_null() && *v != false)
+        });
+        app.assert_repeats_stopped("kb10");
+        pila.key_release("a");
+    }
+}
