@@ -95,6 +95,7 @@ impl SeatHandler for Pila {
             KeyboardFocus::X11(x11) => self.window_for_x11(x11),
         });
         let focused = focused.and_then(KeyboardFocus::surface);
+        self.stop_client_repeat();
         // A pointer constraint only holds while its window has keyboard focus.
         self.release_constraint_for_focus(focused.as_ref());
         // Clipboard and primary selection offers follow keyboard focus.

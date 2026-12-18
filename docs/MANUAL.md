@@ -509,7 +509,8 @@ You can also switch layouts via keybindings or IPC using `switch-layout next`, `
 or a 1-based index matching `layout` (`pila msg action switch-layout next`). Query active layouts
 with `pila msg keyboard` or stream changes with `pila msg subscribe keyboard`.
 
-`repeat-delay` (0 to 10000 ms) and `repeat-rate` (0 to 1000 a second, 0 for no repeat) control key repeat timing. Setting `numlock = true` enables Num
+`repeat-delay` (0 to 10000 ms) and `repeat-rate` (0 to 1000 a second, 0 for no repeat) control key repeat timing. Pila repeats a held key itself for apps that let it
+(those binding `wl_seat` 10); older apps repeat it themselves, at the same delay and rate. Setting `numlock = true` enables Num
 Lock at startup and re-enables it whenever a reloaded `[keyboard]` section loads a new keymap. Run
 `pila --check-config` to catch invalid XKB layout names before saving.
 

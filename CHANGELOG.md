@@ -48,6 +48,13 @@
 - **Added:** an X11 app can put its window on all workspaces through `_NET_WM_DESKTOP`, before
   mapping it or later (`wmctrl -t -1`), as it already could through `_NET_WM_STATE_STICKY`.
 
+- **Added:** Pila repeats a held key itself for apps that let it (those binding `wl_seat` 10):
+  the repeat follows `[keyboard] repeat-delay` and `repeat-rate` whatever toolkit the app uses,
+  and stops when the window loses the keyboard. Older apps repeat keys themselves, as before, and
+  so does an input method holding the keyboard (fcitx5). A modifier pressed while a key repeats
+  no longer stops it, a binding's with `repeat = true` included: only another key that repeats
+  does, as in apps.
+
 - **Fixed:** an unfocused window asking for attention has its title in the focused window's text
   color (`[colors] icon`): in the dimmed one, on the amber bar, it could hardly be read (1.6:1;
   4.7:1 now with the default colors).

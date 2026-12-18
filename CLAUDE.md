@@ -190,7 +190,7 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
     - the cursor hidden after `[cursor] hide-after-inactive` without pointer input
       (`cursor_hide.rs`);
     - delays that pace no frame: the bell's flash, the switcher's and the hot corner's, a
-      binding's key repeat, a failed frame's retry (`udev/recovery.rs`); grep `Timer::` for the rest.
+      key's repeat, a failed frame's retry (`udev/recovery.rs`); grep `Timer::` for the rest.
   - Redraws are per output: a change redraws only the outputs it shows on (`redraw.rs`).
     Idle callbacks inserted outside an event source come with a `Pila::wake` ping (see
     "Architecture").
