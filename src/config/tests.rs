@@ -1526,6 +1526,20 @@ fn gestures_have_defaults_and_can_be_changed() {
 }
 
 #[test]
+fn toml_1_1_inline_tables_span_lines() {
+    // As Pila Settings' toml_edit writes and reads them.
+    let text = "gestures = {\n  \"swipe-3-down\" = \"minimize\",\n}\n";
+    let config = Config::from_toml(text, &no_env).unwrap();
+    assert_eq!(
+        config.gesture_action(Gesture {
+            fingers: 3,
+            direction: SwipeDirection::Down
+        }),
+        Some(Action::Minimize)
+    );
+}
+
+#[test]
 fn default_mod_applies_only_when_unset() {
     let config = Config::parse("", &no_env, ModKey::Super).unwrap();
     assert_eq!(config.mod_key, ModKey::Super);

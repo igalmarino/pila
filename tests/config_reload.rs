@@ -223,7 +223,7 @@ fn an_error_stays_on_screen_longer_than_a_success() {
     pila.write_config("workspaces = = 6\n");
     let shown = daemon.wait_for(2);
     assert_eq!(shown[1].summary, "Config not reloaded");
-    assert!(shown[1].body.contains("invalid string"), "{shown:#?}");
+    assert!(shown[1].body.contains("extra `=`"), "{shown:#?}");
     assert_eq!(shown[1].expire_timeout, 10000, "{shown:#?}");
 }
 

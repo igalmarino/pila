@@ -92,6 +92,10 @@
   subsurface patch (now Smithay's) and adds one: Smithay's newest code locked up the compositor
   the first time an X11 app hid or closed a window.
 
+- **Changed:** the config file is read as TOML 1.1, as Pila Settings already read it: an inline
+  table may span lines and end with a comma (`gestures = { ... }` over several lines). Every
+  other dependency is updated to its latest compatible version as well.
+
 ## 0.15.0 (2026-12-09)
 
 - **Fixed:** with `other-gpus` on, a monitor on a second device that renders with the main GPU (a
