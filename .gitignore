@@ -1,4 +1,8 @@
 /target
+# Coverage profiles: scripts/coverage's go in target/coverage, but an
+# instrumented build run by hand without LLVM_PROFILE_FILE leaves its
+# proc macros' in the directory it ran from
+*.profraw
 /settings/target
 .claude/settings.local.json
 # Logs from test runs on the host (e.g. pila-tty.log)
