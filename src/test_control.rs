@@ -397,6 +397,21 @@ fn handle(state: &mut Pila, request: &Value) -> Result<Value, String> {
             state.loop_signal.stop();
             json!({})
         }
+        // A copy thread that panics on its job, with another job waiting
+        // after it: both fail, and the next copy starts a new thread.
+        "panic_copy_thread" => {
+            for _ in 0..2 {
+                state.write_off_loop(
+                    Box::new(|| panic!("a test asked the copy thread for it")),
+                    |_, result| {
+                        if let Err(err) = result {
+                            info!(%err, "test control: a copy failed");
+                        }
+                    },
+                );
+            }
+            json!({})
+        }
         // After the answer, so the test reads it before Pila is gone.
         "panic" => {
             state
