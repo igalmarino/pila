@@ -84,6 +84,14 @@
   applies only without `-c`). To run `CMD` alone with a file that sets `autostart`, use another file, or set
   `autostart = []` in it.
 
+- **Smithay updated** (26 commits to `c1328901`, fork rebased; 0.15.0's pin kept by the fork's
+  `pila` branch until it moves): a bar or panel anchored to two opposite edges keeps the size it
+  asked for, centered between them, instead of stretching across; a drag between
+  X11 and Wayland apps no longer runs code for an X11 window manager that's gone; a DRM cursor
+  buffer write is bounded (the fix Smithay's 0.7.1 release carries). The fork drops its
+  subsurface patch (now Smithay's) and adds one: Smithay's newest code locked up the compositor
+  the first time an X11 app hid or closed a window.
+
 ## 0.15.0 (2026-12-09)
 
 - **Fixed:** with `other-gpus` on, a monitor on a second device that renders with the main GPU (a

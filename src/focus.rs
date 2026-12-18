@@ -170,6 +170,27 @@ impl KeyboardTarget<Pila> for KeyboardFocus {
         }
     }
 
+    fn key_repeat(
+        &self,
+        seat: &Seat<Pila>,
+        data: &mut Pila,
+        key: KeysymHandle<'_>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        if data.refused_while_locked(self.surface().as_ref(), "keyboard focus") {
+            return;
+        }
+        match self {
+            KeyboardFocus::Surface(surface) => {
+                KeyboardTarget::key_repeat(surface, seat, data, key, serial, time)
+            }
+            KeyboardFocus::X11(window) => {
+                KeyboardTarget::key_repeat(window, seat, data, key, serial, time)
+            }
+        }
+    }
+
     fn modifiers(
         &self,
         seat: &Seat<Pila>,

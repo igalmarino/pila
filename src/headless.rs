@@ -1488,6 +1488,9 @@ impl InputBackend for TestInput {
     type TabletToolAxisEvent = UnusedEvent;
     type TabletToolProximityEvent = UnusedEvent;
     type TabletToolTipEvent = UnusedEvent;
+    type TabletPadButtonEvent = UnusedEvent;
+    type TabletPadRingEvent = UnusedEvent;
+    type TabletPadStripEvent = UnusedEvent;
     type TabletToolButtonEvent = UnusedEvent;
     type SwitchToggleEvent = SwitchEvent;
     type SpecialEvent = ();
