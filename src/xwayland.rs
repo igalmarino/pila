@@ -1466,18 +1466,21 @@ impl XwmHandler for Pila {
                 self.transient_parent_changed(&window);
             }
         }
-        // The title bar and taskbars show the title; decorations may change.
+        // The title bar and taskbars show the title, the overview both;
+        // decorations may change. Its outputs redraw, as a Wayland window's
+        // (`XdgShellHandler::title_changed`).
         if matches!(
             property,
             WmWindowProperty::Title | WmWindowProperty::Class | WmWindowProperty::MotifHints
         ) {
             if let Some(window) = self.window_for_x11(&surface) {
                 self.update_foreign_toplevel_x11(&window);
+                self.queue_redraw_window(&window);
+                self.overview_committed(&window);
                 if property != WmWindowProperty::MotifHints {
                     self.rules_maybe_changed(&window);
                 }
             }
-            self.queue_redraw();
         }
     }
 

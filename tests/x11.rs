@@ -3633,6 +3633,58 @@ fn a_long_x11_title_and_class_are_cut_for_taskbars() {
     assert_eq!(window["title"], cut.as_str(), "{window}");
 }
 
+/// An X11 window's new title redraws its title bar's output, not the
+/// others, as a Wayland window's does.
+#[test]
+fn an_x11_title_redraws_only_its_windows_output() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800@144,B:1024x768@144".into()),
+        config: "[[window-rule]]\napp-id = \"XApp\"\nopen-on-output = \"B\"\n".into(),
+        ..Default::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    // An output's frames drawn and redraws with nothing new.
+    let redraws = |state: &Value, name: &str| {
+        let output = state["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == name)
+            .unwrap()
+            .clone();
+        (
+            output["frames"].as_u64().unwrap(),
+            output["idle"].as_u64().unwrap(),
+        )
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let before = pila.settle();
+    x.conn
+        .change_property8(
+            PropMode::REPLACE,
+            id,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            b"renamed",
+        )
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the new title drawn on B", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title"] == "renamed")
+            && s["redraw_pending"] == false
+            && redraws(s, "B").0 > redraws(&before, "B").0
+    });
+    let after = pila.settle();
+    assert_eq!(
+        redraws(&after, "A"),
+        redraws(&before, "A"),
+        "A was redrawn for a title on B"
+    );
+}
+
 /// A rule on an X11 window's title follows its `WM_NAME`.
 #[test]
 fn rules_follow_an_x11_title() {
