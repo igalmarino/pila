@@ -40,6 +40,9 @@
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
   a window dropped low never ends up under a bottom bar, out of reach.
 
+- **Fixed:** login screens describe the Pila session in Spanish and Simplified Chinese too, as
+  Pila's own text is.
+
 - **Fixed:** `pila-check` (`scripts/check`) stops with Pila's error when `pila --check-config`
   refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
   running and judging Pila on its defaults.

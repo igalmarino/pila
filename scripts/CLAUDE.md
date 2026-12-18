@@ -227,4 +227,7 @@ under it. It runs `cargo-about` (`resources/licenses/about.toml`, the licenses a
 compatible with GPL-3.0-or-later, in the order one is picked; `about.hbs`, the layout). Run it
 after a lock file changes: `packaging::the_license_files_list_the_crates_built_in` compares the
 files' lists with `cargo tree`. A crate shipping no license file gets the license's standard text;
-its authors are in the list.
+its authors are in the list. One that names no authors either, under a license asking to keep its
+copyright notice, gets its repository's file instead, at the crate's commit (a `clarify` in
+`about.toml`, with the file's checksum: the run fails when a new version changes it). The run's
+warning about a clarified crate the other lock doesn't have is expected.

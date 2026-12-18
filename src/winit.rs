@@ -126,10 +126,11 @@ impl EventSource for HostWindow {
     }
 }
 
-/// The host window: Smithay's defaults (`winit::init`), with Pila's title
-/// and the app id `pila`, which the host's window rules can match (a Pila
-/// host can open it on another output, unfocused: `open-on-output`,
-/// `open-focused`). Nested on X11 the Wayland attributes are ignored.
+/// The host window: Smithay's defaults (`smithay::backend::winit::init`),
+/// with Pila's title and the app id `pila`, which the host's window rules can
+/// match (a Pila host can open it on another output, unfocused:
+/// `open-on-output`, `open-focused`). Nested on X11 the Wayland attributes are
+/// ignored.
 fn window_attributes() -> WindowAttributes {
     WindowAttributes::default()
         .with_surface_size(LogicalSize::new(1280.0, 800.0))

@@ -84,8 +84,9 @@ unlisted. Known bugs are checked in as `#[ignore = "bug: ..."]` tests and listed
 - `docs_names::the_docs_name_only_code_that_exists` fails if `docs/ARCHITECTURE.md`,
   `docs/MULTI_GPU.md`, any `CLAUDE.md`, `CONTRIBUTING.md`, or a `src/` comment references a removed
   file or Pila symbol (`module::item`, `Type::method`) in backticks. Keep docs updated when
-  renaming. Note that it checks whether the final identifier exists *anywhere* in the codebase, not
-  strictly on the named type, so grep when removing a common field name.
+  renaming. An item after a module or a file must be in that module's (or file's) code, but one
+  after a type anywhere in the codebase, not strictly on that type, so grep when removing a common
+  field name.
 - `scripts/coverage [--html]` reports per-file line coverage (instrumented build in
   `target/coverage`; requires `llvm-profdata` and `llvm-cov`, preferring rustup's `llvm-tools`,
   which match `rustc`; other LLVM tools of a different major version only get a warning).

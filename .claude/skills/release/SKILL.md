@@ -58,7 +58,8 @@ The packages install the licenses of the Rust crates built into each program:
 `about.hbs`): run it whenever `Cargo.lock` or `settings/Cargo.lock` changes, which
 `packaging::the_license_files_list_the_crates_built_in` checks. A new dependency under a license
 `about.toml` doesn't accept stops the script: accept it there only if it's compatible with
-GPL-3.0-or-later.
+GPL-3.0-or-later. A new crate published without its license file and naming no authors gets a
+`clarify` there too (`harfrust`'s is the model), so its copyright notice is kept.
 
 # `pila-settings` package
 

@@ -7,7 +7,8 @@
 # Needs cargo-about (package cargo-about, or `cargo install cargo-about
 # --locked --features cli`). It reads the crates' own license files, fetched
 # by cargo if they aren't yet; a crate without one gets its license's standard
-# text, and the list at the top names its authors.
+# text, and the list at the top names its authors (one naming none gets its
+# repository's file, fetched: about.toml's clarify).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

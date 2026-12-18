@@ -1449,7 +1449,8 @@ Key flows and invariants:
   `po/pila.pot` is exactly the texts the code marks (`i18n/extract.rs`, which pila-settings'
   template test includes too: the marked literals of `src/` outside comments and test modules,
   each with the `// Translators:` comment above its statement as `#.`), each catalog has
-  only those (an obsolete one fails until merged) with the same placeholders; the test harness
+  only those (an obsolete one fails until merged) with the same placeholders, the desktop entries
+  (the session's, pila-settings') have a comment and keywords in each catalog's language; the test harness
   runs Pila with `LANG=C.UTF-8` and no `LANGUAGE`/`LC_*`, so English.
 - **Simple protocols** (viewporter, fractional-scale, data-control, xdg-foreign, …) live in
   `handlers/protocols.rs`: globals are created in `init_globals`, and only state a handler

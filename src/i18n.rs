@@ -169,6 +169,41 @@ mod tests {
         catalogs(&root().join("po")).check_template(&texts, &template(&texts));
     }
 
+    /// The desktop entries the packages install speak each language their
+    /// program's catalogs do: their comment and keywords, which login screens
+    /// and launchers show. A name stays as it is: Pila is Pila.
+    #[test]
+    fn the_desktop_entries_speak_the_catalogs_languages() {
+        for (entry, po) in [
+            ("resources/session/pila.desktop", "po"),
+            (
+                "resources/settings/io.github.igalmarino.pila.Settings.desktop",
+                "settings/po",
+            ),
+        ] {
+            let text = std::fs::read_to_string(root().join(entry)).unwrap();
+            let languages: Vec<String> = std::fs::read_dir(root().join(po))
+                .unwrap()
+                .map(|file| file.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "po"))
+                .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+                .collect();
+            assert!(!languages.is_empty(), "{po}");
+            let has = |key: &str| {
+                text.lines()
+                    .any(|line| line.starts_with(&format!("{key}=")))
+            };
+            for key in ["Comment", "Keywords"].into_iter().filter(|key| has(key)) {
+                for language in &languages {
+                    assert!(
+                        has(&format!("{key}[{language}]")),
+                        "{entry}: no {key}[{language}], as {po}/{language}.po has"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_catalog_is_embedded_and_parses() {
         catalogs(&root().join("po")).check_embedded();
