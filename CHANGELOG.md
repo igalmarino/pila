@@ -44,6 +44,10 @@
   workspace or all of them (`_NET_WM_DESKTOP`: `wmctrl -t`, `xdotool set_desktop_for_window`). A
   window rule's `open-on-workspace` comes first.
 
+- **Fixed:** an unfocused window asking for attention has its title in the focused window's text
+  color (`[colors] icon`): in the dimmed one, on the amber bar, it could hardly be read (1.6:1;
+  4.7:1 now with the default colors).
+
 - **Fixed:** login screens describe the Pila session in Spanish and Simplified Chinese too, as
   Pila's own text is.
 

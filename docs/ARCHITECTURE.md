@@ -2530,7 +2530,8 @@ Key flows and invariants:
   window opened behind the focused one (`open_behind`), never
   on the focused window, and cleared when it gets the keyboard (`SeatHandler::focus_changed`,
   from the surface it's given: Smithay holds the keyboard's lock there, so asking it for the
-  focus deadlocks). Shown by the title bar (`colors.bar_urgent`), ext-workspace's `urgent`
+  focus deadlocks). Shown by the title bar (`colors.bar_urgent`, its title in the focused one's `icon`, to be read:
+  `decoration::title_bar_colors`), ext-workspace's `urgent`
   state (`workspace_states`, one state per workspace per manager) and `pila msg`.
 - **Always on top, all workspaces** (`stacking.rs`): two marks in a window's user data, from a
   rule when it opens or a binding, shared by its transient family (`mark_new_window`,

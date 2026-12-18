@@ -311,8 +311,8 @@ Everything Pila renders itself (title bars, shadows, rounded corners, and animat
 in `config.toml` and updates live when you save.
 
 **Title bars and colors.** The `[colors]` section styles Pila's title bars: focused (`bar`),
-unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`icon`,
-`icon-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
+unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`icon`, also
+an urgent window's, and `icon-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
 the fallback desktop `background`; and the drag-snap highlight (`snap-preview`, which supports
 alpha as `#rrggbbaa`). Client-side decorated apps keep their own colors. Pila's window switcher,
 overview, and portal panels automatically inherit `[colors]`, and external tools can read them via
