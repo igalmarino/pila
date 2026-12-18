@@ -1082,7 +1082,8 @@ locked or while an app inhibits shortcuts.
 **Screen color picker (portal):** When an app (GTK color chooser, GIMP, Inkscape) asks the portal
 to pick a color, the pointer turns into a crosshair with a top banner. Click any pixel to sample it
 or press Escape to cancel; apps receive no clicks or keys while picking. From the keyboard, the
-arrows move the pointer 10 pixels (one with `Ctrl`) and `Enter` or `Space` samples the pixel under it.
+arrows move the pointer 10 pixels (one with `Ctrl`), on and on while held, and `Enter` or `Space`
+samples the pixel under it.
 
 **Screen sharing (portal):** Browsers, OBS, and video call apps share the screen through
 `xdg-desktop-portal`, which routes directly to Pila's built-in PipeWire backend (no
@@ -1096,7 +1097,7 @@ app with live previews across two tabs, the panel the same size whatever it offe
   down to even numbers, as video encoders need them) and release to start sharing, or press
   Escape to return to the picker. From the keyboard, the first arrow puts a rectangle in the
   middle of the monitor under the pointer; the arrows move it 10 pixels (one with `Ctrl`),
-  `Shift`+arrows resize it, and `Enter` shares it. While active, a thin accent-colored outline marks the shared
+  `Shift`+arrows resize it (held, an arrow goes on), and `Enter` shares it. While active, a thin accent-colored outline marks the shared
   region on screen without appearing in the stream.
 - **Windows** (when the app supports window sharing): Lists all windows, a row each with a small
   live preview and the title, in most-recently-used order, including minimized windows and those on other workspaces. A shared window streams at its

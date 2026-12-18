@@ -43,7 +43,8 @@
 - **Added:** the color picker and a region to share or take work from the keyboard alone. In the
   color picker the arrows move the pointer 10 pixels (one with Ctrl) and Enter or Space picks the
   color under it. Selecting a region, the first arrow puts a rectangle in the middle of the
-  monitor under the pointer; the arrows move it, Shift+arrows resize it and Enter shares it.
+  monitor under the pointer; the arrows move it, Shift+arrows resize it and Enter shares it. An
+  arrow held goes on, at the keyboard's repeat rate.
 
 - **Added:** an X11 app can put its window on all workspaces through `_NET_WM_DESKTOP`, before
   mapping it or later (`wmctrl -t -1`), as it already could through `_NET_WM_STATE_STICKY`.

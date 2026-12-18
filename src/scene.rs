@@ -98,6 +98,17 @@ impl Pila {
         }
     }
 
+    /// Whether the arrows move something in the modal panel shown, a step
+    /// a press (`input::arrow_step`), so they repeat when held: the color
+    /// picker's pointer, or the region selected.
+    pub(crate) fn panel_arrows_move(&self) -> bool {
+        match self.modal_panel() {
+            Some(ModalPanel::ColorPick) => true,
+            Some(ModalPanel::SharePicker) => self.region_selecting(),
+            _ => false,
+        }
+    }
+
     /// A press at `location` while a modal panel is shown, for the one
     /// shown.
     pub(crate) fn modal_panel_press(&mut self, location: Point<f64, Logical>) {

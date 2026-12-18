@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 const BLUE: [u8; 4] = [255, 30, 60, 200];
 const GREEN: [u8; 4] = [255, 40, 200, 60];
 const RED: [u8; 4] = [255, 220, 40, 40];
+/// A held key repeats soon and quickly.
+const REPEAT_QUICKLY: &str = "[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n";
 
 /// Pila on a bus and a PipeWire daemon of the test's own, with `outputs`;
 /// apps find their desktop entries in the test's own data directory (one,
@@ -1912,6 +1914,43 @@ fn a_color_is_picked_from_the_keyboard() {
     assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
 }
 
+/// An arrow held in the color picker goes on moving the pointer at the
+/// keyboard's repeat delay and rate, until it's released or the picker
+/// closes (a click picked the color): the share picker that waited for it
+/// doesn't get it.
+#[test]
+fn a_held_arrow_goes_on_moving_the_color_pickers_pointer() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    pila.settle();
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    let started = portal.request("waiting", "org.example.Browser", 1);
+    pila.wait("the share waiting", |s| s["share_picker"]["waiting"] == 1);
+    pila.key_press("Right");
+    pila.wait("three steps or more", |s| pointer_at(s).0 >= 130.0);
+    pila.key_release("Right");
+    // A repeat may have been on its way as the release came.
+    std::thread::sleep(Duration::from_millis(60));
+    let stopped = pointer_at(&pila.state());
+    pila.stays("no more steps", Duration::from_millis(400), |s| {
+        pointer_at(s) == stopped
+    });
+    pila.key_press("Down");
+    pila.wait("repeating down", |s| pointer_at(s).1 >= 130.0);
+    pila.click("left");
+    assert_eq!(asked.join().unwrap().0, 0, "PickColor");
+    let selected = wait_picker(&mut pila)["selected"].clone();
+    let picked = pointer_at(&pila.state());
+    pila.stays("nothing moved", Duration::from_millis(400), |s| {
+        pointer_at(s) == picked && s["share_picker"]["selected"] == selected
+    });
+    pila.key_release("Down");
+    pila.key("Escape");
+    assert_eq!(answered_with(started), 1);
+}
+
 /// Escape cancels it, and so does locking the screen; while it's on keys
 /// reach no app.
 #[test]
@@ -2956,6 +2995,35 @@ fn a_region_is_selected_from_the_keyboard() {
     assert_eq!(response, 0, "Screenshot");
     let png = screenshot_png(&uri.expect("its URI"));
     assert_eq!(png.0, (640, 104), "the region's size");
+}
+
+/// Shift and an arrow held resize the region at the keyboard's repeat
+/// delay and rate, until the arrow is released.
+#[test]
+fn a_held_arrow_goes_on_resizing_the_region() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", true, true);
+    pick_region(&mut pila);
+    pila.key("Right");
+    pila.wait("a rectangle", |s| region_is(s, (160, 120, 320, 240)));
+    pila.key_press("Shift");
+    pila.key_press("Right");
+    let width = |s: &Value| common::rect(&s["share_picker"]["region"]["rect"]).2;
+    pila.wait("three steps wider or more", |s| width(s) >= 350);
+    pila.key_release("Right");
+    std::thread::sleep(Duration::from_millis(60));
+    let stopped = width(&pila.state());
+    pila.stays("no more steps", Duration::from_millis(400), |s| {
+        width(s) == stopped
+    });
+    pila.key_release("Shift");
+    pila.key("Return");
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let png = screenshot_png(&uri.expect("its URI"));
+    assert_eq!(png.0, (stopped as u32, 240), "the region's size");
 }
 
 /// A rectangle the arrows made keeps the guide on its output, wherever the

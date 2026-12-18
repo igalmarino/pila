@@ -134,10 +134,13 @@ Key flows and invariants:
     (none at rate 0) repeats a key sent to the client and that the keymap repeats
     (`KeyboardHandle::input_repeat`, through the grab; while locked straight to the lock surface,
     as `forward_key` does: `repeat_key`), a binding with `repeat = true`
-    (`config::Binding::repeat`, parsed via `config::BindingFile`), or a key the overview took.
+    (`config::Binding::repeat`, parsed via `config::BindingFile`), a key the overview took, or an
+    arrow in a modal panel it moves something in (`panel_arrows_move`: the color picker's pointer,
+    the region selected; `Repeated::PanelArrow`, given to `modal_panel_key` again).
     Each tick re-checks what its press went through: for a binding the lock, window menu, modal
     panel (`modal_panel_open`) and inhibitor; for the overview's key that it's still open and not
-    locked; for a client's that no window menu, modal panel or overview took the keys since.
+    locked; for a panel's arrow that the arrows still move something there (not a share picker
+    that waited for the color picker) and not locked; for a client's that no window menu, modal panel or overview took the keys since.
     Releasing the key, pressing another key that repeats (xkb repeats the last of those; a
     modifier pressed changes what the key types), `release_all_keys`, or for a client's key a
     focus change (`stop_client_repeat`, from `focus_changed`: the lock's too) cancels it
@@ -1791,7 +1794,7 @@ Key flows and invariants:
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
   another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
   the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
-  `nudge_pointer`; Enter or Space picks under it as a click does),
+  `nudge_pointer`, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
@@ -1868,7 +1871,7 @@ Key flows and invariants:
   (`region_arrow`, not while the mouse drags): the first arrow makes a rectangle, the middle half
   of the output under the pointer, a `Drag` not held, which every path above takes as a dragged
   one; the arrows move it a step (`input::arrow_step`) and Shift+arrows its bottom right corner,
-  never under `MIN_SIDE`, kept on its output; the guide stays on the rectangle's output while
+  never under `MIN_SIDE`, kept on its output, repeated while held (*Key repeat*); the guide stays on the rectangle's output while
   there's one, a drag's or the arrows'. Every output is dimmed but the
   rectangle, outlined in the accent outside it (`share_region::elements`, instead of the panel's),
   and a guide at the top of the output under the pointer (the drag's while held) says what to do
