@@ -69,7 +69,7 @@ msgid "Capturing the screen"
 msgstr ""
 
 #: src/color_pick.rs
-msgid "Click to pick a color"
+msgid "Click, or move with the arrows and press Enter, to pick a color"
 msgstr ""
 
 #: src/shortcuts_view.rs src/window_menu.rs
@@ -101,11 +101,11 @@ msgid "Deny"
 msgstr ""
 
 #: src/share_region.rs
-msgid "Drag over what to share"
+msgid "Drag over what to share, or use the arrows"
 msgstr ""
 
 #: src/share_region.rs
-msgid "Drag over what to take"
+msgid "Drag over what to take, or use the arrows"
 msgstr ""
 
 #: src/quit_dialog.rs
@@ -405,11 +405,11 @@ msgid "{program} isn't installed"
 msgstr ""
 
 #: src/share_region.rs
-msgid "{size}: let go to share it"
+msgid "{size}: let go or press Enter to share it"
 msgstr ""
 
 #: src/share_region.rs
-msgid "{size}: let go to take it"
+msgid "{size}: let go or press Enter to take it"
 msgstr ""
 
 #: src/not_responding.rs

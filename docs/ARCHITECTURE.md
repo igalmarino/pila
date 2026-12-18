@@ -1780,7 +1780,9 @@ Key flows and invariants:
   (`emit_app_shortcut`, `portal::emit_shortcut`). Closing a session drops its shortcuts.
 - **Color picker** (`color_pick.rs`, the portal's `PickColor`, `portal::Request::PickColor`):
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
-  another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels),
+  another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
+  the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
+  `nudge_pointer`; Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
@@ -1853,7 +1855,12 @@ Key flows and invariants:
   starts a rectangle on the output under it, the motion while held moves its other corner, kept
   inside that output; letting go with one at least `MIN_SIDE` either way finishes the pick
   (`Pila::finish_share_pick` with a `capture::Target::Region`, local to its output), a click leaves
-  none; Enter finishes it too, Escape goes back to the panel. Every output is dimmed but the
+  none; Enter finishes it too, Escape goes back to the panel. From the keyboard
+  (`region_arrow`, not while the mouse drags): the first arrow makes a rectangle, the middle half
+  of the output under the pointer, a `Drag` not held, which every path above takes as a dragged
+  one; the arrows move it a step (`input::arrow_step`) and Shift+arrows its bottom right corner,
+  never under `MIN_SIDE`, kept on its output; the guide stays on the rectangle's output while
+  there's one, a drag's or the arrows'. Every output is dimmed but the
   rectangle, outlined in the accent outside it (`share_region::elements`, instead of the panel's),
   and a guide at the top of the output under the pointer (the drag's while held) says what to do
   and the rectangle's size in the stream's pixels (even, `capture::region_pixels`): its text drawn on a thread, one at a time, the

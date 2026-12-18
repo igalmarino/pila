@@ -1843,6 +1843,75 @@ fn a_color_is_picked_with_a_click() {
     assert_eq!(buttons, 0, "the window got the click");
 }
 
+fn pointer_at(state: &Value) -> (f64, f64) {
+    (
+        state["pointer"]["x"].as_f64().unwrap(),
+        state["pointer"]["y"].as_f64().unwrap(),
+    )
+}
+
+/// PickColor from the keyboard alone: the arrows move the pointer 10
+/// pixels (Ctrl: one), kept on the outputs, and Enter picks the color
+/// under it; the window there gets nothing.
+#[test]
+fn a_color_is_picked_from_the_keyboard() {
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    client.window("colors").size(200, 150).color(BLUE).create();
+    let (x, y) = window_center(&mut pila, "colors");
+    let (x, y) = (x as f64, y as f64);
+    pila.move_to(x, y);
+    pila.settle();
+    client.roundtrip();
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    // Off the window's right edge, 100 pixels away, then back a pixel.
+    for _ in 0..11 {
+        pila.key("Right");
+    }
+    pila.combo("Ctrl+Left");
+    pila.key("Down");
+    let state = pila.wait("the pointer moved", |s| {
+        pointer_at(s) == (x + 109.0, y + 10.0)
+    });
+    assert!(color_pick_open(&state), "still picking");
+    let desktop = pila.pixel(x + 109.0, y + 10.0);
+    pila.key("Return");
+    pila.wait("the color picked", |s| !color_pick_open(s));
+    let (response, color) = asked.join().unwrap();
+    assert_eq!(response, 0, "PickColor");
+    let (cr, cg, cb) = color.expect("a color");
+    let expected = [desktop[0], desktop[1], desktop[2]].map(|c| f64::from(c) / 255.0);
+    for (got, want) in [cr, cg, cb].iter().zip(expected) {
+        assert!(
+            (got - want).abs() < 0.01,
+            "{:?} for {expected:?}",
+            (cr, cg, cb)
+        );
+    }
+    client.roundtrip();
+    assert!(
+        !client.lock().events.iter().any(|e| matches!(
+            e,
+            common::client::Ev::Key { .. } | common::client::Ev::Button { .. }
+        )),
+        "the window got a key or a click"
+    );
+
+    // The arrows keep the pointer on the outputs.
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker again", color_pick_open);
+    pila.move_to(635.0, 5.0);
+    pila.key("Right");
+    pila.key("Up");
+    pila.wait("the pointer at the corner", |s| {
+        pointer_at(s) == (639.0, 0.0)
+    });
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+}
+
 /// Escape cancels it, and so does locking the screen; while it's on keys
 /// reach no app.
 #[test]
@@ -2831,6 +2900,83 @@ fn a_region_dragged_is_shared_at_its_size() {
         false,
         "the picker's gone"
     );
+}
+
+/// Whether the region's rectangle in `state` is `rect`.
+fn region_is(state: &Value, rect: (i64, i64, i64, i64)) -> bool {
+    !state["share_picker"]["region"]["rect"].is_null()
+        && common::rect(&state["share_picker"]["region"]["rect"]) == rect
+}
+
+/// A region from the keyboard alone: the first arrow makes a rectangle in
+/// the middle of the output under the pointer, half its size; the arrows
+/// move it 10 pixels (Ctrl: one), Shift+arrows resize it (never under 4
+/// pixels), all kept on its output; Enter takes it.
+#[test]
+fn a_region_is_selected_from_the_keyboard() {
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    client.window("taken").size(200, 150).color(GREEN).create();
+    window_center(&mut pila, "taken");
+    pila.move_to(100.0, 100.0);
+    pila.settle();
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", true, true);
+    pick_region(&mut pila);
+    pila.key("Right");
+    pila.wait("a rectangle", |s| region_is(s, (160, 120, 320, 240)));
+    pila.key("Right");
+    pila.combo("Ctrl+Down");
+    pila.combo("Shift+Left");
+    pila.combo("Shift+Ctrl+Up");
+    pila.wait("moved and resized", |s| region_is(s, (170, 121, 310, 239)));
+    // Kept on its output, and never too small.
+    for _ in 0..40 {
+        pila.key("Left");
+        pila.combo("Shift+Up");
+    }
+    pila.wait("at the left edge, as short as it gets", |s| {
+        region_is(s, (0, 121, 310, 4))
+    });
+    for _ in 0..40 {
+        pila.combo("Shift+Right");
+        pila.key("Down");
+    }
+    pila.wait("at the bottom, as wide as the output", |s| {
+        region_is(s, (0, 476, 640, 4))
+    });
+    for _ in 0..10 {
+        pila.key("Up");
+        pila.combo("Shift+Down");
+    }
+    let rect = pila.wait("taller", |s| region_is(s, (0, 376, 640, 104)));
+    assert_eq!(rect["share_picker"]["region"]["guide_output"], "HEADLESS-1");
+    pila.key("Return");
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let png = screenshot_png(&uri.expect("its URI"));
+    assert_eq!(png.0, (640, 104), "the region's size");
+}
+
+/// A rectangle the arrows made keeps the guide on its output, wherever the
+/// pointer goes; a drag of the mouse replaces it.
+#[test]
+fn a_region_from_the_keyboard_keeps_the_guide_on_its_output() {
+    let (mut pila, bus, _pipewire) = start_with("A:640x480,B:800x600");
+    pila.move_to(900.0, 300.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", true, true);
+    pick_region(&mut pila);
+    pila.key("Down");
+    pila.wait("a rectangle on B", |s| region_is(s, (840, 150, 400, 300)));
+    pila.move_to(100.0, 100.0);
+    let state = pila.settle();
+    assert_eq!(state["share_picker"]["region"]["guide_output"], "B");
+    drag(&mut pila, (100.0, 100.0), (300.0, 200.0));
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let png = screenshot_png(&uri.expect("its URI"));
+    assert_eq!(png.0, (200, 100), "the region dragged");
 }
 
 /// A region is shared with even sides, as encoders (x264) need them: an odd

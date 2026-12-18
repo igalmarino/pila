@@ -86,14 +86,14 @@ impl Pila {
                     self.app_shortcuts_key(sym, &mods);
                 }
             }
-            Some(ModalPanel::ColorPick) => self.color_pick_key(modified),
+            Some(ModalPanel::ColorPick) => self.color_pick_key(modified, &mods),
             Some(ModalPanel::CapturePermission) => self.capture_permission_key(modified),
             Some(ModalPanel::QuitDialog) => {
                 if let Some(sym) = raw {
                     self.quit_dialog_key(sym, &mods);
                 }
             }
-            Some(ModalPanel::SharePicker) => self.share_picker_key(modified),
+            Some(ModalPanel::SharePicker) => self.share_picker_key(modified, &mods),
             None => {}
         }
     }

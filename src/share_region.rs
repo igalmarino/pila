@@ -1,7 +1,9 @@
 //! A region of the screen to share or take (`share_picker.rs`'s Region):
 //! the panel hides, the pointer becomes a crosshair and the user drags a
 //! rectangle over one output (clipped to the output the drag starts on);
-//! letting go shares it (Enter too), Escape goes back to the panel. Every
+//! letting go shares it (Enter too), Escape goes back to the panel. From
+//! the keyboard, the first arrow makes a rectangle, the arrows move it,
+//! Shift+arrows resize it and Enter shares it. Every
 //! output is dimmed but the rectangle, outlined in the accent, and a guide at
 //! the top of the output under the pointer says what to do and the
 //! rectangle's size, in the stream's pixels. Still the picker's, so still
@@ -123,6 +125,25 @@ fn rect_between(from: Point<f64, Logical>, to: Point<f64, Logical>) -> Rectangle
     )
 }
 
+/// `rect` moved `step` (with `resize`, its bottom right corner, never under
+/// `MIN_SIDE` either way), kept inside `geo`.
+fn arrowed(
+    rect: Rectangle<i32, Logical>,
+    geo: Rectangle<i32, Logical>,
+    step: Point<i32, Logical>,
+    resize: bool,
+) -> Rectangle<i32, Logical> {
+    let end = geo.loc + geo.size.to_point();
+    if resize {
+        let w = (rect.size.w + step.x).clamp(MIN_SIDE, (end.x - rect.loc.x).max(MIN_SIDE));
+        let h = (rect.size.h + step.y).clamp(MIN_SIDE, (end.y - rect.loc.y).max(MIN_SIDE));
+        return Rectangle::new(rect.loc, (w, h).into());
+    }
+    let x = (rect.loc.x + step.x).clamp(geo.loc.x, (end.x - rect.size.w).max(geo.loc.x));
+    let y = (rect.loc.y + step.y).clamp(geo.loc.y, (end.y - rect.size.h).max(geo.loc.y));
+    Rectangle::new((x, y).into(), rect.size)
+}
+
 /// `point` kept inside `geo`.
 fn clamp(point: Point<f64, Logical>, geo: Rectangle<i32, Logical>) -> Point<f64, Logical> {
     let geo = geo.to_f64();
@@ -137,9 +158,9 @@ fn clamp(point: Point<f64, Logical>, geo: Rectangle<i32, Logical>) -> Point<f64,
 /// rectangle does: not measured).
 fn guide_width(screenshot: bool) -> i32 {
     let first = if screenshot {
-        tr("Drag over what to take")
+        tr("Drag over what to take, or use the arrows")
     } else {
-        tr("Drag over what to share")
+        tr("Drag over what to share, or use the arrows")
     };
     panel::banner_width(first, GUIDE_WIDTH)
 }
@@ -149,15 +170,15 @@ fn guide_width(screenshot: bool) -> i32 {
 fn items(colors: &Colors, screenshot: bool, size: Option<(i32, i32)>, width: i32) -> Vec<Item> {
     let line = match (size, screenshot) {
         (Some((w, h)), true) => tr_with(
-            "{size}: let go to take it",
+            "{size}: let go or press Enter to take it",
             &[("size", &format!("{w} × {h}"))],
         ),
         (Some((w, h)), false) => tr_with(
-            "{size}: let go to share it",
+            "{size}: let go or press Enter to share it",
             &[("size", &format!("{w} × {h}"))],
         ),
-        (None, true) => tr("Drag over what to take").to_string(),
-        (None, false) => tr("Drag over what to share").to_string(),
+        (None, true) => tr("Drag over what to take, or use the arrows").to_string(),
+        (None, false) => tr("Drag over what to share, or use the arrows").to_string(),
     };
     vec![panel::banner(line, width, colors)]
 }
@@ -192,8 +213,13 @@ impl Pila {
     }
 
     /// A key while selecting: Escape goes back to the panel, Enter shares
-    /// the rectangle if there's one.
-    pub(crate) fn region_key(&mut self, sym: Keysym) {
+    /// the rectangle if there's one, and the arrows move it (`input::arrow_step`;
+    /// the first makes one), with Shift resize it.
+    pub(crate) fn region_key(
+        &mut self,
+        sym: Keysym,
+        mods: &smithay::input::keyboard::ModifiersState,
+    ) {
         match sym {
             Keysym::Escape => {
                 info!("portal: back to the picker");
@@ -201,8 +227,65 @@ impl Pila {
                 self.draw_share_picker_text();
             }
             Keysym::Return | Keysym::KP_Enter => self.confirm_region(),
-            _ => {}
+            sym => {
+                if let Some(step) = crate::input::arrow_step(sym, mods) {
+                    self.region_arrow(step, mods.shift);
+                }
+            }
         }
+    }
+
+    /// An arrow while selecting: the rectangle moves `step` (with `resize`,
+    /// its bottom right corner does, never under `MIN_SIDE`), kept on its
+    /// output. With none yet, one comes: the middle of the output under the
+    /// pointer, half its size. Not while the mouse drags one.
+    fn region_arrow(&mut self, step: Point<i32, Logical>, resize: bool) {
+        let Some(selecting) = self.share_picker.region.as_ref() else {
+            return;
+        };
+        let drag = match &selecting.drag {
+            Some(drag) if drag.held => return,
+            Some(drag) => drag.clone(),
+            None => {
+                let Some(output) = self.output_at(self.pointer_location()) else {
+                    return;
+                };
+                let Some(geo) = self.space.output_geometry(&output) else {
+                    return;
+                };
+                let quarter = Point::from((geo.size.w / 4, geo.size.h / 4));
+                Drag {
+                    output: output.name(),
+                    from: (geo.loc + quarter).to_f64(),
+                    to: (geo.loc + geo.size.to_point() - quarter).to_f64(),
+                    held: false,
+                }
+            }
+        };
+        let geo = self
+            .space
+            .outputs()
+            .find(|o| o.name() == drag.output)
+            .and_then(|o| self.space.output_geometry(o));
+        let Some(geo) = geo else {
+            return;
+        };
+        let made = selecting.drag.is_none();
+        let rect = rect_between(drag.from, drag.to);
+        let rect = if made {
+            rect
+        } else {
+            arrowed(rect, geo, step, resize)
+        };
+        if let Some(selecting) = self.share_picker.region.as_mut() {
+            selecting.drag = Some(Drag {
+                from: rect.loc.to_f64(),
+                to: (rect.loc + rect.size.to_point()).to_f64(),
+                ..drag
+            });
+        }
+        self.redraw_region();
+        self.draw_region_text();
     }
 
     /// A press starts a rectangle on the output under it.
@@ -331,10 +414,9 @@ impl Pila {
             let drag = selecting.drag.as_ref()?;
             Some((drag.output.clone(), rect_between(drag.from, drag.to)))
         });
-        // The guide stays on the drag's output while it's held, else it's on
-        // the one under the pointer.
-        let held = selecting.drag.as_ref().filter(|d| d.held);
-        let output = match held {
+        // The guide stays on the rectangle's output (a drag's, held, or one
+        // the arrows made), else it's on the one under the pointer.
+        let output = match selecting.drag.as_ref() {
             Some(drag) => self
                 .space
                 .outputs()
