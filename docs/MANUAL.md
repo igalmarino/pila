@@ -185,7 +185,7 @@ With the keyboard, `Mod` + arrow keys (`snap-toward <left|right|up|down>`) step 
 Direct snap actions also exist if you prefer fixed bindings: `snap-left`, `snap-right`, `snap-top`,
 `snap-bottom` (handy on vertical monitors), `snap-top-left`, `snap-top-right`, `snap-bottom-left`,
 and `snap-bottom-right` (repeating the same action restores). For simpler halves-and-maximize arrow
-bindings:
+bindings (`restore` on a window neither snapped nor maximized brings back the window minimized last):
 
 ```toml
 [bindings]
@@ -278,8 +278,9 @@ completed download), its title bar turns amber (`[colors] bar-urgent`) and compa
 workspace. Focusing the window clears the urgent state.
 
 **Minimizing.** `Mod+N` or the title bar minimize button hides a window. Restore it through
-`Mod+Tab`, the overview, your taskbar, or a three-finger swipe down (`restore`: the window minimized
-last, unless a fullscreen window has the focus). `Mod+H` minimizes all windows on the current workspace
+`Mod+Tab`, the overview, your taskbar, or a three-finger swipe down (`restore`: when the focused
+window isn't snapped or maximized, the window minimized last, unless a fullscreen window has the
+focus). `Mod+H` minimizes all windows on the current workspace
 (show desktop); press `Mod+H` again to restore them.
 
 **Always on top and all workspaces.** `Mod+T` keeps a window above all others, but for a fullscreen
@@ -535,8 +536,8 @@ workspaces, controlled by `wheel-binding-cooldown`) and count the wheel's notche
 | Gesture | Action |
 |---|---|
 | `swipe-3-left`, `swipe-3-right` | Switch windows (like `Mod+Tab` / `Mod+Shift+Tab`); keep swiping to step further |
-| `swipe-3-up` | Maximize a floating window, as `Mod+Up` does |
-| `swipe-3-down` | Restore a snapped or maximized window, else bring back the window minimized last |
+| `swipe-3-up` | Snap toward the top (`snap-toward up`), as `Mod+Up` does |
+| `swipe-3-down` | Restore a snapped or maximized window, else bring back the window minimized last (not over a fullscreen window) |
 | `swipe-4-left`, `swipe-4-right` | Next / previous workspace |
 | `swipe-4-up`, `swipe-4-down` | Open / close the overview |
 
@@ -746,7 +747,7 @@ Windows:
 - `snap-toward <left|right|up|down>`: step through halves, quarters, maximize and restore, as
   `Mod+Arrow` does.
 - `restore`: undo a snap or a maximize; on a window with neither, bring back the window minimized
-  last on the workspace.
+  last on the workspace (but not over a focused fullscreen window, such as a game).
 - `move-left`, `move-right`, `move-up`, `move-down`: move the window 40 px.
 - `grow-width`, `shrink-width`, `grow-height`, `shrink-height`: resize the window by 40 px.
 - `center`: center the window on its monitor.
@@ -1306,6 +1307,7 @@ yourself with the new arguments):
 
 ```toml
 autostart = [
+    "swaybg",
     "waybar",
     "mako",
     # Lock after 5 minutes, turn monitors off after 10, lock before sleep.
@@ -1433,7 +1435,7 @@ after windows or layers open or resize, and during tearing or adaptive sync. Set
 ## Window and layer rules
 
 Rules customize individual windows or layer surfaces. A `[[window-rule]]` matches by `app-id`,
-`title`, or `tag` (supporting `*` wildcards) and can override: `animations`, `open-on-workspace`,
+`title`, or `tag` (the app's xdg-toplevel-tag; supporting `*` wildcards) and can override: `animations`, `open-on-workspace`,
 `open-on-output`, `open-focused`, `open-size`, `open-position`, `open-maximized`, `open-fullscreen`,
 `open-always-on-top`, `open-on-all-workspaces`, `title-bar`, `corner-radius`, `opacity`, `blur`, `popup-blur`,
 `popup-corner-radius`, `shadow`, and `block-out-from`. An app that sets no app ID (some toolkits leave
@@ -1500,6 +1502,8 @@ for all rule fields.
 
 ```bash
 pila msg windows                          # list all windows with ID, app ID, title, and workspace
+pila msg focused                          # show the focused window
+pila msg workspaces                       # list workspaces, how many windows each has, the active one
 pila msg layers                           # list bars, launchers, notifications by namespace
 pila msg --json outputs | jq              # inspect monitors as JSON
 pila msg action workspace 2               # run any [bindings] action
@@ -1512,6 +1516,7 @@ pila msg forget-screen-share <id>         # revoke one remembered share (or `all
 pila msg captures                         # list active screen captures and the most recent one
 pila msg idle-inhibitors                  # list apps currently keeping the screen awake
 pila msg --json subscribe                 # stream every change: windows, workspaces, outputs, ...
+pila msg version                          # show Pila's version
 ```
 
 Always pass `--json` in scripts; plain-text formatting is for human reading and may change. Bars and

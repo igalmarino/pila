@@ -32,7 +32,7 @@
   `"swipe-3-up" = "maximize"` under `[gestures]`.
 
 - **Changed:** `restore` (a three-finger swipe down by default) on a window with no snap or
-  maximize to undo brings back the window minimized last on the workspace, focused (but over a
+  maximize to undo brings back the window minimized last on the workspace, focused (but not over a
   fullscreen window).
 
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
@@ -83,6 +83,14 @@
   one's, as a file an earlier Pila wrote holds it), still runs `CMD` alone (the example's list
   applies only without `-c`). To run `CMD` alone with a file that sets `autostart`, use another file, or set
   `autostart = []` in it.
+
+- **Smithay updated** (26 commits to `c1328901`, fork rebased; 0.15.0's pin kept by the fork's
+  `pila` branch until it moves): a bar or panel anchored to two opposite edges keeps the size it
+  asked for, centered between them, instead of stretching across; a drag between
+  X11 and Wayland apps no longer runs code for an X11 window manager that's gone; a DRM cursor
+  buffer write is bounded (the fix Smithay's 0.7.1 release carries). The fork drops its
+  subsurface patch (now Smithay's) and adds one: Smithay's newest code locked up the compositor
+  the first time an X11 app hid or closed a window.
 
 ## 0.15.0 (2026-12-09)
 

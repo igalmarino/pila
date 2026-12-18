@@ -4,7 +4,7 @@
 
 A daily-driver **stacking** Wayland compositor (crate/binary name `pila`) written in **Rust**
 on **Smithay**'s main branch (a git dependency pinned to a `rev` in `Cargo.toml`, as
-cosmic-comp does: 0.7.0, the last release, is from June 2025; for now from Pila's fork,
+cosmic-comp does: 0.7.1, the last release, is from Dec 2026; for now from Pila's fork,
 `igalmarino/smithay`, branch `pila`: a rev of Smithay's plus the fixes `Cargo.toml` lists).
 
 Three more files go with this one: `tests/CLAUDE.md` (how the integration tests work),

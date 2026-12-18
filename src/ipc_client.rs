@@ -224,18 +224,14 @@ fn window_line(window: &Value) -> String {
     if !snapped.is_empty() {
         marks.push(&snapped);
     }
-    // Events leave out where windows are.
-    let place = match window["width"].is_null() {
-        true => String::new(),
-        false => format!(
-            "  {}x{}+{}+{}",
-            window["width"], window["height"], window["x"], window["y"]
-        ),
-    };
     format!(
-        "{}  workspace {}{place}  {}: {}{}",
+        "{}  workspace {}  {}x{}+{}+{}  {}: {}{}",
         plain(&window["id"]),
         window["workspace"],
+        window["width"],
+        window["height"],
+        window["x"],
+        window["y"],
         plain(&window["app_id"]),
         plain(&window["title"]),
         if marks.is_empty() {
