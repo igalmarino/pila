@@ -276,6 +276,7 @@ impl XdgShellHandler for Pila {
             .input
             .menu_grab
             .as_ref()
+            .map(|menu| &menu.grab)
             .filter(|grab| !grab.has_ended())
             .and_then(|grab| grab.current_grab())
             .and_then(|focus| {
@@ -350,19 +351,16 @@ impl XdgShellHandler for Pila {
             grab.ungrab(PopupUngrabStrategy::All);
             return;
         }
-        match keyboard {
-            Some(keyboard) => {
-                self.set_keyboard_focus(grab.current_grab(), serial);
-                keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
-                self.input.menu_pointer_only = false;
-            }
-            None => self.input.menu_pointer_only = true,
+        let pointer_only = keyboard.is_none();
+        if let Some(keyboard) = keyboard {
+            self.set_keyboard_focus(grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(pointer) = pointer {
             let grab = crate::grabs::MenuPointerGrab::new(PopupPointerGrab::new(&grab));
             pointer.set_grab(self, grab, serial, Focus::Keep);
         }
-        self.input.menu_grab = Some(grab);
+        self.input.menu_grab = Some(crate::state::MenuGrab { grab, pointer_only });
     }
 }
 

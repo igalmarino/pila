@@ -13,7 +13,7 @@ use std::{
     sync::LazyLock,
 };
 
-use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
+use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value};
 
 /// Where Pila finds a config's files: its own code, so the two can't differ.
 #[path = "../../../src/config/paths.rs"]
@@ -23,6 +23,38 @@ mod paths;
 pub const EXAMPLE: &str = include_str!("../../../config.example.toml");
 
 static EXAMPLE_DOCUMENT: LazyLock<Option<DocumentMut>> = LazyLock::new(|| EXAMPLE.parse().ok());
+
+#[path = "../../../src/config/renamed.rs"]
+mod renamed;
+
+/// A file may hold a key by its old name (Pila's `renamed.rs`): it's read,
+/// and a change or a reset takes it out, so the file never has both, which
+/// Pila refuses.
+pub use renamed::{renamed_action, RENAMED};
+
+/// The old name of the key at `path`, if it was renamed.
+fn old_name(path: &[&str]) -> Option<&'static str> {
+    let (first, last) = (path.first()?, path.last()?);
+    RENAMED
+        .iter()
+        .find(|(table, name, _)| table == first && name == last)
+        .map(|(_, _, old)| *old)
+}
+
+/// `path` with its last key named `name`.
+fn with_last<'a>(path: &[&'a str], name: &'a str) -> Vec<&'a str> {
+    let mut path = path.to_vec();
+    if let Some(last) = path.last_mut() {
+        *last = name;
+    }
+    path
+}
+
+/// The item at `path` in `table`, or at its key's old name: `full` is the
+/// whole path, whose first part names the table a key was renamed in.
+fn lookup_renamed<'a>(table: &'a Table, path: &[&str], full: &[&str]) -> Option<&'a Item> {
+    lookup(table, path).or_else(|| lookup(table, &with_last(path, old_name(full)?)))
+}
 
 /// Where a value comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,16 +214,19 @@ impl Config {
     pub fn get(&self, path: &[&str]) -> (Option<&Item>, Source) {
         if let Some((name, index, rest)) = indexed(path) {
             let (tables, source) = self.array(name);
-            return match tables.get(index).and_then(|t| lookup(t, rest)) {
+            let found = tables
+                .get(index)
+                .and_then(|t| lookup_renamed(t, rest, path));
+            return match found {
                 Some(item) => (Some(item), source),
                 None => (None, Source::Unset),
             };
         }
-        if let Some(item) = lookup(self.doc.as_table(), path) {
+        if let Some(item) = lookup_renamed(self.doc.as_table(), path, path) {
             return (Some(item), Source::File);
         }
         for (file, doc) in self.includes.iter().rev() {
-            if let Some(item) = lookup(doc.as_table(), path) {
+            if let Some(item) = lookup_renamed(doc.as_table(), path, path) {
                 return (Some(item), Source::Include(file.clone()));
             }
         }
@@ -248,6 +283,15 @@ impl Config {
         let Some(table) = table else {
             return;
         };
+        // The key by its old name goes, its comments kept for the new one.
+        let old =
+            old_name(path).and_then(|old| Some((table.key(old)?.clone(), table.remove(old)?)));
+        if let Some((key, item)) = old {
+            if !table.contains_key(name) {
+                let key = Key::new(*name).with_leaf_decor(key.leaf_decor().clone());
+                table.entry_format(&key).or_insert(item);
+            }
+        }
         let mut value = value.into();
         match table.get_mut(name) {
             Some(Item::Value(old)) => {
@@ -266,6 +310,14 @@ impl Config {
     /// unless it has a comment of its own (`own_comment`). The comments
     /// above a table that goes stay, above what came next.
     pub fn reset(&mut self, path: &[&str]) {
+        if let Some(old) = old_name(path) {
+            self.reset_key(&with_last(path, old));
+        }
+        self.reset_key(path);
+    }
+
+    /// `reset` for the key at `path` by this name alone.
+    fn reset_key(&mut self, path: &[&str]) {
         let mut gone = Vec::new();
         let mut comments = Vec::new();
         if let Some((name, index, rest)) = indexed(path) {
@@ -667,14 +719,14 @@ mod tests {
             Source::Unset
         );
         c.set(&["window-rule", &at(0), "open-maximized"], false);
-        c.set(&["window-rule", &second, "always-on-top"], true);
+        c.set(&["window-rule", &second, "open-always-on-top"], true);
         // One past the last: a new rule.
         c.set(&["window-rule", &at(2), "app-id"], "mpv");
         c.reset(&["window-rule", &at(1), "app-id"]);
         assert_eq!(
             c.text(),
             "[[window-rule]]\napp-id = \"foot\"\nopen-maximized = false # big\n\n\
-             [[window-rule]]\nalways-on-top = true\n\n[[window-rule]]\napp-id = \"mpv\"\n"
+             [[window-rule]]\nopen-always-on-top = true\n\n[[window-rule]]\napp-id = \"mpv\"\n"
         );
         // Past that: nothing.
         c.set(&["window-rule", &at(9), "app-id"], "x");
@@ -700,6 +752,22 @@ mod tests {
 
     /// A key taken out leaves the comment lines above it too: above the next
     /// key of its table, else above what comes next (they were lost).
+    #[test]
+    fn a_key_by_its_old_name_is_read_and_changed_to_the_new_one() {
+        let mut c = config("[animations]\n# Mine.\nspeed = 2.0 # slow\nenabled = true\n");
+        let path = ["animations", "slowness"];
+        assert_eq!(c.value(&path).0.and_then(Value::as_float), Some(2.0));
+        assert_eq!(c.value(&path).1, Source::File);
+        c.set(&path, 3.0);
+        assert_eq!(
+            c.text(),
+            "[animations]\nenabled = true\n# Mine.\nslowness = 3.0 # slow\n"
+        );
+        let mut c = config("[animations]\nspeed = 2.0\nenabled = true\n");
+        c.reset(&path);
+        assert_eq!(c.text(), "[animations]\nenabled = true\n");
+    }
+
     #[test]
     fn a_key_taken_out_leaves_the_comments_above_it() {
         let mut c = config("# Mine.\ngaps = 5  # wide\nworkspaces = 3\n");

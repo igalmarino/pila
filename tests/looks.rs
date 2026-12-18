@@ -9,7 +9,7 @@ use std::time::Duration;
 
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const RED: [u8; 4] = [255, 255, 0, 0];
-const SLOW: &str = "[animations]\nenabled = true\nspeed = 4\n";
+const SLOW: &str = "[animations]\nenabled = true\nslowness = 4\n";
 
 /// A black shadow, half as strong without focus, on white.
 fn shadow(offset: [i32; 2]) -> String {
@@ -23,8 +23,8 @@ fn shadow(offset: [i32; 2]) -> String {
 /// `app` opens with no title bar, 200x200 at (x, y), with `more`.
 fn rule(app: &str, x: i32, y: i32, more: &str) -> String {
     format!(
-        "[[window-rule]]\napp-id = \"{app}\"\ntitle-bar = false\nsize = [200, 200]\n\
-         position = [{x}, {y}]\n{more}\n"
+        "[[window-rule]]\napp-id = \"{app}\"\ntitle-bar = false\nopen-size = [200, 200]\n\
+         open-position = [{x}, {y}]\n{more}\n"
     )
 }
 

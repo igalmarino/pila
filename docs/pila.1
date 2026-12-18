@@ -212,7 +212,7 @@ Run
 .B pila msg \-\-help
 for full syntax.
 Exit codes: 0 on success, 1 if Pila refused the request, 2 for invalid arguments, 3 if Pila could
-not be reached.
+not be reached (or, while subscribed, was lost).
 .SH DEFAULT BINDINGS
 Mod defaults to Super on a TTY or login session and Alt when nested, unless overridden with
 .B mod
@@ -361,9 +361,9 @@ and
 .B swipe\-3\-right
 switch windows;
 .B swipe\-3\-up
-toggles maximize;
+maximizes a floating window, as Mod+Up does;
 .B swipe\-3\-down
-restores a snapped or maximized window;
+restores a snapped or maximized window, else the window minimized last;
 .B swipe\-4\-left
 and
 .B swipe\-4\-right

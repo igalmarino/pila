@@ -653,8 +653,8 @@ msgstr "Resolución"
 msgid "Resolution and refresh rate"
 msgstr "Resolución y frecuencia de actualización"
 
-msgid "Restore the window's size"
-msgstr "Restaurar el tamaño de la ventana"
+msgid "Restore the window's size, or the window minimized last"
+msgstr "Restaurar el tamaño de la ventana, o la última ventana minimizada"
 
 msgid "Right half"
 msgstr "Mitad derecha"

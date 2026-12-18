@@ -8,6 +8,33 @@
   upgrade the distro, or stay on 0.15.0, which the repositories keep for two more releases. When a
   distro ships a new release, the next Pila release moves to it.
 
+- **Changed (breaking):** `[animations] speed` is now `slowness`, which says which way it goes
+  (2.0 makes animations twice as slow), and `[cursor] hide-after-inactive-ms` is now
+  `hide-after-inactive`, in milliseconds as before. Pila still reads the old names, with a warning
+  to rename them; Pila Settings writes the new name in the old one's place.
+
+- **Changed (breaking):** the `[[window-rule]]` keys that act only when a window opens all start
+  with `open-`, as `open-maximized` does: `size` is now `open-size`, `position` is
+  `open-position`, `always-on-top` is `open-always-on-top` and `all-workspaces` is
+  `open-on-all-workspaces`. The old names are still read, with a warning to rename them.
+
+- **Changed (breaking):** the action `snap <left|right|up|down>` (the default Mod+arrows) is now
+  `snap-toward <left|right|up|down>`, apart from `snap-left`, `snap-top` and the others, which snap
+  straight to a half or a quarter. `snap left` is still read, with a warning to rename it.
+
+- **Changed (breaking):** in `pila msg --json screen-shares`, what a share shares is in `target`,
+  as in `captures`, no longer in `shares`; the IPC `protocol` is now 3. A script reading
+  `.shares` reads `.target` instead.
+
+- **Changed:** a three-finger swipe up (`swipe-3-up`) now runs `snap-toward up`, as `Mod+Up` does,
+  rather than `maximize`: it maximizes a floating window, but a second swipe no longer restores it,
+  and on a window snapped to a half it snaps to the top quarter. To keep the old swipe, set
+  `"swipe-3-up" = "maximize"` under `[gestures]`.
+
+- **Changed:** `restore` (a three-finger swipe down by default) on a window with no snap or
+  maximize to undo brings back the window minimized last on the workspace, focused (but over a
+  fullscreen window).
+
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so

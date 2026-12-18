@@ -24,7 +24,7 @@ fn center(value: &Value) -> (f64, f64) {
 fn the_binding_asks_and_escape_keeps_pila_running() {
     let mut pila = TestPila::with_config(
         "[[window-rule]]\napp-id = \"app\"\ntitle-bar = false\n\
-         size = [400, 300]\nposition = [40, 40]\n",
+         open-size = [400, 300]\nopen-position = [40, 40]\n",
     );
     let client = pila.client();
     client.window("app").color(RED).create();

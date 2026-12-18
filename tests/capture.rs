@@ -1033,6 +1033,28 @@ fn screencopy_copies_an_output() {
     assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
 }
 
+/// A copy thread that ends (a job panicked) fails the copies it left, and
+/// Pila goes on: the next copy starts another thread.
+#[test]
+fn a_copy_thread_that_ends_fails_its_copies_and_another_starts() {
+    let mut pila = TestPila::start();
+    pila.expect_crash();
+    pila.request(json!({"cmd": "panic_copy_thread"}));
+    pila.wait_log("capture: the copy thread ended");
+    let failed = || pila.log().matches("test control: a copy failed").count();
+    let started = std::time::Instant::now();
+    while failed() < 2 && started.elapsed() < TIMEOUT {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(failed(), 2, "{}", pila.log_tail());
+    assert!(pila.alive());
+    let before = copies_off_loop(&pila.settle());
+    let client = pila.client();
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
+    assert_eq!(copies_off_loop(&pila.state()), before + 1);
+    assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
+}
+
 #[test]
 fn a_screencopy_is_written_off_the_event_loop() {
     let mut pila = TestPila::start();
@@ -1154,7 +1176,7 @@ fn screencopy_of_a_region_has_its_blurred_backdrop_in_place() {
 fn a_blurred_window_has_its_backdrop_in_a_capture_of_the_screen_only() {
     let mut pila = TestPila::with_config(
         "[[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [540, 300]\n",
+         open-size = [200, 200]\nopen-position = [540, 300]\n",
     );
     let client = pila.client();
     for (name, anchor, color) in [
@@ -1206,7 +1228,7 @@ fn a_shadow_is_in_a_capture_of_the_screen_but_not_of_the_window() {
         "[shadow]\nsize = 24\noffset = [0, 0]\ncolor = \"#000000ff\"\n\
          [colors]\nbackground = \"#ffffff\"\n\
          [[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [540, 300]\n",
+         open-size = [200, 200]\nopen-position = [540, 300]\n",
     );
     let client = pila.client();
     client.window("a").color([255, 255, 0, 0]).create();
@@ -1948,7 +1970,7 @@ fn a_window_blocked_out_from_captures_is_black_in_them() {
 #[test]
 fn a_blocked_window_sliding_away_is_not_in_a_capture() {
     let mut pila = TestPila::with_config(&format!(
-        "{SECRET_RULE}[animations]\nenabled = true\nspeed = 4.0\n"
+        "{SECRET_RULE}[animations]\nenabled = true\nslowness = 4.0\n"
     ));
     let client = pila.client();
     client.window("secret").size(400, 300).color(RED).create();
@@ -1978,8 +2000,9 @@ fn a_blocked_window_in_the_overview_is_black_where_it_shows() {
     // With the workspace strip, the window is in its thumbnail too; with a
     // single workspace there's no strip, and only its tile is.
     for (workspaces, strip) in [("", true), ("workspaces = 1\n", false)] {
-        let mut pila =
-            TestPila::with_config(&format!("{workspaces}{SECRET_RULE}position = [0, 0]\n"));
+        let mut pila = TestPila::with_config(&format!(
+            "{workspaces}{SECRET_RULE}open-position = [0, 0]\n"
+        ));
         let client = pila.client();
         client.window("secret").size(400, 300).color(RED).create();
         pila.wait_focus("secret");
@@ -2044,10 +2067,10 @@ fn a_blur_over_a_blocked_window_isnt_blurred_again_by_each_capture() {
 #[test]
 fn a_blur_over_a_blocked_windows_ghost_is_the_captures_own() {
     let mut pila = TestPila::with_config(&format!(
-        "{SECRET_RULE}position = [500, 300]\n\
+        "{SECRET_RULE}open-position = [500, 300]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [540, 300]\nalways-on-top = true\n\
-         [animations]\nenabled = true\nspeed = 4.0\nwindow-close = 1000\n"
+         open-size = [200, 200]\nopen-position = [540, 300]\nopen-always-on-top = true\n\
+         [animations]\nenabled = true\nslowness = 4.0\nwindow-close = 1000\n"
     ));
     let client = pila.client();
     client.window("glass").color([0, 0, 0, 0]).create();
@@ -2074,7 +2097,7 @@ fn a_blur_over_a_blocked_windows_ghost_is_the_captures_own() {
 #[test]
 fn a_blur_over_a_blocked_windows_thumbnail_isnt_blurred_again_by_each_capture() {
     let mut pila = TestPila::with_config(&format!(
-        "workspaces = 2\n{SECRET_RULE}position = [0, 0]\n\
+        "workspaces = 2\n{SECRET_RULE}open-position = [0, 0]\n\
          [[layer-rule]]\nnamespace = \"glass\"\nblur = true\n"
     ));
     let client = pila.client();
@@ -2130,10 +2153,10 @@ fn a_blur_over_a_blocked_windows_thumbnail_isnt_blurred_again_by_each_capture() 
 /// a few captures each after a window far from the blur changed.
 fn blur_passes_per_capture(open: Option<&str>) -> u64 {
     let mut pila = TestPila::with_config(&format!(
-        "{SECRET_RULE}position = [500, 300]\n\
+        "{SECRET_RULE}open-position = [500, 300]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [540, 300]\n\
-         [[window-rule]]\napp-id = \"far\"\nposition = [0, 0]\n"
+         open-size = [200, 200]\nopen-position = [540, 300]\n\
+         [[window-rule]]\napp-id = \"far\"\nopen-position = [0, 0]\n"
     ));
     let client = pila.client();
     client.window("secret").size(300, 200).color(RED).create();
@@ -2185,8 +2208,8 @@ fn blur_passes_per_capture(open: Option<&str>) -> u64 {
 #[test]
 fn overview_thumbnails_with_a_blocked_window_are_drawn_apart_for_captures() {
     let mut pila = TestPila::with_config(&format!(
-        "workspaces = 2\n{SECRET_RULE}position = [0, 0]\n\
-         [[window-rule]]\napp-id = \"far\"\nposition = [900, 500]\n"
+        "workspaces = 2\n{SECRET_RULE}open-position = [0, 0]\n\
+         [[window-rule]]\napp-id = \"far\"\nopen-position = [900, 500]\n"
     ));
     let client = pila.client();
     client.window("secret").size(400, 300).color(RED).create();
@@ -2270,7 +2293,7 @@ fn a_layer_surface_blocked_out_from_captures_is_black_in_them() {
 fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     use wayland_client::protocol::wl_data_device_manager::DndAction;
     const ICON: [u8; 4] = [255, 255, 0, 255]; // magenta
-    let mut pila = TestPila::with_config(&format!("{SECRET_RULE}position = [100, 100]\n"));
+    let mut pila = TestPila::with_config(&format!("{SECRET_RULE}open-position = [100, 100]\n"));
     let client = pila.client();
     let window = client.window("secret").size(400, 300).color(RED).create();
     pila.wait_focus("secret");
@@ -2326,7 +2349,7 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
 /// with nothing blocked (each box keeps its size from one frame to the next).
 #[test]
 fn a_blocked_window_in_the_overview_brings_no_damage_of_its_own() {
-    let mut pila = TestPila::with_config(&format!("{SECRET_RULE}position = [100, 100]\n"));
+    let mut pila = TestPila::with_config(&format!("{SECRET_RULE}open-position = [100, 100]\n"));
     let client = pila.client();
     let other = client
         .window("other")
@@ -2379,7 +2402,7 @@ fn has_blue(pixels: &[u8]) -> bool {
 fn a_blocked_layer_surface_is_in_no_capture_fading_in_or_out() {
     let mut pila = TestPila::with_config(
         "[[layer-rule]]\nnamespace = \"secret\"\nblock-out-from = \"capture\"\n\
-         [animations]\nenabled = true\nspeed = 4.0\nlayer = 1000\n",
+         [animations]\nenabled = true\nslowness = 4.0\nlayer = 1000\n",
     );
     let client = pila.client();
     let spec = |anchor: Anchor| LayerSpec {
@@ -2421,7 +2444,7 @@ fn a_blocked_layer_surface_is_in_no_capture_fading_in_or_out() {
 fn a_blocked_window_on_another_output_is_black_where_it_is() {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1024x768".into()),
-        config: format!("{SECRET_RULE}position = [1380, 100]\n"),
+        config: format!("{SECRET_RULE}open-position = [1380, 100]\n"),
         ..Default::default()
     });
     let client = pila.client();
@@ -2539,11 +2562,11 @@ fn assert_no_red_in_a_capture(client: &Client, what: &str) -> Vec<u8> {
 #[test]
 fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
     let mut pila = TestPila::with_config(&format!(
-        "{SECRET_RULE}position = [100, 100]\n\
-         [[window-rule]]\napp-id = \"other\"\nposition = [800, 400]\n\
+        "{SECRET_RULE}open-position = [100, 100]\n\
+         [[window-rule]]\napp-id = \"other\"\nopen-position = [800, 400]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         size = [200, 200]\nposition = [250, 200]\nalways-on-top = true\n\
-         [animations]\nenabled = true\nspeed = 4.0\nwindow-open = 1000\n\
+         open-size = [200, 200]\nopen-position = [250, 200]\nopen-always-on-top = true\n\
+         [animations]\nenabled = true\nslowness = 4.0\nwindow-open = 1000\n\
          window-close = 1000\nminimize = 1000\nmaximize = 1000\nworkspace = 1000\n\
          overview = 1000\n"
     ));

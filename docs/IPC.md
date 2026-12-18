@@ -44,7 +44,7 @@ should always pass `--json`.
 - `0`: success
 - `1`: Pila refused the request (reason printed to stderr)
 - `2`: invalid command-line arguments
-- `3`: could not connect to Pila
+- `3`: could not connect to Pila, or (`subscribe`) lost it without the connection being closed
 
 ## The socket
 
@@ -69,9 +69,9 @@ that leave more than 1 MiB of unread responses buffered are disconnected.
 
 ## Stability guarantees
 
-Query responses include a `protocol` integer (currently `2`). New requests and fields may be added
+Query responses include a `protocol` integer (currently `3`). New requests and fields may be added
 at any time, so clients should ignore unknown fields. Removing a request or a field, or changing its
-meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`. Available actions match those documented in `config.example.toml`.
+meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`; 3 renamed `screen-shares`' `shares` to `target`, as in `captures`. Available actions match those documented in `config.example.toml`.
 
 ## Requests
 
@@ -200,7 +200,7 @@ screen sharing* in [MANUAL.md](MANUAL.md)), sorted by app name:
   portal)
 - `app`: display name shown in the picker
 - `app_id`: portal application ID (empty if not provided by the portal)
-- `shares`: target object with `kind` set to:
+- `target`: target object with `kind` set to:
   - `"output"`, with `output` (monitor name)
   - `"region"`, with `output`, `x`, `y`, `width`, `height` (logical pixels relative to the
     monitor's top-left corner)
@@ -247,7 +247,7 @@ category, followed by a new event whenever that category changes:
 
 ```
 → {"request": "subscribe", "events": ["workspaces"]}
-← {"ok": true, "protocol": 2}
+← {"ok": true, "protocol": 3}
 ← {"event": "workspaces", "workspaces": [{"index": 1, "active": true, "windows": 0}, ...]}
 ← {"event": "workspaces", "workspaces": [{"index": 1, "active": false, ...}, {"index": 2, "active": true, ...}, ...]}
 ```

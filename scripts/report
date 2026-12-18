@@ -8,6 +8,8 @@
 #   scripts/report [file]       (default: pila-report.txt here; a directory: in it)
 #
 # Installed as pila-report (scripts/install and the packages).
+# No -e: a step that fails (a tool missing, a file unreadable) leaves its
+# part short or says so, and the rest is still gathered.
 set -uo pipefail
 
 # How much of the log goes in.

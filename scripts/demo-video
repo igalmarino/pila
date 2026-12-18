@@ -95,28 +95,28 @@ scale = 1.5
 
 [[window-rule]]
 title = "GTK Demo"
-position = [40, 24]
-size = [760, 540]
+open-position = [40, 24]
+open-size = [760, 540]
 
 [[window-rule]]
 title = "simple-egl"
-position = [1060, 80]
-size = [190, 145]
+open-position = [1060, 80]
+open-size = [190, 145]
 
 [[window-rule]]
 app-id = "pila-shell"
-position = [60, 300]
-size = [700, 390]
+open-position = [60, 300]
+open-size = [700, 390]
 
 [[window-rule]]
 app-id = "pila-config"
-position = [690, 290]
-size = [540, 340]
+open-position = [690, 290]
+open-size = [540, 340]
 
 [[window-rule]]
 app-id = "pila-glass"
-position = [430, 40]
-size = [560, 200]
+open-position = [430, 40]
+open-size = [560, 200]
 blur = true
 EOF
 

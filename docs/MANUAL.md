@@ -171,7 +171,7 @@ the bottom edge to snap it to the bottom half (so it never ends up under a botto
 edge to maximize it, or near a corner along either of them for that corner's quarter. A translucent preview highlights the
 target area before you release the button.
 
-With the keyboard, `Mod` + arrow keys (`snap <left|right|up|down>`) step smoothly between states:
+With the keyboard, `Mod` + arrow keys (`snap-toward <left|right|up|down>`) step smoothly between states:
 - `Mod+Left` snaps to the left half; pressing `Mod+Up` or `Mod+Down` then narrows it to the top or
   bottom quarter.
 - `Mod+Right` shifts a left quarter over to the right quarter; pressing the opposite vertical arrow
@@ -278,7 +278,8 @@ completed download), its title bar turns amber (`[colors] bar-urgent`) and compa
 workspace. Focusing the window clears the urgent state.
 
 **Minimizing.** `Mod+N` or the title bar minimize button hides a window. Restore it through
-`Mod+Tab`, the overview, or your taskbar. `Mod+H` minimizes all windows on the current workspace
+`Mod+Tab`, the overview, your taskbar, or a three-finger swipe down (`restore`: the window minimized
+last, unless a fullscreen window has the focus). `Mod+H` minimizes all windows on the current workspace
 (show desktop); press `Mod+H` again to restore them.
 
 **Always on top and all workspaces.** `Mod+T` keeps a window above all others, but for a fullscreen
@@ -368,7 +369,7 @@ have short animations configured under `[animations]`:
 
 ```toml
 [animations]
-speed = 2.0             # scale all durations (0.25 to 4; 2.0 = half speed)
+slowness = 2.0          # scale all durations (0.25 to 4; 2.0 = twice as slow)
 window-close = false    # disable closing animation
 workspace = 150         # workspace slide duration in ms (1 to 1000)
 # enabled = false       # disable all animations
@@ -534,8 +535,8 @@ workspaces, controlled by `wheel-binding-cooldown`) and count the wheel's notche
 | Gesture | Action |
 |---|---|
 | `swipe-3-left`, `swipe-3-right` | Switch windows (like `Mod+Tab` / `Mod+Shift+Tab`); keep swiping to step further |
-| `swipe-3-up` | Toggle maximize |
-| `swipe-3-down` | Restore a snapped or maximized window |
+| `swipe-3-up` | Maximize a floating window, as `Mod+Up` does |
+| `swipe-3-down` | Restore a snapped or maximized window, else bring back the window minimized last |
 | `swipe-4-left`, `swipe-4-right` | Next / previous workspace |
 | `swipe-4-up`, `swipe-4-down` | Open / close the overview |
 
@@ -553,7 +554,7 @@ shake-magnification = 2.0   # 1.5 to 5
 ```
 
 **Hiding the cursor.** `hide-when-typing = true` hides the cursor when a window gets a key (not
-a modifier alone), and `hide-after-inactive-ms` hides it after that long without pointer input (0,
+a modifier alone), and `hide-after-inactive` hides it after that many milliseconds without pointer input (0,
 the default, never does). Both are off by default; moving the pointer, clicking or scrolling
 shows it again, as the app under it last set it. A hidden cursor isn't in screen captures either.
 
@@ -564,7 +565,7 @@ cursor until restarted, except over X11 windows that set no cursor of their own,
 one at once, and X11 apps that read XSETTINGS (GTK on X), which get the new theme and size there,
 while `cursor-shape` clients like GTK 4, Qt, `foot`, and `kitty` update automatically). XSETTINGS
 also tells X11 apps to draw at 96 DPI (`Xft/DPI`), the scale Xwayland runs at. Pila picks larger bitmap sizes from the cursor theme while magnifying so the
-pointer stays sharp. `[animations] speed` scales the grow/shrink animation (instant when animations
+pointer stays sharp. `[animations] slowness` scales the grow/shrink animation (instant when animations
 are off).
 
 Note: mouse, touchpad, and gesture settings only apply on bare metal (login session or TTY); in
@@ -742,9 +743,10 @@ Windows:
 - `minimize`, `maximize` (toggles), `fullscreen` (toggles).
 - `snap-left`, `snap-right`, `snap-top`, `snap-bottom`: snap to a half.
 - `snap-top-left`, `snap-top-right`, `snap-bottom-left`, `snap-bottom-right`: snap to a quarter.
-- `snap <left|right|up|down>`: step through halves, quarters, maximize and restore, as
+- `snap-toward <left|right|up|down>`: step through halves, quarters, maximize and restore, as
   `Mod+Arrow` does.
-- `restore`: undo a snap or a maximize.
+- `restore`: undo a snap or a maximize; on a window with neither, bring back the window minimized
+  last on the workspace.
 - `move-left`, `move-right`, `move-up`, `move-down`: move the window 40 px.
 - `grow-width`, `shrink-width`, `grow-height`, `shrink-height`: resize the window by 40 px.
 - `center`: center the window on its monitor.
@@ -1121,9 +1123,9 @@ or on the Rules page of [the settings app](#the-settings-app).
 **Direct screen capture permissions:** Unsandboxed Wayland tools such as `grim`, `wf-recorder`, and
 screen lockers that blur a screenshot capture the screen directly via `wlr-screencopy` or
 `ext-image-copy-capture` without going through the desktop portal. (Sandboxed apps, such as
-Flatpaks, never see these protocols.) By default, any unsandboxed program is allowed. To require
-confirmation before an unlisted program captures the screen, enable `[permissions]` and add
-`[[permission]]` rules for tools you trust:
+Flatpaks, never see these protocols, but [X11 apps aren't sandboxed](#games-and-x11-apps).) By
+default, any unsandboxed program is allowed. To require confirmation before an unlisted program
+captures the screen, enable `[permissions]` and add `[[permission]]` rules for tools you trust:
 
 ```toml
 [permissions]
@@ -1334,6 +1336,11 @@ until needed. Access is authenticated with a per-session cookie in `XAUTHORITY` 
 Flatpak). Clipboard sharing works both ways between Wayland and X11, and games can lock or confine
 the pointer.
 
+**X11 apps aren't sandboxed:** X11 has no boundary between apps. Any X11 app, a Flatpak with X11
+permission included, can read the clipboard at any time (whatever app copied it), see the keys typed
+into other X11 windows and capture their contents. The limits Pila puts on sandboxed apps hold only
+over Wayland. To keep X11 apps out altogether, disable Xwayland (below).
+
 Once launched, Xwayland normally stays running until Pila exits. To shut it down automatically when
 no X11 clients remain (restarting if another opens later):
 
@@ -1427,13 +1434,13 @@ after windows or layers open or resize, and during tearing or adaptive sync. Set
 
 Rules customize individual windows or layer surfaces. A `[[window-rule]]` matches by `app-id`,
 `title`, or `tag` (supporting `*` wildcards) and can override: `animations`, `open-on-workspace`,
-`open-on-output`, `open-focused`, `size`, `position`, `open-maximized`, `open-fullscreen`,
-`always-on-top`, `all-workspaces`, `title-bar`, `corner-radius`, `opacity`, `blur`, `popup-blur`,
+`open-on-output`, `open-focused`, `open-size`, `open-position`, `open-maximized`, `open-fullscreen`,
+`open-always-on-top`, `open-on-all-workspaces`, `title-bar`, `corner-radius`, `opacity`, `blur`, `popup-blur`,
 `popup-corner-radius`, `shadow`, and `block-out-from`. An app that sets no app ID (some toolkits leave
 it to the app, and not every app sets one: `pila msg windows` shows it empty) is matched by
 `app-id = ""`, which matches only such windows. Rules re-evaluate whenever a window's title or app ID changes
-(such as a browser switching tabs) and when the config is reloaded, except for open-time properties (`open-*`, `size`, `position`,
-`always-on-top`, `all-workspaces`). A `[[layer-rule]]` matches bars, launchers, and notifications
+(such as a browser switching tabs) and when the config is reloaded, except for the `open-*` keys,
+which act when the window opens. A `[[layer-rule]]` matches bars, launchers, and notifications
 by `namespace` and controls `animations`, `blur`, `opacity` (0.1 to 1.0, its menus too; the blur
 behind stays), and `block-out-from`. `pila msg layers` lists the
 namespaces of the layer surfaces shown now: open the panel or launcher you want a rule for, then

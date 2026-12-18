@@ -379,18 +379,31 @@ pub struct InputState {
     pub wheel_ran: [Option<std::time::Instant>; 2],
     /// The binding running again while its key is held (`input.rs`).
     pub binding_repeat: Option<BindingRepeat>,
-    /// Set while a repeat runs its action, which may stop the repeat
-    /// (`stop_binding_repeat` leaves the timer to end itself then).
-    pub repeat_firing: bool,
-    /// The repeat was stopped while it ran its action.
-    pub repeat_stopped: bool,
+    /// Whether the repeat is running its action, which may stop the repeat.
+    pub repeat_firing: RepeatFiring,
     /// The last menu that took a grab: `dismiss_popup_grab` ends it whole,
     /// as its popups go, not when the app gets to destroy them.
-    pub menu_grab: Option<smithay::desktop::PopupGrab<Pila>>,
-    /// That menu has the pointer only, opened while an input method held
-    /// the keyboard (`handlers/xdg_shell.rs`): `dismiss_popup_grab` closes
-    /// it, wherever it is.
-    pub menu_pointer_only: bool,
+    pub menu_grab: Option<MenuGrab>,
+}
+
+/// A binding's repeat, as its timer runs its action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatFiring {
+    #[default]
+    Idle,
+    /// Running it: `stop_binding_repeat` leaves the timer to end itself.
+    Running,
+    /// Stopped while running it.
+    Stopped,
+}
+
+/// A menu's grab, and whether it has the pointer only.
+pub struct MenuGrab {
+    pub grab: smithay::desktop::PopupGrab<Pila>,
+    /// Opened while an input method held the keyboard
+    /// (`handlers/xdg_shell.rs`), until its pointer grab ends:
+    /// `dismiss_popup_grab` closes it, wherever it is.
+    pub pointer_only: bool,
 }
 
 /// A binding with `repeat = true` whose key is held: its keycode and the
@@ -1122,9 +1135,14 @@ impl Pila {
         // A pointer-only menu may be another surface's than the keyboard's (a
         // panel's, while the keyboard is on a window): its grab knows its
         // popups, and the focused surface's aren't its.
-        if std::mem::take(&mut self.input.menu_pointer_only) && pointer_grab {
-            if let Some(mut menu) = self.input.menu_grab.take().filter(|m| !m.has_ended()) {
-                menu.ungrab(PopupUngrabStrategy::All);
+        let pointer_only = self
+            .input
+            .menu_grab
+            .as_ref()
+            .is_some_and(|m| m.pointer_only);
+        if pointer_only && pointer_grab {
+            if let Some(mut menu) = self.input.menu_grab.take().filter(|m| !m.grab.has_ended()) {
+                menu.grab.ungrab(PopupUngrabStrategy::All);
                 // Ended now, as below, not at the next pointer event.
                 self.end_finished_popup_grab();
                 return;
@@ -1150,8 +1168,8 @@ impl Pila {
         // destroyed its menus (one slow to, or that never does, kept it with
         // no menu left, and the next click went to it).
         if let Some(mut menu) = self.input.menu_grab.take() {
-            if !menu.has_ended() {
-                menu.ungrab(PopupUngrabStrategy::All);
+            if !menu.grab.has_ended() {
+                menu.grab.ungrab(PopupUngrabStrategy::All);
             }
         }
         if pointer_grab {
@@ -1190,7 +1208,9 @@ impl Pila {
         }
         // The pointer's menu grab is over (here, or by a click outside it):
         // the keyboard's too, which Smithay would only end at the next key.
-        self.input.menu_pointer_only = false;
+        if let Some(menu) = &mut self.input.menu_grab {
+            menu.pointer_only = false;
+        }
         if self.keyboard_popup_grab() {
             if let Some(keyboard) = self.seat.get_keyboard() {
                 keyboard.unset_grab(self);
@@ -1609,9 +1629,16 @@ impl Pila {
                     self.snap_toward(&window, dir);
                 }
             }
+            // The focused window's size, else the window minimized last.
             Action::Restore => {
-                if let Some(window) = self.focused_window() {
-                    self.restore_window_size(&window);
+                let focused = self.focused_window();
+                let restored = focused
+                    .as_ref()
+                    .is_some_and(|window| self.restore_window_size(window));
+                // Nothing over a fullscreen window (a game).
+                let fullscreen = focused.is_some_and(|window| fill_state(&window).1);
+                if !restored && !fullscreen {
+                    self.restore_last_minimized();
                 }
             }
             Action::MoveWindow(x, y) => {

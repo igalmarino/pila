@@ -198,11 +198,11 @@ background = "#1f2126"           # solid fallback background (without swaybg)
 snap-preview = "#4477cc4d"       # drag-snap overlay (supports #rrggbbaa)
 
 # Short, subtle animations. Set `enabled = false` to disable all animations,
-# or adjust `speed` (0.25 to 4.0; 2.0 = twice as slow). Individual animations
+# or adjust `slowness` (0.25 to 4.0; 2.0 = twice as slow). Individual animations
 # accept a duration in ms (1 to 1000), false (off), or true (default duration).
 [animations]
 enabled = true
-speed = 1.0
+slowness = 1.0
 window-open = 200                # rise and fade in
 window-close = 180               # shrink, drop, and fade out
 minimize = 200                   # minimize and restore
@@ -223,8 +223,8 @@ shake-to-find = true             # temporarily enlarge cursor when shaken
 shake-magnification = 3.0        # maximum scale factor (1.5 to 5.0)
 # hide-when-typing = true          # e.g.: hide it when a window gets a key, until the pointer moves
 hide-when-typing = false
-# hide-after-inactive-ms = 3000    # e.g.: hide it after 3 s without pointer input (up to 3600000)
-hide-after-inactive-ms = 0       # 0 = never
+# hide-after-inactive = 3000       # e.g.: hide it after 3000 ms without pointer input (up to 3600000)
+hide-after-inactive = 0          # 0 = never
 
 # Overview settings (opened with `overview` / Mod+W).
 [overview]
@@ -323,7 +323,7 @@ tap = true                       # tap to click
 #   cycle-focus, cycle-focus-back, minimize, maximize, fullscreen, restore,
 #   snap-left, snap-right, snap-top, snap-bottom,
 #   snap-top-left, snap-top-right, snap-bottom-left, snap-bottom-right,
-#   snap <left|right|up|down> (step through halves, quarters, maximize, restore),
+#   snap-toward <left|right|up|down> (step through halves, quarters, maximize, restore),
 #   move-left, move-right, move-up, move-down,
 #   grow-width, shrink-width, grow-height, shrink-height, center,
 #   toggle-always-on-top, toggle-all-workspaces, show-desktop, show-shortcuts,
@@ -368,10 +368,10 @@ tap = true                       # tap to click
 "Mod+M" = "maximize"
 "Mod+N" = "minimize"
 "Mod+F" = "fullscreen"
-"Mod+Left" = "snap left"           # left half; combine with Mod+Up/Down for quarters
-"Mod+Right" = "snap right"
-"Mod+Up" = "snap up"               # floating -> maximize
-"Mod+Down" = "snap down"           # maximized -> restore
+"Mod+Left" = "snap-toward left"    # left half; combine with Mod+Up/Down for quarters
+"Mod+Right" = "snap-toward right"
+"Mod+Up" = "snap-toward up"       # floating -> maximize
+"Mod+Down" = "snap-toward down"    # maximized -> restore
 "Mod+Shift+Left" = "move-left"     # 40 px
 "Mod+Shift+Right" = "move-right"
 "Mod+Shift+Up" = "move-up"
@@ -459,7 +459,7 @@ tray = true
 #
 "swipe-3-left" = "cycle-focus"
 "swipe-3-right" = "cycle-focus-back"
-"swipe-3-up" = "maximize"
+"swipe-3-up" = "snap-toward up"
 "swipe-3-down" = "restore"
 "swipe-4-left" = "workspace-next"
 "swipe-4-right" = "workspace-prev"
@@ -504,8 +504,8 @@ tray = true
 #
 # Find IDs with `pila msg windows`, namespaces with `pila msg layers`, or
 # with `RUST_LOG=pila=debug` (logs "mapping window" and "new layer surface"). Rules re-evaluate on reload and when a
-# window's title or app-id changes, except open-time properties (open-*, size,
-# position, always-on-top, all-workspaces).
+# window's title or app-id changes, except the open-* keys, which act when it
+# opens.
 #
 # Examples (uncomment an entire block, including the header):
 #
@@ -518,8 +518,8 @@ tray = true
 # app-id = "firefox"
 # title = "*Picture-in-Picture*"
 # animations = { open = false }
-# size = [480, 270]                # logical pixels (1 to 16384); app may adjust
-# position = [20, 20]              # top-left (including title bar) relative to output's usable area, within -1000000..1000000
+# open-size = [480, 270]          # logical pixels (1 to 16384); app may adjust
+# open-position = [20, 20]        # top-left (including title bar) relative to output's usable area, within -1000000..1000000
 #
 # [[window-rule]]
 # app-id = "kitty"
@@ -546,8 +546,8 @@ tray = true
 # open-on-output = "eDP-1"         # target monitor (connector or "Make Model"), falls back to pointer's
 # open-focused = false             # open without stealing keyboard focus
 # open-maximized = true            # or open-fullscreen = true
-# always-on-top = true             # keep above other windows on open
-# all-workspaces = true            # show on every workspace on open
+# open-always-on-top = true       # keep above other windows
+# open-on-all-workspaces = true   # show on every workspace
 #
 # [[window-rule]]
 # app-id = "pila"                  # keep nested Pila out of the way during development

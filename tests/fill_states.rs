@@ -107,7 +107,7 @@ fn maximizing_fills_the_output_the_window_is_mostly_on() {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x720,B:1920x1080".into()),
         config: "[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n\
-                 size = [1400, 300]\nposition = [400, 700]\n"
+                 open-size = [1400, 300]\nopen-position = [400, 700]\n"
             .into(),
         ..Options::default()
     });

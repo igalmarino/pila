@@ -330,7 +330,7 @@ impl Pila {
                     "id": id,
                     "app": grant.app,
                     "app_id": grant.app_id,
-                    "shares": grant.shared,
+                    "target": grant.shared,
                     "persistent": grant.persistent,
                 })
             })

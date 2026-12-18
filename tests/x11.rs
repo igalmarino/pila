@@ -3148,7 +3148,7 @@ fn an_x11_window_on_an_output_at_a_negative_x_gets_its_clicks() {
         outputs: Some("A:1280x800,B:1280x800".into()),
         config: "[[output]]\nname = \"A\"\nposition = [-1280, 0]\n\n\
                  [[output]]\nname = \"B\"\nposition = [0, 0]\n\n\
-                 [[window-rule]]\napp-id = \"Left\"\nopen-on-output = \"A\"\nposition = [50, 60]\n"
+                 [[window-rule]]\napp-id = \"Left\"\nopen-on-output = \"A\"\nopen-position = [50, 60]\n"
             .into(),
         ..Default::default()
     });
@@ -3476,7 +3476,7 @@ fn an_x11_menu_leaves_the_keyboard_where_it_is() {
 #[test]
 fn rules_size_and_fill_x11_windows() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"Sized\"\nsize = [500, 300]\n\n\
+        "[[window-rule]]\napp-id = \"Sized\"\nopen-size = [500, 300]\n\n\
          [[window-rule]]\napp-id = \"Full\"\nopen-fullscreen = true\n",
     );
     let Some(x) = X11::connect(&mut pila) else {
@@ -3631,6 +3631,58 @@ fn a_long_x11_title_and_class_are_cut_for_taskbars() {
     let state = pila.state();
     let window = &state["windows"][0];
     assert_eq!(window["title"], cut.as_str(), "{window}");
+}
+
+/// An X11 window's new title redraws its title bar's output, not the
+/// others, as a Wayland window's does.
+#[test]
+fn an_x11_title_redraws_only_its_windows_output() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800@144,B:1024x768@144".into()),
+        config: "[[window-rule]]\napp-id = \"XApp\"\nopen-on-output = \"B\"\n".into(),
+        ..Default::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    // An output's frames drawn and redraws with nothing new.
+    let redraws = |state: &Value, name: &str| {
+        let output = state["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == name)
+            .unwrap()
+            .clone();
+        (
+            output["frames"].as_u64().unwrap(),
+            output["idle"].as_u64().unwrap(),
+        )
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let before = pila.settle();
+    x.conn
+        .change_property8(
+            PropMode::REPLACE,
+            id,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            b"renamed",
+        )
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the new title drawn on B", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title"] == "renamed")
+            && s["redraw_pending"] == false
+            && redraws(s, "B").0 > redraws(&before, "B").0
+    });
+    let after = pila.settle();
+    assert_eq!(
+        redraws(&after, "A"),
+        redraws(&before, "A"),
+        "A was redrawn for a title on B"
+    );
 }
 
 /// A rule on an X11 window's title follows its `WM_NAME`.

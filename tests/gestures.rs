@@ -75,6 +75,13 @@ fn three_fingers_up_maximize_and_down_restore() {
     pila.wait("maximized", |s| {
         window_in(s, "b").unwrap()["maximized"] == true
     });
+    // Up again: still maximized (`snap-toward up`, not a toggle).
+    swipe(&mut pila, 3, &[(0.0, -80.0)]);
+    pila.stays(
+        "still maximized",
+        std::time::Duration::from_millis(100),
+        |s| window_in(s, "b").unwrap()["maximized"] == true,
+    );
     swipe(&mut pila, 3, &[(0.0, 80.0)]);
     pila.wait("restored", |s| {
         window_in(s, "b").unwrap()["maximized"] == false

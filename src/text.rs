@@ -28,7 +28,7 @@ struct Fonts {
 static FONTS: OnceLock<Mutex<Fonts>> = OnceLock::new();
 
 /// A title drawn on the loop found the fonts taken by a thread (a panel's
-/// text, `measure`): it's drawn once they're free (`ThreadFonts`).
+/// text, `measure`): it's drawn once they're free (`with_thread_fonts`).
 static TITLE_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What wakes the loop to draw the titles that waited (`on_fonts_free`).
@@ -41,43 +41,17 @@ pub fn on_fonts_free(wake: impl Fn() + Send + Sync + 'static) {
     let _ = FONTS_FREE.set(Box::new(wake));
 }
 
-/// The fonts, taken by a thread: when let go, a title that found them taken
-/// meanwhile is drawn (`on_fonts_free`).
-struct ThreadFonts<'a>(Option<std::sync::MutexGuard<'a, Fonts>>);
-
-impl ThreadFonts<'_> {
-    fn take(fonts: &Mutex<Fonts>) -> ThreadFonts<'_> {
-        ThreadFonts(Some(fonts.locked()))
-    }
-}
-
-impl std::ops::Deref for ThreadFonts<'_> {
-    type Target = Fonts;
-    fn deref(&self) -> &Fonts {
-        self.0
-            .as_deref()
-            .unwrap_or_else(|| unreachable!("taken until dropped"))
-    }
-}
-
-impl std::ops::DerefMut for ThreadFonts<'_> {
-    fn deref_mut(&mut self) -> &mut Fonts {
-        self.0
-            .as_deref_mut()
-            .unwrap_or_else(|| unreachable!("taken until dropped"))
-    }
-}
-
-impl Drop for ThreadFonts<'_> {
-    fn drop(&mut self) {
-        // Free first: the redraw it asks for takes them.
-        drop(self.0.take());
-        if TITLE_WAITING.swap(false, std::sync::atomic::Ordering::AcqRel) {
-            if let Some(wake) = FONTS_FREE.get() {
-                wake();
-            }
+/// `f` with the fonts, taken by a thread: once let go, a title that found
+/// them taken meanwhile is drawn (`on_fonts_free`).
+fn with_thread_fonts<R>(fonts: &Mutex<Fonts>, f: impl FnOnce(&mut Fonts) -> R) -> R {
+    // Free first: the redraw it asks for takes them.
+    let result = f(&mut fonts.locked());
+    if TITLE_WAITING.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        if let Some(wake) = FONTS_FREE.get() {
+            wake();
         }
     }
+    result
 }
 
 /// The widths the texts of Pila's panels take in the language in use, by
@@ -380,9 +354,9 @@ pub fn render_text(
     scale: i32,
     style: Style,
 ) -> Option<Title> {
-    let fonts = FONTS.get()?;
-    let mut fonts = ThreadFonts::take(fonts);
-    render_with(&mut fonts, text, color, max_width, height, scale, style)
+    with_thread_fonts(FONTS.get()?, |fonts| {
+        render_with(fonts, text, color, max_width, height, scale, style)
+    })
 }
 
 /// `render_text` with these fonts.
@@ -552,12 +526,11 @@ pub fn measure(texts: &[(String, u8, bool)]) -> Widths {
         return widths;
     };
     for (text, size, bold) in texts {
-        let mut fonts = ThreadFonts::take(fonts);
         let style = Style {
             size: f32::from(*size),
             bold: *bold,
         };
-        let width = shaped_width(&mut fonts.system, text, style);
+        let width = with_thread_fonts(fonts, |fonts| shaped_width(&mut fonts.system, text, style));
         widths
             .entry((*size, *bold))
             .or_default()

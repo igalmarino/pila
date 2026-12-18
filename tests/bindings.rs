@@ -307,6 +307,88 @@ fn the_restore_action_undoes_a_snap() {
     assert_eq!(pila.geometry("a"), before);
 }
 
+/// A fullscreen window has no size for `restore` to bring back, nor does it
+/// bring back a minimized window over it: nothing happens.
+#[test]
+fn restore_on_a_fullscreen_window_brings_back_none() {
+    let mut pila = TestPila::with_config("[bindings]\n\"Mod+R\" = \"restore\"\n");
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.combo("Super+n");
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    pila.combo("Super+f");
+    pila.wait("fullscreen", |s| {
+        window_in(s, "game").unwrap()["fullscreen"] == true
+    });
+    pila.combo("Super+r");
+    pila.stays(
+        "a stays minimized, the game fullscreen and focused",
+        std::time::Duration::from_millis(100),
+        |s| {
+            window_in(s, "a").unwrap()["minimized"] == true
+                && window_in(s, "game").unwrap()["fullscreen"] == true
+        },
+    );
+    pila.wait_focus("game");
+}
+
+/// With no snap or maximize to undo, `restore` brings back the window
+/// minimized last on this workspace, focused; one with something to undo
+/// has it undone first, and one minimized on another workspace stays.
+#[test]
+fn the_restore_action_brings_back_the_window_minimized_last() {
+    let mut pila = TestPila::with_config("workspaces = 2\n[bindings]\n\"Mod+R\" = \"restore\"\n");
+    let client = pila.client();
+    // Each minimized as it opens, but c; elsewhere on workspace 2.
+    for name in ["elsewhere", "a", "b", "c"] {
+        client.window(name).size(400, 300).create();
+        pila.wait_focus(name);
+        if name == "c" {
+            break;
+        }
+        if name == "elsewhere" {
+            pila.combo("Super+Shift+2");
+            pila.combo("Super+2");
+            pila.wait("on workspace 2", |s| s["workspace"] == 2);
+            pila.wait_focus(name);
+        }
+        pila.combo("Super+n");
+        pila.wait("minimized", |s| {
+            window_in(s, name).unwrap()["minimized"] == true
+        });
+        if name == "elsewhere" {
+            pila.combo("Super+1");
+            pila.wait("on workspace 1", |s| s["workspace"] == 1);
+        }
+    }
+    // c, maximized: restored first.
+    pila.combo("Super+m");
+    pila.wait("maximized", |s| {
+        window_in(s, "c").unwrap()["maximized"] == true
+    });
+    pila.combo("Super+r");
+    pila.wait("c restored", |s| {
+        window_in(s, "c").unwrap()["maximized"] == false
+    });
+    assert_eq!(pila.window("b")["minimized"], true);
+    for name in ["b", "a"] {
+        pila.combo("Super+r");
+        pila.wait_focus(name);
+        assert_eq!(pila.window(name)["minimized"], false);
+    }
+    pila.combo("Super+r");
+    pila.stays(
+        "elsewhere stays minimized",
+        std::time::Duration::from_millis(100),
+        |s| window_in(s, "elsewhere").unwrap()["minimized"] == true && s["workspace"] == 1,
+    );
+}
+
 /// Waits for window "a" to be snapped to `side` (`None`: not snapped) with
 /// `geometry`.
 fn wait_snapped(pila: &mut TestPila, side: Option<&str>, geometry: (i64, i64, i64, i64)) {
@@ -402,8 +484,9 @@ fn mod_arrow_toward_the_side_a_quarter_is_against_restores() {
 /// The other bindings may name the action too.
 #[test]
 fn snap_takes_a_direction() {
-    let (mut pila, _client, _, _) =
-        one_window("[bindings]\n\"Mod+h\" = \"snap left\"\n\"Mod+k\" = \"snap up\"\n");
+    let (mut pila, _client, _, _) = one_window(
+        "[bindings]\n\"Mod+h\" = \"snap-toward left\"\n\"Mod+k\" = \"snap-toward up\"\n",
+    );
     pila.combo("Super+h");
     wait_snapped(&mut pila, Some("left"), (0, BAR, 640, 800 - BAR));
     pila.combo("Super+k");

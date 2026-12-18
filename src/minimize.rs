@@ -1,8 +1,9 @@
 //! Minimized windows: taken out of the `Space` (not drawn, no input) and kept
 //! in `Pila::windows.minimized`, with where they were. They come back through Mod+Tab
 //! (minimized windows stay in its recent-use order, `switcher.rs`, show while
-//! selected, and are restored when the switch ends on them) or through a
-//! taskbar using wlr-foreign-toplevel-management (`toplevel_management.rs`).
+//! selected, and are restored when the switch ends on them), through a
+//! taskbar using wlr-foreign-toplevel-management (`toplevel_management.rs`)
+//! or through `restore` (`Pila::restore_last_minimized`).
 //! Where it was and its workspace are kept like a parked window's
 //! (`workspaces.rs`); restored by a taskbar's unminimize, it comes back on
 //! the active workspace.
@@ -106,6 +107,24 @@ impl Pila {
         });
         self.focus_recent_window();
         self.refresh_pointer_focus();
+    }
+
+    /// The `restore` action with no snap or maximize to undo (nor a
+    /// fullscreen window focused): the window
+    /// minimized last on this workspace back, focused, as a taskbar's
+    /// unminimize does it (`activate_window`: nothing while locked).
+    pub(crate) fn restore_last_minimized(&mut self) {
+        let active = self.workspaces.active;
+        let last = self
+            .windows
+            .minimized
+            .iter()
+            .rev()
+            .find(|w| self.workspace_of(w) == active)
+            .cloned();
+        if let Some(window) = last {
+            self.activate_window(&window);
+        }
     }
 
     pub fn is_minimized(&self, window: &Window) -> bool {

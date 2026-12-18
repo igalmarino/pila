@@ -49,7 +49,7 @@ snap-preview = "#4477cc4d"
 
 [animations]
 enabled = true
-speed = 1.5
+slowness = 1.5
 window-open = 200
 window-close = false
 minimize = true
@@ -65,7 +65,7 @@ size = 24
 shake-to-find = true
 shake-magnification = 2.5
 hide-when-typing = true
-hide-after-inactive-ms = 5000
+hide-after-inactive = 5000
 
 [xwayland]
 idle-timeout = 30
@@ -167,7 +167,7 @@ scroll-factor = 1.5
 "Mod+Ctrl+Left" = "snap-bottom-left"
 "Mod+Ctrl+Right" = "snap-bottom-right"
 "Mod+Down" = "restore"
-"Mod+Up" = "snap up"
+"Mod+Up" = "snap-toward up"
 "Mod+Alt+Left" = "move-left"
 "Mod+Alt+Right" = "move-right"
 "Mod+Alt+Up" = "move-up"
@@ -248,8 +248,8 @@ animations = false
 app-id = "firefox"
 title = "*Picture-in-Picture*"
 animations = { open = false, close = true, minimize = false, maximize = false }
-size = [480, 270]
-position = [20, 20]
+open-size = [480, 270]
+open-position = [20, 20]
 
 [[window-rule]]
 app-id = "kitty"
@@ -268,8 +268,8 @@ open-on-workspace = 3
 open-on-output = "eDP-1"
 open-focused = false
 open-maximized = true
-always-on-top = true
-all-workspaces = true
+open-always-on-top = true
+open-on-all-workspaces = true
 
 [[window-rule]]
 title = "Video"

@@ -30,7 +30,8 @@ Key flows and invariants:
 
 - **Configuration** (`config/`: `mod.rs` parses the file, `bindings.rs`, `input.rs`, `look.rs`
   and `outputs.rs` its sections, `mode.rs` a monitor's `mode` (which pila-settings includes too),
-  `paths.rs` the files a config names, `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
+  `paths.rs` the files a config names, `renamed.rs` the keys renamed (`config::RENAMED`, which
+  pila-settings includes too), `tests.rs` the tests that parse whole files): Reads `~/.config/pila/config.toml` (or `--config`), documented
   in `config.example.toml`. On first launch without `--config`, if no file or symlink exists at the
   default path, `main` writes `config.example.toml` there via `config::create_default_file` before
   starting the event loop (failures are logged only).
@@ -85,7 +86,9 @@ Key flows and invariants:
     (`config::read_include`, opened without blocking and checked by `fstat`: a FIFO would hang the
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
-    every default) is a `Config::warnings` entry, since it can change nothing. Noctalia's template
+    every default) is a `Config::warnings` entry, since it can change nothing; so is a key any of
+    the files names by its old name (`config::old_names`: serde's `alias` reads it), and an action
+    written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
@@ -129,7 +132,7 @@ Key flows and invariants:
     `1 / repeat-rate` s, re-checking lock, window menu, modal panel (`modal_panel_open`) and
     inhibitor state (the overview's: that it's still open and not locked) on each tick. Releasing
     the key, pressing another key, or `release_all_keys` cancels it (`stop_binding_repeat`;
-    `InputState::repeat_firing` handles self-cancellation).
+    `InputState::repeat_firing`, a `RepeatFiring`, handles self-cancellation).
   - *Lone-modifier taps:* A bare modifier binding (`"Mod" = "launcher"`) is never matched on press
     (`Config::binding_for` skips `tap_sym` keysyms); instead, press arms `InputState::mod_tap`. Any other key
     press, pointer button, scroll, gesture, touch, or `release_all_keys` disarms it. If still armed
@@ -407,7 +410,7 @@ Key flows and invariants:
   shaking, frozen at the last shake: frames come from the motion, which redraws the cursor);
   a calloop timer `HOLD_MS` after the last shake starts `Phase::Shrinking`, an `Animation`
   that `step_animations` steps and `animating` counts, on the pointer's output, locked or not.
-  `[animations]` `speed` scales all three, and with animations off growing and shrinking are
+  `[animations]` `slowness` scales all three, and with animations off growing and shrinking are
   instant. `Pila::cursor_magnification` is the factor (`None` at rest), taken into
   `FrameInput::magnification`: `render::pointer_elements` draws a named cursor from
   `get_magnified` at the theme's size times it and a client's surface through
@@ -416,7 +419,7 @@ Key flows and invariants:
   (nested, who draws a named shape changes). A bigger cursor than the cursor plane is
   composed (Smithay falls back by itself). Turning it off in a reload puts the cursor back at
   once (`reset_shake_cursor`).
-- **Cursor hiding** (`cursor_hide.rs`, `[cursor] hide-when-typing`, `hide-after-inactive-ms`):
+- **Cursor hiding** (`cursor_hide.rs`, `[cursor] hide-when-typing`, `hide-after-inactive`):
   a key press forwarded to a client that isn't a modifier alone (`on_keyboard`'s `typed`) calls
   `Pila::cursor_typed`; pointer motion, buttons, scrolling and a gesture's begin call
   `Pila::cursor_pointer_input` in `process_input_event`, before their handlers look at the
@@ -471,15 +474,16 @@ Key flows and invariants:
     from `cursor::CursorTheme` (loaded on a startup thread; built-in arrow until ready).
   - *Vblank pacing and idle throttling:* Redraw requests mark `OutputSurface::ask_redraw` and
     schedule one idle `render_all`. An output with a frame in flight waits for `frame_finish` (which
-    also delivers kernel-timestamped presentation feedback; stray vblanks with `frame_pending`
-    unset are ignored, and so is one stamped before the commit in flight, `CrtcState::committed_at`
+    also delivers kernel-timestamped presentation feedback; stray vblanks with no commit in
+    flight (`CrtcState::in_flight`, an `InFlight` carrying a `Commit`: a frame or a gamma ramp)
+    are ignored, and so is one stamped before the commit in flight, `InFlight::at`
     by the kernel's monotonic clock (`draw::flip_predates_commit`, 1 ms of slack, not for a torn
     flip): an event of the CRTC's setup before it was cleared and set up again, read only after the
     new setup queued its frame, since Smithay's event names only the CRTC; checked only for the first
     event after a reset that found a commit in flight, `OutputSurface::stale_flip` (kept across an output
     set up again on its CRTC, `UdevData::stale_flips`), since one dropped
     wrongly freezes the output). A vblank a driver lost leaves the output frozen for good: a redraw asked
-    for over a second after the commit (`CrtcState::pending_since`) logs it once a commit
+    for over a second after the commit (`InFlight::since`) logs it once a commit
     (`draw::flip_overdue`; no timer). If a redraw produces nothing to present, `draw::idle_until`
     (`CrtcState::idle_until`, woken by `schedule_idle_redraw`) throttles subsequent potentially-empty
     redraws (`draw::idle_wait`) until half a period before the next vblank, capping loops of empty
@@ -499,7 +503,7 @@ Key flows and invariants:
     after a modeset, while a lock waits, during animations, or for 300 ms after a window/layer
     appears or resizes (`Pila::start_settling` from `animate_open`, `layer_committed`, and
     `geometry_committed`'s `DrawnSize` → `render_late::settling`). Leaving steady state releases
-    held frames immediately (`render_late::still_held`); a late/missed held frame (`queued_held`)
+    held frames immediately (`render_late::still_held`); a late/missed held frame (`Commit::Frame`'s `held`)
     backs off late rendering on that output for 2 s. Held frames count as in-flight for
     `back_to_back` missed-refresh checks.
   - *Failure recovery, CRTC lifecycle, and link retraining:* DRM render/queue failures isolate only
@@ -519,7 +523,7 @@ Key flows and invariants:
     counted the frame in its damage tracker (a failed render) or its swapchain (a failed queue), so the retry draws whole. Per-CRTC runtime state (`CrtcState`) always resets wholesale via `CrtcState::default`
     on `OutputSurface::crtc_cleared`, `crtc_set_up`, and `ActivateSession` (there
     `CrtcState::reset_with`: a frame Smithay still has on its way, its page flip event not read
-    yet, stays `frame_pending`, else the next frame would be queued behind it and freeze; and on a
+    yet, stays in flight, else the next frame would be queued behind it and freeze; and on a
     mode change, `CrtcState::remodeled`: whatever commit is on its way, a gamma ramp's still taken for
     one, not counted as a frame shown). CRTC setup
     (`enable_output`, `set_output_power`) uses `initialize_with_fallback` (up to 8 tries along
@@ -927,7 +931,7 @@ Key flows and invariants:
   method holds the keyboard takes the pointer only (a device has one grab, and Smithay can't
   give the input method's back): the keyboard stays on the window, and the input method
   passes on the keys it doesn't use. That menu is marked pointer-only
-  (`InputState::menu_pointer_only`, its grab in `menu_grab`), as it may be another surface's than
+  (`MenuGrab::pointer_only`, with its grab in `InputState::menu_grab`), as it may be another surface's than
   the keyboard's (a panel's). Another app asking for a menu grab while a menu's holds
   the input has its menu dismissed (it can't answer a fresh press: the open menu has every
   input; Smithay's topmost-popup error is for an app's own menus). Smithay checks no grab's serial, so Pila
@@ -1143,8 +1147,11 @@ Key flows and invariants:
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
   (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays
   when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
-  request (all `activate_window`: on the window's workspace, nothing while locked) and show
-  desktop bring them back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
+  request (all `activate_window`: on the window's workspace, nothing while locked), the
+  `restore` action with no snap or maximize to undo, but on a fullscreen window
+  (`Pila::restore_last_minimized`: the last minimized on the active workspace, through
+  `activate_window` too) and show desktop bring them
+  back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
   and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`); one
   opening on another workspace (a rule's, its parent's, its launch's) is minimized with that
   workspace as its own, where restoring it brings it.
@@ -1463,7 +1470,7 @@ Key flows and invariants:
   binding it right then: clients are told at once, and it's destroyed `GLOBAL_RETIRE_DELAY`
   (10 s) later.
 - **Animations** (`animation.rs`, `[animations]` / `config::AnimationsConfig`): Short, subtle
-  animations governed by `enabled`, `speed`, and per-kind durations (`Animation` values sampled
+  animations governed by `enabled`, `slowness`, and per-kind durations (`Animation` values sampled
   once per `scene()` on `Pila::clock`), visual only (input always sees real geometry).
 
   - *Window and layer transitions:* Windows animate on open (`animate_open` from `place_new_window`,
@@ -1521,16 +1528,16 @@ Key flows and invariants:
   changes (`rules_maybe_changed`, from `title_changed`/`app_id_changed` and X11's
   `property_notify`; it lays out again only if the result changed): never matched per frame.
   Window properties: `animations` (all or per kind), and, only when
-  it opens: `size` and `open-maximized`/`open-fullscreen` before an xdg toplevel's
+  it opens: `open-size` and `open-maximized`/`open-fullscreen` before an xdg toplevel's
   initial configure (`apply_initial_rules` from `handle_xdg_commit`; X11: size by
-  `configure`, fill after placing, in `map_window_request`), `position` (from the
+  `configure`, fill after placing, in `map_window_request`), `open-position` (from the
   usable area's top-left, title bar included), `open-on-output` (`Pila::rule_output`:
   the output `Pila::output_named` finds, as `Config::output` matches sections, only if it's
   on; it beats a restored session's output, and `Pila::opening_output` gives it to
   `output_geometry_for_window` for fills before mapping and to the initial scale, sent after
   `apply_initial_rules`), `open-focused = false` (mapped and on top, not activated,
   `focus_window` skipped), `open-on-workspace` (`park`ed there,
-  unfocused, no animation) and `always-on-top`/`all-workspaces` (`stacking.rs`) in
+  unfocused, no animation) and `open-always-on-top`/`open-on-all-workspaces` (`stacking.rs`) in
   `place_new_window`; live, like `animations`: `title-bar =
   false` (`decoration::bar_hidden`: no bar drawn nor laid out, the window stays SSD),
   `title-bar = true` (`decoration::bar_forced`: an xdg toplevel is SSD whatever it asked;
@@ -1905,8 +1912,8 @@ Key flows and invariants:
   udev (`udev/gamma.rs`): a client's ramps wait in `OutputSurface.gamma_pending` (a newer
   change replaces them) until the CRTC is free, then go out as an atomic commit of
   `GAMMA_LUT` alone that doesn't wait, with a page-flip event (`commit_pending_gamma`, first
-  thing in `draw::prepare`, before a pass's scene is built): it takes the vblank a frame would (`frame_pending`,
-  `gamma_in_flight`), and at its event `frame_finish` presents nothing, leaves `last_vblank`
+  thing in `draw::prepare`, before a pass's scene is built): it takes the vblank a frame would (`CrtcState::in_flight`,
+  `Commit::Gamma`), and at its event `frame_finish` presents nothing, leaves `last_vblank`
   (a running animation counts the refresh missed) and draws. Smithay's DRM compositor can't
   carry `GAMMA_LUT` in a frame's commit. The legacy `set_gamma` ioctl, which atomic drivers
   serve with a blocking commit that holds the event loop a whole refresh, is left for
@@ -2290,7 +2297,7 @@ Key flows and invariants:
     (`unmapped_window`) arms `arm_xwayland_idle_check` (housekeeping timer, not frame pacing). When
     it fires, a background thread queries XRes (`only_pilas_x11_clients`, authenticating via
     `xauth::connect`); if no external X11 clients remain, Pila terminates the server
-    (`stopped_idle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
+    (`Process::StoppedIdle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
     dispatch) and lets `xwayland_gone` tear down `X11Wm` cleanly (Pila's Smithay
     fork removes `X11Wm` event sources on drop so restart cycles don't leak); otherwise (a settings
     daemon, an app with no window yet) it checks again a timeout later.
@@ -2372,7 +2379,7 @@ Key flows and invariants:
     (`configure_request`) sets its size and place (a managed window's only while it's in the `Space`
     and not grabbed), never a filled or snapped one's, which X is told again; a window that gives
     a place in `WM_NORMAL_HINTS` (USPosition or PPosition) opens there (`WindowProps::app_position`,
-    which a rule's `position` wins over); one that maps maximized or fullscreen fills the output
+    which a rule's `open-position` wins over); one that maps maximized or fullscreen fills the output
     that place is on, not the pointer's, and is restored to it (`place_new_window_with`). Both go
     through `x11_place_asked`: refused off every
     output, and kept low enough for Pila's title bar to stay on its output (a borderless window
@@ -2428,7 +2435,7 @@ Key flows and invariants:
   pending size, an X11 window's last configure), not the one drawn, so quick presses add up.
   `Side` also names the top and bottom halves (`snap-top`, `snap-bottom`, from the keyboard
   only) and the four quarters (`snap-top-left`, ... or a drag near a corner: `edge_target`);
-  each is tiled on the edges it touches. `snap <direction>` (the default Mod+arrows,
+  each is tiled on the edges it touches. `snap-toward <direction>` (the default Mod+arrows,
   `Pila::snap_toward`) takes one step from where the window is (floating, maximized,
   fullscreen or snapped: `Placement`) on the grid of halves and quarters, the table being the
   pure `snap::step`; its result goes through `snap_window`, `set_fill_state` or
@@ -2728,7 +2735,7 @@ Key flows and invariants:
   nothing but to hide a shortcuts panel shown meanwhile, which isn't shown then: it's all text.
   On the loop `render_title` never waits for the fonts: while a thread has them (a panel's text,
   `text::measure`, maybe loading a fallback font from disk) it returns `None` (a title bar keeps
-  its last texture that fits) and, once that thread lets them go (`ThreadFonts`), a ping asks for a
+  its last texture that fits) and, once that thread lets them go (`with_thread_fonts`), a ping asks for a
   redraw of every output (`text::on_fonts_free`, `main.rs`).
   The title texture is at most `MAX_TITLE_WIDTH` (8192 px) wide, however wide
   the window, and `render_with` returns `None` on sizes that overflow.

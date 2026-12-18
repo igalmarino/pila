@@ -283,7 +283,8 @@ pub enum Action {
     Snap(Side),
     /// One step on the grid of halves and quarters (`snap::step`).
     SnapToward(Direction),
-    /// Undo a snap or a maximize.
+    /// Undo a snap or a maximize, else bring back the window minimized
+    /// last (`Pila::restore_last_minimized`), but over a fullscreen one.
     Restore,
     /// Move by (x, y) / resize by (w, h) logical pixels.
     MoveWindow(i32, i32),
@@ -413,6 +414,10 @@ impl Action {
         if let Some(command) = text.strip_prefix("spawn ") {
             return Ok(Some(Action::Spawn(command.trim().to_string())));
         }
+        // By its old name ("snap-toward left"; `renamed.rs`).
+        if let Some(text) = super::renamed_action(text) {
+            return Self::parse(&text);
+        }
         // "workspace 2", "workspace-next", "move-to-workspace-prev",
         // "move-to-workspace 3 follow", ...
         let after = |prefix: &str| {
@@ -443,14 +448,16 @@ impl Action {
                 },
             };
         }
-        // "snap left", ... ("snap-left" is a named action).
-        if let Some(dir) = text.strip_prefix("snap ") {
+        // "snap-toward left", ... ("snap-left" is a named action).
+        if let Some(dir) = after("snap-toward") {
             return match dir.trim() {
                 "left" => Ok(Some(Action::SnapToward(Direction::Left))),
                 "right" => Ok(Some(Action::SnapToward(Direction::Right))),
                 "up" => Ok(Some(Action::SnapToward(Direction::Up))),
                 "down" => Ok(Some(Action::SnapToward(Direction::Down))),
-                other => Err(format!("snap {other:?}: must be left, right, up or down")),
+                other => Err(format!(
+                    "snap-toward {other:?}: must be left, right, up or down"
+                )),
             };
         }
         // "focus-output next", "move-to-output-prev".
@@ -539,7 +546,7 @@ pub(super) const ACTIONS_WITH_ARGUMENT: &[&str] = &[
     "workspace <n|next|prev|back>",
     "move-to-workspace <n|next|prev|back> [follow]",
     "switch-layout <n|next|prev>",
-    "snap <left|right|up|down>",
+    "snap-toward <left|right|up|down>",
     "overview <open|close>",
 ];
 

@@ -28,7 +28,7 @@ use smithay::{
     },
     utils::{Logical, Point},
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{animation::Animation, Pila};
 
@@ -212,12 +212,13 @@ impl Pila {
             }
         }
         if shake.hold.is_none() {
-            let hold = self.config.animations.at_speed(HOLD_MS);
+            let hold = self.config.animations.slowed(HOLD_MS);
             shake.hold = self
                 .loop_handle
                 .insert_source(Timer::from_duration(hold), |_, _, state| {
                     state.shake_cursor_hold_ended()
                 })
+                .map_err(|err| warn!(err = %err.error, "can't time the shaken cursor's hold"))
                 .ok();
         }
         if current.is_none() {
@@ -234,7 +235,7 @@ impl Pila {
             self.shake_cursor.hold = None;
             return TimeoutAction::Drop;
         };
-        let ends = last + self.config.animations.at_speed(HOLD_MS);
+        let ends = last + self.config.animations.slowed(HOLD_MS);
         if now < ends {
             return TimeoutAction::ToDuration(ends - now);
         }

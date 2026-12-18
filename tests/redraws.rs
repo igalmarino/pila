@@ -410,8 +410,9 @@ fn setting_the_same_cursor_again_redraws_nothing() {
 #[test]
 fn an_animating_window_isnt_drawn_for_an_output_it_isnt_on() {
     let mut pila = TestPila::start_with(Options {
-        config: "[[output]]\nname = \"B\"\nscale = 2\n\n[animations]\nenabled = true\nspeed = 4\n"
-            .into(),
+        config:
+            "[[output]]\nname = \"B\"\nscale = 2\n\n[animations]\nenabled = true\nslowness = 4\n"
+                .into(),
         outputs: Some("A:1280x800,B:1280x800".into()),
         ..Options::default()
     });
@@ -448,7 +449,7 @@ fn an_animating_window_isnt_drawn_for_an_output_it_isnt_on() {
 fn the_last_partial_column_of_a_scaled_output_is_checked_as_drawn() {
     let mut pila = TestPila::with_config(
         "[[output]]\nname = \"HEADLESS-1\"\nscale = 1.5\n\n\
-         [[window-rule]]\napp-id = \"edge\"\nposition = [653, 100]\nsize = [201, 200]\n",
+         [[window-rule]]\napp-id = \"edge\"\nopen-position = [653, 100]\nopen-size = [201, 200]\n",
     );
     let client = pila.client();
     let window = client.window("edge").create();

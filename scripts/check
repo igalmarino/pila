@@ -844,7 +844,7 @@ PNG
 
     [[window-rule]]
     app-id = "pila-check-glass"
-    size = [1000, 700]
+    open-size = [1000, 700]
     blur = true
 EOF
     if ! errors=$("$checker" --check-config --config "$config" 2>&1); then

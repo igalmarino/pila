@@ -1348,8 +1348,8 @@ fn a_window_that_destroys_its_decoration_object_loses_its_title_bar() {
 #[test]
 fn lowering_the_focused_window_skips_always_on_top_ones() {
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"pip\"\nalways-on-top = true\n\
-         size = [300, 200]\nposition = [860, 480]\n",
+        "[[window-rule]]\napp-id = \"pip\"\nopen-always-on-top = true\n\
+         open-size = [300, 200]\nopen-position = [860, 480]\n",
     );
     let client = pila.client();
     for app in ["pip", "a", "c"] {
@@ -1377,8 +1377,8 @@ fn lowering_the_focused_window_skips_always_on_top_ones() {
 
     // With only the always-on-top window left, it takes the focus.
     let mut pila = TestPila::with_config(
-        "[[window-rule]]\napp-id = \"pip\"\nalways-on-top = true\n\
-         size = [300, 200]\nposition = [860, 480]\n",
+        "[[window-rule]]\napp-id = \"pip\"\nopen-always-on-top = true\n\
+         open-size = [300, 200]\nopen-position = [860, 480]\n",
     );
     let client = pila.client();
     for app in ["pip", "a"] {

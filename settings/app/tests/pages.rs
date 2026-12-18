@@ -1494,7 +1494,7 @@ fn rules_from_an_include() {
         "include = [\"rules.toml\"]\n",
         &[(
             "rules.toml",
-            "[[window-rule]]\ntitle = \"Picture-in-Picture\"\nalways-on-top = true\n\n\
+            "[[window-rule]]\ntitle = \"Picture-in-Picture\"\nopen-always-on-top = true\n\n\
              [[window-rule]]\ntag = \"video\"\n\n\
              [[window-rule]]\nopen-focused = false\n",
         )],
@@ -2103,7 +2103,7 @@ fn shortcuts_swipes() {
     });
     let swipes = group(&root, "Touchpad swipes");
     let three: adw::ComboRow = row(&swipes, "3 fingers up");
-    pick(&three, "Maximize or restore");
+    pick(&three, "Snap up: maximize");
     page.wait_file("3 up its default again", |d| {
         lacks(d, &["gestures", "swipe-3-up"])
     });

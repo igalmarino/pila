@@ -35,10 +35,10 @@ use smithay::{
     utils::{Logical, Physical, Rectangle, Size, Transform},
     wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents},
 };
-use tracing::{debug, warn};
+use tracing::debug;
 
 use crate::{
-    capture::{self, CopyError},
+    capture,
     render::{self, PilaRenderElement},
     scale::output_scale,
     Pila,
@@ -139,13 +139,6 @@ fn physical_size(
             .to_physical(output_scale(output))
             .to_i32_round(),
     )
-}
-
-fn log_failure(err: CopyError) {
-    match err {
-        CopyError::Constraints => debug!("screencopy: the buffer doesn't match"),
-        CopyError::Render(err) => warn!(err, "screencopy failed"),
-    }
 }
 
 /// Whether `buffer` is one this frame accepts: the advertised size, and a
@@ -387,7 +380,7 @@ impl Pila {
                 // The tracker saw changes that were never delivered: the
                 // next frame starts over with a new one, all damaged.
                 capture.screencopy_trackers.remove(&key);
-                log_failure(err);
+                err.log("screencopy");
                 frame.failed();
                 return true;
             }
@@ -409,7 +402,7 @@ impl Pila {
             move |state, result| {
                 if let Err(err) = result {
                     state.capture.screencopy_trackers.remove(&key);
-                    log_failure(err);
+                    err.log("screencopy");
                     frame.failed();
                     return;
                 }

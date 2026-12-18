@@ -304,8 +304,9 @@ pub(super) fn commit_pending_gamma(data: &mut UdevData, id: OutputId) -> bool {
     if let Some(prop) = surface.gamma_lut {
         let committed: Duration = clock.now().into();
         if commit_gamma_lut(drm.device(), crtc, prop, &ramp, size) {
-            surface.crtc_state.committed(committed);
-            surface.crtc_state.gamma_in_flight = true;
+            surface
+                .crtc_state
+                .committed(committed, super::Commit::Gamma);
             return true;
         }
     }

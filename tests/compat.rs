@@ -145,7 +145,16 @@ fn the_config_with_every_key_has_every_key() {
         let known = known_keys(path, header);
         assert!(!known.is_empty(), "[{path}]: {known:?}");
         let written = keys_written(&config, path);
-        let missing: Vec<_> = known.difference(&written).collect();
+        // An old name still read (`config::RENAMED`) goes with the new one.
+        let old: BTreeSet<String> = pila::config::RENAMED
+            .iter()
+            .filter(|(at, _, _)| *at == path)
+            .map(|(_, _, old)| old.to_string())
+            .collect();
+        let missing: Vec<_> = known
+            .difference(&written)
+            .filter(|k| !old.contains(*k))
+            .collect();
         assert!(
             missing.is_empty(),
             "tests/fixtures/every-key.toml lacks {missing:?} in [{path}]: add them"
@@ -291,8 +300,9 @@ impl Ipc {
         serde_json::from_str(&line).unwrap_or_else(|_| panic!("bad line: {line:?}"))
     }
 
-    /// The answer to `request`, which must succeed with `protocol` 2 (2
-    /// since `capture-permissions` and `forget-capture-permission` went).
+    /// The answer to `request`, which must succeed with `protocol` 3 (2
+    /// since `capture-permissions` and `forget-capture-permission` went, 3
+    /// since `screen-shares`' `shares` is `target`).
     #[track_caller]
     fn ask(&mut self, request: Value) -> Value {
         let mut text = request.to_string();
@@ -300,7 +310,7 @@ impl Ipc {
         self.writer.write_all(text.as_bytes()).unwrap();
         let answer = self.line();
         assert_eq!(answer["ok"], true, "{request}: {answer}");
-        assert_eq!(answer["protocol"], 2, "{request}: {answer}");
+        assert_eq!(answer["protocol"], 3, "{request}: {answer}");
         answer
     }
 }

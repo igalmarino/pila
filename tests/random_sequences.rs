@@ -144,10 +144,10 @@ const ACTIONS: &[&str] = &[
     "snap-top-right",
     "snap-bottom-left",
     "snap-bottom-right",
-    "snap left",
-    "snap right",
-    "snap up",
-    "snap down",
+    "snap-toward left",
+    "snap-toward right",
+    "snap-toward up",
+    "snap-toward down",
     "restore",
     "move-left",
     "move-right",
@@ -635,7 +635,7 @@ const NOT_RUN: &[&str] = &[
     "confirm-quit",
 ];
 
-/// Each form the manual gives an action (`snap <left|right|up|down>`: four)
+/// Each form the manual gives an action (`snap-toward <left|right|up|down>`: four)
 /// is in `ACTIONS` or `NOT_RUN`, so a new action, or a new argument of one,
 /// gets run too.
 #[test]

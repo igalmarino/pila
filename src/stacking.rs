@@ -3,6 +3,7 @@
 //! windows and focus between outputs.
 //!
 //! Both marks are in the window's user data, set by a window rule when it opens
+//! (`open-always-on-top`, `open-on-all-workspaces`)
 //! or by a binding. A window's transient family shares them: a dialog opened from
 //! a marked window is marked too.
 //!

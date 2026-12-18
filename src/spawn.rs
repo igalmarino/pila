@@ -248,7 +248,7 @@ impl Pila {
             return started;
         }
         let timeout = Timer::from_duration(EXPORT_TIMEOUT);
-        let _ = self.loop_handle.insert_source(timeout, |_, _, state| {
+        let inserted = self.loop_handle.insert_source(timeout, |_, _, state| {
             // Still waiting (for the export, or another step), with programs
             // to start or not: systemd still has to hear the session's ready.
             if state.startup_waits > 0 {
@@ -258,6 +258,12 @@ impl Pila {
             }
             TimeoutAction::Drop
         });
+        // Without it, a bus that never answers would hold the session back.
+        if let Err(err) = inserted {
+            warn!(err = %err.error, "can't time the wait for the session bus; starting now");
+            self.startup_waits = 0;
+            self.run_pending_startup();
+        }
         true
     }
 

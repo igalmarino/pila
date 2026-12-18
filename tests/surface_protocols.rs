@@ -604,9 +604,9 @@ fn pointer_on_a(pila: &mut TestPila, client: &Client) -> (WpPointerWarpV1, u32) 
 }
 
 const TWO_WINDOWS: &str = "[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n\
-    size = [400, 300]\nposition = [100, 100]\n\
+    open-size = [400, 300]\nopen-position = [100, 100]\n\
     [[window-rule]]\napp-id = \"b\"\ntitle-bar = false\n\
-    size = [200, 200]\nposition = [600, 100]\n";
+    open-size = [200, 200]\nopen-position = [600, 100]\n";
 
 fn pointer_at(state: &Value) -> (f64, f64) {
     (

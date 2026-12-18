@@ -4,7 +4,7 @@
 //! A snapped window fills a half of its output's usable area (left, right, top
 //! or bottom) or a quarter (below its title bar). It remembers where it was before (`SnapState`), so
 //! snapping the same side again, `restore`, or dragging it away restores that. The arrows
-//! (`snap <direction>`, Mod+arrows) step from a half to a quarter and around (`step`).
+//! (`snap-toward <direction>`, Mod+arrows) step from a half to a quarter and around (`step`).
 //! xdg windows are told they're tiled (`TiledLeft`/`TiledRight` plus top and
 //! bottom), so client-side decorations can drop their shadows.
 //!
@@ -122,7 +122,7 @@ enum Span {
     End,
 }
 
-/// The arrow of `snap <direction>`.
+/// The arrow of `snap-toward <direction>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Left,
@@ -140,7 +140,7 @@ pub enum Placement {
     Snapped(Side),
 }
 
-/// What `snap <direction>` does to a window.
+/// What `snap-toward <direction>` does to a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Snap(Side),
@@ -557,7 +557,7 @@ impl Pila {
         Some((side, rect))
     }
 
-    /// `snap <direction>` (Mod+arrows): one `step` from where it is.
+    /// `snap-toward <direction>` (Mod+arrows): one `step` from where it is.
     pub fn snap_toward(&mut self, window: &Window, dir: Direction) {
         if self.is_locked() {
             return;
@@ -572,18 +572,24 @@ impl Pila {
         match step(from, dir) {
             Step::Snap(side) => self.snap_window(window, side),
             Step::Maximize => self.set_fill_state(window, true, false),
-            Step::Restore => self.restore_window_size(window),
+            Step::Restore => {
+                self.restore_window_size(window);
+            }
             Step::Nothing => {}
         }
     }
 
-    /// The `restore` action: undo a snap or a maximize.
-    pub fn restore_window_size(&mut self, window: &Window) {
+    /// The `restore` action on a window: undo a snap or a maximize; false
+    /// if it had neither.
+    pub fn restore_window_size(&mut self, window: &Window) -> bool {
         if snapped_side(window).is_some() {
             self.unsnap_window(window, None);
         } else if let (true, fullscreen) = fill_state(window) {
             self.set_fill_state(window, false, fullscreen);
+        } else {
+            return false;
         }
+        true
     }
 
     /// Mod+Shift+arrows: move by `delta`. A snapped window is unsnapped

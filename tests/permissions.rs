@@ -107,7 +107,7 @@ fn prompt_allows_and_denies_capture_and_blocks_app_input() {
     let mut pila = TestPila::with_config(
         "[permissions]\nenforce = true\n\
          [[window-rule]]\napp-id = \"app\"\ntitle-bar = false\n\
-         size = [400, 300]\nposition = [440, 250]\n",
+         open-size = [400, 300]\nopen-position = [440, 250]\n",
     );
     let client = pila.client();
     client.window("app").color(RED).create();

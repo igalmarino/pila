@@ -250,7 +250,7 @@ pub const ANIMATIONS: Table = Table {
     keys: &[
         key("enabled", BOOL, "Animations", Looks),
         key(
-            "speed",
+            "slowness",
             Kind::Float {
                 min: 0.25,
                 max: 4.0,
@@ -290,7 +290,7 @@ pub const CURSOR: Table = Table {
         ),
         key("hide-when-typing", BOOL, "Hide while typing", Looks),
         key(
-            "hide-after-inactive-ms",
+            "hide-after-inactive",
             Kind::Int {
                 min: 0,
                 max: 3_600_000,
@@ -571,14 +571,14 @@ pub const WINDOW_RULE: Table = Table {
         key("open-maximized", BOOL, "Open maximized", Rules),
         key("open-fullscreen", BOOL, "Open fullscreen", Rules),
         key(
-            "size",
+            "open-size",
             Kind::Pair { min: 1, max: 16384 },
             "Size when opened",
             Rules,
         ),
-        key("position", POSITION, "Position when opened", Rules),
-        key("always-on-top", BOOL, "Always on top", Rules),
-        key("all-workspaces", BOOL, "On all workspaces", Rules),
+        key("open-position", POSITION, "Position when opened", Rules),
+        key("open-always-on-top", BOOL, "Always on top", Rules),
+        key("open-on-all-workspaces", BOOL, "On all workspaces", Rules),
         key("title-bar", BOOL, "Title bar", Rules),
         key("animations", BOOL, "Animations", Rules),
         key("shadow", BOOL, "Shadow", Rules),

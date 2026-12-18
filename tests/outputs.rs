@@ -779,7 +779,7 @@ fn a_configuration_succeeds_before_the_heads_are_done() {
 fn a_layout_starting_left_of_the_origin_is_shifted_to_it() {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1280x800".into()),
-        config: "[[window-rule]]\napp-id = \"b\"\ntitle-bar = false\nposition = [100, 100]\n"
+        config: "[[window-rule]]\napp-id = \"b\"\ntitle-bar = false\nopen-position = [100, 100]\n"
             .into(),
         ..Options::default()
     });
@@ -2094,8 +2094,8 @@ fn a_configuration_made_before_the_outputs_changed_is_cancelled() {
 /// too (where it comes back), rather than staying where B was, off it.
 #[test]
 fn windows_follow_their_output_when_it_moves() {
-    let rules = "[[window-rule]]\napp-id = \"b\"\ntitle-bar = false\nposition = [100, 100]\n\
-                 [[window-rule]]\napp-id = \"c\"\ntitle-bar = false\nposition = [220, 200]\n";
+    let rules = "[[window-rule]]\napp-id = \"b\"\ntitle-bar = false\nopen-position = [100, 100]\n\
+                 [[window-rule]]\napp-id = \"c\"\ntitle-bar = false\nopen-position = [220, 200]\n";
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1024x768".into()),
         config: rules.into(),
@@ -2131,7 +2131,7 @@ fn windows_follow_their_output_when_it_moves() {
 fn a_title_bar_stays_inside_an_output_that_shrinks() {
     let mut pila = TestPila::start_with(Options {
         outputs: Some("A:1280x800,B:1024x768".into()),
-        config: "[[window-rule]]\napp-id = \"b\"\nposition = [300, 100]\n".into(),
+        config: "[[window-rule]]\napp-id = \"b\"\nopen-position = [300, 100]\n".into(),
         ..Options::default()
     });
     pila.move_to(1500.0, 300.0);

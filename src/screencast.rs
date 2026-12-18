@@ -1126,9 +1126,7 @@ impl Pila {
                 );
             }
             Err(err) => {
-                if let CopyError::Render(err) = err {
-                    warn!(err, "portal: frame failed");
-                }
+                err.log("portal: a frame");
                 cast.tracker = None;
                 queue(false);
             }
@@ -1540,9 +1538,13 @@ fn new_stream(
                     let picked = format_allocator
                         .borrow_mut()
                         .as_mut()
-                        .and_then(|a| a.pick_modifier((width, height), &candidates));
+                        .map(|a| a.pick_modifier((width, height), &candidates));
                     let modifiers = match picked {
-                        Some((modifier, _)) => Modifiers::Fixed(modifier),
+                        Some(Ok((modifier, _))) => Modifiers::Fixed(modifier),
+                        Some(Err(err)) => {
+                            debug!(%err, "portal: no dma-buf of the app's; shared memory");
+                            Modifiers::None
+                        }
                         None => Modifiers::None,
                     };
                     let ((w, h), fps) = format_memory.borrow().offered;
@@ -1558,11 +1560,15 @@ fn new_stream(
                     let planes = format_allocator
                         .borrow_mut()
                         .as_mut()
-                        .and_then(|a| a.pick_modifier((width, height), &[fixed]));
+                        .map(|a| a.pick_modifier((width, height), &[fixed]));
                     match planes {
-                        Some((modifier, planes)) => Kind::Dmabuf { modifier, planes },
+                        Some(Ok((modifier, planes))) => Kind::Dmabuf { modifier, planes },
+                        Some(Err(err)) => {
+                            warn!(%err, "portal: can't allocate the dma-bufs negotiated");
+                            return;
+                        }
                         None => {
-                            warn!("portal: can't allocate the dma-bufs negotiated");
+                            warn!("portal: dma-bufs negotiated with no allocator for them");
                             return;
                         }
                     }

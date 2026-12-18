@@ -65,7 +65,9 @@ echo "Running the tests with coverage (a separate build in $out/target)..."
 export RUSTFLAGS="-C instrument-coverage"
 export LLVM_PROFILE_FILE="$PWD/$out/profiles/%p-%m.profraw"
 export CARGO_TARGET_DIR="$out/target"
-cargo test "${manifest[@]}" --quiet ||
+# Every test binary, past one that fails: cargo stops at the first by
+# default, and the binaries after it would count for nothing.
+cargo test "${manifest[@]}" --quiet --no-fail-fast ||
     echo "warning: some tests failed; coverage is still reported" >&2
 
 # The profiles come from every test executable (the unit tests' included)

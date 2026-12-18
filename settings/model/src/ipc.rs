@@ -158,7 +158,7 @@ pub fn screen_shares_at(socket: &Path) -> io::Result<Vec<ScreenShare>> {
             shares
                 .iter()
                 .map(|share| {
-                    let shared = &share["shares"];
+                    let shared = &share["target"];
                     ScreenShare {
                         id: text(share, "id"),
                         app: text(share, "app"),

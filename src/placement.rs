@@ -92,8 +92,8 @@ impl Pila {
         self.windows.desktop_shown = None;
         self.mark_new_window(
             &window,
-            props.always_on_top == Some(true),
-            props.all_workspaces == Some(true),
+            props.open_always_on_top == Some(true),
+            props.open_on_all_workspaces == Some(true),
         );
         let pointer_location = self.pointer_location();
         let (maximized, fullscreen) = fill_state(&window);
@@ -103,7 +103,7 @@ impl Pila {
         let rule_output = self.rule_output(&window);
         let restored = self
             .take_session_restore(&window)
-            .filter(|_| props.position.is_none())
+            .filter(|_| props.open_position.is_none())
             .filter(|(_, output)| rule_output.as_ref().is_none_or(|rule| rule == output));
         let restored_rect = restored.as_ref().map(|(rect, _)| *rect);
         let placed_output = rule_output
@@ -165,7 +165,7 @@ impl Pila {
             location
         } else if maximized || fullscreen {
             self.fill_rect(&window, output_geo, fullscreen).loc
-        } else if let Some((x, y)) = props.position {
+        } else if let Some((x, y)) = props.open_position {
             debug!(target: "pila::rules", x, y, "placed by rule");
             output_geo.loc + Point::from((x, y + bar))
         } else if let Some(location) = props.app_position {
