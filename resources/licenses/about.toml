@@ -21,3 +21,14 @@ accepted = [
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 # The tests' crates aren't in what's installed.
 ignore-dev-dependencies = true
+
+# A crate published without its license file, whose copyright notice the
+# license asks to keep: the file at the crate's commit in its repository
+# (fetched; the checksum fails the run if it changed). Moving to a new version
+# of it checks the file again.
+[harfrust.clarify]
+license = "MIT"
+[[harfrust.clarify.git]]
+path = "LICENSE"
+license = "MIT"
+checksum = "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
