@@ -32,7 +32,8 @@
   `"swipe-3-up" = "maximize"` under `[gestures]`.
 
 - **Changed:** `restore` (a three-finger swipe down by default) on a window with no snap or
-  maximize to undo brings back the window minimized last on the workspace, focused.
+  maximize to undo brings back the window minimized last on the workspace, focused (but over a
+  fullscreen window).
 
 - **Changed:** dragging a window to the left or right edge snaps it to a quarter anywhere in the top
   or bottom quarter of the screen's height, no longer only within a few pixels of the corner; the

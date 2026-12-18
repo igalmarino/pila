@@ -109,7 +109,8 @@ impl Pila {
         self.refresh_pointer_focus();
     }
 
-    /// The `restore` action with no snap or maximize to undo: the window
+    /// The `restore` action with no snap or maximize to undo (nor a
+    /// fullscreen window focused): the window
     /// minimized last on this workspace back, focused, as a taskbar's
     /// unminimize does it (`activate_window`: nothing while locked).
     pub(crate) fn restore_last_minimized(&mut self) {

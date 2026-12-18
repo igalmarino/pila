@@ -307,6 +307,36 @@ fn the_restore_action_undoes_a_snap() {
     assert_eq!(pila.geometry("a"), before);
 }
 
+/// A fullscreen window has no size for `restore` to bring back, nor does it
+/// bring back a minimized window over it: nothing happens.
+#[test]
+fn restore_on_a_fullscreen_window_brings_back_none() {
+    let mut pila = TestPila::with_config("[bindings]\n\"Mod+R\" = \"restore\"\n");
+    let client = pila.client();
+    client.window("a").size(400, 300).create();
+    pila.wait_focus("a");
+    pila.combo("Super+n");
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    pila.combo("Super+f");
+    pila.wait("fullscreen", |s| {
+        window_in(s, "game").unwrap()["fullscreen"] == true
+    });
+    pila.combo("Super+r");
+    pila.stays(
+        "a stays minimized, the game fullscreen and focused",
+        std::time::Duration::from_millis(100),
+        |s| {
+            window_in(s, "a").unwrap()["minimized"] == true
+                && window_in(s, "game").unwrap()["fullscreen"] == true
+        },
+    );
+    pila.wait_focus("game");
+}
+
 /// With no snap or maximize to undo, `restore` brings back the window
 /// minimized last on this workspace, focused; one with something to undo
 /// has it undone first, and one minimized on another workspace stays.

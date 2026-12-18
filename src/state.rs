@@ -1631,10 +1631,13 @@ impl Pila {
             }
             // The focused window's size, else the window minimized last.
             Action::Restore => {
-                let restored = self
-                    .focused_window()
-                    .is_some_and(|window| self.restore_window_size(&window));
-                if !restored {
+                let focused = self.focused_window();
+                let restored = focused
+                    .as_ref()
+                    .is_some_and(|window| self.restore_window_size(window));
+                // Nothing over a fullscreen window (a game).
+                let fullscreen = focused.is_some_and(|window| fill_state(&window).1);
+                if !restored && !fullscreen {
                     self.restore_last_minimized();
                 }
             }
