@@ -1243,16 +1243,10 @@ impl XwmHandler for Pila {
         if surface.is_sticky() {
             props.open_on_all_workspaces.get_or_insert(true);
         }
-        // The workspace set before mapping (`_NET_WM_DESKTOP`, from 0), or
-        // all of them, unless a rule or sticky already says where it opens.
-        if props.open_on_workspace.is_none() && props.open_on_all_workspaces.is_none() {
-            match surface.space_assignment() {
-                Some(SpaceAssignment::All) => props.open_on_all_workspaces = Some(true),
-                Some(SpaceAssignment::Single(index)) => {
-                    props.open_on_workspace = self.x11_workspace(index);
-                }
-                None => {}
-            }
+        // All workspaces set before mapping (`_NET_WM_DESKTOP`), as sticky
+        // is; one workspace isn't taken (`space_assignment_request`).
+        if matches!(surface.space_assignment(), Some(SpaceAssignment::All)) {
+            props.open_on_all_workspaces.get_or_insert(true);
         }
         if let Some((w, h)) = props.open_size {
             let loc = surface.last_configure().loc;
@@ -1509,8 +1503,10 @@ impl XwmHandler for Pila {
         self.x11_on_all_workspaces(&surface, true);
     }
 
-    /// `_NET_WM_DESKTOP` asked once mapped (`wmctrl -t`, `xdotool
-    /// set_desktop_for_window`): all workspaces as sticky is, or one of them.
+    /// `_NET_WM_DESKTOP` asked once mapped: all workspaces, as sticky is.
+    /// One workspace isn't taken: Pila publishes no `_NET_CURRENT_DESKTOP`,
+    /// so an app meaning the one shown names 0 (GTK 3 unsticking a window,
+    /// Qt opening one), which would take its window to the first.
     fn space_assignment_request(
         &mut self,
         _xwm: XwmId,
@@ -1519,7 +1515,12 @@ impl XwmHandler for Pila {
     ) {
         match assignment {
             SpaceAssignment::All => self.x11_on_all_workspaces(&surface, true),
-            SpaceAssignment::Single(index) => self.x11_to_workspace(&surface, index),
+            SpaceAssignment::Single(desktop) => {
+                debug!(
+                    desktop,
+                    "X11 window asking for one workspace: left where it is"
+                );
+            }
         }
     }
 
@@ -1863,27 +1864,6 @@ impl Pila {
                 self.toggle_always_on_top(&window);
             }
         }
-    }
-
-    /// The workspace an X11 app names (`_NET_WM_DESKTOP`, from 0), if there
-    /// is one: an app may name one of another window manager's.
-    fn x11_workspace(&self, desktop: u32) -> Option<usize> {
-        let index = usize::try_from(desktop).ok()?;
-        (index < self.config.workspaces).then_some(index)
-    }
-
-    /// An X11 app asking for its window to be on workspace `desktop` alone:
-    /// off all of them if it was, and moved there from wherever it is.
-    fn x11_to_workspace(&mut self, surface: &X11Surface, desktop: u32) {
-        let (Some(window), Some(index)) =
-            (self.window_for_x11(surface), self.x11_workspace(desktop))
-        else {
-            return;
-        };
-        if crate::stacking::is_on_all_workspaces(&window) {
-            self.toggle_all_workspaces(&window);
-        }
-        self.move_window_to_workspace(&window, index);
     }
 
     /// An X11 app asking for its window to be on all workspaces, or not.

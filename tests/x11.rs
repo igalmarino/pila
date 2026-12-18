@@ -1009,71 +1009,65 @@ fn a_parked_x11_window_set_sticky_shows_on_the_workspace_shown() {
     wait_x_stacking_agrees(&mut pila, &x);
 }
 
-/// An X11 window opens on the workspace its app set before mapping
-/// (`_NET_WM_DESKTOP`, counted from 0), or on all of them; one Pila doesn't
-/// have (another window manager's), or a rule's, leaves it to Pila.
+/// `_NET_WM_DESKTOP` set before mapping: all workspaces is taken, as sticky
+/// is; one workspace isn't (Pila publishes no `_NET_CURRENT_DESKTOP`, so an
+/// app meaning the one shown, as Qt does, names 0): the window opens on the
+/// workspace shown.
 #[test]
-fn x11_apps_choose_the_workspace_their_window_opens_on() {
-    let mut pila =
-        TestPila::with_config("[[window-rule]]\napp-id = \"Ruled\"\nopen-on-workspace = 3\n");
+fn x11_apps_put_their_window_on_all_workspaces_before_mapping() {
+    let mut pila = TestPila::start();
     let Some(x) = X11::connect(&mut pila) else {
         return;
     };
-    for (class, desktop) in [("Second", 1), ("All", u32::MAX), ("Far", 9), ("Ruled", 1)] {
+    pila.combo("Super+3");
+    pila.wait("on workspace 3", |s| s["workspace"] == 3);
+    for (class, desktop) in [("All", u32::MAX), ("Zero", 0), ("Second", 1)] {
         let id = x.unmapped_window(class, (200, 200), 0xff0000, false);
         x.set_desktop(id, desktop);
         x.conn.map_window(id).unwrap();
         x.conn.flush().unwrap();
     }
-    pila.wait("each where it asked, or Pila's place", |s| {
+    pila.wait("on all workspaces, or on the one shown", |s| {
         let on = |class: &str| {
             x11_window(s, class).map(|w| (w["workspace"].clone(), w["all_workspaces"].clone()))
         };
-        on("Second") == Some((json!(2), json!(false)))
-            && on("All") == Some((json!(1), json!(true)))
-            && on("Far") == Some((json!(1), json!(false)))
-            && on("Ruled") == Some((json!(3), json!(false)))
+        on("All") == Some((json!(3), json!(true)))
+            && on("Zero") == Some((json!(3), json!(false)))
+            && on("Second") == Some((json!(3), json!(false)))
     });
-    assert_eq!(pila.state()["workspace"], 1);
 }
 
-/// An X11 app moving its mapped window (`_NET_WM_DESKTOP` asked, as `wmctrl
-/// -t` does): to another workspace, from there to a third and back to the
-/// one shown, onto all of them, and to the one shown alone; a workspace
-/// Pila doesn't have changes nothing.
+/// `_NET_WM_DESKTOP` asked once mapped: all workspaces is taken, one isn't.
+/// GTK 3 unsticking a window asks to leave sticky and for the current
+/// desktop, which without `_NET_CURRENT_DESKTOP` it takes for 0: the window
+/// stays on the workspace shown, not taken to the first.
 #[test]
-fn x11_apps_move_their_window_between_workspaces() {
+fn x11_apps_put_their_window_on_all_workspaces_and_back_where_it_is() {
     let mut pila = TestPila::start();
     let Some(x) = X11::connect(&mut pila) else {
         return;
     };
+    pila.combo("Super+3");
+    pila.wait("on workspace 3", |s| s["workspace"] == 3);
     let id = x.window("XApp", (200, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let at = |pila: &mut TestPila, what: &str, workspace: u64, all: bool, mapped: bool| {
-        pila.wait(what, |s| {
-            let w = x11_window(s, "XApp").unwrap();
-            w["workspace"] == workspace && w["all_workspaces"] == all && w["mapped"] == mapped
-        });
-    };
-    x.root_message(id, "_NET_WM_DESKTOP", [2, 1, 0, 0, 0]);
-    at(&mut pila, "parked on workspace 3", 3, false, false);
-    x.root_message(id, "_NET_WM_DESKTOP", [1, 1, 0, 0, 0]);
-    at(&mut pila, "parked on workspace 2", 2, false, false);
-    x.root_message(id, "_NET_WM_DESKTOP", [0, 1, 0, 0, 0]);
-    at(&mut pila, "back on workspace 1", 1, false, true);
-    wait_x_stacking_agrees(&mut pila, &x);
     x.root_message(id, "_NET_WM_DESKTOP", [u32::MAX, 1, 0, 0, 0]);
-    at(&mut pila, "on all workspaces", 1, true, true);
-    x.root_message(id, "_NET_WM_DESKTOP", [0, 1, 0, 0, 0]);
-    at(&mut pila, "on workspace 1 alone", 1, false, true);
-    x.root_message(id, "_NET_WM_DESKTOP", [9, 1, 0, 0, 0]);
-    // A request after it, to know the one before was handled.
-    x.net_wm_state(id, true, &["_NET_WM_STATE_ABOVE"]);
-    pila.wait("on top", |s| {
-        x11_window(s, "XApp").unwrap()["always_on_top"] == true
+    pila.wait("on all workspaces", |s| {
+        x11_window(s, "XApp").unwrap()["all_workspaces"] == true
     });
-    at(&mut pila, "still on workspace 1", 1, false, true);
-    assert_eq!(pila.state()["workspace"], 1);
+    x.net_wm_state(id, false, &["_NET_WM_STATE_STICKY"]);
+    x.root_message(id, "_NET_WM_DESKTOP", [0, 1, 0, 0, 0]);
+    x.root_message(id, "_NET_WM_DESKTOP", [1, 1, 0, 0, 0]);
+    // A request after those, to know they were handled.
+    x.net_wm_state(id, true, &["_NET_WM_STATE_ABOVE"]);
+    pila.wait("on top, on workspace 3 alone", |s| {
+        let w = x11_window(s, "XApp").unwrap();
+        w["always_on_top"] == true
+            && w["workspace"] == 3
+            && w["all_workspaces"] == false
+            && w["mapped"] == true
+    });
+    assert_eq!(pila.state()["workspace"], 3);
 }
 
 /// Two X11 windows each `WM_TRANSIENT_FOR` the other (any app may say so):

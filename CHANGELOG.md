@@ -40,9 +40,8 @@
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
   a window dropped low never ends up under a bottom bar, out of reach.
 
-- **Added:** an X11 app can choose the workspace its window opens on, or move it to another
-  workspace or all of them (`_NET_WM_DESKTOP`: `wmctrl -t`, `xdotool set_desktop_for_window`). A
-  window rule's `open-on-workspace` comes first.
+- **Added:** an X11 app can put its window on all workspaces through `_NET_WM_DESKTOP`, before
+  mapping it or later (`wmctrl -t -1`), as it already could through `_NET_WM_STATE_STICKY`.
 
 - **Fixed:** an unfocused window asking for attention has its title in the focused window's text
   color (`[colors] icon`): in the dimmed one, on the amber bar, it could hardly be read (1.6:1;
