@@ -219,8 +219,8 @@ locked, even though they have no effect during lock.
 
 **Capture (`captures`):**
 A program currently capturing the screen—or one that finished less than a second ago, so one-shot
-screenshots still show up briefly. Portal shares are listed first, followed by direct captures; a
-program capturing multiple targets appears once per target.
+screenshots still show up briefly. Active captures come first (portal shares, then direct captures),
+then those that ended less than a second ago; a program capturing multiple targets appears once per target.
 - `app`: picker display name for `"portal"`, or executable name for direct captures (shown as
   `process <pid>` until Pila finishes reading `/proc/<pid>/exe`)
 - `protocol`: `"portal"`, `"ext-image-copy-capture"`, or `"wlr-screencopy"`
