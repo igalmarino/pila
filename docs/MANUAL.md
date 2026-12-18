@@ -1380,7 +1380,9 @@ steal focus, nor do Wine's, which look like a launcher to X but are set on a win
 be focused.
 
 **X11 window requests:** An X11 app can make its window always on top, show it on all workspaces,
-or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. An app bringing one of its windows
+or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. It can choose the workspace its
+window opens on, or move it to another one (`_NET_WM_DESKTOP`, as `wmctrl -t` and `xdotool
+set_desktop_for_window` do, counted from 0); a window rule's `open-on-workspace` comes first. An app bringing one of its windows
 to the front (`_NET_ACTIVE_WINDOW`) gets it only while one of its windows has the focus, and not
 for a request older than your last input there; otherwise the window is marked urgent, as a Wayland
 app's request without user input is. A taskbar or `wmctrl -c` closing an X11 window

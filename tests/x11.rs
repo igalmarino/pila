@@ -356,6 +356,22 @@ impl X11 {
             .unwrap();
     }
 
+    /// `_NET_WM_DESKTOP` of `window`: `desktop` (from 0; `u32::MAX` for
+    /// all), as an app sets it before mapping (once mapped, it asks:
+    /// `root_message`).
+    fn set_desktop(&self, window: u32, desktop: u32) {
+        let property = self.atom("_NET_WM_DESKTOP");
+        self.conn
+            .change_property32(
+                PropMode::REPLACE,
+                window,
+                property,
+                AtomEnum::CARDINAL,
+                &[desktop],
+            )
+            .unwrap();
+    }
+
     /// `_NET_WM_WINDOW_TYPE` of `window`: `kind`.
     fn set_window_type(&self, window: u32, kind: &str) {
         let (property, kind) = (self.atom("_NET_WM_WINDOW_TYPE"), self.atom(kind));
@@ -991,6 +1007,73 @@ fn a_parked_x11_window_set_sticky_shows_on_the_workspace_shown() {
         w["all_workspaces"] == true && w["mapped"] == true
     });
     wait_x_stacking_agrees(&mut pila, &x);
+}
+
+/// An X11 window opens on the workspace its app set before mapping
+/// (`_NET_WM_DESKTOP`, counted from 0), or on all of them; one Pila doesn't
+/// have (another window manager's), or a rule's, leaves it to Pila.
+#[test]
+fn x11_apps_choose_the_workspace_their_window_opens_on() {
+    let mut pila =
+        TestPila::with_config("[[window-rule]]\napp-id = \"Ruled\"\nopen-on-workspace = 3\n");
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    for (class, desktop) in [("Second", 1), ("All", u32::MAX), ("Far", 9), ("Ruled", 1)] {
+        let id = x.unmapped_window(class, (200, 200), 0xff0000, false);
+        x.set_desktop(id, desktop);
+        x.conn.map_window(id).unwrap();
+        x.conn.flush().unwrap();
+    }
+    pila.wait("each where it asked, or Pila's place", |s| {
+        let on = |class: &str| {
+            x11_window(s, class).map(|w| (w["workspace"].clone(), w["all_workspaces"].clone()))
+        };
+        on("Second") == Some((json!(2), json!(false)))
+            && on("All") == Some((json!(1), json!(true)))
+            && on("Far") == Some((json!(1), json!(false)))
+            && on("Ruled") == Some((json!(3), json!(false)))
+    });
+    assert_eq!(pila.state()["workspace"], 1);
+}
+
+/// An X11 app moving its mapped window (`_NET_WM_DESKTOP` asked, as `wmctrl
+/// -t` does): to another workspace, from there to a third and back to the
+/// one shown, onto all of them, and to the one shown alone; a workspace
+/// Pila doesn't have changes nothing.
+#[test]
+fn x11_apps_move_their_window_between_workspaces() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (200, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let at = |pila: &mut TestPila, what: &str, workspace: u64, all: bool, mapped: bool| {
+        pila.wait(what, |s| {
+            let w = x11_window(s, "XApp").unwrap();
+            w["workspace"] == workspace && w["all_workspaces"] == all && w["mapped"] == mapped
+        });
+    };
+    x.root_message(id, "_NET_WM_DESKTOP", [2, 1, 0, 0, 0]);
+    at(&mut pila, "parked on workspace 3", 3, false, false);
+    x.root_message(id, "_NET_WM_DESKTOP", [1, 1, 0, 0, 0]);
+    at(&mut pila, "parked on workspace 2", 2, false, false);
+    x.root_message(id, "_NET_WM_DESKTOP", [0, 1, 0, 0, 0]);
+    at(&mut pila, "back on workspace 1", 1, false, true);
+    wait_x_stacking_agrees(&mut pila, &x);
+    x.root_message(id, "_NET_WM_DESKTOP", [u32::MAX, 1, 0, 0, 0]);
+    at(&mut pila, "on all workspaces", 1, true, true);
+    x.root_message(id, "_NET_WM_DESKTOP", [0, 1, 0, 0, 0]);
+    at(&mut pila, "on workspace 1 alone", 1, false, true);
+    x.root_message(id, "_NET_WM_DESKTOP", [9, 1, 0, 0, 0]);
+    // A request after it, to know the one before was handled.
+    x.net_wm_state(id, true, &["_NET_WM_STATE_ABOVE"]);
+    pila.wait("on top", |s| {
+        x11_window(s, "XApp").unwrap()["always_on_top"] == true
+    });
+    at(&mut pila, "still on workspace 1", 1, false, true);
+    assert_eq!(pila.state()["workspace"], 1);
 }
 
 /// Two X11 windows each `WM_TRANSIENT_FOR` the other (any app may say so):

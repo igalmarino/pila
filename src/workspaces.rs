@@ -176,17 +176,34 @@ impl Pila {
         }
     }
 
-    /// Move `window` (with its transient family) from the active workspace
-    /// to workspace `index`, staying on this one; a minimized one stays
-    /// minimized there. Not while it's being moved or resized.
+    /// Move `window` (with its transient family) to workspace `index`,
+    /// staying on this one; a minimized one stays minimized there. Not while
+    /// it's being moved or resized.
     pub(crate) fn move_window_to_workspace(&mut self, window: &Window, index: usize) {
         let active = self.workspaces.active;
+        let from = self.workspace_of(window);
         let family = self.transient_family(window);
         let grabbed = self.grabbed_window();
-        if index == active
+        if index == from
             || index >= self.config.workspaces
             || grabbed.is_some_and(|grabbed| family.contains(&grabbed))
         {
+            return;
+        }
+        if from != active {
+            // Off the `Space` already (an X11 app asking from there): it
+            // changes workspace, and shows if it comes to this one.
+            debug!(from, index, "moving window off this workspace to another");
+            for member in &family {
+                leave_space(member, index, space_location(member));
+            }
+            if index == active {
+                self.unpark_active();
+                self.keep_on_top();
+                self.refresh_workspaces();
+                self.refresh_pointer_focus();
+            }
+            self.queue_redraw();
             return;
         }
         debug!(index, "moving window to workspace");

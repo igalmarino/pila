@@ -2367,7 +2367,14 @@ Key flows and invariants:
     acts only as it turns on or off (`Pila::x11_urgency_hint`), so hints rewritten for another
     field leave urgency from elsewhere alone; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
     while the focused window is the same app's (X has no tokens) and the request's time isn't older
-    than that window's last input, else marks the window urgent. `_NET_CLOSE_WINDOW` (a taskbar's
+    than that window's last input, else marks the window urgent. `_NET_WM_DESKTOP` (from 0;
+    all of them as sticky is) set before mapping is where the window opens unless a rule or
+    sticky says, and asked once mapped moves it (`space_assignment_request`: off all workspaces
+    first, then `move_window_to_workspace`, which also moves a window parked or minimized on
+    another workspace by its index, and maps it back if it comes to the one shown); a desktop
+    Pila doesn't have (another window manager's) is ignored. Pila doesn't write it back, nor
+    `_NET_NUMBER_OF_DESKTOPS` or `_NET_CURRENT_DESKTOP`: pagers follow ext-workspace.
+    `_NET_CLOSE_WINDOW` (a taskbar's
     close, `wmctrl -c`) closes the window as the user would (`request_close`: the app asked, and
     pinged), not while locked (`XwmHandler::close_window_request`).
   - *Focus stealing* (`x11_focus.rs`): X has no activation tokens, so a new X11 window's

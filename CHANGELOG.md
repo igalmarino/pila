@@ -40,6 +40,10 @@
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
   a window dropped low never ends up under a bottom bar, out of reach.
 
+- **Added:** an X11 app can choose the workspace its window opens on, or move it to another
+  workspace or all of them (`_NET_WM_DESKTOP`: `wmctrl -t`, `xdotool set_desktop_for_window`). A
+  window rule's `open-on-workspace` comes first.
+
 - **Fixed:** login screens describe the Pila session in Spanish and Simplified Chinese too, as
   Pila's own text is.
 
