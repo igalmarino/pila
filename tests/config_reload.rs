@@ -111,6 +111,7 @@ fn a_config_change_lost_to_an_overflow_still_reloads() {
         .and_then(|n| n.trim().parse().ok())
         .unwrap_or(16384);
     let pid = pila.pid() as i32;
+    // SAFETY: only a signal, to this test's own child.
     assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
     let junk = pila.dir.join("config/junk");
     for _ in 0..max / 2 + 1 {
@@ -118,6 +119,7 @@ fn a_config_change_lost_to_an_overflow_still_reloads() {
         std::fs::remove_file(&junk).unwrap();
     }
     pila.write_config("[bindings]\n\"Mod+n\" = \"spawn echo ran > $XDG_RUNTIME_DIR/ran\"\n");
+    // SAFETY: as above.
     assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
     wait_reload(&pila, 0);
     pila.combo("Super+n");
@@ -457,13 +459,18 @@ fn pila_tells_a_notify_fd_once_it_is_ready_and_keeps_it_from_children() {
     let mut fds = [0; 2];
     // The writing end inherited by pila (no close-on-exec), as from dinit;
     // the reading end the test's alone.
+    // SAFETY: `fds` is room for the two fds pipe makes.
     assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
     assert_eq!(
+        // SAFETY: a flag set on a fd pipe just made.
         unsafe { libc::fcntl(fds[0], libc::F_SETFD, libc::FD_CLOEXEC) },
         0
     );
+    // SAFETY: pipe just made both, and nothing else owns them.
     let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    // SAFETY: zero is a valid value of this plain C struct.
     let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `stat` is room for fstat's answer, about a fd `read` keeps open.
     assert_eq!(unsafe { libc::fstat(fds[0], &mut stat) }, 0);
     let inode = stat.st_ino;
     let pila = TestPila::start_with(Options {
@@ -480,11 +487,14 @@ fn pila_tells_a_notify_fd_once_it_is_ready_and_keeps_it_from_children() {
     };
     let ms = TIMEOUT.as_millis() as i32;
     assert_eq!(
+        // SAFETY: one valid pollfd, on a fd `read` keeps open.
         unsafe { libc::poll(&mut poll, 1, ms) },
         1,
         "nothing on NOTIFY_FD"
     );
     let mut message = [0u8; 64];
+    // SAFETY: `message` is room for `message.len()` bytes, read from a fd
+    // `read` keeps open.
     let len = unsafe { libc::read(fds[0], message.as_mut_ptr().cast(), message.len()) };
     assert_eq!(&message[..len.max(0) as usize], b"READY=1\n");
     drop(read);

@@ -6227,8 +6227,8 @@ fn xwayland_dying_under_a_wayland_drag_leaves_pila_running() {
     else {
         return;
     };
-    // SAFETY: only a signal, to a process of this test's.
     assert_eq!(
+        // SAFETY: only a signal, to a process of this test's.
         unsafe { libc::kill(xwayland_pid(&pila) as i32, libc::SIGKILL) },
         0
     );
@@ -6442,8 +6442,8 @@ fn the_still_pointer_follows_x11_windows_coming_and_going_under_it() {
         |s| s["pointer"]["entered"] == "XApp",
     );
 
-    // SAFETY: only a signal, to a process of this test's.
     assert_eq!(
+        // SAFETY: only a signal, to a process of this test's.
         unsafe { libc::kill(xwayland_pid(&pila) as i32, libc::SIGKILL) },
         0
     );

@@ -190,6 +190,10 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 
 
 
+# Every `unsafe` block says why it's sound (lib, binary and tests alike).
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
 # The wallpaper's PNG (`wallpaper::png`, 3840x2160, written at every start
 # into the tools' directory) took half a second to compress in a debug build
 # against 10 ms in release, and every integration test starts a Pila. Its

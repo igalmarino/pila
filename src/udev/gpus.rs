@@ -133,6 +133,7 @@ fn draws_in_software(renderer: &mut GlesRenderer) -> bool {
             if name.is_null() {
                 return String::new();
             }
+            // SAFETY: as above: not null, so NUL-terminated.
             unsafe { CStr::from_ptr(name.cast()) }
                 .to_string_lossy()
                 .into_owned()

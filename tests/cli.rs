@@ -205,6 +205,7 @@ fn check_config_refuses_an_include_that_isnt_a_file() {
     let fifo = dir.join("fifo.toml");
     let _ = std::fs::remove_file(&fifo);
     let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    // SAFETY: `name` is a valid C string.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     let path = temp_config(
         "include-fifo-main",
@@ -1879,6 +1880,7 @@ fn ending_the_login_session_stops_pila_service() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     // What logind does to the session's scope.
+    // SAFETY: only a signal, to this test's own child.
     unsafe { libc::kill(session.id() as i32, libc::SIGTERM) };
     let status = session.wait().unwrap();
     let calls = std::fs::read_to_string(dir.join("systemctl")).unwrap_or_default();

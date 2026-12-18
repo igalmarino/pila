@@ -812,9 +812,10 @@ impl Client {
     ) -> (wayland_client::protocol::wl_buffer::WlBuffer, std::fs::File) {
         let (w, h) = size;
         let len = (w * h * 4) as usize;
-        // SAFETY: a new fd, owned by the File.
+        // SAFETY: a name and flags, as memfd_create wants.
         let fd = unsafe { libc::memfd_create(c"capture".as_ptr(), libc::MFD_CLOEXEC) };
         assert!(fd >= 0);
+        // SAFETY: just made, and owned by the File alone.
         let file = unsafe { std::fs::File::from_raw_fd(fd) };
         file.set_len(len as u64).unwrap();
         let shm = self.lock().shm.clone().expect("wl_shm");
@@ -1175,8 +1176,8 @@ impl Client {
         let mut fds = [0; 2];
         // SAFETY: two new fds, owned below.
         assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
-        let read = unsafe { OwnedFd::from_raw_fd(fds[0]) };
-        let write = unsafe { OwnedFd::from_raw_fd(fds[1]) };
+        // SAFETY: pipe2 just made both, and nothing else owns them.
+        let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
         request(write.as_fd());
         self.flush();
         drop(write);
@@ -1544,9 +1545,10 @@ pub fn keymap_of(client: &Client) -> (u32, String) {
 pub fn memfd_with(text: &str) -> std::os::fd::OwnedFd {
     use std::io::Write;
     use std::os::fd::FromRawFd;
-    // SAFETY: a new fd, owned by the File.
+    // SAFETY: a name and flags, as memfd_create wants.
     let fd = unsafe { libc::memfd_create(c"keymap".as_ptr(), libc::MFD_CLOEXEC) };
     assert!(fd >= 0);
+    // SAFETY: just made, and owned by the File alone.
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
     file.write_all(text.as_bytes()).unwrap();
     file.write_all(&[0]).unwrap();

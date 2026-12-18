@@ -674,6 +674,7 @@ fn sandboxed_client(pila: &TestPila, app_id: &str) -> Client {
     let mut fds = [0; 2];
     // SAFETY: two new fds, owned below.
     assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+    // SAFETY: pipe2 just made both, and nothing else owns them.
     let (close_read, close_write) =
         unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
     let context = manager.create_listener(

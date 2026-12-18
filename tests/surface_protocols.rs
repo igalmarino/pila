@@ -138,6 +138,7 @@ fn sandboxed_clients_dont_see_privileged_globals() {
     let mut fds = [0; 2];
     // SAFETY: two new fds, owned below.
     assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+    // SAFETY: pipe2 just made both, and nothing else owns them.
     let (close_read, _close_write) = unsafe {
         use std::os::fd::{FromRawFd, OwnedFd};
         (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))

@@ -1755,9 +1755,10 @@ fn memfd(data: &[u8]) -> std::os::fd::OwnedFd {
 fn memfd_at_end(data: &[u8]) -> std::os::fd::OwnedFd {
     use std::io::Write;
     use std::os::fd::FromRawFd;
-    // SAFETY: a new fd, owned by the File.
+    // SAFETY: a name and flags, as memfd_create wants.
     let fd = unsafe { libc::memfd_create(c"ramp".as_ptr(), libc::MFD_CLOEXEC) };
     assert!(fd >= 0);
+    // SAFETY: just made, and owned by the File alone.
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
     file.write_all(data).unwrap();
     file.into()

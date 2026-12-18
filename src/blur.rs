@@ -604,26 +604,28 @@ fn blur_texture(
     let texture = Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, size)
         .map_err(|e| render_error(&e))?;
     let id = texture.tex_id();
-    // SAFETY: the renderer's context is current inside `with_context`, and
-    // `id` is a live texture of that context (`texture` holds it).
     renderer
-        .with_context(|gl| unsafe {
-            gl.BindTexture(ffi::TEXTURE_2D, id);
-            gl.TexParameteri(
-                ffi::TEXTURE_2D,
-                ffi::TEXTURE_WRAP_S,
-                ffi::CLAMP_TO_EDGE as i32,
-            );
-            gl.TexParameteri(
-                ffi::TEXTURE_2D,
-                ffi::TEXTURE_WRAP_T,
-                ffi::CLAMP_TO_EDGE as i32,
-            );
-            // Interpolate between texels: the passes blur by sampling
-            // between them.
-            gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
-            gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
-            gl.BindTexture(ffi::TEXTURE_2D, 0);
+        .with_context(|gl| {
+            // SAFETY: the renderer's context is current inside `with_context`,
+            // and `id` is a live texture of that context (`texture` holds it).
+            unsafe {
+                gl.BindTexture(ffi::TEXTURE_2D, id);
+                gl.TexParameteri(
+                    ffi::TEXTURE_2D,
+                    ffi::TEXTURE_WRAP_S,
+                    ffi::CLAMP_TO_EDGE as i32,
+                );
+                gl.TexParameteri(
+                    ffi::TEXTURE_2D,
+                    ffi::TEXTURE_WRAP_T,
+                    ffi::CLAMP_TO_EDGE as i32,
+                );
+                // Interpolate between texels: the passes blur by sampling
+                // between them.
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+                gl.BindTexture(ffi::TEXTURE_2D, 0);
+            }
         })
         .map_err(|e| render_error(&e))?;
     Ok(texture)

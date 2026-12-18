@@ -778,8 +778,8 @@ pub fn monotonic_now() -> Duration {
         tv_sec: 0,
         tv_nsec: 0,
     };
-    // SAFETY: a valid pointer to a timespec.
     assert_eq!(
+        // SAFETY: a valid pointer to a timespec.
         unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) },
         0
     );
