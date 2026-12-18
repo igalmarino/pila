@@ -41,6 +41,7 @@ const WHEEL_STEPS_PER_EVENT: f64 = 8.0;
 
 /// A key pressed while a modal panel is shown (`Pila::modal_panel_key`):
 /// the keysym it types, the keymap's latin one, and the modifiers.
+#[derive(Clone)]
 pub(crate) struct ModalKey {
     pub modified: Keysym,
     pub raw: Option<Keysym>,
@@ -56,6 +57,9 @@ enum Repeated {
     Binding { action: Action, when_locked: bool },
     /// A key the overview took (`Pila::overview_key`), and what it types.
     OverviewKey(Keysym, Option<char>),
+    /// An arrow moving the color picker's pointer or the region selected
+    /// (`Pila::panel_arrows_move`).
+    PanelArrow(ModalKey),
 }
 
 /// What the keyboard filter took a key for (`Pila::on_keyboard`), done once
@@ -549,7 +553,14 @@ impl Pila {
         match taken.unwrap_or(Taken::Nothing) {
             Taken::Nothing => {}
             Taken::HideShortcuts => self.hide_shortcuts(),
-            Taken::Modal(key) => self.modal_panel_key(key),
+            Taken::Modal(key) => {
+                let again = arrow_step(key.modified, &key.mods).map(|_| key.clone());
+                self.modal_panel_key(key);
+                // Held, an arrow moving the pointer or the region goes on.
+                if let Some(key) = again.filter(|_| self.panel_arrows_move()) {
+                    self.start_repeat(keycode, Repeated::PanelArrow(key));
+                }
+            }
             Taken::Menu(sym) => self.window_menu_key(sym),
             Taken::Switch(Keysym::Escape) => self.cancel_switch(serial),
             Taken::Switch(Keysym::Right | Keysym::Down) => self.cycle_focus(true, serial),
@@ -602,7 +613,8 @@ impl Pila {
     }
 
     /// A key was pressed and has been handled (`Repeated`: sent to the
-    /// client, or a binding with `repeat = true` run, or the overview's):
+    /// client, or a binding with `repeat = true` run, or the overview's, or
+    /// an arrow in a panel it moves something in):
     /// repeat it while it's held, after the keyboard's repeat delay and at its
     /// rate. Its release, another repeating key's press, `release_all_keys`,
     /// the lock or (the client's) a focus change stop it.
@@ -630,6 +642,7 @@ impl Pila {
                         && (!state.shortcuts_inhibited() || action.escapes_inhibitor())
                 }
                 Repeated::OverviewKey(..) => state.overview_open() && !state.is_locked(),
+                Repeated::PanelArrow(_) => state.panel_arrows_move() && !state.is_locked(),
                 // What took its press since: the keys go there now.
                 Repeated::Key => {
                     state.window_menu.is_none()
@@ -650,6 +663,7 @@ impl Pila {
                     when_locked,
                 } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
                 Repeated::OverviewKey(sym, typed) => state.overview_key(*sym, *typed),
+                Repeated::PanelArrow(key) => state.modal_panel_key(key.clone()),
                 Repeated::Key => state.repeat_key(keycode),
             }
             if std::mem::take(&mut state.input.repeat_firing) == RepeatFiring::Stopped {
