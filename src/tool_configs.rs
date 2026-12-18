@@ -284,8 +284,10 @@ pub fn with_configs(
     };
     let edge = |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "'\";&|()".contains(c));
     let mut result = command.to_string();
+    // Only the tools it names are looked up: a volume key's command runs at
+    // every repeat, on the event loop.
     for tool in TOOLS {
-        if configured(tool) {
+        if !command.contains(tool.program) || configured(tool) {
             continue;
         }
         let args = fill(&tool.args.replace("{dir}", dir), colors);
@@ -584,6 +586,28 @@ mod tests {
         // A directory the shell would split: the command as written.
         let spaced = Path::new("/run/my user/pila-tools");
         assert_eq!(with_configs("waybar", spaced, &colors(""), none), "waybar");
+    }
+
+    /// The user's configuration is looked for only for the tools a command
+    /// names: a volume key's command, run at every repeat, looks for none
+    /// (each look is a file's metadata in the home directory).
+    #[test]
+    fn only_the_tools_a_command_names_are_looked_up() {
+        let dir = Path::new("/run/user/1000/pila-tools");
+        let looked = std::cell::RefCell::new(Vec::new());
+        let configured = |tool: &Tool| {
+            looked.borrow_mut().push(tool.program);
+            false
+        };
+        with_configs(
+            "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+",
+            dir,
+            &colors(""),
+            configured,
+        );
+        assert!(looked.borrow().is_empty(), "{:?}", looked.borrow());
+        with_configs("fuzzel", dir, &colors(""), configured);
+        assert_eq!(*looked.borrow(), ["fuzzel"]);
     }
 
     /// What floats over the windows (mako's notifications, fuzzel's window,
