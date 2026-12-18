@@ -1033,6 +1033,28 @@ fn screencopy_copies_an_output() {
     assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
 }
 
+/// A copy thread that ends (a job panicked) fails the copies it left, and
+/// Pila goes on: the next copy starts another thread.
+#[test]
+fn a_copy_thread_that_ends_fails_its_copies_and_another_starts() {
+    let mut pila = TestPila::start();
+    pila.expect_crash();
+    pila.request(json!({"cmd": "panic_copy_thread"}));
+    pila.wait_log("capture: the copy thread ended");
+    let failed = || pila.log().matches("test control: a copy failed").count();
+    let started = std::time::Instant::now();
+    while failed() < 2 && started.elapsed() < TIMEOUT {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(failed(), 2, "{}", pila.log_tail());
+    assert!(pila.alive());
+    let before = copies_off_loop(&pila.settle());
+    let client = pila.client();
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy");
+    assert_eq!(copies_off_loop(&pila.state()), before + 1);
+    assert_eq!(read_pixel(&file, 1280, 5, 5), BACKGROUND);
+}
+
 #[test]
 fn a_screencopy_is_written_off_the_event_loop() {
     let mut pila = TestPila::start();

@@ -26,3 +26,26 @@ impl<T> Locked<T> for Mutex<T> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lock whose thread panicked holding it is taken with what the thread
+    /// left, and is a plain lock again afterwards: the session goes on.
+    #[test]
+    fn a_lock_whose_thread_panicked_is_taken_as_it_was_left() {
+        let mutex = std::sync::Arc::new(Mutex::new(1));
+        let held = mutex.clone();
+        let panicked = std::thread::spawn(move || {
+            let mut value = held.locked();
+            *value = 2;
+            panic!("a thread panicking with the lock");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(mutex.is_poisoned());
+        assert_eq!(*mutex.locked(), 2);
+        assert!(!mutex.is_poisoned(), "logged once");
+    }
+}
