@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Write the third-party license files the packages install, from Cargo.lock
+# and settings/Cargo.lock: resources/licenses/pila.txt (Pila's crates) and
+# resources/licenses/pila-settings.txt (the settings app's). Run it after a
+# lock file changes: tests/packaging.rs fails until it has.
+#
+# Needs cargo-about (package cargo-about, or `cargo install cargo-about
+# --locked --features cli`). It reads the crates' own license files, fetched
+# by cargo if they aren't yet; a crate without one gets its license's standard
+# text, and the list at the top names its authors.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if ! cargo about --version >/dev/null 2>&1; then
+    echo "cargo-about is missing: install the package cargo-about, or run" \
+        "cargo install cargo-about --locked --features cli" >&2
+    exit 1
+fi
+
+dir=resources/licenses
+for manifest in Cargo.toml settings/Cargo.toml; do
+    case "$manifest" in
+        Cargo.toml) out="$dir/pila.txt" ;;
+        *) out="$dir/pila-settings.txt" ;;
+    esac
+    cargo about generate --locked --manifest-path "$manifest" \
+        --config "$dir/about.toml" --output-file "$out" "$dir/about.hbs"
+    echo "wrote $out"
+done

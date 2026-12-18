@@ -17,7 +17,8 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    `fuzz/Cargo.lock`, `settings/Cargo.toml` and `settings/Cargo.lock` (pila-settings has Pila's
    version: `tests/packaging.rs` checks). Refresh only Pila's crates in the other locks with
    `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null` (and
-   `settings/Cargo.toml`), since `cargo update -p pila` may bump other crates too. Have the user push `main`, then verify the
+   `settings/Cargo.toml`), since `cargo update -p pila` may bump other crates too. Run
+   `scripts/third-party-licenses` if a lock's other crates changed ("Third-party licenses" below). Have the user push `main`, then verify the
    commit SHA on GitHub (`gh api repos/igalmarino/pila/commits/main --jq .sha`).
 2. **Annotated tag `vX`:** Create an annotated tag pointing to `<sha>` with message `pila X` (the
    tag must match `v` + `Cargo.toml`'s version, which `packages.yml` checks):
@@ -47,6 +48,17 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
      (`https://aur.archlinux.org/rpc/v5/info?arg[]=pila-git`).
    - Any other `PKGBUILD` change still requires the user's approval.
    - The Nix flake (`flake.nix`) reads its version from `Cargo.toml` automatically.
+
+# Third-party licenses
+
+The packages install the licenses of the Rust crates built into each program:
+`resources/licenses/pila.txt` (`install_files`, in `/usr/share/licenses/pila/third-party.txt`) and
+`resources/licenses/pila-settings.txt` (`settings_files`). They're generated, and committed, by
+`scripts/third-party-licenses` (cargo-about, with `resources/licenses/about.toml` and
+`about.hbs`): run it whenever `Cargo.lock` or `settings/Cargo.lock` changes, which
+`packaging::the_license_files_list_the_crates_built_in` checks. A new dependency under a license
+`about.toml` doesn't accept stops the script: accept it there only if it's compatible with
+GPL-3.0-or-later.
 
 # `pila-settings` package
 

@@ -209,7 +209,9 @@ This installs:
   `$SYSCONFDIR/xdg/xdg-desktop-portal/pila-portals.conf`)
 - Noctalia's template for Pila's colors, `$PREFIX/share/pila/noctalia-template.toml` (see "Using
   Noctalia" in the manual)
-- `pila-settings`, its desktop entry and `pila-settings(1)`, when the settings app was built (GTK 4
+- the licenses of the Rust crates built into Pila, `$PREFIX/share/licenses/pila/third-party.txt`
+- `pila-settings`, its desktop entry, `pila-settings(1)` and its crates' licenses
+  (`$PREFIX/share/licenses/pila-settings/third-party.txt`), when the settings app was built (GTK 4
   and libadwaita present)
 
 `PREFIX` defaults to `/usr/local` and `SYSCONFDIR` defaults to `/etc`; set `DESTDIR` to stage files

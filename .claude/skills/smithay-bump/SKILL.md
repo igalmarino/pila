@@ -15,7 +15,9 @@ Always make a Smithay bump its own commit:
      all carried fixes land—`Cargo.toml` names what fails without each fix: a test, the build, or
      a bare-metal `scripts/check`).
    - `smithay-drm-extras` comes from the same git source and `rev` as `smithay`: move both
-     together, and update `Cargo.lock` and `fuzz/Cargo.lock` (CI builds with `--locked`).
+     together, and update `Cargo.lock` and `fuzz/Cargo.lock` (CI builds with `--locked`); then
+     `scripts/third-party-licenses`, whose files list the crates built in
+     (`packaging::the_license_files_list_the_crates_built_in`).
 3. Run the full test suite (`cargo test`), `scripts/check --nested`, and `scripts/apps`, and ask
    the user to verify bare metal (`udev/`).
 4. Only once those pass: because git in the dev container has no push credentials, move the fork's

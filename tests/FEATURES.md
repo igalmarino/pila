@@ -18,6 +18,7 @@ on a TTY with `scripts/check` or manually by the user) or it is purely visual. K
 | `pila-desktop` pulls in the settings app and the same tools in the AUR's PKGBUILD, the .deb, the .rpm and the Nix flake, and the install guide's commands install them (with the recommended portal and xdg-utils) | `packaging::the_desktop_packages_pull_in_the_same_tools` |
 | Pila's .deb/.rpm (nfpm, a staged install) and Nix package install every file `scripts/install` does (`install_files`); the AUR package runs it | `packaging::the_packages_install_the_files_scripts_install_does` |
 | `pila-settings`' AUR PKGBUILD, .deb/.rpm (nfpm) and Nix package install the files `scripts/install` does (`settings_files`), where it does | `packaging::the_settings_packages_install_the_files_scripts_install_does` |
+| The third-party license files the packages install (`resources/licenses/`, `scripts/third-party-licenses`) list the crates each lock file builds in, for x86_64 and aarch64 | `packaging::the_license_files_list_the_crates_built_in` |
 | `pila-settings`' Nix package has the files of Pila's that its code includes (`#[path]`, as `src/i18n/locale.rs`) | `packaging::the_settings_nix_package_has_the_files_the_app_includes` |
 | `pila-settings` has Pila's version | `packaging::the_settings_app_has_pilas_version` |
 | The AUR packages (`pila-git`, `pila-settings-git`, `pila-desktop`) carry one version, with epoch 1, in the PKGBUILD and the .SRCINFO alike | `packaging::the_aur_packages_have_one_version` |

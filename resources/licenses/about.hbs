@@ -1,0 +1,18 @@
+Third-party software
+====================
+
+The Rust crates built into this program, and the licenses it uses them under.
+Generated from Cargo.lock by scripts/third-party-licenses (cargo-about): not
+edited by hand.
+
+Crates (name, version, license, authors):
+
+{{#each crates}}{{#unless (eq package.license "GPL-3.0-or-later")}}{{{package.name}}} {{{package.version}}}: {{{license}}}{{#each package.authors}}{{#if @first}}; {{else}}, {{/if}}{{{this}}}{{/each}}
+{{/unless}}{{/each}}
+{{#each licenses}}{{#unless (eq id "GPL-3.0-or-later")}}
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}}), for:
+{{#each used_by}}  {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+{{{text}}}
+{{/unless}}{{/each}}
