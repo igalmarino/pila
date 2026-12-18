@@ -56,8 +56,8 @@ use smithay::{
     },
     xwayland::{
         xwm::{
-            Reorder, ResizeEdge as X11ResizeEdge, WmInputModel, WmWindowProperty, WmWindowType,
-            XwmId,
+            Reorder, ResizeEdge as X11ResizeEdge, SpaceAssignment, WmInputModel, WmWindowProperty,
+            WmWindowType, XwmId,
         },
         X11Surface, X11Wm, XWayland, XWaylandDisplay, XWaylandEvent, XwmHandler,
     },
@@ -1243,6 +1243,11 @@ impl XwmHandler for Pila {
         if surface.is_sticky() {
             props.open_on_all_workspaces.get_or_insert(true);
         }
+        // All workspaces set before mapping (`_NET_WM_DESKTOP`), as sticky
+        // is; one workspace isn't taken (`space_assignment_request`).
+        if matches!(surface.space_assignment(), Some(SpaceAssignment::All)) {
+            props.open_on_all_workspaces.get_or_insert(true);
+        }
         if let Some((w, h)) = props.open_size {
             let loc = surface.last_configure().loc;
             debug!(target: "pila::rules", app_id = surface.class(), w, h, "initial size");
@@ -1496,6 +1501,27 @@ impl XwmHandler for Pila {
 
     fn stick_request(&mut self, _xwm: XwmId, surface: X11Surface) {
         self.x11_on_all_workspaces(&surface, true);
+    }
+
+    /// `_NET_WM_DESKTOP` asked once mapped: all workspaces, as sticky is.
+    /// One workspace isn't taken: Pila publishes no `_NET_CURRENT_DESKTOP`,
+    /// so an app meaning the one shown names 0 (GTK 3 unsticking a window,
+    /// Qt opening one), which would take its window to the first.
+    fn space_assignment_request(
+        &mut self,
+        _xwm: XwmId,
+        surface: X11Surface,
+        assignment: SpaceAssignment,
+    ) {
+        match assignment {
+            SpaceAssignment::All => self.x11_on_all_workspaces(&surface, true),
+            SpaceAssignment::Single(desktop) => {
+                debug!(
+                    desktop,
+                    "X11 window asking for one workspace: left where it is"
+                );
+            }
+        }
     }
 
     fn unstick_request(&mut self, _xwm: XwmId, surface: X11Surface) {

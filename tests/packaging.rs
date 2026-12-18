@@ -301,6 +301,24 @@ fn the_aur_packages_have_one_version() {
     assert!(pila.starts_with("1:"), "epoch 1: {pila}");
 }
 
+/// The dev container installs the cargo-about `scripts/third-party-licenses`
+/// asks for: another version writes other files.
+#[test]
+fn the_dev_container_has_the_cargo_about_the_license_script_asks_for() {
+    let script = read("scripts/third-party-licenses");
+    let version = script
+        .lines()
+        .find_map(|l| l.strip_prefix("about_version="))
+        .expect("about_version= in scripts/third-party-licenses");
+    let dockerfile = read(".devcontainer/Dockerfile");
+    assert!(
+        dockerfile.contains(&format!(
+            "cargo install cargo-about --locked --features cli --version {version} "
+        )),
+        "the Dockerfile doesn't install cargo-about {version}"
+    );
+}
+
 /// The third-party license files (`resources/licenses/`, which the packages
 /// install) list the crates each lock file builds into its program, for the
 /// architectures packaged: a lock file changed without

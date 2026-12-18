@@ -528,11 +528,8 @@ pub fn title_bar_elements(
         close,
         title,
     } = &mut parts;
-    let icon_color = if focused {
-        colors.icon
-    } else {
-        colors.icon_inactive
-    };
+    let (bar_color, icon_color) =
+        title_bar_colors(colors, focused, crate::urgency::is_urgent(window));
     // Background (none: the bar shows through) and icon color.
     let button_colors = |part| match (hover == Some(part), part) {
         (true, TitleBarPart::Close) => (Some(colors.close_hover), colors.close_hover_icon),
@@ -547,14 +544,6 @@ pub fn title_bar_elements(
         Icon::Restore
     } else {
         Icon::Maximize
-    };
-
-    let bar_color = if focused {
-        colors.bar
-    } else if crate::urgency::is_urgent(window) {
-        colors.bar_urgent
-    } else {
-        colors.bar_inactive
     };
 
     let mut elements = Vec::with_capacity(4);
@@ -673,6 +662,17 @@ const SUNKEN: f32 = 0.8;
 /// A pressed button's background: the close button's hover red, darker;
 /// another's a well darker than the bar (`bar`, opaque), as its hover color
 /// is too near the bar's for a darker one to show.
+/// A title bar's color and its title's and buttons': the focused window's,
+/// an urgent one's (its bar asks for attention, its title as readable as
+/// the focused one's), or another's, dimmed.
+fn title_bar_colors(colors: &Colors, focused: bool, urgent: bool) -> ([f32; 4], [f32; 3]) {
+    match (focused, urgent) {
+        (true, _) => (colors.bar, colors.icon),
+        (false, true) => (colors.bar_urgent, colors.icon),
+        (false, false) => (colors.bar_inactive, colors.icon_inactive),
+    }
+}
+
 fn sunken(part: TitleBarPart, colors: &Colors, bar: [f32; 4]) -> [f32; 3] {
     let base = match part {
         TitleBarPart::Close => colors.close_hover,
@@ -869,6 +869,54 @@ fn box_sdf(p: (f64, f64), c: (f64, f64), half: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WCAG's contrast ratio of two opaque colors: 1 to 21.
+    fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let luminance = |c: [f32; 3]| {
+            let [r, g, b] = c.map(|v| {
+                if v <= 0.039_28 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (l1, l2) = (luminance(a), luminance(b));
+        (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
+    }
+
+    /// With the example's colors, a title reads on its bar as WCAG asks of
+    /// text (4.5:1); an unfocused window's, dimmed, as it asks of what's
+    /// inactive and of large text (3:1). An urgent window's was the dimmed
+    /// title on the urgent bar, at 1.6:1.
+    #[test]
+    fn titles_read_on_their_bars_with_the_default_colors() {
+        let colors = crate::config::Config::default().colors;
+        for (focused, urgent, least) in [
+            (true, false, 4.5),
+            (true, true, 4.5),
+            (false, true, 4.5),
+            (false, false, 3.0),
+        ] {
+            let ([r, g, b, _], text) = title_bar_colors(&colors, focused, urgent);
+            let ratio = contrast(text, [r, g, b]);
+            assert!(
+                ratio >= least,
+                "focused {focused}, urgent {urgent}: {ratio:.2}:1, under {least}:1"
+            );
+        }
+        // A hovered button's icon on its background.
+        for (icon, background) in [
+            (colors.hover_icon, colors.hover),
+            (colors.close_hover_icon, colors.close_hover),
+        ] {
+            assert!(
+                contrast(icon, background) >= 4.5,
+                "{icon:?} on {background:?}"
+            );
+        }
+    }
 
     #[test]
     fn the_round_close_button_is_a_disc_with_a_cross() {

@@ -4,8 +4,10 @@
 # resources/licenses/pila-settings.txt (the settings app's). Run it after a
 # lock file changes: tests/packaging.rs fails until it has.
 #
-# Needs cargo-about (package cargo-about, or `cargo install cargo-about
-# --locked --features cli`). It reads the crates' own license files, fetched
+# Needs cargo-about, the version below: another writes other files (Arch's
+# package, 0.8, leaves texts out). The dev container has it; elsewhere
+# `cargo install cargo-about --locked --features cli --version` it. It reads
+# the crates' own license files, fetched
 # by cargo if they aren't yet; a crate without one gets its license's standard
 # text, and the list at the top names its authors (one naming none gets its
 # repository's file, fetched: about.toml's clarify).
@@ -13,9 +15,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if ! cargo about --version >/dev/null 2>&1; then
-    echo "cargo-about is missing: install the package cargo-about, or run" \
-        "cargo install cargo-about --locked --features cli" >&2
+about_version=0.9.3
+if [ "$(cargo about --version 2>/dev/null)" != "cargo-about $about_version" ]; then
+    echo "needs cargo-about $about_version (found: $(cargo about --version 2>&1 | head -n 1));" \
+        "run cargo install cargo-about --locked --features cli --version $about_version" >&2
     exit 1
 fi
 

@@ -2367,7 +2367,13 @@ Key flows and invariants:
     acts only as it turns on or off (`Pila::x11_urgency_hint`), so hints rewritten for another
     field leave urgency from elsewhere alone; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
     while the focused window is the same app's (X has no tokens) and the request's time isn't older
-    than that window's last input, else marks the window urgent. `_NET_CLOSE_WINDOW` (a taskbar's
+    than that window's last input, else marks the window urgent. `_NET_WM_DESKTOP` for all
+    desktops, set before mapping or asked once mapped (`space_assignment_request`), is all
+    workspaces, as sticky is. One desktop isn't taken: Pila publishes no `_NET_CURRENT_DESKTOP`
+    nor `_NET_NUMBER_OF_DESKTOPS` (pagers follow ext-workspace), so an app meaning the one shown
+    names 0 (GTK 3 unsticking a window, Qt opening one), which would take its window to the
+    first.
+    `_NET_CLOSE_WINDOW` (a taskbar's
     close, `wmctrl -c`) closes the window as the user would (`request_close`: the app asked, and
     pinged), not while locked (`XwmHandler::close_window_request`).
   - *Focus stealing* (`x11_focus.rs`): X has no activation tokens, so a new X11 window's
@@ -2523,7 +2529,8 @@ Key flows and invariants:
   window opened behind the focused one (`open_behind`), never
   on the focused window, and cleared when it gets the keyboard (`SeatHandler::focus_changed`,
   from the surface it's given: Smithay holds the keyboard's lock there, so asking it for the
-  focus deadlocks). Shown by the title bar (`colors.bar_urgent`), ext-workspace's `urgent`
+  focus deadlocks). Shown by the title bar (`colors.bar_urgent`, its title in the focused one's `icon`, to be read:
+  `decoration::title_bar_colors`), ext-workspace's `urgent`
   state (`workspace_states`, one state per workspace per manager) and `pila msg`.
 - **Always on top, all workspaces** (`stacking.rs`): two marks in a window's user data, from a
   rule when it opens or a binding, shared by its transient family (`mark_new_window`,

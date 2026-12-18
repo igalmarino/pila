@@ -311,8 +311,8 @@ Everything Pila renders itself (title bars, shadows, rounded corners, and animat
 in `config.toml` and updates live when you save.
 
 **Title bars and colors.** The `[colors]` section styles Pila's title bars: focused (`bar`),
-unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`icon`,
-`icon-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
+unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`icon`, also
+an urgent window's, and `icon-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
 the fallback desktop `background`; and the drag-snap highlight (`snap-preview`, which supports
 alpha as `#rrggbbaa`). Client-side decorated apps keep their own colors. Pila's window switcher,
 overview, and portal panels automatically inherit `[colors]`, and external tools can read them via
@@ -1380,7 +1380,9 @@ steal focus, nor do Wine's, which look like a launcher to X but are set on a win
 be focused.
 
 **X11 window requests:** An X11 app can make its window always on top, show it on all workspaces,
-or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. An app bringing one of its windows
+or ask for attention (`_NET_WM_STATE`), as Pila's own actions do. It can also put its window on all
+workspaces through `_NET_WM_DESKTOP` (as `wmctrl -t -1` does); a single workspace asked that way
+is ignored, and the window stays where it is. An app bringing one of its windows
 to the front (`_NET_ACTIVE_WINDOW`) gets it only while one of its windows has the focus, and not
 for a request older than your last input there; otherwise the window is marked urgent, as a Wayland
 app's request without user input is. A taskbar or `wmctrl -c` closing an X11 window

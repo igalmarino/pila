@@ -105,6 +105,12 @@ RUN rustup default stable \
 RUN cargo install cargo-mutants --locked --version 27.1.0 \
     && rm -rf "/home/${USERNAME}/.cargo/registry"
 
+# cargo-about (the third-party license files), from crates.io: Arch's package
+# is older and writes other files. The version scripts/third-party-licenses
+# asks for (tests/packaging.rs checks they agree).
+RUN cargo install cargo-about --locked --features cli --version 0.9.3 \
+    && rm -rf "/home/${USERNAME}/.cargo/registry"
+
 # Persistent shell history (the /commandhistory volume survives rebuilds).
 RUN printf '%s\n' \
         "export PROMPT_COMMAND='history -a'" \
