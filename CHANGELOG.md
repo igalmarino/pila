@@ -107,13 +107,12 @@
   applies only without `-c`). To run `CMD` alone with a file that sets `autostart`, use another file, or set
   `autostart = []` in it.
 
-- **Smithay updated** (26 commits to `c1328901`, fork rebased; 0.15.0's pin kept by the fork's
+- **Smithay updated** (28 commits to `ac5991e`, fork rebased; 0.15.0's pin kept by the fork's
   `pila` branch until it moves): a bar or panel anchored to two opposite edges keeps the size it
   asked for, centered between them, instead of stretching across; a drag between
   X11 and Wayland apps no longer runs code for an X11 window manager that's gone; a DRM cursor
   buffer write is bounded (the fix Smithay's 0.7.1 release carries). The fork drops its
-  subsurface patch (now Smithay's) and adds one: Smithay's newest code locked up the compositor
-  the first time an X11 app hid or closed a window.
+  subsurface patch (now Smithay's).
 
 - **Added:** the packages install the licenses of the Rust crates built into Pila and its settings
   app, as MIT and Apache-2.0 ask of a binary: `/usr/share/licenses/pila/third-party.txt` and
