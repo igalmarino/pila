@@ -10,8 +10,9 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
 
 ## Release steps
 
-0. **Pre-release checks:** Run `gh workflow run compat.yml` and wait for it to pass (it does not
-   run on every push). Verify CI is green on the target commit (including the *Real apps* job
+0. **Pre-release checks:** Cut a release only when the user asks for one: it reaches everyone's
+   machines through the APT and DNF repositories and the AUR. Run `gh workflow run compat.yml`
+   and wait for it to pass (it does not run on every push). Verify CI is green on the target commit (including the *Real apps* job
    running `scripts/apps`), and obtain bare-metal `scripts/check` numbers from the user on a TTY.
 1. **Version bump commit (`Release X`):** Update `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`,
    `fuzz/Cargo.lock`, `settings/Cargo.toml` and `settings/Cargo.lock` (pila-settings has Pila's

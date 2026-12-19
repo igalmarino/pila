@@ -92,6 +92,10 @@ it, but never by accident:
   `**Changed (breaking):**` entry naming it, with how to adapt, and bump `protocol` for IPC
   changes (`docs/IPC.md`, *Stability guarantees*). Keeping an old name working (a serde `alias`,
   a second spelling in `Action::parse`) is optional.
+- **Changing a default** in `config.example.toml` reaches only new configs: the `config.toml`
+  Pila writes on first start spells out every default, so an existing one keeps the old value.
+  The `CHANGELOG.md` entry names the keys and their new values, so users can change or delete
+  those lines.
 - `tests/fixtures/every-key.toml` and the field lists in `tests/compat.rs` hold what Pila takes
   now: a break takes its line out in the same commit. `compat-snapshot.txt` holds what they held
   last, and `compat::nothing_relied_on_goes_without_a_breaking_note` fails on anything gone from
