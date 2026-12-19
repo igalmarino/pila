@@ -105,6 +105,21 @@ for a change.
 - **Screen sharing while locked:** An approved monitor share keeps streaming while the session is
   locked, showing the lock screen and pointer. Pausing it instead would be a small change if users
   prefer the other side to see nothing.
+- **Screen readers** (accessibility): Orca works in GTK and Qt apps over AT-SPI, but on Wayland
+  its own commands need the compositor's keyboard, which Pila doesn't offer yet. In order:
+  - `org.freedesktop.a11y.KeyboardMonitor` on `org.freedesktop.a11y.Manager`, as mutter, KWin,
+    niri and cosmic-comp serve it, so Orca can watch keys and grab its own.
+    - Only the owner of `org.gnome.Orca.KeyboardMonitor` may use it, as cosmic-comp checks.
+      Otherwise any unsandboxed program could log every key typed.
+    - Nothing goes out while the session is locked.
+    - Decided off the event loop's path: the signal leaves on a bus thread.
+    - Served in a login session only, not nested.
+    - Possibly also `PointerLocator`, for what's under the pointer.
+  - Pila's own panels announced through AccessKit: first the share picker and capture prompt
+    (consent must be heard), then the quit dialog, the switcher's selection and workspace
+    switches. `accesskit_unix` uses zbus 5 where Pila uses zbus 6, so this waits on that cost or on
+    AccessKit moving.
+  - A default `Super+Alt+S` toggling Orca, as GNOME and niri bind it.
 - **Screen magnifier** (accessibility): zooming an output around the pointer, with hit testing
   mapped through the zoom.
 - **Push-to-talk keys for X11 apps:** forwarding chosen keys to X11 apps without focus (Discord or
