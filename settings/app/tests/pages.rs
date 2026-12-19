@@ -1391,7 +1391,8 @@ fn rows_set_in_include() {
 }
 
 /// An included file's name is shown as written, `&` and `<` included (the
-/// subtitle is markup).
+/// subtitle is markup). Read off the label shown: what `subtitle()` gives
+/// back, the markup or its text, differs between libadwaita's versions.
 fn rows_include_name_shown_as_written() {
     let page = Shown::page_with_files(
         "looks",
@@ -1400,10 +1401,12 @@ fn rows_include_name_shown_as_written() {
     );
     let root = page.root();
     let gaps: adw::ActionRow = row(&root, "Gaps");
-    assert_eq!(
-        gaps.subtitle().as_deref(),
-        Some("Set in R&amp;D &lt;1&gt;.toml; a change here overrides it")
-    );
+    let shown: Vec<String> = all::<gtk::Label>(gaps.upcast_ref())
+        .iter()
+        .map(|l| l.text().to_string())
+        .collect();
+    let said = "Set in R&D <1>.toml; a change here overrides it";
+    assert!(shown.iter().any(|t| t == said), "{shown:?}");
 }
 
 /// A number nothing sets by default (a device's pointer speed): its switch
