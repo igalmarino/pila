@@ -9,16 +9,16 @@
   </g>
   <g id="middle">
     <rect x="29.5" y="33" width="72" height="58" rx="9" fill="#000" fill-opacity="0.28"/>
-    <rect x="28" y="30" width="72" height="58" rx="9" fill="#80838a"/>
+    <rect x="28" y="30" width="72" height="58" rx="9" fill="#90939a"/>
     <path d="M28,46 V39 a9,9 0 0 1 9,-9 H91 a9,9 0 0 1 9,9 V46 Z" fill="#3f4249"/>
     <rect x="28.75" y="30.75" width="70.5" height="56.5" rx="8.25" fill="none" stroke="#6b6f78" stroke-width="1.5"/>
   </g>
   <g id="front">
     <rect x="11.5" y="53" width="72" height="58" rx="9" fill="#000" fill-opacity="0.28"/>
     <rect x="10" y="50" width="72" height="58" rx="9" fill="#dfe1e5"/>
-    <path d="M10,66 V59 a9,9 0 0 1 9,-9 H73 a9,9 0 0 1 9,9 V66 Z" fill="#4477cc"/>
-    <circle cx="72" cy="58" r="2.6" fill="#dfe1e5"/>
-    <circle cx="63" cy="58" r="2.6" fill="#dfe1e5"/>
-    <circle cx="54" cy="58" r="2.6" fill="#dfe1e5"/>
+    <path d="M10,66 V59 a9,9 0 0 1 9,-9 H73 a9,9 0 0 1 9,9 V66 Z" fill="#6b9be6"/>
+    <circle cx="72" cy="58" r="2.6" fill="#26272b"/>
+    <circle cx="63" cy="58" r="2.6" fill="#26272b"/>
+    <circle cx="54" cy="58" r="2.6" fill="#26272b"/>
   </g>
 </svg>
