@@ -20,5 +20,6 @@ Always make a Smithay bump its own commit:
      (`packaging::the_license_files_list_the_crates_built_in`).
 3. Run the full test suite (`cargo test`), `scripts/check --nested`, and `scripts/apps`, and ask
    the user to verify bare metal (`udev/`).
-4. Only once those pass: because git in the dev container has no push credentials, move the fork's
-   `pila` branch to the rebase through the GitHub API, at the user's word.
+4. Once the tests, `scripts/check --nested` and `scripts/apps` pass, move the fork's `pila` branch
+   to the rebase (`git push --force-with-lease=pila:<old sha> origin <new sha>:refs/heads/pila`),
+   once the old pin is tagged.
