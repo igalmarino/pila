@@ -137,8 +137,9 @@ pipewire = "0.10"
 #   drag (`x11::escape_cancels_an_x11_apps_drag_over_a_wayland_window` fails
 #   without: the release dropped on the Wayland window).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
-# ones, kept by their tags), rebase that branch on the new rev, or go back to
-# `https://github.com/Smithay/smithay.git` once it has them.
+# ones, kept by their tags; 0.15.0's a8bee57b by the branch
+# `claude/smithay-rev-a8bee57b`, untagged), rebase that branch on the new rev,
+# or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
 rev = "bcfbb628f5c5d940a68a0ad7a5be67b6fae68d38"

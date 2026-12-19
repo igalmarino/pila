@@ -10,7 +10,8 @@ Always make a Smithay bump its own commit:
 1. Read Smithay's `CHANGELOG.md` and git log since the previously pinned `rev`.
 2. While Pila uses its fork (`Cargo.toml` documents the upstream base `rev` and each carried fix):
    - Tag the previously pinned commit on the fork as `rev-<sha>` so older releases remain
-     buildable.
+     buildable (where a tag can't be pushed, a branch `claude/smithay-rev-<sha>` keeps it
+     instead: don't delete one without its tag).
    - Rebase the `pila` branch onto the new upstream `rev` (or switch back to upstream Smithay once
      all carried fixes land—`Cargo.toml` names what fails without each fix: a test, the build, or
      a bare-metal `scripts/check`).
