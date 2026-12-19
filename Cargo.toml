@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "b207f3d734624064d486463880e7bdacccb1a30d", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "bcfbb628f5c5d940a68a0ad7a5be67b6fae68d38", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -78,7 +78,7 @@ pipewire = "0.10"
 # `master` has too). Move `rev` forward
 # on purpose, with a full test run and a bare-metal check.
 #
-# From Pila's fork for now, branch `pila`: Smithay's c1328901 (2026-12-17) plus
+# From Pila's fork for now, branch `pila`: Smithay's ac5991e (2026-12-18) plus
 # what it lacks, each kept until Smithay has it:
 # - asynchronous page flips, Smithay's pull request #1948 rebased (tearing,
 #   `tearing.rs`: Pila doesn't build without its `PresentationMode`; the flips
@@ -88,7 +88,7 @@ pipewire = "0.10"
 #   without its selection part (Xwayland on demand, `xwayland.rs`: Pila
 #   doesn't build without `XWaylandDisplay`;
 #   `x11::xwayland_stops_when_idle_if_asked` fails on the leaked sources;
-#   Smithay's c1328901 covers only the selection transfers' sources);
+#   Smithay covers only the selection transfers' sources);
 # - shm buffers uploaded to their textures in strips of at most 64 KiB, and
 #   from 256 KiB through two pixel unpack buffers of the renderer's own,
 #   made ahead, grown by doubling and up to a limit, each waited for 4 ms
@@ -135,16 +135,13 @@ pipewire = "0.10"
 #   without: the window's geometry overflowed);
 # - an X11 app's drag cancelled over a Wayland surface (XdndLeave) ends the
 #   drag (`x11::escape_cancels_an_x11_apps_drag_over_a_wayland_window` fails
-#   without: the release dropped on the Wayland window);
-# - a withdrawn X11 window's `_NET_WM_DESKTOP` is unset once its state lock
-#   is released (Smithay's 96e0fa26 deadlocks there:
-#   `x11::xwayland_stops_when_idle_if_asked` and nine more hang).
+#   without: the release dropped on the Wayland window).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags), rebase that branch on the new rev, or go back to
 # `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "b207f3d734624064d486463880e7bdacccb1a30d"
+rev = "bcfbb628f5c5d940a68a0ad7a5be67b6fae68d38"
 default-features = false
 features = [
     "backend_winit",
