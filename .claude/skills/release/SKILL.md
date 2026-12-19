@@ -10,8 +10,9 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
 
 ## Release steps
 
-0. **Pre-release checks:** Run `gh workflow run compat.yml` and wait for it to pass (it does not
-   run on every push). Verify CI is green on the target commit (including the *Real apps* job
+0. **Pre-release checks:** Cut a release only when the user asks for one: it reaches everyone's
+   machines through the APT and DNF repositories and the AUR. Run `gh workflow run compat.yml`
+   and wait for it to pass (it does not run on every push). Verify CI is green on the target commit (including the *Real apps* job
    running `scripts/apps`), and obtain bare-metal `scripts/check` numbers from the user on a TTY.
 1. **Version bump commit (`Release X`):** Update `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`,
    `fuzz/Cargo.lock`, `settings/Cargo.toml` and `settings/Cargo.lock` (pila-settings has Pila's
@@ -40,12 +41,14 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    annotated tag object (`git rev-list --count <sha>`).
 5. **AUR publish approval:** Pushing the `pkgver` commit starts `aur.yml`, which pauses for manual
    approval in the `aur` GitHub environment.
-   - Approve it once the `.SRCINFO` check passes, a release's `pkgver` commit or any other
-     `PKGBUILD` change: fetch the environment ID via
+   - For a release `pkgver` commit, approve it automatically once the `.SRCINFO` check passes
+     (per the user's standing instruction since 2026-11-14): fetch the environment ID via
      `gh api repos/igalmarino/pila/actions/runs/<run>/pending_deployments`, approve via
      `gh api -X POST .../pending_deployments -F 'environment_ids[]=<id>' -f state=approved`, and
      confirm the AUR reflects the new `pkgver`
      (`https://aur.archlinux.org/rpc/v5/info?arg[]=pila-git`).
+   - Any other `PKGBUILD` change still requires the user's approval: the `.SRCINFO` check shows
+     the files agree, not that the package builds or runs on someone's machine.
    - The Nix flake (`flake.nix`) reads its version from `Cargo.toml` automatically.
 
 # Third-party licenses
