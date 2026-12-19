@@ -1064,7 +1064,7 @@ fn colors_are_listed_and_followed() {
     assert_eq!(answer["colors"]["bar"], "#102030", "{answer}");
     // The rest are the example's.
     assert_eq!(answer["colors"]["bar_inactive"], "#26272b", "{answer}");
-    assert_eq!(answer["colors"]["snap_preview"], "#4477cc4d", "{answer}");
+    assert_eq!(answer["colors"]["snap_preview"], "#6b9be64d", "{answer}");
     // Every color of [colors], and only those.
     let example = include_str!("../config.example.toml");
     let section = example.split("\n[colors]\n").nth(1).unwrap();

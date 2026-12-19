@@ -870,22 +870,6 @@ fn box_sdf(p: (f64, f64), c: (f64, f64), half: f64) -> f64 {
 mod tests {
     use super::*;
 
-    /// WCAG's contrast ratio of two opaque colors: 1 to 21.
-    fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
-        let luminance = |c: [f32; 3]| {
-            let [r, g, b] = c.map(|v| {
-                if v <= 0.039_28 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                }
-            });
-            0.2126 * r + 0.7152 * g + 0.0722 * b
-        };
-        let (l1, l2) = (luminance(a), luminance(b));
-        (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
-    }
-
     /// With the example's colors, a title reads on its bar as WCAG asks of
     /// text (4.5:1); an unfocused window's, dimmed, as it asks of what's
     /// inactive and of large text (3:1). An urgent window's was the dimmed
@@ -900,7 +884,7 @@ mod tests {
             (false, false, 3.0),
         ] {
             let ([r, g, b, _], text) = title_bar_colors(&colors, focused, urgent);
-            let ratio = contrast(text, [r, g, b]);
+            let ratio = crate::panel::contrast(text, [r, g, b]);
             assert!(
                 ratio >= least,
                 "focused {focused}, urgent {urgent}: {ratio:.2}:1, under {least}:1"
@@ -912,7 +896,7 @@ mod tests {
             (colors.close_hover_icon, colors.close_hover),
         ] {
             assert!(
-                contrast(icon, background) >= 4.5,
+                crate::panel::contrast(icon, background) >= 4.5,
                 "{icon:?} on {background:?}"
             );
         }

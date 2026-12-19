@@ -691,7 +691,11 @@ pub fn elements(
     for (index, (label, checked)) in menu.rows.iter().enumerate() {
         let row = row_rect(menu.rect, menu.padding, index);
         let lit = menu.hover == Some(index);
-        let color = if lit { colors.hover_icon } else { colors.icon };
+        let color = if lit {
+            crate::panel::on_accent(colors)
+        } else {
+            colors.icon
+        };
         // The label and the mark where they'd be without the padding.
         let left = menu.rect.loc.x + TEXT_INSET;
         let right = menu.rect.loc.x + menu.rect.size.w - TEXT_INSET;

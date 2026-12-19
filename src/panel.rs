@@ -8,7 +8,8 @@
 //!   a pixel wider, to follow the curve. Square where the corners' shaders
 //!   didn't compile.
 //! - The accent, `snap-preview` made opaque (`accent`): what's selected sits
-//!   on a block of it.
+//!   on a block of it, its text in whichever reads better there
+//!   (`on_accent`).
 //! - The dim a modal one draws over every output (`DIM`, `dim`).
 //! - Their content image (`Item`, `TextKey`, `draw_text`, `ContentImage`):
 //!   texts and keycaps drawn on a thread into one image the size of the
@@ -130,6 +131,35 @@ pub fn rgb([r, g, b]: [f32; 3]) -> [f32; 4] {
 /// The accent: what's selected sits on a block of it.
 pub fn accent(colors: &Colors) -> [f32; 4] {
     opaque(colors.snap_preview)
+}
+
+/// What's written on the accent: `hover-icon`, or the panel's own
+/// `bar-inactive` on a light accent, whichever reads better.
+pub fn on_accent(colors: &Colors) -> [f32; 3] {
+    let [r, g, b, _] = accent(colors);
+    let [dr, dg, db, _] = opaque(colors.bar_inactive);
+    let (light, dark) = (colors.hover_icon, [dr, dg, db]);
+    if contrast(dark, [r, g, b]) > contrast(light, [r, g, b]) {
+        dark
+    } else {
+        light
+    }
+}
+
+/// WCAG's contrast ratio of two opaque colors: 1 to 21.
+pub fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let luminance = |c: [f32; 3]| {
+        let [r, g, b] = c.map(|v| {
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (l1, l2) = (luminance(a), luminance(b));
+    (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
 }
 
 /// A panel's background and border, kept between frames: an unchanged
@@ -360,7 +390,7 @@ pub fn button_label(
 }
 
 /// The labels of a dialog's two buttons (`buttons`): the primary's on the
-/// accent, the secondary's in the text's color.
+/// accent (`on_accent`), the secondary's in the text's color.
 pub fn button_labels(
     panel: Rectangle<i32, Logical>,
     (primary, primary_label): (Rectangle<i32, Logical>, &str),
@@ -368,7 +398,7 @@ pub fn button_labels(
     colors: &Colors,
 ) -> [Item; 2] {
     [
-        button_label(panel, primary, primary_label, colors.hover_icon),
+        button_label(panel, primary, primary_label, on_accent(colors)),
         button_label(panel, secondary, secondary_label, text_colors(colors).0),
     ]
 }
@@ -1148,6 +1178,32 @@ impl ContentImage {
 
 #[cfg(test)]
 mod tests {
+    /// With the default colors, the panels' texts read (WCAG's 4.5:1) and
+    /// what's selected stands out from the panel (3:1).
+    #[test]
+    fn panels_read_with_the_default_colors() {
+        let colors = crate::config::Config::default().colors;
+        let rgb = |[r, g, b, _]: [f32; 4]| [r, g, b];
+        let panel = rgb(super::opaque(colors.bar_inactive));
+        let accent = rgb(super::accent(&colors));
+        let (text, dimmed, heading) = super::text_colors(&colors);
+        for (what, color, on, least) in [
+            ("text", text, panel, 4.5),
+            ("dimmed text", dimmed, panel, 4.5),
+            ("a heading", heading, panel, 4.5),
+            (
+                "what's on the accent",
+                super::on_accent(&colors),
+                accent,
+                4.5,
+            ),
+            ("the accent", accent, panel, 3.0),
+        ] {
+            let ratio = super::contrast(color, on);
+            assert!(ratio >= least, "{what}: {ratio:.2}:1, under {least}:1");
+        }
+    }
+
     /// The lines across a panel grow it, by the widest's overflow; a
     /// button's label (in the right half) and a text not measured don't.
     #[test]

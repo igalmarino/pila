@@ -1506,7 +1506,7 @@ fn items(
     ];
     // Share's label on the accent, as the switcher's selected title, and
     // the tab shown's, and the button selected's.
-    let on_accent = colors.hover_icon;
+    let on_accent = crate::panel::on_accent(colors);
     for (
         &Tile {
             rect: tile,
