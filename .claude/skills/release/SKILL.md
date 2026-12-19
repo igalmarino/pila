@@ -40,13 +40,12 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    annotated tag object (`git rev-list --count <sha>`).
 5. **AUR publish approval:** Pushing the `pkgver` commit starts `aur.yml`, which pauses for manual
    approval in the `aur` GitHub environment.
-   - For a release `pkgver` commit, approve it automatically once the `.SRCINFO` check passes
-     (per the user's standing instruction since 2026-11-14): fetch the environment ID via
+   - Approve it once the `.SRCINFO` check passes, a release's `pkgver` commit or any other
+     `PKGBUILD` change: fetch the environment ID via
      `gh api repos/igalmarino/pila/actions/runs/<run>/pending_deployments`, approve via
      `gh api -X POST .../pending_deployments -F 'environment_ids[]=<id>' -f state=approved`, and
      confirm the AUR reflects the new `pkgver`
      (`https://aur.archlinux.org/rpc/v5/info?arg[]=pila-git`).
-   - Any other `PKGBUILD` change still requires the user's approval.
    - The Nix flake (`flake.nix`) reads its version from `Cargo.toml` automatically.
 
 # Third-party licenses

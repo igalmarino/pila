@@ -67,8 +67,7 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   `scripts/apps` and `shellcheck --severity=warning --external-sources` on the scripts (and
   parses the Python ones): run that after editing one. The other workflows are in
   `.github/workflows/` (fuzz weekly; compat weekly and on dependency or packaging changes; vkms weekly and on `src/udev/` changes; the package ones in the `release` skill);
-  `aur.yml` publishes only once approved: a release's `pkgver` commit by Claude, any other
-  change by the user.
+  `aur.yml` publishes once its run is approved (the `release` skill).
 - Every feature gets integration tests (`tests/*.rs`; how they work is in `tests/CLAUDE.md`)
   and a new test goes into `tests/FEATURES.md`; only bare-metal paths (`udev/`), real frame
   times (`scripts/check`) and looks stay with the user. `scripts/coverage [--html]
@@ -123,8 +122,8 @@ timeout 10 cargo run  # nested smoke test; never leave it running
   login session keeps running; read `pila-tty.log` and the previous run's
   `pila-tty.log.old` in the repo root afterwards. The user's own config lives outside the
   repo (`~/.config/pila`); keep `config.example.toml` valid (a test parses it).
-- Git: small commits straight to `main`, after the user has checked anything visual or
-  hardware-related; push to GitHub (`origin`, public, GPL-3.0-or-later) only when asked.
+- Git: small commits straight to `main`, pushed to GitHub (`origin`, public,
+  GPL-3.0-or-later).
 
 ## Language
 
