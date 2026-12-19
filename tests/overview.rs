@@ -965,7 +965,7 @@ fn the_hot_corner_can_be_turned_off() {
 }
 
 /// Whether the top-left corner of the screen shows the accent (the default
-/// `snap-preview`, #4477cc, made opaque): the hot corner's ripple.
+/// `snap-preview`, #6b9be6, made opaque): the hot corner's ripple.
 fn ripple_shown(pila: &mut TestPila) -> bool {
     let r =
         pila.request(serde_json::json!({ "cmd": "pixels", "x": 0, "y": 0, "w": 110, "h": 110 }));

@@ -316,7 +316,9 @@ an urgent window's, and `icon-inactive`); button hover states (`hover`, `hover-i
 the fallback desktop `background`; and the drag-snap highlight (`snap-preview`, which supports
 alpha as `#rrggbbaa`). Client-side decorated apps keep their own colors. Pila's window switcher,
 overview, and portal panels automatically inherit `[colors]`, and external tools can read them via
-`pila msg colors`.
+`pila msg colors`. In the panels, `icon-inactive` is the dimmed text and `snap-preview`, opaque,
+the accent that marks what's selected; what's written on the accent is `hover-icon`, or dark on a
+light accent, whichever reads better.
 
 **Title bar buttons.** `button-layout` sets which buttons Pila's title bars have and at which end,
 in the format of GNOME's own `button-layout` setting: the names at the left end, a colon, the names

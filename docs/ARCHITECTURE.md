@@ -1246,7 +1246,9 @@ Key flows and invariants:
   `rounded-corners`; `render::solid_element`, the border's radius a pixel bigger to follow the
   curve; square where the shaders didn't compile), its buffers kept in `FrameBuffers`. What's
   selected sits on the accent (`panel::accent`, `snap-preview` made opaque), its text in
-  `hover-icon`. The cheatsheet and welcome, the share picker and the dialogs below dim every output
+  `panel::on_accent`: `hover-icon`, or the panel's `bar-inactive` on a light accent, whichever
+  contrasts more (`panel::contrast`, WCAG's ratio). With the default colors the panels' texts
+  reach 4.5:1 and the accent 3:1 against the panel (`panels_read_with_the_default_colors`). The cheatsheet and welcome, the share picker and the dialogs below dim every output
   with `DIM` (`panel::dim`), so it redraws them all when it shows or goes. The dialogs that ask
   one question (the quit dialog, the capture prompt, the apps' shortcuts) are drawn alike by
   `panel::modal_elements` from their `ModalBuffers`, centered (`panel::centered`) with their two

@@ -387,7 +387,7 @@ fn tile_elements(
     let Canvas { scale, .. } = canvas;
     // The title, under the preview.
     let color = if tile.selected {
-        colors.hover_icon
+        crate::panel::on_accent(colors)
     } else {
         colors.icon
     };

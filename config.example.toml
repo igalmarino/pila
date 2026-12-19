@@ -189,13 +189,13 @@ bar = "#2f3136"                  # focused title bar
 bar-inactive = "#26272b"         # unfocused title bar
 bar-urgent = "#8a5712"           # urgent window title bar
 icon = "#dfe1e5"                 # focused and urgent title text and buttons
-icon-inactive = "#80838a"        # other unfocused title text and buttons
+icon-inactive = "#90939a"        # other unfocused title text and buttons, panels' dimmed text
 hover = "#3f4249"                # hovered button background
 hover-icon = "#f2f3f5"           # hovered button icon
 close-hover = "#c42b1c"          # hovered close button background
 close-hover-icon = "#ffffff"     # hovered close button icon
 background = "#1f2126"           # solid fallback background (without swaybg)
-snap-preview = "#4477cc4d"       # drag-snap overlay (supports #rrggbbaa)
+snap-preview = "#6b9be64d"       # drag-snap overlay; opaque, the panels' accent (#rrggbbaa)
 
 # Short, subtle animations. Set `enabled = false` to disable all animations,
 # or adjust `slowness` (0.25 to 4.0; 2.0 = twice as slow). Individual animations

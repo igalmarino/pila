@@ -36,9 +36,9 @@ pub const BAR: i64 = 28;
 pub const BUTTON: i64 = 36;
 /// Where nothing is drawn: `[colors] background`'s default ("#1f2126").
 pub const BACKGROUND: [u8; 4] = [31, 33, 38, 255];
-/// The accent, opaque: `[colors] snap-preview`'s default ("#4477cc4d"),
+/// The accent, opaque: `[colors] snap-preview`'s default ("#6b9be64d"),
 /// as the switcher's selected tile and Pila's panels have it.
-pub const ACCENT: [u8; 4] = [0x44, 0x77, 0xcc, 255];
+pub const ACCENT: [u8; 4] = [0x6b, 0x9b, 0xe6, 255];
 
 /// What a test starts pila with.
 #[derive(Default)]

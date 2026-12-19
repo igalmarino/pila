@@ -127,8 +127,8 @@ mod tests {
         assert_eq!(at(&pixels, unit(1839), unit(995)), [0x2f, 0x32, 0x38]);
         assert_eq!(at(&pixels, unit(1744), unit(979)), [0x3f, 0x42, 0x49]);
         assert_eq!(at(&pixels, unit(1839), unit(979)), [0x3f, 0x42, 0x49]);
-        assert_eq!(at(&pixels, unit(1768), unit(963)), [0x44, 0x77, 0xcc]);
-        assert_eq!(at(&pixels, unit(1839), unit(963)), [0x44, 0x77, 0xcc]);
+        assert_eq!(at(&pixels, unit(1768), unit(963)), [0x6b, 0x9b, 0xe6]);
+        assert_eq!(at(&pixels, unit(1839), unit(963)), [0x6b, 0x9b, 0xe6]);
         // Before each shorter bar's start, between the bars, right of and
         // below the pile: background.
         assert_eq!(at(&pixels, unit(1743), unit(979)), background);

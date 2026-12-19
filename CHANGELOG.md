@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Changed:** the panels' text reads better (WCAG's 4.5:1): the accent (`[colors] snap-preview`,
+  which also colors the drag-snap overlay) is now a lighter blue, `#6b9be64d`, with dark text on
+  it, and the dimmed text (`icon-inactive`, also an unfocused title's) is lighter, `#90939a`.
+  The `config.toml` Pila wrote on first start sets the old values, which stay: to take the new
+  ones, change or delete those two lines in `[colors]`. With an accent that light text reads
+  better on, text on it stays light.
+
 - **Changed (breaking):** the Debian, Ubuntu and Fedora packages and repositories support the latest
   release of each distro alone: Ubuntu 26.04 LTS, Debian 13 and Fedora 45. On Ubuntu 24.04, apt
   holds the new `pila` back (it needs glibc 2.41), and on Fedora 44 dnf refuses it (glibc 2.44):

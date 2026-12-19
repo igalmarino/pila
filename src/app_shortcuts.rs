@@ -895,6 +895,7 @@ impl Pila {
 /// The panel's texts, at places from its top-left.
 fn items(panel: &Panel, layout: &Layout, colors: &Colors) -> Vec<Item> {
     let (text, dimmed, _) = panel::text_colors(colors);
+    let on_accent = panel::on_accent(colors);
     let width = layout.panel.size.w;
     let title = match &panel.app {
         Some(app) => tr_with("Shortcuts for {app}", &[("app", app)]),
@@ -916,6 +917,12 @@ fn items(panel: &Panel, layout: &Layout, colors: &Colors) -> Vec<Item> {
     {
         let y = ROWS_AT + (i - layout.first) as i32 * ROW;
         let keys_at = keys_at(width);
+        // The selected row's on the accent.
+        let (text, dimmed) = if i == panel.selected {
+            (on_accent, on_accent)
+        } else {
+            (text, dimmed)
+        };
         items.push(Item::Text {
             text: row.description.clone(),
             at: (panel::PADDING, y),

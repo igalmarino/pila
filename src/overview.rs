@@ -1790,7 +1790,10 @@ fn caption_elements(
             continue;
         }
         let (text_color, background) = if caption.selected {
-            (colors.hover_icon, crate::panel::accent(colors))
+            (
+                crate::panel::on_accent(colors),
+                crate::panel::accent(colors),
+            )
         } else {
             (colors.icon, crate::panel::opaque(colors.bar_inactive))
         };
