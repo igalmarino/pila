@@ -1598,6 +1598,74 @@ fn xwayland_turned_off_while_running_stays_for_its_apps() {
     assert!(!x_socket_exists(&display), "{display}'s socket stays");
 }
 
+/// The windows X11 apps read off the root (`_NET_CLIENT_LIST` and
+/// `_NET_CLIENT_LIST_STACKING`, as pagers and taskbars do), once each.
+fn x11_client_list(x: &X11, name: &str) -> Vec<u32> {
+    let atom = x.atom(name);
+    let reply = x
+        .conn
+        .get_property(false, x.root, atom, AtomEnum::WINDOW, 0, 1024)
+        .unwrap()
+        .reply()
+        .unwrap();
+    reply.value32().into_iter().flatten().collect()
+}
+
+/// An X11 window minimized just as it opened (not raised since) and brought
+/// back is on top in X as it is in Pila: X hands it the clicks Pila shows it
+/// taking. The client lists name each window once.
+#[test]
+fn an_x11_window_minimized_as_it_opened_comes_back_on_top_in_x_too() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let a = x.window("A", (300, 200), 0xff0000);
+    pila.wait_focus("A");
+    let b = x.window("B", (300, 200), 0x00ff00);
+    pila.wait_focus("B");
+    wait_x_stacking_agrees(&mut pila, &x);
+    for list in ["_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING"] {
+        let mut windows = x11_client_list(&x, list);
+        windows.sort_unstable();
+        assert_eq!(windows, [a, b], "{list}");
+    }
+    pila.combo("Super+n");
+    pila.wait("B minimized", |s| {
+        x11_window(s, "B").is_some_and(|w| w["minimized"] == true)
+    });
+    wait_x_stacking_agrees(&mut pila, &x);
+    pila.combo("Super+Tab");
+    pila.wait("B back", |s| s["focused"] == "B" && s["switch"].is_null());
+    wait_x_stacking_agrees(&mut pila, &x);
+}
+
+/// An X11 window that opens under one kept on top, then goes fullscreen,
+/// goes above it in X too, as it does in Pila (`kept_on_top`): X hands it
+/// the clicks Pila shows it taking.
+#[test]
+fn an_x11_window_opened_under_one_on_top_goes_above_it_in_x_when_fullscreen() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let a = x.window("A", (300, 200), 0xff0000);
+    pila.wait_focus("A");
+    x.net_wm_state(a, true, &["_NET_WM_STATE_ABOVE"]);
+    pila.wait("A on top", |s| {
+        x11_window(s, "A").is_some_and(|w| w["always_on_top"] == true)
+    });
+    let b = x.window("B", (300, 200), 0x00ff00);
+    pila.wait_focus("B");
+    wait_x_stacking_agrees(&mut pila, &x);
+    x.net_wm_state(b, true, &["_NET_WM_STATE_FULLSCREEN"]);
+    pila.wait("B fullscreen above A", |s| {
+        let stack = |class| x11_window(s, class).and_then(|w| w["stack"].as_u64());
+        x11_window(s, "B").is_some_and(|w| w["fullscreen"] == true) && stack("B") > stack("A")
+    });
+    wait_x_stacking_agrees(&mut pila, &x);
+}
+
 /// X's stacking order of the X11 windows follows Pila's through whatever
 /// changes it: windows opening, clicked, cycled through, minimized and
 /// brought back, kept on top, on another workspace and back, lowered, a
