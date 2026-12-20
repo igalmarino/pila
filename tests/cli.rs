@@ -1393,6 +1393,97 @@ fn scripts_check_judges_the_cpu_budget_only_on_times_it_has() {
     );
 }
 
+/// The memory scenario's samples: what grows in both halves of the cycles
+/// fails (a leak), what grows once and stays doesn't (a cache warming), and
+/// GPU memory a run couldn't read is said, not judged.
+#[test]
+fn scripts_check_finds_memory_that_grows_cycle_after_cycle() {
+    let dir = scripts_copy("memory");
+    let judge = |name: &str, samples: [&str; 3]| {
+        let log = dir.join(name);
+        let mut text = String::from("check: memory begin\n");
+        for (cycle, sample) in [3, 8, 13].into_iter().zip(samples) {
+            text.push_str(&format!("check: memory sample cycle={cycle} {sample}\n"));
+        }
+        text.push_str("check: memory end\ncheck: done\n");
+        std::fs::write(&log, text).unwrap();
+        let out = copied_script(&dir, "check")
+            .arg("--judge")
+            .arg(&log)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+
+    let leaking = judge(
+        "leaking.log",
+        [
+            "rss_kb=100000 fds=40 gpu_kb=200000",
+            "rss_kb=140000 fds=45 gpu_kb=260000",
+            "rss_kb=180000 fds=50 gpu_kb=320000",
+        ],
+    );
+    assert!(
+        leaking.contains("FAIL  Pila's open files don't grow cycle after cycle (40 45 50)"),
+        "{leaking}"
+    );
+    assert!(
+        leaking.contains("FAIL  Pila's GPU memory doesn't grow cycle after cycle (195, 254, 312 MiB)"),
+        "{leaking}"
+    );
+    assert!(
+        leaking.contains("INFO  Pila's anonymous memory over the cycles: 98, 137, 176 MiB"),
+        "{leaking}"
+    );
+
+    // A cache filled in the first half, then nothing more; an fd open at one
+    // sample, gone at the next.
+    let warming = judge(
+        "warming.log",
+        [
+            "rss_kb=100000 fds=40 gpu_kb=200000",
+            "rss_kb=140000 fds=41 gpu_kb=260000",
+            "rss_kb=141000 fds=40 gpu_kb=262000",
+        ],
+    );
+    assert!(
+        warming.contains("PASS  Pila's open files don't grow cycle after cycle (40 41 40)"),
+        "{warming}"
+    );
+    assert!(
+        warming.contains("PASS  Pila's GPU memory doesn't grow cycle after cycle"),
+        "{warming}"
+    );
+
+    let software = judge(
+        "software.log",
+        ["rss_kb=1 fds=40", "rss_kb=1 fds=40", "rss_kb=1 fds=40"],
+    );
+    assert!(
+        software.contains("INFO  GPU memory not measured"),
+        "{software}"
+    );
+    assert!(!software.contains("GPU memory doesn't grow"), "{software}");
+
+    // A scenario cut short says so.
+    let log = dir.join("short.log");
+    std::fs::write(
+        &log,
+        "check: memory begin\ncheck: memory sample cycle=3 rss_kb=1 fds=40\ncheck: done\n",
+    )
+    .unwrap();
+    let out = copied_script(&dir, "check")
+        .arg("--judge")
+        .arg(&log)
+        .output()
+        .unwrap();
+    let short = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        short.contains("FAIL  memory was sampled three times"),
+        "{short}"
+    );
+}
+
 /// scripts/check installed as `pila-check` with its helpers, laid out under
 /// `root` as scripts/install (and the packages made from it) lays them out with
 /// `PREFIX=/usr`, next to a fake `pila` that writes its arguments to `ran` and

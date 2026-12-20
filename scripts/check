@@ -47,7 +47,7 @@
 # PILA_CHECK_RENDER_LATE=false runs it with `render-late = false`, whatever the
 # base config says, to compare the frames' latency with and without it.
 #
-# pila quits by itself when the scenarios are done (about a minute). On a
+# pila quits by itself when the scenarios are done (about two minutes). On a
 # TTY the base is your config (~/.config/pila/config.toml: monitors,
 # keyboard, input) and the files it includes, without their [animations],
 # rules, workspaces, autostart and capture permissions, so that what the
@@ -133,6 +133,39 @@ if [ "${1:-}" = "--workload" ]; then
     pila_msg() {
         local pid
         pid=$(pila_pid) && "$(readlink "/proc/$pid/exe")" msg "$@" >/dev/null
+    }
+    # What the Pila running this holds now (the memory scenario): its
+    # anonymous memory (`RssAnon`), its open files and, where the kernel's
+    # DRM fdinfo tells it, its GPU memory: each DRM client once (several
+    # files can share one, `drm-client-id`), its `drm-total-*` (or the older
+    # `drm-memory-*`) over every region, VRAM and GTT alike.
+    memory_sample() {
+        local pid
+        pid=$(pila_pid) || return 0
+        awk '/^RssAnon:/ { printf "rss_kb=%d", $2 }' "/proc/$pid/status"
+        printf ' fds=%d' "$(find "/proc/$pid/fd" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
+        # Per file, not ENDFILE: BusyBox's and mawk's awk lack it.
+        awk '
+            function kib(value, unit) {
+                if (unit == "KiB") return value
+                if (unit == "MiB") return value * 1024
+                if (unit == "GiB") return value * 1048576
+                return value / 1024
+            }
+            function flush() {
+                if (id != "" && (has_total || has_memory) && !(id in seen)) {
+                    seen[id] = 1
+                    sum += has_total ? total : memory
+                    any = 1
+                }
+                id = ""; total = memory = has_total = has_memory = 0
+            }
+            FNR == 1 { flush() }
+            /^drm-client-id:/ { id = $2 }
+            /^drm-total-[^:]*:/ { total += kib($2, $3); has_total = 1 }
+            /^drm-memory-[^:]*:/ { memory += kib($2, $3); has_memory = 1 }
+            END { flush(); if (any) printf " gpu_kb=%d", sum }
+        ' "/proc/$pid/fdinfo/"* 2>/dev/null || true
     }
     # A step that fails ends the scenarios (set -e): say which, and quit pila
     # all the same, or it would wait there until someone quits it.
@@ -384,6 +417,33 @@ if [ "${1:-}" = "--workload" ]; then
         else
             mark "tearing skip (no vkcube)"
         fi
+
+        # The same cycle again and again (a window, the overview over it, a
+        # screenshot, the window closed), with what Pila holds sampled once
+        # its caches are warm, halfway and at the end: a leak grows it in
+        # both halves.
+        mark "memory begin"
+        for cycle in $(seq 1 13); do
+            run_terminal sleep 60 &
+            held=$!
+            sleep 1.5
+            pila_msg action overview open
+            sleep 1.2
+            pila_msg action overview close
+            sleep 0.8
+            if command -v grim >/dev/null; then
+                grim - >/dev/null 2>&1 || true
+            fi
+            stop "$held"
+            sleep 0.8
+            case "$cycle" in
+                3 | 8 | 13)
+                    sleep 1
+                    mark "memory sample cycle=$cycle $(memory_sample)"
+                    ;;
+            esac
+        done
+        mark "memory end"
     fi
 
     if command -v fuzzel >/dev/null; then
@@ -497,9 +557,9 @@ case "${1:-}" in
 usage: $name [--nested | --vrr] [<config.toml>]
        $name --judge <log>
 
-Runs Pila for about a minute with scripted scenarios (windows, minimize,
-workspaces, captures, blur, fullscreen) and judges its log: PASS or FAIL per
-check, with frame times (CPU, GPU) and, on bare metal, latency. Nothing to do
+Runs Pila for about two minutes with scripted scenarios (windows, minimize,
+workspaces, captures, blur, fullscreen, memory) and judges its log: PASS or FAIL
+per check, with frame times (CPU, GPU) and, on bare metal, latency. Nothing to do
 but wait; it quits by itself.
 
   (no option)  on bare metal: run it from a TTY (Ctrl+Alt+F3, log in), not
@@ -866,7 +926,7 @@ EOF
     if [ -n "${PILA_CHECK_RUST_LOG:-}" ]; then
         echo "Log filter: $RUST_LOG"
     fi
-    echo "Runs Pila with scripted scenarios for about a minute; it quits by itself."
+    echo "Runs Pila with scripted scenarios for about two minutes; it quits by itself."
     echo "Nothing to do but wait (to stop early: Mod+Shift+E, then Enter)."
     workload="$(sh_quote "$self") --workload"
     if $nested; then
@@ -967,6 +1027,50 @@ fi
 if ran overview; then
     s=$(section overview)
     has "$s" "the overview glides open and closed" 'starts what="overview" id="close"'
+fi
+# What Pila holds after the same cycle again and again, sampled after cycles
+# 3, 8 and 13: a leak grows it in both halves; a cache, or the allocator
+# keeping memory freed, once.
+if ran memory; then
+    samples=$(grep -o 'check: memory sample .*' "$log" || true)
+    if [ "$(grep -c . <<<"$samples")" -lt 3 ]; then
+        fail "memory was sampled three times (the scenario stopped early)"
+    else
+        # Field $1 of the first, second and last sample: "a b c", or
+        # nothing where a sample lacks it.
+        samples_of() {
+            local values
+            values=$(sed -n '1p;2p;$p' <<<"$samples" | { grep -o " $1=[0-9]*" || true; } | cut -d= -f2)
+            if [ "$(grep -c . <<<"$values")" -eq 3 ]; then
+                tr '\n' ' ' <<<"$values"
+            fi
+        }
+        # Whether "a b c" grew by more than $2 in both halves.
+        grows() {
+            awk -v margin="$2" '{ exit !($2 - $1 > margin && $3 - $2 > margin) }' <<<"$1"
+        }
+        mib() { awk '{ printf "%.0f, %.0f, %.0f MiB", $1 / 1024, $2 / 1024, $3 / 1024 }' <<<"$1"; }
+        fds=$(samples_of fds)
+        if [ -z "$fds" ]; then
+            fail "Pila's open files were counted"
+        elif grows "$fds" 0; then
+            fail "Pila's open files don't grow cycle after cycle (${fds% })"
+        else
+            pass "Pila's open files don't grow cycle after cycle (${fds% })"
+        fi
+        # Under a texture a cycle: a window's at 1080p is 8 MiB.
+        gpu=$(samples_of gpu_kb)
+        if [ -z "$gpu" ]; then
+            info "GPU memory not measured (no DRM fdinfo with memory: software rendering, or an older kernel)"
+        elif grows "$gpu" 8192; then
+            fail "Pila's GPU memory doesn't grow cycle after cycle ($(mib "$gpu"))"
+        else
+            pass "Pila's GPU memory doesn't grow cycle after cycle ($(mib "$gpu"))"
+        fi
+        rss=$(samples_of rss_kb)
+        [ -z "$rss" ] ||
+            info "Pila's anonymous memory over the cycles: $(mib "$rss") (unjudged: the allocator keeps memory freed)"
+    fi
 fi
 if ran layer-rule; then
     s=$(section layer-rule)
