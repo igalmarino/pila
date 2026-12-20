@@ -310,7 +310,17 @@ impl Pila {
         let mut input = self.frame_input();
         let elsewhere = self.blocked_off_scene(&input.scene);
         let icon = self.dnd_icon_blocked(&input.scene);
-        if !mark(&mut input.scene, elsewhere, icon) {
+        // `shows_blocked` decides only on bare metal, on the screen's scene
+        // (`udev/draw.rs`): checked here against what `mark` finds, in every
+        // capture the tests take.
+        let shown = cfg!(debug_assertions).then(|| self.shows_blocked(&input.scene));
+        let marked = mark(&mut input.scene, elsewhere, icon);
+        debug_assert!(
+            shown.is_none_or(|shown| shown == marked),
+            "shows_blocked says {shown:?}, mark found {marked}: one of them misses a part \
+             of the scene"
+        );
+        if !marked {
             // What captures kept apart while something was blocked.
             self.blur.forget_captures();
             self.overview.forget_capture_thumbnails();
