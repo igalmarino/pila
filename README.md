@@ -77,7 +77,7 @@ The biggest unknown right now is hardware diversity; the hardware Pila hasn't me
 
 1. [Try it nested](#try-it) first.
 2. On bare metal, switch to a spare TTY (`Ctrl+Alt+F3`), log in, and run `pila-check`. It drives
-   real programs for about a minute and prints `PASS` or `FAIL` for each check along with frame
+   real programs for about two minutes and prints `PASS` or `FAIL` for each check along with frame
    times.
 3. Submit a [test report](https://github.com/igalmarino/pila/issues/new?template=test_report.yml)
    (even if everything works cleanly) or a [bug report](#reporting-bugs).

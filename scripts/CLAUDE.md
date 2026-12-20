@@ -9,7 +9,11 @@ judges the resulting log.
 The workload exercises opening and closing windows, minimizing and maximizing, workspace switches,
 opening and closing the overview, a launcher, a single screenshot, a live capture stream, a blurred
 window, a fullscreen window, and—when the main terminal is `kitty`—a fullscreen `foot` window (which
-uses shared-memory buffers uploaded to the GPU on each commit).
+uses shared-memory buffers uploaded to the GPU on each commit). Its `memory` scenario repeats one
+cycle 13 times (a terminal opened, the overview opened and closed over it, a `grim` screenshot, the
+terminal closed) and samples what Pila holds after cycles 3, 8 and 13 (`memory_sample`: `RssAnon`,
+open files, and GPU memory from the kernel's DRM fdinfo, `drm-total-*` or the older `drm-memory-*`,
+each DRM client once).
 
 `scripts/check` prints `PASS` or `FAIL` for each check and exits `1` on any failure:
 - All scenarios finished without a panic.
@@ -22,6 +26,9 @@ uses shared-memory buffers uploaded to the GPU on each commit).
   with its own `HOME` and runtime directory, its bar up, a notification, the control center and
   launcher opened and closed), its surfaces followed the preset's `noctalia-*` layer rule.
 - `grim` captured an image, and the capture stream received frames.
+- Memory: Pila's open files and GPU memory don't grow in both halves of the `memory` cycles (a
+  leak does; a cache warming or the allocator keeping freed memory grows once). GPU memory may
+  grow by up to 8 MiB a half, under a 1080p window's texture.
 - Bare metal: monitors were identified from EDID.
 - Frame statistics met the performance budget:
   - No missed refreshes (including late-shown frames).
@@ -42,6 +49,8 @@ Additional `INFO` lines report unjudged metrics:
 - Bare metal: per-output latency (leaving out intervals that tore, whose frames show at once),
   late-rendered frame counts, margins, and spare time before vblank.
 - Event-loop post-frame housekeeping (`loop`): full-housekeeping frequency and CPU time.
+- Pila's anonymous memory over the `memory` cycles (the allocator keeps memory freed, so it can
+  grow without a leak), and when GPU memory couldn't be read (software rendering, an older kernel).
 - Bare metal: direct scanout frame counts (`direct`) and torn frame counts (`torn`, via fullscreen
   `vkcube` with vsync off when installed).
 

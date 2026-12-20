@@ -53,6 +53,10 @@
   monitor under the pointer; the arrows move it, Shift+arrows resize it and Enter shares it. An
   arrow held goes on, at the keyboard's repeat rate.
 
+- **Added:** `pila-check` (`scripts/check`) checks Pila's memory: it opens a window, the overview
+  and a screenshot again and again, and fails if Pila's open files or GPU memory (read from the
+  kernel's DRM fdinfo) keep growing; its other memory is shown. The run now takes about two minutes.
+
 - **Added:** an X11 app can put its window on all workspaces through `_NET_WM_DESKTOP`, before
   mapping it or later (`wmctrl -t -1`), as it already could through `_NET_WM_STATE_STICKY`.
 
