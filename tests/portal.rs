@@ -1238,7 +1238,8 @@ fn the_picker_switches_between_screens_and_windows() {
 
 /// A window blocked out of captures (`block-out-from`) shows in the share
 /// picker's list as any other, and a screen cast already running while the
-/// picker is open has a black box where its preview is.
+/// picker is open has a black box where its preview is: minimized, it shows
+/// nowhere else.
 #[test]
 fn a_blocked_windows_preview_in_the_picker_is_black_in_a_cast() {
     let (mut pila, bus, pipewire) = start_with("HEADLESS-1:1280x720");
@@ -1253,6 +1254,9 @@ fn a_blocked_windows_preview_in_the_picker_is_black_in_a_cast() {
         .color([255, 255, 0, 0])
         .create();
     pila.wait_focus("secret");
+    pila.settle();
+    pila.combo("Super+n");
+    pila.wait_focus("other");
     pila.move_to(5.0, 700.0);
     pila.settle();
     let mut portal = Portal::connect(&bus.address);

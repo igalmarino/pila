@@ -1684,7 +1684,9 @@ Key flows and invariants:
   app: the managed X11 window of the same `_NET_WM_PID` or the one it's transient for
   (`Pila::x11_app_blocks_out`, from `resolve_window_rules`).
   On bare metal, output captures aren't filled from the frame just composited while the
-  screen's scene shows anything blocked out (`Pila::shows_blocked`).
+  screen's scene shows anything blocked out (`Pila::shows_blocked`). Debug builds check it
+  against what `block_out::mark` finds in each capture's scene (`Pila::capture_input`), so the
+  tests' captures sweep the bare-metal decision too.
 - **Portal screen sharing** (`portal.rs`, `screencast.rs`, `share_picker.rs`): Pila implements
   `org.freedesktop.impl.portal.desktop.pila` on the session bus (`Pila::start_portal` when
   `Backend::serves_portal`: bare metal, or headless with a test bus; nested defers to the host).

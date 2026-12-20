@@ -2320,6 +2320,41 @@ fn a_drag_icon_of_a_blocked_app_is_not_in_captures() {
     pila.release("left");
     client.wait_logged("drag", "Cancelled");
 
+    // From another window of the app, its blocked one minimized: the icon
+    // is still the app's.
+    pila.settle();
+    pila.combo("Super+n");
+    pila.wait("it minimized", |s| {
+        window_in(s, "secret").is_some_and(|w| w["minimized"] == true)
+    });
+    let notes = client.window("notes").size(300, 200).create();
+    pila.wait_focus("notes");
+    let (x, y, ..) = pila.geometry("notes");
+    pila.settle();
+    client.roundtrip();
+    // The first drag's press out of the way.
+    client.clear_events();
+    pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
+    pila.press("left");
+    client.wait_pressed();
+    let source = client.data_source("drag 2", "dragged text");
+    source.set_actions(DndAction::Copy);
+    let icon = client.painted_surface(ICON, (40, 40));
+    client.start_drag(&source, notes, Some(&icon));
+    client.roundtrip();
+    pila.move_to(800.0, 600.0);
+    client.roundtrip();
+    pila.settle();
+    assert_eq!(pila.pixel(820.0, 620.0), [255, 0, 255, 255]);
+    let pixels = capture_output_pixels(&client, "a drag from its other window");
+    assert_eq!(
+        pixel_at(&pixels, 820, 620),
+        BACKGROUND,
+        "in a capture, from its other window"
+    );
+    pila.release("left");
+    client.wait_logged("drag 2", "Cancelled");
+
     // Another app, with no window blocked: its drag's icon is captured.
     let other = pila.client();
     let window = other.window("plain").size(300, 200).create();
@@ -2690,6 +2725,29 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
         [0, 0, 0],
         "its tile's preview"
     );
+    // Another window picked: minimized, it shows in its tile alone.
+    pila.key("Tab");
+    pila.wait("another window picked", |s| {
+        s["switch"]["order"][s["switch"]["index"].as_u64().unwrap() as usize] != "secret"
+    });
+    pila.settle();
+    let pixels = assert_no_red_in_a_capture(&client, "the switcher, another window picked");
+    assert_eq!(
+        pixel_at(
+            &pixels,
+            (tile.0 + tile.2 / 2) as i32,
+            (tile.1 + tile.3 / 3) as i32
+        ),
+        [0, 0, 0],
+        "its tile's preview, another window picked"
+    );
+    // Back to it, to be restored.
+    pila.key_press("Shift");
+    pila.key("Tab");
+    pila.key_release("Shift");
+    pila.wait("it picked again", |s| {
+        s["switch"]["order"][s["switch"]["index"].as_u64().unwrap() as usize] == "secret"
+    });
     pila.key_release("Super");
     pila.wait_focus("secret");
     pila.settle();
