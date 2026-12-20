@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** an X11 window minimized or covered by one kept on top just after it opened could stay
+  under another X11 window for X while Pila showed it on top, so its clicks went to the window
+  below; and X11 taskbars and pagers (`_NET_CLIENT_LIST`) listed each X11 window twice. Found by
+  the random window management tests, which now mix X11 apps in.
+
 - **Changed:** the panels' text reads better (WCAG's 4.5:1): the accent (`[colors] snap-preview`,
   which also colors the drag-snap overlay) is now a lighter blue, `#6b9be64d`, with dark text on
   it, and the dimmed text (`icon-inactive`, also an unfocused title's) is lighter, `#90939a`.

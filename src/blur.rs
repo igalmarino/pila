@@ -1265,9 +1265,18 @@ mod tests {
             }
         }
         let region = RegionAttributes { rects };
-        let started = std::time::Instant::now();
+        // The fastest of a few tries: a busy machine can stall any one of
+        // them (tests run in parallel), but not a quadratic decomposition.
+        let fastest = (0..5)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                region_rects(&region, bounds);
+                started.elapsed()
+            })
+            .min()
+            .expect("tries");
+        assert!(fastest < std::time::Duration::from_millis(5), "{fastest:?}");
         let out = region_rects(&region, bounds);
-        assert!(started.elapsed() < std::time::Duration::from_millis(5));
         assert!(out.len() <= MAX_REGION_RECTS, "{} rects", out.len());
         assert!(out.iter().any(|r| r.contains((1, 1))));
         assert!(out.iter().any(|r| r.contains((998, 998))));

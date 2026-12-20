@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "bcfbb628f5c5d940a68a0ad7a5be67b6fae68d38", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "e0cf1c2accd1ca14beb49bfc14ba246be3e2e127", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -135,14 +135,20 @@ pipewire = "0.10"
 #   without: the window's geometry overflowed);
 # - an X11 app's drag cancelled over a Wayland surface (XdndLeave) ends the
 #   drag (`x11::escape_cancels_an_x11_apps_drag_over_a_wayland_window` fails
-#   without: the release dropped on the Wayland window).
+#   without: the release dropped on the Wayland window);
+# - an X11 window raised as it maps (before X reports its frame mapped) is
+#   named once in `_NET_CLIENT_LIST` and `_NET_CLIENT_LIST_STACKING`, where the
+#   raise put it (`x11::an_x11_window_minimized_as_it_opened_comes_back_on_top_in_x_too`
+#   and `x11::an_x11_window_opened_under_one_on_top_goes_above_it_in_x_when_fullscreen`
+#   fail without: named twice, a later raise was skipped and X stacked it
+#   below a window Pila shows under it).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags; 0.15.0's a8bee57b by the branch
 # `claude/smithay-rev-a8bee57b`, untagged), rebase that branch on the new rev,
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "bcfbb628f5c5d940a68a0ad7a5be67b6fae68d38"
+rev = "e0cf1c2accd1ca14beb49bfc14ba246be3e2e127"
 default-features = false
 features = [
     "backend_winit",
@@ -212,4 +218,3 @@ opt-level = 3
 # `debug = "line-tables-only"` (file and line in a release backtrace), measured on
 # 2026-12-02: a 169 MB binary against 36 MB and a clean build 18% longer (125 s against
 # 106); the panic hook's backtrace keeps the function names without it.
-

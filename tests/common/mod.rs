@@ -14,6 +14,7 @@ pub mod pipewire;
 pub mod protocols;
 pub mod session_protocol;
 pub mod tray;
+pub mod x11;
 
 use std::{
     io::{BufRead, BufReader, Write},

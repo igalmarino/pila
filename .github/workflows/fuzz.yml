@@ -3,8 +3,9 @@
 # its time.
 # How to run one locally, and what each covers: CONTRIBUTING.md.
 # Also a long hunt of random window management (tests/random_sequences.rs:
-# every push runs a few cases, this runs thousands); a failure's seed is in
-# the uploaded regressions file, to commit with the fix (tests/CLAUDE.md).
+# every push runs a few cases, this runs thousands, with and without X11
+# apps); a failure's seed is in the uploaded regressions file, to commit with
+# the fix (tests/CLAUDE.md).
 # And mutation testing (cargo-mutants, each file of .cargo/mutants/): every
 # change it makes to what it examines must fail a test; what survived is
 # uploaded. And tests under AddressSanitizer (nightly's -Zsanitizer=address):
