@@ -1428,7 +1428,8 @@ fn scripts_check_finds_memory_that_grows_cycle_after_cycle() {
         "{leaking}"
     );
     assert!(
-        leaking.contains("FAIL  Pila's GPU memory doesn't grow cycle after cycle (195, 254, 312 MiB)"),
+        leaking
+            .contains("FAIL  Pila's GPU memory doesn't grow cycle after cycle (195, 254, 312 MiB)"),
         "{leaking}"
     );
     assert!(
