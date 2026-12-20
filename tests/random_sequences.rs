@@ -3,11 +3,14 @@
 //! through IPC, every action a binding can run, apps asking to be maximized,
 //! fullscreen or minimized, clients dying, outputs plugged and unplugged, the
 //! session locked and unlocked, the pointer moved and its buttons pressed
-//! and released (with Mod or not), menus opened with a grab, in any order. After every step Pila must hold
+//! and released (with Mod or not), menus opened with a grab, in any order;
+//! and, in a second test, the same with an X11 app's windows and menus among
+//! them (through Xwayland, when it's installed). After every step Pila must hold
 //! its invariants (`headless::broken_invariant`, asked through the control
 //! socket's `invariants`), know exactly the windows the clients have mapped,
-//! and not have panicked (its debug assertions, the redraw and invariant
-//! checks of `PILA_HEADLESS_CHECK_*`, which the harness turns on).
+//! stack X11 windows as X does (`x11::wait_x_stacking_agrees`), and not have
+//! panicked (its debug assertions, the redraw and invariant checks of
+//! `PILA_HEADLESS_CHECK_*`, which the harness turns on).
 //!
 //! What it catches is what nobody thought to write a test for: a sequence
 //! that fails is shrunk to the shortest one that still does, printed, and
@@ -27,12 +30,21 @@ use std::{
 };
 
 use common::{
-    client::Window, json, protocols::Placement, window_in, Client, Options, TestPila, Value,
+    client::Window,
+    geometry_in, json,
+    protocols::Placement,
+    window_in,
+    x11::{wait_x_stacking_agrees, X11},
+    Client, Options, TestPila, Value,
 };
-use proptest::{prelude::*, test_runner::FileFailurePersistence};
+use proptest::{prelude::*, strategy::BoxedStrategy, test_runner::FileFailurePersistence};
 use wayland_protocols::{
     ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1,
     xdg::shell::client::xdg_popup::XdgPopup,
+};
+use x11rb::{
+    connection::Connection,
+    protocol::{xproto::ConnectionExt, Event},
 };
 
 /// The cases of a normal run (`PROPTEST_CASES` overrides it).
@@ -118,11 +130,27 @@ enum Step {
     /// The app opens a menu on the window, with a grab (Pila takes it if
     /// the app's last serial was a press, else dismisses it), closing the
     /// menu it had open first, as apps do (a second grabbing menu that
-    /// isn't the first's child is a protocol error).
+    /// isn't the first's child is a protocol error). An X11 app's menu is an
+    /// override-redirect window over it, which the app closes with the
+    /// window.
     Popup(Pick),
+    /// A new window from the X11 app (connected, and Xwayland started, if
+    /// it isn't).
+    OpenX11 {
+        start: Start,
+        size: (u16, u16),
+    },
+    /// The X11 app dies with all its windows.
+    DisconnectX11,
 }
 
 const BUTTONS: [&str; 3] = ["left", "right", "middle"];
+
+/// The `_NET_WM_STATE` an X11 app sets or asks for to be maximized.
+const MAXIMIZED: [&str; 2] = [
+    "_NET_WM_STATE_MAXIMIZED_VERT",
+    "_NET_WM_STATE_MAXIMIZED_HORZ",
+];
 
 /// Every action a sequence may run: all that bindings can, but those that
 /// end the session, switch VTs, start programs or end an app (`NOT_RUN`;
@@ -205,20 +233,27 @@ fn app_request() -> impl Strategy<Value = AppRequest> {
     ]
 }
 
-fn step() -> impl Strategy<Value = Step> {
-    let start = prop_oneof![
+fn start() -> impl Strategy<Value = Start> {
+    prop_oneof![
         6 => Just(Start::Normal),
         1 => Just(Start::Maximized),
         1 => Just(Start::Fullscreen),
-    ];
-    let open = (0..CLIENTS, start, 100..900i32, 100..700i32).prop_map(|(client, start, w, h)| {
+    ]
+}
+
+/// A step, with an X11 app's among them if `x11`. Without, the steps are
+/// generated as before X11 apps took part, so the seeds kept in
+/// `random_sequences.regressions` still give the sequences they were saved
+/// for.
+fn step(x11: bool) -> BoxedStrategy<Step> {
+    let open = (0..CLIENTS, start(), 100..900i32, 100..700i32).prop_map(|(client, start, w, h)| {
         Step::Open {
             client,
             start,
             size: (w, h),
         }
     });
-    prop_oneof![
+    let wayland = prop_oneof![
         8 => open,
         3 => PICKS.prop_map(Step::Close),
         1 => PICKS.prop_map(Step::Unmap),
@@ -237,13 +272,30 @@ fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(button, with_mod)| Step::Press { button, with_mod }),
         3 => proptest::sample::select(&BUTTONS[..]).prop_map(Step::Release),
         2 => PICKS.prop_map(Step::Popup),
-    ]
+    ];
+    if !x11 {
+        return wayland.boxed();
+    }
+    let x11 = prop_oneof![
+        8 => (start(), 100..900u16, 100..700u16)
+            .prop_map(|(start, w, h)| Step::OpenX11 { start, size: (w, h) }),
+        1 => Just(Step::DisconnectX11),
+    ];
+    prop_oneof![6 => wayland, 1 => x11].boxed()
+}
+
+/// Whose window it is.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// One of the Wayland app clients'.
+    Wayland { client: usize, window: Window },
+    /// The X11 app's, by its X id.
+    X11(u32),
 }
 
 /// A window a client opened and hasn't destroyed.
 struct Tracked {
-    client: usize,
-    window: Window,
+    kind: Kind,
     app_id: String,
     /// The client has it mapped (it hasn't unmapped it since).
     mapped: bool,
@@ -268,6 +320,10 @@ struct Run {
     pressed: Vec<&'static str>,
     /// The menu each client has open (`Popup`).
     menus: Vec<Option<XdgPopup>>,
+    /// The X11 app, once a step opened one of its windows.
+    x11: Option<X11>,
+    /// The X11 app's menu (`Popup`), and the app id of the window it's on.
+    x11_menu: Option<(u32, String)>,
 }
 
 impl Run {
@@ -288,6 +344,8 @@ impl Run {
             locker: None,
             pressed: Vec::new(),
             menus: (0..CLIENTS).map(|_| None).collect(),
+            x11: None,
+            x11_menu: None,
         }
     }
 
@@ -349,8 +407,31 @@ impl Run {
                     window_in(s, &app_id).is_some()
                 });
                 self.windows.push(Tracked {
-                    client,
-                    window,
+                    kind: Kind::Wayland { client, window },
+                    app_id,
+                    mapped: true,
+                });
+            }
+            Step::OpenX11 { start, size } => {
+                if self.x11.is_none() {
+                    self.x11 = X11::connect(&mut self.pila);
+                }
+                let Some(x) = &self.x11 else {
+                    return; // Xwayland isn't installed.
+                };
+                let app_id = format!("x{}", self.opened);
+                self.opened += 1;
+                let id = x.unmapped_window(&app_id, size, 0x3366cc, false);
+                match start {
+                    Start::Normal => {}
+                    Start::Maximized => x.set_net_wm_state(id, &MAXIMIZED),
+                    Start::Fullscreen => x.set_net_wm_state(id, &["_NET_WM_STATE_FULLSCREEN"]),
+                }
+                x.conn.map_window(id).unwrap();
+                x.conn.flush().unwrap();
+                self.wait_shown(&app_id, true);
+                self.windows.push(Tracked {
+                    kind: Kind::X11(id),
                     app_id,
                     mapped: true,
                 });
@@ -358,25 +439,48 @@ impl Run {
             Step::Close(pick) => {
                 if let Some(i) = self.pick(pick) {
                     let tracked = self.windows.remove(i);
-                    self.client(tracked.client).destroy(tracked.window);
+                    match tracked.kind {
+                        Kind::Wayland { client, window } => self.client(client).destroy(window),
+                        Kind::X11(id) => {
+                            self.close_x11_menu_of(&tracked.app_id);
+                            let x = self.x();
+                            x.conn.destroy_window(id).unwrap();
+                            x.conn.flush().unwrap();
+                            self.wait_shown(&tracked.app_id, false);
+                        }
+                    }
                 }
             }
             Step::Unmap(pick) => {
                 if let Some(i) = self.pick(pick).filter(|&i| self.windows[i].mapped) {
-                    let Tracked { client, window, .. } = self.windows[i];
-                    self.client(client).unmap(window);
                     self.windows[i].mapped = false;
+                    match self.windows[i].kind {
+                        Kind::Wayland { client, window } => self.client(client).unmap(window),
+                        // Withdrawn, as ICCCM has it.
+                        Kind::X11(id) => {
+                            let app_id = self.windows[i].app_id.clone();
+                            self.close_x11_menu_of(&app_id);
+                            let x = self.x();
+                            x.conn.unmap_window(id).unwrap();
+                            x.conn.flush().unwrap();
+                            self.wait_shown(&app_id, false);
+                        }
+                    }
                 }
             }
             Step::Remap(pick) => {
                 if let Some(i) = self.pick(pick).filter(|&i| !self.windows[i].mapped) {
-                    let Tracked { client, window, .. } = self.windows[i];
-                    self.client(client).remap(window);
+                    match self.windows[i].kind {
+                        Kind::Wayland { client, window } => self.client(client).remap(window),
+                        Kind::X11(id) => {
+                            let x = self.x();
+                            x.conn.map_window(id).unwrap();
+                            x.conn.flush().unwrap();
+                        }
+                    }
                     self.windows[i].mapped = true;
                     let app_id = self.windows[i].app_id.clone();
-                    self.pila.wait(&format!("{app_id} to map again"), |s| {
-                        window_in(s, &app_id).is_some()
-                    });
+                    self.wait_shown(&app_id, true);
                 }
             }
             Step::Minimize(pick) | Step::Focus(pick) => {
@@ -394,16 +498,38 @@ impl Run {
                 self.ipc_ok(json!({ "request": request, "id": id }));
             }
             Step::Request(pick, request) => {
-                if let Some(i) = self.pick(pick).filter(|&i| self.windows[i].mapped) {
-                    let Tracked { client, window, .. } = self.windows[i];
-                    self.client(client)
-                        .request(window, |toplevel| match request {
-                            AppRequest::SetMaximized => toplevel.set_maximized(),
-                            AppRequest::UnsetMaximized => toplevel.unset_maximized(),
-                            AppRequest::SetFullscreen => toplevel.set_fullscreen(None),
-                            AppRequest::UnsetFullscreen => toplevel.unset_fullscreen(),
-                            AppRequest::SetMinimized => toplevel.set_minimized(),
-                        });
+                let Some(i) = self.pick(pick).filter(|&i| self.windows[i].mapped) else {
+                    return;
+                };
+                match self.windows[i].kind {
+                    Kind::Wayland { client, window } => {
+                        self.client(client)
+                            .request(window, |toplevel| match request {
+                                AppRequest::SetMaximized => toplevel.set_maximized(),
+                                AppRequest::UnsetMaximized => toplevel.unset_maximized(),
+                                AppRequest::SetFullscreen => toplevel.set_fullscreen(None),
+                                AppRequest::UnsetFullscreen => toplevel.unset_fullscreen(),
+                                AppRequest::SetMinimized => toplevel.set_minimized(),
+                            });
+                    }
+                    // As EWMH and ICCCM have apps ask.
+                    Kind::X11(id) => {
+                        let x = self.x();
+                        match request {
+                            AppRequest::SetMaximized => x.net_wm_state(id, true, &MAXIMIZED),
+                            AppRequest::UnsetMaximized => x.net_wm_state(id, false, &MAXIMIZED),
+                            AppRequest::SetFullscreen => {
+                                x.net_wm_state(id, true, &["_NET_WM_STATE_FULLSCREEN"]);
+                            }
+                            AppRequest::UnsetFullscreen => {
+                                x.net_wm_state(id, false, &["_NET_WM_STATE_FULLSCREEN"]);
+                            }
+                            // WM_CHANGE_STATE IconicState.
+                            AppRequest::SetMinimized => {
+                                x.root_message(id, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]);
+                            }
+                        }
+                    }
                 }
             }
             Step::Action(action) => {
@@ -413,7 +539,23 @@ impl Run {
                 if let Some(mut gone) = self.clients[client].take() {
                     self.menus[client] = None;
                     gone.disconnect();
-                    self.windows.retain(|w| w.client != client);
+                    self.windows.retain(
+                        |w| !matches!(w.kind, Kind::Wayland { client: c, .. } if c == client),
+                    );
+                }
+            }
+            Step::DisconnectX11 => {
+                if let Some(gone) = self.x11.take() {
+                    drop(gone);
+                    self.x11_menu = None;
+                    self.windows.retain(|w| !matches!(w.kind, Kind::X11(_)));
+                    self.pila.wait("the X11 app's windows to go", |s| {
+                        !s["windows"]
+                            .as_array()
+                            .expect("the windows")
+                            .iter()
+                            .any(|w| w["x11"] == true)
+                    });
                 }
             }
             Step::AddOutput(size) => {
@@ -494,23 +636,109 @@ impl Run {
                 }
             }
             Step::Popup(pick) => {
-                if let Some(i) = self.pick(pick).filter(|&i| self.windows[i].mapped) {
-                    let Tracked { client, window, .. } = self.windows[i];
-                    if let Some(menu) = self.menus[client].take() {
-                        menu.destroy();
+                let Some(i) = self.pick(pick).filter(|&i| self.windows[i].mapped) else {
+                    return;
+                };
+                let (client, window) = match self.windows[i].kind {
+                    Kind::Wayland { client, window } => (client, window),
+                    Kind::X11(_) => {
+                        let app_id = self.windows[i].app_id.clone();
+                        self.x11_popup(&app_id);
+                        return;
                     }
-                    let name = format!("menu{}", self.opened);
-                    self.opened += 1;
-                    let (_, menu) = self.client(client).popup(
-                        &name,
-                        Ok(window),
-                        &Placement::default(),
-                        true,
-                        [255, 0, 200, 0],
-                    );
-                    self.menus[client] = Some(menu);
+                };
+                if let Some(menu) = self.menus[client].take() {
+                    menu.destroy();
                 }
+                let name = format!("menu{}", self.opened);
+                self.opened += 1;
+                let (_, menu) = self.client(client).popup(
+                    &name,
+                    Ok(window),
+                    &Placement::default(),
+                    true,
+                    [255, 0, 200, 0],
+                );
+                self.menus[client] = Some(menu);
             }
+        }
+    }
+
+    /// The X11 app, which a step that tracks one of its windows has.
+    fn x(&self) -> &X11 {
+        self.x11.as_ref().expect("the X11 app")
+    }
+
+    /// Wait for Pila to manage the window `app_id` names (`shown`) or not.
+    fn wait_shown(&mut self, app_id: &str, shown: bool) {
+        let what = if shown { "be managed" } else { "go" };
+        self.pila.wait(&format!("{app_id} to {what}"), |s| {
+            window_in(s, app_id).is_some() == shown
+        });
+    }
+
+    /// The X11 app opens a menu over its window `app_id` (an
+    /// override-redirect window, as toolkits make one), closing the one it
+    /// had open first.
+    fn x11_popup(&mut self, app_id: &str) {
+        let state = self.pila.state();
+        if window_in(&state, app_id).is_none() {
+            return;
+        }
+        let (x, y, _, _) = geometry_in(&state, app_id);
+        let at = |v: i64| i16::try_from(v + 20).expect("a position X takes");
+        let at = (at(x), at(y));
+        self.close_x11_menu();
+        let menu = self.x().menu(at, (120, 80));
+        self.x11_menu = Some((menu, app_id.to_string()));
+    }
+
+    fn close_x11_menu(&mut self) {
+        if let Some((menu, _)) = self.x11_menu.take() {
+            let x = self.x();
+            x.conn.destroy_window(menu).unwrap();
+            x.conn.flush().unwrap();
+        }
+    }
+
+    /// The X11 app closes its menu if it's on the window `app_id` names,
+    /// as that window goes.
+    fn close_x11_menu_of(&mut self, app_id: &str) {
+        if self.x11_menu.as_ref().is_some_and(|(_, on)| on == app_id) {
+            self.close_x11_menu();
+        }
+    }
+
+    /// The X11 app closes the windows Pila asked it to (`WM_DELETE_WINDOW`).
+    fn close_x11_windows_asked(&mut self) {
+        let Some(x) = &self.x11 else {
+            return;
+        };
+        // A round trip: X has sent all it had for the app.
+        x.conn.get_input_focus().unwrap().reply().unwrap();
+        x.pump();
+        let delete = x.atom("WM_DELETE_WINDOW");
+        let asked: Vec<u32> = std::mem::take(&mut *x.events.borrow_mut())
+            .iter()
+            .filter_map(|event| match event {
+                Event::ClientMessage(m) if m.data.as_data32()[0] == delete => Some(m.window),
+                _ => None,
+            })
+            .collect();
+        for id in asked {
+            let Some(i) = self
+                .windows
+                .iter()
+                .position(|w| matches!(w.kind, Kind::X11(x) if x == id))
+            else {
+                continue; // Closed already.
+            };
+            let tracked = self.windows.remove(i);
+            self.close_x11_menu_of(&tracked.app_id);
+            let x = self.x();
+            x.conn.destroy_window(id).unwrap();
+            x.conn.flush().unwrap();
+            self.wait_shown(&tracked.app_id, false);
         }
     }
 
@@ -523,7 +751,10 @@ impl Run {
             }
             let mut i = 0;
             while i < self.windows.len() {
-                let Tracked { client, window, .. } = self.windows[i];
+                let Kind::Wayland { client, window } = self.windows[i].kind else {
+                    i += 1;
+                    continue;
+                };
                 let client = self.client(client);
                 if client.with_window(window, |w| w.close_requested) {
                     client.destroy(window);
@@ -532,6 +763,7 @@ impl Run {
                     i += 1;
                 }
             }
+            self.close_x11_windows_asked();
             if let Some(locker) = &self.locker {
                 locker.client.roundtrip();
             }
@@ -555,12 +787,14 @@ impl Run {
             std::thread::sleep(Duration::from_millis(20));
         }
 
-        // Pila manages exactly the windows the clients have mapped, once each.
+        // Pila manages exactly the windows the clients have mapped, once each
+        // (an X11 menu it shows, but doesn't manage).
         let state = self.pila.state();
         let mut managed: Vec<&str> = state["windows"]
             .as_array()
             .expect("the windows")
             .iter()
+            .filter(|w| w["override_redirect"] != true)
             .filter_map(|w| w["app_id"].as_str())
             .collect();
         managed.sort_unstable();
@@ -581,6 +815,11 @@ impl Run {
                     "the focused window {focused} isn't on screen: {window}"
                 );
             }
+        }
+
+        // X stacks the X11 windows as Pila does.
+        if let Some(x) = &self.x11 {
+            wait_x_stacking_agrees(&mut self.pila, x);
         }
     }
 }
@@ -618,7 +857,15 @@ proptest! {
 
     #[test]
     fn random_window_management_keeps_the_invariants(
-        steps in proptest::collection::vec(step(), 1..=MAX_STEPS)
+        steps in proptest::collection::vec(step(false), 1..=MAX_STEPS)
+    ) {
+        run_sequence(&steps);
+    }
+
+    /// The same, with an X11 app's windows among the Wayland apps'.
+    #[test]
+    fn random_window_management_with_x11_apps_keeps_the_invariants(
+        steps in proptest::collection::vec(step(true), 1..=MAX_STEPS)
     ) {
         run_sequence(&steps);
     }

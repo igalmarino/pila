@@ -27,7 +27,8 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   same for the settings app with its packages, checks the fuzz targets build, `scripts/apps` (real
   apps driven with real input), an AUR package build, the `.deb` and `.rpm` packages, a staged
   install, and `shellcheck` on all scripts (and a parse of the Python ones). Weekly, CI also runs
-  the fuzz targets, 2,000 random window-management sequences (`tests/random_sequences.rs`),
+  the fuzz targets, 2,000 random window-management sequences and 2,000 with X11 apps among them
+  (`tests/random_sequences.rs`),
   mutation testing, the unit tests and the screen sharing, capture, X11, surface protocol,
   rendering, config reload and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms`
   (atomic and legacy; also on every change to `src/udev/`); distro/Nix/MSRV builds and
