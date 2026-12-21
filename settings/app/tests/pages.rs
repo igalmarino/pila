@@ -1390,6 +1390,24 @@ fn rows_set_in_include() {
     });
 }
 
+/// A key an include sets by its old name (`speed`) changed here is saved
+/// by its new name in the config file: Pila takes the two as one key, the
+/// config file's, and doesn't refuse the file for naming it twice.
+fn rows_renamed_in_include() {
+    let page = Shown::page_with_files(
+        "looks",
+        "include = [\"old.toml\"]\n",
+        &[("old.toml", "[animations]\nspeed = 2.0\n")],
+    );
+    let root = page.root();
+    let spin = in_row::<gtk::SpinButton>(&root, "Slowness").remove(0);
+    assert_eq!(spin.value(), 2.0);
+    spin.set_value(3.0);
+    page.wait_file("the config's own slowness", |d| {
+        says(d, &["animations", "slowness"], "3.0")
+    });
+}
+
 /// An included file's name is shown as written, `&` and `<` included (the
 /// subtitle is markup). Read off the label shown: what `subtitle()` gives
 /// back, the markup or its text, differs between libadwaita's versions.
@@ -2148,6 +2166,7 @@ const CASES: &[(&str, fn())] = &[
     ("rules_from_an_include", rules_from_an_include),
     ("rows_back_to_default", rows_back_to_default),
     ("rows_set_in_include", rows_set_in_include),
+    ("rows_renamed_in_include", rows_renamed_in_include),
     ("rows_optional_number", rows_optional_number),
     ("rows_animation_off", rows_animation_off),
     ("rows_odd_file_values", rows_odd_file_values),

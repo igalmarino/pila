@@ -87,7 +87,9 @@ Key flows and invariants:
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
     every default) is a `Config::warnings` entry, since it can change nothing; so is a key any of
-    the files names by its old name (`config::old_names`: serde's `alias` reads it), and an action
+    the files names by its old name (`config::old_names`: serde's `alias` reads it; each file's
+    renamed keys take their new names before the merge, `config::new_names`, so an include's old
+    name and the config file's new one are one key, the later file's), and an action
     written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.

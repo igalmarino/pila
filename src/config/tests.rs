@@ -1344,6 +1344,75 @@ fn renamed_keys_are_read_by_their_old_names() {
     }
 }
 
+/// A key by its old name in one file and its new name in another (an
+/// include written before the rename, the config file after, as Pila
+/// Settings writes it) is one key: the later file's, as for any other, with
+/// a warning for the old name and, for an include, that the config file
+/// overrides it. Not two that serde takes for the same field
+/// twice, which refused the whole config.
+#[test]
+fn a_key_by_its_old_name_in_one_file_and_its_new_in_another_is_one_key() {
+    let hide = |main: &str, included: &[(&str, &str)]| {
+        let config = read_with_includes("renamed-mixed", main, included).unwrap();
+        (config.cursor.hide_after_inactive, config.warnings)
+    };
+    let old = "[cursor]\nhide-after-inactive-ms = 1000\n";
+    let new = "[cursor]\nhide-after-inactive = 1000\n";
+    let main = |key: &str| format!("include = [\"a.toml\", \"b.toml\"]\n[cursor]\n{key} = 3000\n");
+    // The config file's, whichever name each file uses.
+    for (main_key, included) in [
+        ("hide-after-inactive", old),
+        ("hide-after-inactive-ms", new),
+    ] {
+        let (ms, warnings) = hide(&main(main_key), &[("a.toml", included)]);
+        assert_eq!(ms, 3000, "{main_key} over {included:?}");
+        // The old name's, and the include's [cursor] overridden whole.
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(
+            warnings[0].contains("hide-after-inactive-ms is now called"),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings[1].contains("a.toml: the config file sets everything it sets in [cursor]"),
+            "{warnings:?}"
+        );
+    }
+    // Two included files: the later one's.
+    let includes = "include = [\"a.toml\", \"b.toml\"]\n";
+    let (ms, _) = hide(
+        includes,
+        &[
+            ("a.toml", old),
+            ("b.toml", "[cursor]\nhide-after-inactive = 2000\n"),
+        ],
+    );
+    assert_eq!(ms, 2000);
+    let (ms, _) = hide(
+        includes,
+        &[
+            ("a.toml", new),
+            ("b.toml", "[cursor]\nhide-after-inactive-ms = 2000\n"),
+        ],
+    );
+    assert_eq!(ms, 2000);
+    // [animations] too.
+    let config = read_with_includes(
+        "renamed-mixed",
+        "include = [\"a.toml\"]\n[animations]\nslowness = 3.0\n",
+        &[("a.toml", "[animations]\nspeed = 2.0\n")],
+    )
+    .unwrap();
+    let alone = Config::from_toml("[animations]\nslowness = 3.0\n", &|_| None).unwrap();
+    assert_eq!(config.animations, alone.animations);
+    // One file with both names is still refused.
+    assert!(read_with_includes(
+        "renamed-mixed",
+        &format!("{old}hide-after-inactive = 3\n"),
+        &[]
+    )
+    .is_err());
+}
+
 #[test]
 fn rules_are_read_in_order() {
     use crate::rules::{resolve_layer, resolve_window};

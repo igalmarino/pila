@@ -902,8 +902,9 @@ struct WithIncludes {
 /// file is checked on its own first, for errors that say where they are.
 fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String> {
     let file: ConfigFile = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
-    let main: toml::Table = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
+    let mut main: toml::Table = toml::from_str(text).map_err(|err| toml_error(text, &err))?;
     let mut warnings = old_names(&main, "");
+    new_names(&mut main);
     let names = file.include.clone().unwrap_or_default();
     if names.is_empty() {
         return Ok(WithIncludes { file, warnings });
@@ -931,9 +932,10 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
                 "{shown}: include: an included file can't include others"
             ));
         }
-        let table: toml::Table =
+        let mut table: toml::Table =
             toml::from_str(&text).map_err(|err| format!("{shown}: {}", toml_error(&text, &err)))?;
         warnings.extend(old_names(&table, &format!("{shown}: ")));
+        new_names(&mut table);
         for key in overridden(&table, &main) {
             warnings.push(format!(
                 "{shown}: the config file sets everything it sets in {key}, and the config file \
@@ -968,6 +970,22 @@ fn old_names(table: &toml::Table, shown: &str) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// `table`'s renamed keys (`renamed.rs`) by their new names, before files
+/// merge: an include that names one by its old name and the config file
+/// by its new (Pila Settings writes it so) set one key, the later file's,
+/// not two that serde takes for one field twice. Each file alone was
+/// checked not to name both. Only tables: an array of tables is one
+/// file's whole.
+fn new_names(table: &mut toml::Table) {
+    for (at, name, old) in renamed::RENAMED {
+        if let Some(toml::Value::Table(table)) = table.get_mut(*at) {
+            if let Some(value) = table.remove(*old) {
+                table.insert((*name).to_owned(), value);
+            }
+        }
+    }
 }
 
 /// A warning for an action written by its old name (`renamed.rs`), bound
