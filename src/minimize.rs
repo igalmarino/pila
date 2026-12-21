@@ -62,7 +62,9 @@ impl Pila {
             .filter(|shown| shown.workspace == active && !shown.windows.is_empty())
         {
             for window in &shown.windows {
-                self.show_window(window);
+                if self.workspace_of(window) == active {
+                    self.show_window(window);
+                }
             }
             // Not one that went off the space meanwhile (unmapped itself,
             // still alive): the keys would go to a window not shown.

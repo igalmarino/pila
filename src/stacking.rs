@@ -307,47 +307,45 @@ impl Pila {
             return;
         }
         let to = to.clone();
-        let (Some(from_area), Some(to_area)) =
-            (self.output_area(&from, true), self.output_area(&to, true))
-        else {
+        let Some(to_area) = self.output_area(&to, true) else {
+            return;
+        };
+        let Some(from_area) = self.output_area(&from, true) else {
             return;
         };
         debug!(to = to.name(), "moving window to output");
-        let moved = |rect: Rectangle<i32, Logical>, bar: i32| -> Point<i32, Logical> {
-            let loc = to_area.loc + (rect.loc - from_area.loc);
-            fit_in_area(loc, rect.size, bar, to_area)
-        };
-        let bar = decoration::layout_offset(&window, false);
-        let (maximized, fullscreen) = fill_state(&window);
-        let Some(location) = self.space.element_location(&window) else {
-            return;
-        };
-        if maximized || fullscreen {
-            let move_saved = |rect: &mut Rectangle<i32, Logical>| {
-                rect.loc = moved(*rect, bar);
+        for member in &family {
+            let Some(at) = self.space.element_location(member) else {
+                continue;
             };
-            map_restore_geometry(&window, move_saved);
-            crate::snap::map_snap_restore_geometry(&window, move_saved);
-            self.animate_geometry(&window);
-            self.set_fill_state_on(&window, maximized, fullscreen, Some(&to));
-        } else if !self.move_snapped_to(&window, to_area, |rect| moved(rect, bar)) {
-            let rect = Rectangle::new(location, window.geometry().size);
-            let loc = moved(rect, bar);
-            self.animate_geometry(&window);
-            self.map_window(window.clone(), loc, false);
-            self.x11_window_moved(&window);
-        }
-        // The rest of the family goes the same way.
-        if let Some(now) = self.space.element_location(&window) {
-            let delta = now - location;
-            for member in family.iter().filter(|member| **member != window) {
-                if let Some(at) = self.space.element_location(member) {
-                    self.map_window(member.clone(), at + delta, false);
-                    self.x11_window_moved(member);
-                }
+            let member_from = self
+                .window_output(member)
+                .and_then(|o| self.output_area(&o, true))
+                .unwrap_or(from_area);
+            let moved = |rect: Rectangle<i32, Logical>, bar: i32| -> Point<i32, Logical> {
+                let loc = to_area.loc + (rect.loc - member_from.loc);
+                fit_in_area(loc, rect.size, bar, to_area)
+            };
+            let bar = decoration::layout_offset(member, false);
+            let (maximized, fullscreen) = fill_state(member);
+            if maximized || fullscreen {
+                let move_saved = |rect: &mut Rectangle<i32, Logical>| {
+                    rect.loc = moved(*rect, bar);
+                };
+                map_restore_geometry(member, move_saved);
+                crate::snap::map_snap_restore_geometry(member, move_saved);
+                self.animate_geometry(member);
+                self.set_fill_state_on(member, maximized, fullscreen, Some(&to));
+            } else if !self.move_snapped_to(member, to_area, |rect| moved(rect, bar)) {
+                let rect = Rectangle::new(at, member.geometry().size);
+                let loc = moved(rect, bar);
+                self.animate_geometry(member);
+                self.map_window(member.clone(), loc, false);
+                self.x11_window_moved(member);
             }
         }
-        self.keep_transients_above(&window);
+        self.raise_in_order(&family);
+        self.keep_on_top();
         self.refresh_pointer_focus();
     }
 

@@ -219,7 +219,9 @@ impl Pila {
         let app_id = crate::foreign_toplevel::app_id(&window);
         let focused = props.open_focused != Some(false);
         debug!(app_id, ?location, size = ?window.geometry().size, maximized, fullscreen, focused, "mapping window");
-        self.map_window(window.clone(), location, focused);
+        // Don't activate yet: `focus_window` below does if it actually takes
+        // focus (not parked elsewhere, starting minimized, locked, or no-input).
+        self.map_window(window.clone(), location, false);
         // Mapped on top: the windows kept there go back above it now, not
         // in the focus that follows, which goes to the lock screen while
         // locked and doesn't come for a window that opens unfocused.
@@ -245,10 +247,14 @@ impl Pila {
             || crate::minimize::minimize_at_map(&window).take()
         {
             debug!(app_id, "starts minimized");
-            self.minimize_window(&window);
             if let Some(index) = elsewhere {
-                let at = crate::workspaces::space_location(&window);
-                crate::workspaces::leave_space(&window, index, at);
+                crate::workspaces::leave_space(&window, index, location);
+                self.unmap_window(&window);
+                crate::workspaces::deactivate(&window);
+                self.x11_window_hidden(&window);
+                self.windows.minimized.push(window.clone());
+            } else {
+                self.minimize_window(&window);
             }
             self.refresh_pointer_focus();
             return;

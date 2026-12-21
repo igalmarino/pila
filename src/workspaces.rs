@@ -200,6 +200,9 @@ impl Pila {
                 self.park(member, index);
             }
         }
+        if let Some(hidden) = &mut self.windows.desktop_shown {
+            hidden.windows.retain(|w| !family.contains(w));
+        }
         self.focus_recent_window();
         self.refresh_pointer_focus();
         self.queue_redraw();
@@ -290,6 +293,17 @@ impl Pila {
             self.park(&window, from);
         }
         self.workspaces.active = index;
+        // Minimized members of the dragged family follow it onto `index`.
+        for member in &family {
+            if self.is_minimized(member) {
+                leave_space(member, index, space_location(member));
+            }
+        }
+        if !family.is_empty() {
+            if let Some(hidden) = &mut self.windows.desktop_shown {
+                hidden.windows.retain(|w| !family.contains(w));
+            }
+        }
         self.unpark_active();
         match grabbed {
             Some(window) => self.focus_window(Some(window), SERIAL_COUNTER.next_serial()),

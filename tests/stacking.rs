@@ -1199,3 +1199,78 @@ fn a_window_opened_while_locked_stays_below_one_kept_on_top() {
     pila.wait_window("late");
     assert_eq!(stacking(&pila.state()), ["other", "late", "pin"]);
 }
+
+/// Moving a focused transient child to another output keeps the child above
+/// its parent in the stacking order and refits a filled (maximized) parent
+/// to the target output instead of shifting it raw.
+#[test]
+fn moving_a_transient_child_to_another_output_keeps_it_above_its_filled_parent() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let parent = client.window("parent").size(400, 300).create();
+    pila.wait_focus("parent");
+    pila.combo("Super+m");
+    pila.wait("parent maximized on A", |s| {
+        geometry_in(s, "parent") == (0, BAR, 1280, 800 - BAR)
+    });
+    let toplevel = client.toplevel(parent);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+Shift+o");
+    let state = pila.wait("both on B", |s| {
+        window_in(s, "dialog").is_some_and(|w| w["output"] == "B")
+            && window_in(s, "parent").is_some_and(|w| w["output"] == "B")
+    });
+    assert_eq!(
+        stacking(&state),
+        ["parent", "dialog"],
+        "dialog stays above parent"
+    );
+    pila.wait("parent refit to B", |s| {
+        geometry_in(s, "parent") == (1280, BAR, 1024, 768 - BAR)
+    });
+}
+
+/// A window that opens on another workspace doesn't deactivate the active
+/// fullscreen window on this workspace or drop it below an always-on-top
+/// window.
+#[test]
+fn opening_a_window_on_another_workspace_keeps_an_active_fullscreen_window_on_top() {
+    let mut pila =
+        TestPila::with_config("[[window-rule]]\napp-id = \"bg\"\nopen-on-workspace = 2\n");
+    let client = pila.client();
+    client.window("pin").size(300, 200).create();
+    pila.wait_focus("pin");
+    pila.combo("Super+t");
+    pila.wait("pin marked", |s| {
+        window_in(s, "pin").unwrap()["always_on_top"] == true
+    });
+    let fs = client.window("fs").size(400, 300).create();
+    pila.wait_focus("fs");
+    pila.combo("Super+f");
+    pila.wait("fs fullscreen above pin", |s| {
+        geometry_in(s, "fs") == (0, 0, 1280, 800) && top(s) == "fs"
+    });
+    client.wait_configure(fs, "fs active", |c| {
+        c.has(states::FULLSCREEN) && c.has(states::ACTIVATED)
+    });
+
+    client.window("bg").size(300, 200).create();
+    pila.wait("bg parked on workspace 2", |s| {
+        window_in(s, "bg").is_some_and(|w| w["workspace"] == 2)
+    });
+    pila.settle();
+    client.roundtrip();
+    assert_eq!(top(&pila.state()), "fs", "fs stays above pin");
+    assert!(
+        client.last_configure(fs).has(states::ACTIVATED),
+        "fs stays activated"
+    );
+}

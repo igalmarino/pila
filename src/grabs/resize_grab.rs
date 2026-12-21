@@ -159,7 +159,8 @@ impl ResizeSurfaceGrab {
             // drawn it (`configure_shown_synced`).
             let rect = Rectangle::new(loc, self.last_window_size);
             if crate::xwayland::configure_shown_synced(x11, rect) {
-                data.map_window(self.window.clone(), loc, true);
+                let focused = data.focused_window().as_ref() == Some(&self.window);
+                data.map_window(self.window.clone(), loc, focused);
                 data.keep_transients_above(&self.window);
             }
         }

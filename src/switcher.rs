@@ -263,36 +263,51 @@ impl Pila {
             .collect();
         self.raise_in_order(&back);
         if let Some(pick) = pick.filter(|w| self.space.element_location(w).is_some()) {
-            self.raise_family(pick);
+            // Raise `pick`'s family without altering activation: if `pick`
+            // has a modal dialog, the dialog stays activated (`end_switch`
+            // focuses if needed).
+            let family = self.transient_family(pick);
+            self.raise_in_order(&family);
         }
         self.keep_on_top();
     }
 
     /// Take a window that went away out of a Mod+Tab in progress.
     fn forget_in_switch(&mut self, window: &Window) {
-        if let Some(switch) = &mut self.windows.switch {
-            let Some(index) = switch.order.iter().position(|w| w == window) else {
-                return;
-            };
-            switch.order.remove(index);
-            if switch.index > index || switch.index >= switch.order.len() {
-                switch.index = switch.index.saturating_sub(1);
-            }
-            if switch
-                .shown_minimized
-                .as_ref()
-                .is_some_and(|(shown, _)| shown == window)
-            {
-                switch.shown_minimized = None;
-            }
-            // None left to switch to: it ends there, not an empty switcher
-            // until Mod is released.
-            if switch.order.is_empty() {
-                self.end_switch();
-                return;
-            }
-            self.switch_changed();
+        let Some(switch) = &mut self.windows.switch else {
+            return;
+        };
+        let Some(index) = switch.order.iter().position(|w| w == window) else {
+            return;
+        };
+        let was_selected = index == switch.index;
+        switch.order.remove(index);
+        if switch.index > index || switch.index >= switch.order.len() {
+            switch.index = switch.index.saturating_sub(1);
         }
+        if switch
+            .shown_minimized
+            .as_ref()
+            .is_some_and(|(shown, _)| shown == window)
+        {
+            switch.shown_minimized = None;
+        }
+        // None left to switch to: it ends there, not an empty switcher
+        // until Mod is released.
+        if switch.order.is_empty() {
+            self.end_switch();
+            return;
+        }
+        let next = was_selected.then(|| switch.order[switch.index].clone());
+        if let Some(next) = next.filter(|w| self.is_minimized(w)) {
+            let shown = self.minimized_root(&next);
+            let minimized = self.windows.minimized.clone();
+            self.show_window(&shown);
+            if let Some(switch) = &mut self.windows.switch {
+                switch.shown_minimized = Some((shown, minimized));
+            }
+        }
+        self.switch_changed();
     }
 
     /// A managed window went away, for whatever reason: nothing of pila's

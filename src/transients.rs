@@ -285,19 +285,31 @@ impl Pila {
             crate::stacking::is_always_on_top(window),
             crate::stacking::is_on_all_workspaces(window),
         );
+        if crate::stacking::is_on_all_workspaces(window) {
+            self.unpark_all_workspaces_windows();
+        }
+        if crate::stacking::is_always_on_top(window) {
+            self.keep_on_top();
+        }
         let position = |w: &Window, space: &smithay::desktop::Space<Window>| {
             space.elements().position(|e| e == w)
         };
-        let (Some(child_at), Some(parent_at)) = (
+        if let (Some(child_at), Some(parent_at)) = (
             position(window, &self.space),
             position(&parent, &self.space),
-        ) else {
-            return;
-        };
-        if child_at < parent_at {
-            self.raise_in_order(std::slice::from_ref(window));
-            self.keep_transients_above(window);
-            self.refresh_pointer_focus();
+        ) {
+            if child_at < parent_at {
+                self.raise_in_order(std::slice::from_ref(window));
+                self.keep_transients_above(window);
+                self.refresh_pointer_focus();
+            }
+        }
+        if is_modal(window) && self.space.element_location(window).is_some() {
+            if let Some(focused) = self.focused_window() {
+                if self.focus_redirect(focused.clone()) != focused {
+                    self.focus_window(Some(focused), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+            }
         }
     }
 }

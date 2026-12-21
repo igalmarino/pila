@@ -597,3 +597,67 @@ fn a_window_opens_on_the_workspace_it_was_launched_from() {
     let state = pila.wait_focus("here");
     assert_eq!(window_in(&state, "here").unwrap()["workspace"], 2);
 }
+
+/// A window parked on another workspace that becomes transient for a parent
+/// on all workspaces inherits `all-workspaces` and unparks onto the active
+/// workspace instead of staying parked.
+#[test]
+fn setting_a_parked_window_transient_for_an_all_workspaces_parent_unparks_it() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").size(400, 300).create();
+    pila.wait_focus("parent");
+    pila.combo("Super+p");
+    pila.wait("parent on all workspaces", |s| {
+        window_in(s, "parent").unwrap()["all_workspaces"] == true
+    });
+    let child = client.window("child").size(200, 150).create();
+    pila.wait_focus("child");
+    pila.combo("Super+Shift+2");
+    pila.wait("child parked on 2", |s| {
+        let c = window_in(s, "child").unwrap();
+        c["workspace"] == 2 && c["mapped"] == false
+    });
+    let parent_toplevel = client.toplevel(parent);
+    client.request(child, |t| t.set_parent(Some(&parent_toplevel)));
+    client.flush();
+    let state = pila.wait("child unparked on active workspace", |s| {
+        let c = window_in(s, "child").unwrap();
+        c["all_workspaces"] == true && c["mapped"] == true
+    });
+    assert_eq!(window_in(&state, "child").unwrap()["workspace"], 1);
+}
+
+/// Dragging a parent window across workspaces brings its minimized transient
+/// child's workspace along so the child isn't stranded on the old workspace.
+#[test]
+fn dragging_a_parent_to_another_workspace_brings_its_minimized_child_along() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").size(400, 300).create();
+    pila.wait_focus("parent");
+    let toplevel = client.toplevel(parent);
+    let child = client
+        .window("child")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    pila.wait_focus("child");
+    client.request(child, |t| t.set_minimized());
+    pila.wait("child minimized", |s| {
+        window_in(s, "child").unwrap()["minimized"] == true
+    });
+    pila.wait_focus("parent");
+    let (x, y, ..) = pila.geometry("parent");
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    pila.key_press("Super_L");
+    pila.press("left");
+    pila.wait("move grab", |s| s["pointer"]["grab"] == "move");
+    pila.key("2");
+    pila.wait("on workspace 2", |s| s["workspace"] == 2);
+    pila.release("left");
+    pila.key_release("Super_L");
+    pila.wait("grab ended", |s| s["pointer"]["grabbed"] == false);
+    assert_eq!(pila.window("parent")["workspace"], 2);
+    assert_eq!(pila.window("child")["workspace"], 2);
+}

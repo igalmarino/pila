@@ -756,3 +756,101 @@ fn a_window_minimizing_itself_during_mod_tab_isnt_focused_at_the_end() {
     assert_eq!(window_in(&state, "a").unwrap()["minimized"], true);
     assert_eq!(state["focused"], "b", "{state:#}");
 }
+
+/// Ending Mod+Tab on a window with a modal dialog leaves the modal dialog
+/// activated and its parent not activated.
+#[test]
+fn ending_mod_tab_on_a_window_with_a_modal_dialog_keeps_the_dialog_activated() {
+    use common::client::states;
+    let (mut pila, client, handles) = windows(&["other", "parent"]);
+    let parent = handles[1];
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(parent);
+    let dialog = client
+        .window("dialog")
+        .size(200, 120)
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+Tab");
+    pila.wait_focus("other");
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("dialog");
+    pila.key_release("Super");
+    pila.wait("the switch to end", |s| s["switch"].is_null());
+
+    // Flushing parent's pending configure (without focusing parent) reveals
+    // if `end_switch` wrongly activated parent.
+    let parent_before = client.configures(parent).len();
+    client.request(parent, |t| t.set_maximized());
+    client.flush();
+    client.wait("parent configure", |s| {
+        s.windows[parent.0].configures.len() > parent_before
+    });
+    assert!(
+        !client.last_configure(parent).has(states::ACTIVATED),
+        "parent isn't activated while its modal dialog has focus: {:?}",
+        client.last_configure(parent)
+    );
+
+    // Flushing dialog's pending configure via a resize step (doesn't touch
+    // activation on Wayland) reveals if `end_switch` wrongly deactivated it.
+    let dialog_before = client.configures(dialog).len();
+    let (dx, dy, dw, dh) = pila.geometry("dialog");
+    pila.move_to((dx + dw - 20) as f64, (dy + dh - 20) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.move_by(10.0, 10.0);
+    client.wait("dialog configure", |s| {
+        s.windows[dialog.0].configures.len() > dialog_before
+    });
+    pila.release("right");
+    pila.key_release("Super");
+    assert!(
+        client.last_configure(dialog).has(states::ACTIVATED),
+        "modal dialog stayed activated: {:?}",
+        client.last_configure(dialog)
+    );
+}
+
+/// When the selected window closes during Mod+Tab and the entry that takes
+/// its slot is minimized, releasing Mod restores and focuses that minimized
+/// window instead of dropping it.
+#[test]
+fn the_selected_window_closing_during_mod_tab_restores_a_minimized_next_pick() {
+    let (mut pila, client, handles) = windows(&["b", "a", "c"]);
+    // Focus a, minimize it, then focus c so MRU order is [c, a (minimized), b].
+    pila.combo("Super+Tab");
+    pila.wait_focus("a");
+    pila.combo("Super+n");
+    pila.wait("a minimized", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+    pila.wait_focus("c");
+
+    // Start Mod+Tab -> a (index 1, shown), Tab again -> b (index 2, a hidden).
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("a");
+    pila.key("Tab");
+    pila.wait_focus("b");
+    pila.wait("a hidden again", |s| {
+        window_in(s, "a").unwrap()["minimized"] == true
+    });
+
+    // Destroy selected window b; switch index moves back to minimized a.
+    client.destroy(handles[0]);
+    client.flush();
+    pila.wait("b gone", |s| window_in(s, "b").is_none());
+    pila.key_release("Super");
+    let state = pila.wait("the switch to end", |s| s["switch"].is_null());
+    assert_eq!(window_in(&state, "a").unwrap()["minimized"], false);
+    assert_eq!(state["focused"], "a", "{state:#}");
+}

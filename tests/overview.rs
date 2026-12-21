@@ -936,6 +936,31 @@ fn a_minimized_window_dragged_to_a_workspace_stays_minimized_there() {
     assert_eq!(window_in(&state, "b").unwrap()["minimized"], true);
 }
 
+/// A window minimized by `show-desktop` and then moved to another workspace
+/// in the overview stays minimized on that other workspace when `show-desktop`
+/// is toggled back on the first workspace.
+#[test]
+fn show_desktop_doesnt_restore_a_window_moved_to_another_workspace() {
+    let mut pila = TestPila::start();
+    let _client = windows(&mut pila, &["a", "b"]);
+    pila.combo("Super+h");
+    pila.wait("desktop shown", |s| stacking(s).is_empty());
+    let state = open(&mut pila);
+    let to = thumb_center(&state, 2);
+    drag(&mut pila, center(slot(&state, "b")), to);
+    pila.wait("b dragged", |s| s["overview"]["dragging"] == "b");
+    pila.release("left");
+    pila.wait("b on workspace 2", |s| {
+        window_in(s, "b").unwrap()["workspace"] == 2
+    });
+    pila.key("Escape");
+    pila.wait("overview closed", |s| s["overview"]["open"] == false);
+    pila.combo("Super+h");
+    let state = pila.wait("a restored on 1", |s| stacking(s) == ["a"]);
+    assert_eq!(window_in(&state, "b").unwrap()["workspace"], 2);
+    assert_eq!(window_in(&state, "b").unwrap()["minimized"], true);
+}
+
 #[test]
 fn the_hot_corner_opens_it_and_again_closes_it_once_each_time() {
     let mut pila = TestPila::start();

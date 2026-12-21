@@ -1367,7 +1367,8 @@ impl Pila {
                 CASCADE_STEP / 2
             };
             let loc = Point::from((at.x as i32 - width / 2, at.y as i32 - y_offset));
-            self.map_window(window.clone(), loc, true);
+            let focused = self.focused_window().as_ref() == Some(window);
+            self.map_window(window.clone(), loc, focused);
             self.keep_transients_above(window);
             self.x11_window_moved(window);
         } else if let Some(before) = crate::snap::snapped_from(window) {

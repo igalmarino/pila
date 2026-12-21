@@ -89,7 +89,8 @@ impl MoveSurfaceGrab {
             data.snap_window_on(window, side, output.as_ref());
             crate::snap::map_snap_restore_geometry(window, |rect| *rect = before);
         } else {
-            data.map_window(window.clone(), self.origin.location, true);
+            let focused = data.focused_window().as_ref() == Some(window);
+            data.map_window(window.clone(), self.origin.location, focused);
             data.keep_transients_above(window);
             data.x11_window_moved(window);
         }
@@ -197,7 +198,8 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             event.location,
             (self.initial_window_location.to_f64() + delta).to_i32_round(),
         );
-        data.map_window(self.window.clone(), new_location, true);
+        let focused = data.focused_window().as_ref() == Some(&self.window);
+        data.map_window(self.window.clone(), new_location, focused);
         data.keep_transients_above(&self.window);
         data.x11_window_moved(&self.window);
 
