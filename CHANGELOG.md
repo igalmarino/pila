@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
+  a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
+  pointer is on.
+
 - **Fixed:** an X11 window minimized or covered by one kept on top just after it opened could stay
   under another X11 window for X while Pila showed it on top, so its clicks went to the window
   below; and X11 taskbars and pagers (`_NET_CLIENT_LIST`) listed each X11 window twice. Found by

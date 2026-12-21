@@ -280,7 +280,7 @@ workspace. Focusing the window clears the urgent state.
 **Minimizing.** `Mod+N` or the title bar minimize button hides a window. Restore it through
 `Mod+Tab`, the overview, your taskbar, or a three-finger swipe down (`restore`: when the focused
 window isn't snapped or maximized, the window minimized last, unless a fullscreen window has the
-focus). `Mod+H` minimizes all windows on the current workspace
+focus or covers the monitor it would come back on). `Mod+H` minimizes all windows on the current workspace
 (show desktop); press `Mod+H` again to restore them.
 
 **Always on top and all workspaces.** `Mod+T` keeps a window above all others, but for a fullscreen

@@ -1955,6 +1955,37 @@ fn a_held_arrow_goes_on_moving_the_color_pickers_pointer() {
     assert_eq!(answered_with(started), 1);
 }
 
+/// Each step a held arrow takes in the color picker asks for a redraw, as
+/// the mouse moving it does: on bare metal Pila draws the cursor, which
+/// stayed where the press left it while the pointer went on.
+#[test]
+fn each_step_of_a_held_arrow_in_the_color_picker_redraws() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    pila.settle();
+    // Drawn or found to have nothing new: a redraw asked for either way.
+    let redraws = |s: &Value| {
+        let output = &s["outputs"][0];
+        output["frames"].as_u64().unwrap() + output["idle"].as_u64().unwrap()
+    };
+    let before = redraws(&pila.state());
+    pila.key_press("Right");
+    pila.wait("four steps or more", |s| pointer_at(s).0 >= 140.0);
+    pila.key_release("Right");
+    pila.settle();
+    let after = redraws(&pila.state());
+    assert!(
+        after >= before + 4,
+        "{} redraws for four steps or more",
+        after - before
+    );
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+}
+
 /// Escape cancels it, and so does locking the screen; while it's on keys
 /// reach no app.
 #[test]
@@ -3028,6 +3059,43 @@ fn a_held_arrow_goes_on_resizing_the_region() {
     assert_eq!(response, 0, "Screenshot");
     let png = screenshot_png(&uri.expect("its URI"));
     assert_eq!(png.0, (stopped as u32, 240), "the region's size");
+}
+
+/// A held arrow's steps follow the modifiers held at each, as a key's
+/// repeat does in an app: Shift let go of, the region moves on instead of
+/// growing; pressed again, it grows again.
+#[test]
+fn a_held_arrow_follows_the_modifiers_held_at_each_step() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", true, true);
+    pick_region(&mut pila);
+    pila.key("Right");
+    pila.wait("a rectangle", |s| region_is(s, (160, 120, 320, 240)));
+    let rect = |s: &Value| common::rect(&s["share_picker"]["region"]["rect"]);
+    pila.key_press("Shift");
+    pila.key_press("Right");
+    pila.wait("wider", |s| rect(s).2 >= 340);
+    pila.key_release("Shift");
+    let state = pila.state();
+    let (x, width) = (rect(&state).0, rect(&state).2);
+    pila.wait("moving on, as wide", |s| {
+        rect(s).0 >= x + 20 && rect(s).2 <= width + 10
+    });
+    let state = pila.state();
+    let width = rect(&state).2;
+    pila.key_press("Shift");
+    pila.wait("wider again", |s| rect(s).2 >= width + 20);
+    pila.key_release("Right");
+    pila.key_release("Shift");
+    // Escape goes back to the picker, and there it cancels.
+    pila.key("Escape");
+    pila.wait("back to the picker", |s| {
+        s["share_picker"]["shown"] == true && s["share_picker"]["region"]["selecting"] == false
+    });
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap().0, 1, "cancelled");
 }
 
 /// A rectangle the arrows made keeps the guide on its output, wherever the

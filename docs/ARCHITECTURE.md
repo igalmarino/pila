@@ -87,7 +87,9 @@ Key flows and invariants:
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
     every default) is a `Config::warnings` entry, since it can change nothing; so is a key any of
-    the files names by its old name (`config::old_names`: serde's `alias` reads it), and an action
+    the files names by its old name (`config::old_names`: serde's `alias` reads it; each file's
+    renamed keys take their new names before the merge, `config::new_names`, so an include's old
+    name and the config file's new one are one key, the later file's), and an action
     written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.
@@ -136,7 +138,8 @@ Key flows and invariants:
     as `forward_key` does: `repeat_key`), a binding with `repeat = true`
     (`config::Binding::repeat`, parsed via `config::BindingFile`), a key the overview took, or an
     arrow in a modal panel it moves something in (`panel_arrows_move`: the color picker's pointer,
-    the region selected; `Repeated::PanelArrow`, given to `modal_panel_key` again).
+    the region selected; `Repeated::PanelArrow`, given to `modal_panel_key` again with the
+    modifiers held at that tick, as an app's repeat reads them).
     Each tick re-checks what its press went through: for a binding the lock, window menu, modal
     panel (`modal_panel_open`) and inhibitor; for the overview's key that it's still open and not
     locked; for a panel's arrow that the arrows still move something there (not a share picker
@@ -1139,7 +1142,9 @@ Key flows and invariants:
   does (`close_transient_panels`), after a `pila msg` action that left one open (`ipc_action`: no
   modifier to release), and in `release_all_keys`. The windows only passed over leave no trace: `focus_changed` keeps their
   urgency while switching (`end_switch` clears the pick's), and `end_switch` puts the stacking
-  order the switch started from back (`Switch::stacking`) with the pick on top. Escape cancels
+  order the switch started from back (`Switch::stacking`) with the pick on top; a minimized
+  window shown while picked is minimized again in its place among the minimized
+  (`minimize_again`), so `restore` still brings back the one minimized last. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
   and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
   switch (`forget_in_switch`). Whenever the focus has
@@ -1166,7 +1171,8 @@ Key flows and invariants:
   request (all `activate_window`: on the window's workspace, nothing while locked), the
   `restore` action with no snap or maximize to undo, but on a fullscreen window
   (`Pila::restore_last_minimized`: the last minimized on the active workspace, through
-  `activate_window` too) and show desktop bring them
+  `activate_window` too; none onto an output a fullscreen window covers, `fullscreen_on_top`,
+  whatever has the focus) and show desktop bring them
   back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
   and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`); one
   opening on another workspace (a rule's, its parent's, its launch's) is minimized with that
@@ -1798,7 +1804,7 @@ Key flows and invariants:
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
   another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
   the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
-  `nudge_pointer`, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
+  `nudge_pointer`, which redraws the pointer's outputs, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
@@ -2457,7 +2463,9 @@ Key flows and invariants:
   its quarter within a quarter of the output's height of either end; the bottom edge's half;
   the top edge's maximize; a quarter within `CORNER` of a corner along the top or bottom;
   `Pila::snap_preview`, a solid element
-  drawn just above the windows) and applies it on release; dragging a snapped or filled
+  drawn just above the windows) and applies it on release, both on the output under the pointer
+  (`MoveSurfaceGrab::snap`), not the one the window is mostly on (none, hanging below a bottom
+  edge by its title bar); dragging a snapped or filled
   window first restores its old size under the cursor, once the pointer has moved
   `RESTORE_DISTANCE` (`restore_for_drag`; a click on its title bar or a Mod+click isn't a
   drag and leaves it as it is); a snapped one also goes down as far as the pointer did since

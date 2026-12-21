@@ -18,6 +18,7 @@ use std::cell::Cell;
 
 use smithay::{
     desktop::Window,
+    output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     utils::{Logical, Point, Rectangle},
 };
@@ -418,6 +419,12 @@ impl Pila {
 
     /// Snap `window` to `side`, or restore it if it's already there.
     pub fn snap_window(&mut self, window: &Window, side: Side) {
+        self.snap_window_on(window, side, None);
+    }
+
+    /// `snap_window`, to `side` of `output` instead of the output the
+    /// window is on (dropped at the edge of the pointer's output).
+    fn snap_window_on(&mut self, window: &Window, side: Side, output: Option<&Output>) {
         if self.is_locked() || !crate::fill::resizable(window) {
             return;
         }
@@ -439,7 +446,11 @@ impl Pila {
         if is_filled(window) {
             self.clear_fill_state(window);
         }
-        let Some(area) = self.usable_area_for(window) else {
+        let area = match output {
+            Some(output) => self.output_area(output, true),
+            None => self.usable_area_for(window),
+        };
+        let Some(area) = area else {
             return;
         };
         let rect = self.window_side_rect(window, area, side);
@@ -659,13 +670,15 @@ impl Pila {
         self.apply_rect(window, Rectangle::new(loc, rect.size), None);
     }
 
-    /// The rectangle the window would get for `target` (for the preview).
+    /// The rectangle the window would get for `target` on `output` (for the
+    /// preview).
     pub fn snap_target_rect(
         &self,
         window: &Window,
         target: SnapTarget,
+        output: &Output,
     ) -> Option<Rectangle<i32, Logical>> {
-        let area = self.usable_area_for(window)?;
+        let area = self.output_area(output, true)?;
         let bar = decoration::layout_offset(window, false);
         match target {
             SnapTarget::Side(side) => {
@@ -681,13 +694,14 @@ impl Pila {
         }
     }
 
-    /// Release at the end of a drag: apply what the preview showed.
-    pub fn apply_snap_target(&mut self, window: &Window, target: SnapTarget) {
+    /// Release at the end of a drag: apply what the preview showed, on
+    /// `output`.
+    pub fn apply_snap_target(&mut self, window: &Window, target: SnapTarget, output: &Output) {
         tracing::debug!(?target, rect = ?self.window_rect(window), "drop at an output edge");
         match target {
-            SnapTarget::Side(side) => self.snap_window(window, side),
+            SnapTarget::Side(side) => self.snap_window_on(window, side, Some(output)),
             // Maximizing a snapped window keeps where it was before the snap.
-            SnapTarget::Maximize => self.set_fill_state(window, true, false),
+            SnapTarget::Maximize => self.set_fill_state_on(window, true, false, Some(output)),
         }
         tracing::debug!(fill = ?fill_state(window), rect = ?self.window_rect(window), "after the drop");
     }

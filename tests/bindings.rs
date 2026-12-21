@@ -337,6 +337,47 @@ fn restore_on_a_fullscreen_window_brings_back_none() {
     pila.wait_focus("game");
 }
 
+/// Nor does it bring one back onto an output a fullscreen window covers,
+/// with the focus on another output's window: the window minimized last
+/// would come back over the game.
+#[test]
+fn restore_brings_back_none_over_a_fullscreen_window_on_another_output() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+R\" = \"restore\"\n".into(),
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    // On B: away, minimized, then the game, fullscreen.
+    pila.move_to(1920.0, 400.0);
+    client.window("away").size(400, 300).create();
+    pila.wait_focus("away");
+    pila.combo("Super+n");
+    pila.wait("away minimized", |s| {
+        window_in(s, "away").unwrap()["minimized"] == true
+    });
+    client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    pila.combo("Super+f");
+    pila.wait("fullscreen", |s| {
+        window_in(s, "game").unwrap()["fullscreen"] == true
+    });
+    // On A: the focused window.
+    pila.move_to(640.0, 400.0);
+    client.window("work").size(400, 300).create();
+    pila.wait_focus("work");
+    pila.combo("Super+r");
+    pila.stays(
+        "away stays minimized, the game fullscreen",
+        std::time::Duration::from_millis(100),
+        |s| {
+            window_in(s, "away").unwrap()["minimized"] == true
+                && window_in(s, "game").unwrap()["fullscreen"] == true
+        },
+    );
+    pila.wait_focus("work");
+}
+
 /// With no snap or maximize to undo, `restore` brings back the window
 /// minimized last on this workspace, focused; one with something to undo
 /// has it undone first, and one minimized on another workspace stays.
@@ -387,6 +428,50 @@ fn the_restore_action_brings_back_the_window_minimized_last() {
         std::time::Duration::from_millis(100),
         |s| window_in(s, "elsewhere").unwrap()["minimized"] == true && s["workspace"] == 1,
     );
+}
+
+/// Mod+Tab passing over minimized windows (each shown while picked, then
+/// minimized again), or Escape on one, leaves the window minimized last as
+/// it was: `restore` brings back the one the user minimized last, not the
+/// one the switcher passed over last.
+#[test]
+fn a_switch_over_minimized_windows_leaves_the_one_minimized_last() {
+    for cancel in [false, true] {
+        let mut pila = TestPila::with_config("[bindings]\n\"Mod+R\" = \"restore\"\n");
+        let client = pila.client();
+        // a minimized, then b; c on screen.
+        for name in ["a", "b", "c"] {
+            client.window(name).size(400, 300).create();
+            pila.wait_focus(name);
+            if name != "c" {
+                pila.combo("Super+n");
+                pila.wait("minimized", |s| {
+                    window_in(s, name).unwrap()["minimized"] == true
+                });
+            }
+        }
+        // Over b and a (most recent first) and, without Escape, around to c.
+        pila.key_press("Super");
+        pila.key("Tab");
+        pila.wait_focus("b");
+        pila.key("Tab");
+        pila.wait_focus("a");
+        if cancel {
+            pila.key("Escape");
+        } else {
+            pila.key("Tab");
+        }
+        pila.wait_focus("c");
+        pila.key_release("Super");
+        pila.wait("a and b minimized again", |s| {
+            window_in(s, "a").unwrap()["minimized"] == true
+                && window_in(s, "b").unwrap()["minimized"] == true
+                && s["switch"].is_null()
+        });
+        pila.combo("Super+r");
+        pila.wait_focus("b");
+        assert_eq!(pila.window("a")["minimized"], true, "cancel: {cancel}");
+    }
 }
 
 /// Waits for window "a" to be snapped to `side` (`None`: not snapped) with

@@ -4752,6 +4752,56 @@ fn a_borderless_output_sized_x11_window_goes_to_the_corner_it_asks_for() {
     wait_x11_at(&x, id, (0, 0));
 }
 
+/// An X11 window that drops Pila's title bar (`_MOTIF_WM_HINTS`, no
+/// decorations) has the bar's place redrawn, on whichever output it was:
+/// here A, above B, which the window itself is on. Measured without the bar
+/// it no longer has, the window redrew B alone, and A kept showing the bar.
+#[test]
+fn an_x11_window_dropping_its_title_bar_redraws_it_on_another_output() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        // No shadow to reach past the window: what's redrawn around it is
+        // the window alone.
+        config: "[shadow]\nenabled = false\nsize = 0\noffset = [0, 0]\n\
+                 [[output]]\nname = \"B\"\nposition = [0, 800]\n"
+            .into(),
+        ..Options::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let geometry =
+        |pila: &mut TestPila| rect(&x11_window(&pila.state(), "XApp").unwrap()["geometry"]);
+    let (wx, wy, _, _) = geometry(&mut pila);
+    // Dragged by its title bar to A's bottom: the bar's top on A, the
+    // window on B, 10 px below A.
+    pila.move_to((wx + 50) as f64, (wy - BAR / 2) as f64);
+    pila.press("left");
+    pila.move_by(20.0, 0.0);
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_to((wx + 70) as f64, (810 - BAR / 2) as f64);
+    pila.release("left");
+    pila.wait("the window on B, its bar on A", |s| {
+        x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]).1 == 810)
+    });
+    let (bx, by) = ((wx + 40) as f64, 795.0);
+    // The pointer away on B: left on the bar, its cursor would redraw A.
+    pila.move_to(1200.0, 1500.0);
+    pila.settle();
+    let bar = pila.pixel(bx, by);
+    let motif = x.atom("_MOTIF_WM_HINTS");
+    x.conn
+        .change_property32(PropMode::REPLACE, id, motif, motif, &[2, 0, 0, 0, 0])
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("no title bar", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title_bar"] == false)
+    });
+    pila.wait_pixel_is(bx, by, "not the bar", |px| px != bar);
+}
+
 /// An X11 app that resizes its own window while it's fullscreen, maximized
 /// or snapped (a game changing resolution) keeps the size Pila gave it: it
 /// would otherwise be smaller and still marked fullscreen. X is told the

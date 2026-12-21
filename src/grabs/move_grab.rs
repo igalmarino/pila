@@ -19,8 +19,10 @@ pub struct MoveSurfaceGrab {
     pub start_data: PointerGrabStartData<Pila>,
     pub window: Window,
     pub initial_window_location: Point<i32, Logical>,
-    /// Where the window snaps if released now (pointer at an output edge).
-    pub snap: Option<SnapTarget>,
+    /// Where the window snaps if released now (pointer at an output edge),
+    /// and on which output: the pointer's, not the one most of the window
+    /// is on (none, hanging below the bottom edge by its title bar).
+    pub snap: Option<(SnapTarget, Output)>,
     /// The pointer moved since the grab started. The press that started a
     /// modifier or title bar drag reaches the grab after it's installed; only
     /// a press after some motion means a release was lost.
@@ -199,13 +201,17 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         // At an output edge: preview where the window would snap (not one
         // that can't change size).
         let target = data
-            .output_geometry_at(event.location)
-            .and_then(|output| edge_target(output, event.location))
+            .output_at(event.location)
+            .and_then(|output| {
+                let geometry = data.space.output_geometry(&output)?;
+                Some((edge_target(geometry, event.location)?, output))
+            })
             .filter(|_| crate::fill::resizable(&self.window));
         if target != self.snap {
             tracing::debug!(?target, location = ?event.location, "move grab: snap target changed");
-            self.snap = target;
-            data.snap_preview = target.and_then(|t| data.snap_target_rect(&self.window, t));
+            self.snap = target.clone();
+            data.snap_preview = target
+                .and_then(|(target, output)| data.snap_target_rect(&self.window, target, &output));
             if let Some(rect) = data.snap_preview {
                 data.snap_preview_buffer
                     .update(rect.size, data.config.colors.snap_preview);
@@ -229,8 +235,8 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             // Not a window minimized, parked or closed meanwhile: dropped
             // where it isn't shown, it isn't snapped or maximized there.
             let shown = self.window.alive() && data.space.element_location(&self.window).is_some();
-            if let Some(target) = self.snap.take().filter(|_| shown) {
-                data.apply_snap_target(&self.window, target);
+            if let Some((target, output)) = self.snap.take().filter(|_| shown) {
+                data.apply_snap_target(&self.window, target, &output);
             }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }

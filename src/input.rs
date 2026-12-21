@@ -663,7 +663,15 @@ impl Pila {
                     when_locked,
                 } => state.run_binding(action.clone(), SERIAL_COUNTER.next_serial(), *when_locked),
                 Repeated::OverviewKey(sym, typed) => state.overview_key(*sym, *typed),
-                Repeated::PanelArrow(key) => state.modal_panel_key(key.clone()),
+                // With the modifiers held now, as an app's key repeats:
+                // Shift let go of, the region moves on instead of growing.
+                Repeated::PanelArrow(key) => {
+                    let mut key = key.clone();
+                    if let Some(keyboard) = state.seat.get_keyboard() {
+                        key.mods = keyboard.modifier_state();
+                    }
+                    state.modal_panel_key(key);
+                }
                 Repeated::Key => state.repeat_key(keycode),
             }
             if std::mem::take(&mut state.input.repeat_firing) == RepeatFiring::Stopped {
@@ -887,7 +895,9 @@ impl Pila {
     }
 
     /// Move the pointer `delta` from the keyboard (the color picker's
-    /// arrows), as the mouse moves it: kept on the outputs.
+    /// arrows), as the mouse moves it: kept on the outputs, and redrawn
+    /// where it was and is (a held arrow's steps come from a timer, not
+    /// `process_input_event`).
     pub(crate) fn nudge_pointer(&mut self, delta: Point<f64, Logical>) {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
@@ -896,6 +906,7 @@ impl Pila {
         let to = current + delta;
         let location = self.clamp_to_outputs(current, to);
         self.pointer_motion(location, to - location, delta, delta, InputTime::now());
+        self.redraw_pointer_moved(current);
     }
 
     /// `to` if it's on an output, else `to` clamped to the output `from` is on.
