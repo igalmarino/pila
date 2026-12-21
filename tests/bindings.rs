@@ -337,6 +337,47 @@ fn restore_on_a_fullscreen_window_brings_back_none() {
     pila.wait_focus("game");
 }
 
+/// Nor does it bring one back onto an output a fullscreen window covers,
+/// with the focus on another output's window: the window minimized last
+/// would come back over the game.
+#[test]
+fn restore_brings_back_none_over_a_fullscreen_window_on_another_output() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+R\" = \"restore\"\n".into(),
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    // On B: away, minimized, then the game, fullscreen.
+    pila.move_to(1920.0, 400.0);
+    client.window("away").size(400, 300).create();
+    pila.wait_focus("away");
+    pila.combo("Super+n");
+    pila.wait("away minimized", |s| {
+        window_in(s, "away").unwrap()["minimized"] == true
+    });
+    client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    pila.combo("Super+f");
+    pila.wait("fullscreen", |s| {
+        window_in(s, "game").unwrap()["fullscreen"] == true
+    });
+    // On A: the focused window.
+    pila.move_to(640.0, 400.0);
+    client.window("work").size(400, 300).create();
+    pila.wait_focus("work");
+    pila.combo("Super+r");
+    pila.stays(
+        "away stays minimized, the game fullscreen",
+        std::time::Duration::from_millis(100),
+        |s| {
+            window_in(s, "away").unwrap()["minimized"] == true
+                && window_in(s, "game").unwrap()["fullscreen"] == true
+        },
+    );
+    pila.wait_focus("work");
+}
+
 /// With no snap or maximize to undo, `restore` brings back the window
 /// minimized last on this workspace, focused; one with something to undo
 /// has it undone first, and one minimized on another workspace stays.

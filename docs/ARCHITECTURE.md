@@ -1171,7 +1171,8 @@ Key flows and invariants:
   request (all `activate_window`: on the window's workspace, nothing while locked), the
   `restore` action with no snap or maximize to undo, but on a fullscreen window
   (`Pila::restore_last_minimized`: the last minimized on the active workspace, through
-  `activate_window` too) and show desktop bring them
+  `activate_window` too; none onto an output a fullscreen window covers, `fullscreen_on_top`,
+  whatever has the focus) and show desktop bring them
   back too. A window that asks to be minimized before it maps is marked (`minimize::minimize_at_map`)
   and maps minimized, without the focus, as an X11 one in IconicState does (`placement.rs`); one
   opening on another workspace (a rule's, its parent's, its launch's) is minimized with that

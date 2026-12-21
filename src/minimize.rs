@@ -112,7 +112,9 @@ impl Pila {
     /// The `restore` action with no snap or maximize to undo (nor a
     /// fullscreen window focused): the window
     /// minimized last on this workspace back, focused, as a taskbar's
-    /// unminimize does it (`activate_window`: nothing while locked).
+    /// unminimize does it (`activate_window`: nothing while locked). None
+    /// onto an output a fullscreen window covers (a game, with the focus
+    /// on another output): it would come back over it.
     pub(crate) fn restore_last_minimized(&mut self) {
         let active = self.workspaces.active;
         let last = self
@@ -122,9 +124,15 @@ impl Pila {
             .rev()
             .find(|w| self.workspace_of(w) == active)
             .cloned();
-        if let Some(window) = last {
-            self.activate_window(&window);
+        let Some(window) = last else {
+            return;
+        };
+        let back_on = self.output_for_window(&self.minimized_root(&window));
+        if let Some(game) = back_on.and_then(|output| self.fullscreen_on_top(&output)) {
+            debug!(?game, "restore: none back over a fullscreen window");
+            return;
         }
+        self.activate_window(&window);
     }
 
     pub fn is_minimized(&self, window: &Window) -> bool {
