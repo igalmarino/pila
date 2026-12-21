@@ -1482,7 +1482,18 @@ impl XwmHandler for Pila {
                 self.update_foreign_toplevel_x11(&window);
                 self.queue_redraw_window(&window);
                 self.overview_committed(&window);
-                if property != WmWindowProperty::MotifHints {
+                // The title bar it may have lost, measured out of what's
+                // redrawn above: its place, which can be on an output the
+                // window itself isn't on.
+                if property == WmWindowProperty::MotifHints {
+                    if let Some(loc) = self.space.element_location(&window) {
+                        let height = crate::decoration::TITLE_BAR_HEIGHT;
+                        self.queue_redraw_rect(Rectangle::new(
+                            (loc.x, loc.y - height).into(),
+                            (window.geometry().size.w, height).into(),
+                        ));
+                    }
+                } else {
                     self.rules_maybe_changed(&window);
                 }
             }
