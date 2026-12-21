@@ -887,7 +887,9 @@ impl Pila {
     }
 
     /// Move the pointer `delta` from the keyboard (the color picker's
-    /// arrows), as the mouse moves it: kept on the outputs.
+    /// arrows), as the mouse moves it: kept on the outputs, and redrawn
+    /// where it was and is (a held arrow's steps come from a timer, not
+    /// `process_input_event`).
     pub(crate) fn nudge_pointer(&mut self, delta: Point<f64, Logical>) {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
@@ -904,6 +906,7 @@ impl Pila {
         from: Point<f64, Logical>,
         to: Point<f64, Logical>,
     ) -> Point<f64, Logical> {
+        self.redraw_pointer_moved(current);
         if self.space.output_under(to).next().is_some() {
             return to;
         }

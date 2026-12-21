@@ -1955,6 +1955,37 @@ fn a_held_arrow_goes_on_moving_the_color_pickers_pointer() {
     assert_eq!(answered_with(started), 1);
 }
 
+/// Each step a held arrow takes in the color picker asks for a redraw, as
+/// the mouse moving it does: on bare metal Pila draws the cursor, which
+/// stayed where the press left it while the pointer went on.
+#[test]
+fn each_step_of_a_held_arrow_in_the_color_picker_redraws() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    pila.settle();
+    // Drawn or found to have nothing new: a redraw asked for either way.
+    let redraws = |s: &Value| {
+        let output = &s["outputs"][0];
+        output["frames"].as_u64().unwrap() + output["idle"].as_u64().unwrap()
+    };
+    let before = redraws(&pila.state());
+    pila.key_press("Right");
+    pila.wait("four steps or more", |s| pointer_at(s).0 >= 140.0);
+    pila.key_release("Right");
+    pila.settle();
+    let after = redraws(&pila.state());
+    assert!(
+        after >= before + 4,
+        "{} redraws for four steps or more",
+        after - before
+    );
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+}
+
 /// Escape cancels it, and so does locking the screen; while it's on keys
 /// reach no app.
 #[test]

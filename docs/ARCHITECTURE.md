@@ -1802,7 +1802,7 @@ Key flows and invariants:
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
   another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
   the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
-  `nudge_pointer`, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
+  `nudge_pointer`, which redraws the pointer's outputs, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
