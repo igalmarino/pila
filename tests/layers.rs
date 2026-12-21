@@ -334,6 +334,64 @@ fn a_fullscreen_window_only_covers_the_top_layer_of_its_own_output() {
     assert_eq!(pila.pixel((x + 10) as f64, (y + 10) as f64), rgba(BLUE));
 }
 
+/// A fullscreen window whose minimum size is larger than the output it was
+/// moved onto still covers that output's `Top` layer (and not the larger
+/// neighbor output its overflow mostly overlaps).
+#[test]
+fn a_fullscreen_window_moved_to_a_smaller_output_covers_that_outputs_top_layer() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:640x480,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let (panel_a, _) = client.layer_surface(
+        "panel-a",
+        &LayerSpec {
+            layer: Layer::Top,
+            output: Some("A".into()),
+            anchor: Anchor::Top | Anchor::Left,
+            size: (100, 100),
+            ..LayerSpec::default()
+        },
+        RED,
+    );
+    client.wait_surface_configured(panel_a);
+    pila.wait_pixel(20.0, 20.0, rgba(RED));
+
+    let (panel_b, _) = client.layer_surface(
+        "panel-b",
+        &LayerSpec {
+            layer: Layer::Top,
+            output: Some("B".into()),
+            anchor: Anchor::Top | Anchor::Left,
+            size: (100, 100),
+            ..LayerSpec::default()
+        },
+        BLUE,
+    );
+    client.wait_surface_configured(panel_b);
+    pila.wait_pixel(660.0, 20.0, rgba(BLUE));
+
+    pila.move_to(1000.0, 300.0);
+    let w = client.window("w").size(1280, 800).color(GREEN).create();
+    pila.wait_focus("w");
+    pila.combo("Super+f");
+    pila.wait("fullscreen on B", |s| {
+        geometry_in(s, "w") == (640, 0, 1280, 800)
+    });
+    pila.wait_pixel(660.0, 20.0, rgba(GREEN));
+
+    // Keep the old 1280x800 buffer while moving from B (1280x800) to A
+    // (640x480): the buffer still overlaps B more than A, yet the window is
+    // fullscreen on A and must cover A's Top layer, not B's.
+    client.set_auto_draw(w, false);
+    pila.combo("Super+Shift+o");
+    pila.wait("moved to A", |s| geometry_in(s, "w") == (0, 0, 1280, 800));
+    pila.settle();
+    assert_eq!(pila.pixel(20.0, 20.0), rgba(GREEN));
+    assert_eq!(pila.pixel(660.0, 20.0), rgba(BLUE));
+}
+
 /// A window "a", and over it a launcher (an overlay layer surface taking
 /// the keyboard exclusively) that has the keyboard.
 fn launcher_over_a_window() -> (TestPila, Client, Surf, ZwlrLayerSurfaceV1) {

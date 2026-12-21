@@ -82,9 +82,12 @@ impl MoveSurfaceGrab {
                 set_restore_geometry(window, restore);
             }
         } else if let Some((side, before)) = self.origin.snapped {
-            // Where it was before, as snapping remembers where it is.
-            data.map_window(window.clone(), before.loc, true);
-            data.snap_window(window, side);
+            // Its output, unless that's gone meanwhile: then the one it's on.
+            let output = (self.origin.output.as_ref())
+                .filter(|output| data.space.outputs().any(|o| o == *output))
+                .cloned();
+            data.snap_window_on(window, side, output.as_ref());
+            crate::snap::map_snap_restore_geometry(window, |rect| *rect = before);
         } else {
             data.map_window(window.clone(), self.origin.location, true);
             data.keep_transients_above(window);

@@ -2194,3 +2194,126 @@ fn a_config_that_turns_every_output_off_keeps_one_on_and_says_so() {
         .collect();
     assert_eq!(on, ["A"], "{}", state["outputs"]);
 }
+
+/// A fullscreen window moved off an unplugged monitor returns fullscreen to
+/// that monitor when it's plugged back in (`FullscreenOn` isn't left stuck
+/// on the fallback monitor).
+#[test]
+fn a_fullscreen_window_returns_to_its_monitor_when_it_comes_back() {
+    let mut pila = two_outputs();
+    pila.move_to(1500.0, 300.0);
+    let client = pila.client();
+    client.window("b").size(400, 300).create();
+    pila.wait_focus("b");
+    pila.combo("Super+f");
+    pila.wait("fullscreen on B", |s| {
+        geometry_in(s, "b") == (1280, 0, 1024, 768)
+    });
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("fullscreen on A", |s| {
+        geometry_in(s, "b") == (0, 0, 1280, 800)
+    });
+    pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
+    pila.wait("back fullscreen on B", |s| {
+        let b = window_in(s, "b").unwrap();
+        b["fullscreen"] == true && rect(&b["geometry"]) == (1280, 0, 1024, 768)
+    });
+}
+
+/// A snapped window's saved pre-snap geometry follows output removal, output
+/// layout shifts, and `move-to-output` (even across fullscreen) so unsnapping
+/// doesn't send it off-screen or back to the old output.
+#[test]
+fn a_snapped_window_keeps_its_restore_geometry_across_output_changes() {
+    // 1. Snapped on B, B unplugs -> refits on A -> unsnapping stays on A.
+    {
+        let mut pila = two_outputs();
+        pila.move_to(1500.0, 300.0);
+        let client = pila.client();
+        client.window("b").size(400, 300).create();
+        pila.wait_focus("b");
+        pila.combo("Super+Left");
+        pila.wait("snapped on B", |s| {
+            geometry_in(s, "b") == (1280, BAR, 512, 768 - BAR)
+        });
+        pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+        pila.wait("snapped on A", |s| {
+            geometry_in(s, "b") == (0, BAR, 640, 800 - BAR)
+        });
+        pila.combo("Super+Left");
+        let state = pila.wait("unsnapped", |s| {
+            let b = window_in(s, "b").unwrap();
+            b["snapped"].is_null() && b["geometry"]["w"] == 400
+        });
+        let (x, y, w, h) = geometry_in(&state, "b");
+        assert!(
+            x >= 0 && x + w <= 1280 && y >= BAR && y + h <= 800,
+            "unsnapped on A: {x},{y} {w}x{h}"
+        );
+    }
+
+    // 2. Snapped on B while A at (0,0) unplugs (shifting B to (0,0)) ->
+    //    unsnapping stays on B, not at B's old x >= 1280.
+    {
+        let mut pila = two_outputs();
+        pila.move_to(1500.0, 300.0);
+        let client = pila.client();
+        client.window("b").size(400, 300).create();
+        pila.wait_focus("b");
+        pila.combo("Super+Left");
+        pila.wait("snapped on B", |s| {
+            geometry_in(s, "b") == (1280, BAR, 512, 768 - BAR)
+        });
+        pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+        pila.wait("B at origin", |s| {
+            geometry_in(s, "b") == (0, BAR, 512, 768 - BAR)
+        });
+        pila.combo("Super+Left");
+        let state = pila.wait("unsnapped on shifted B", |s| {
+            let b = window_in(s, "b").unwrap();
+            b["snapped"].is_null() && b["geometry"]["w"] == 400
+        });
+        let (x, y, w, h) = geometry_in(&state, "b");
+        assert!(
+            x >= 0 && x + w <= 1024 && y >= BAR && y + h <= 768,
+            "unsnapped on B: {x},{y} {w}x{h}"
+        );
+    }
+
+    // 3. Snapped on A -> fullscreen -> move-to-output B -> unfullscreen ->
+    //    unsnap: restores on B, not back on A.
+    {
+        let mut pila = two_outputs();
+        pila.move_to(300.0, 300.0);
+        let client = pila.client();
+        client.window("a").size(400, 300).create();
+        pila.wait_focus("a");
+        pila.combo("Super+Left");
+        pila.wait("snapped on A", |s| {
+            window_in(s, "a").unwrap()["snapped"] == "left"
+        });
+        pila.combo("Super+f");
+        pila.wait("fullscreen on A", |s| {
+            geometry_in(s, "a") == (0, 0, 1280, 800)
+        });
+        pila.combo("Super+Shift+o");
+        pila.wait("fullscreen on B", |s| {
+            geometry_in(s, "a") == (1280, 0, 1024, 768)
+        });
+        pila.combo("Super+f");
+        pila.wait("resnapped on B", |s| {
+            let a = window_in(s, "a").unwrap();
+            a["snapped"] == "left" && rect(&a["geometry"]) == (1280, BAR, 512, 768 - BAR)
+        });
+        pila.combo("Super+Left");
+        let state = pila.wait("unsnapped on B", |s| {
+            let a = window_in(s, "a").unwrap();
+            a["snapped"].is_null() && a["geometry"]["w"] == 400
+        });
+        let (x, y, w, h) = geometry_in(&state, "a");
+        assert!(
+            x >= 1280 && x + w <= 1280 + 1024 && y >= BAR && y + h <= 768,
+            "unsnapped on B: {x},{y} {w}x{h}"
+        );
+    }
+}

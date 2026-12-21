@@ -1589,3 +1589,44 @@ fn escape_snaps_again_on_the_output_it_was_on() {
     pila.release("left");
     pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
 }
+
+/// A window floated on A, drag-snapped onto B, then dragged off its half on
+/// B and cancelled with Escape: returns snapped on B, not on A where it
+/// floated before.
+#[test]
+fn escape_snaps_again_on_the_output_it_was_snapped_on_not_where_it_floated() {
+    let (mut pila, client, window) = one_window_on_a_of_two();
+    let (x, y, w, ..) = pila.geometry("a");
+    // Grab near the right edge of the window on A and drag the pointer to B's
+    // left edge so it snaps left on B while its pre-snap geometry is still
+    // mostly on A.
+    pila.move_to((x + w - 10) as f64, (y + 100) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_to(1281.0, 400.0);
+    pila.wait("snap preview on B", |s| s["snap_preview"].is_object());
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("snapped left on B", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["snapped"] == "left" && rect(&a["geometry"]) == (1280, BAR, 512, 768 - BAR)
+    });
+    client.wait_configure(window, "tiled", |c| c.has(states::TILED_LEFT));
+
+    // Drag it off its half on B and press Escape.
+    pila.move_to((1280 + 250) as f64, (BAR / 2) as f64);
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(50.0, 150.0);
+    pila.wait("off its half", |s| {
+        window_in(s, "a").unwrap()["snapped"].is_null()
+    });
+    pila.key("Escape");
+    pila.wait("snapped again on B", |s| {
+        let a = window_in(s, "a").unwrap();
+        a["snapped"] == "left" && rect(&a["geometry"]) == (1280, BAR, 512, 768 - BAR)
+    });
+    pila.release("left");
+    pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+}

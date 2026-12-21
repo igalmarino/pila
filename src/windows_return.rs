@@ -105,7 +105,9 @@ impl Pila {
             if on_gone == 0 || elsewhere >= on_gone {
                 continue;
             }
-            let restore_at = restore_geometry(window).map(|r| r.loc - gone.loc);
+            let restore_at = restore_geometry(window)
+                .or_else(|| crate::snap::snapped_from(window))
+                .map(|r| r.loc - gone.loc);
             *left(window).0.borrow_mut() = Some(Left {
                 output: output.name(),
                 at: loc - gone.loc,
@@ -123,6 +125,24 @@ impl Pila {
                 continue;
             };
             note.placed = self.place_on_output(window);
+        }
+    }
+
+    /// Run `place` on `window`, keeping `Left::placed` in sync if the window
+    /// was still where `fixup_windows` put it (e.g. `fullscreen_committed`
+    /// shifting a fullscreen window once it commits its new size).
+    pub(crate) fn note_window_adjusted(&mut self, window: &Window, place: impl FnOnce(&mut Self)) {
+        let still_placed = left(window)
+            .0
+            .borrow()
+            .as_ref()
+            .and_then(|n| n.placed.as_ref())
+            .is_some_and(|placed| self.place_on_output(window).as_ref() == Some(placed));
+        place(self);
+        if still_placed {
+            if let Some(note) = left(window).0.borrow_mut().as_mut() {
+                note.placed = self.place_on_output(window);
+            }
         }
     }
 
@@ -187,8 +207,14 @@ impl Pila {
             debug!(output = note.output, "a window back on its output");
             // Where it is in the stack: windows raised meanwhile stay above.
             self.place_window(&window, home.loc + note.at, false);
+            if crate::fill::fill_state(&window).1 {
+                // So `refit_to_usable_area` fills this output, not the
+                // fallback one it was moved onto while this one was gone.
+                crate::fill::set_fullscreen_on(&window, Some(note.output.clone()));
+            }
             if let Some(at) = note.restore_at {
                 map_restore_geometry(&window, |rect| rect.loc = home.loc + at);
+                crate::snap::map_snap_restore_geometry(&window, |rect| rect.loc = home.loc + at);
             }
             self.keep_transients_above(&window);
             self.x11_window_moved(&window);
@@ -282,11 +308,13 @@ impl Pila {
             let Some(loc) = loc else {
                 continue;
             };
-            map_restore_geometry(&window, |rect| {
+            let follow = |rect: &mut Rectangle<i32, Logical>| {
                 if let Some(delta) = delta_for(*rect) {
                     rect.loc += delta;
                 }
-            });
+            };
+            map_restore_geometry(&window, follow);
+            crate::snap::map_snap_restore_geometry(&window, follow);
             let Some(delta) = delta_for(Rectangle::new(loc, window.geometry().size)) else {
                 continue;
             };

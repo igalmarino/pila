@@ -1018,11 +1018,13 @@ impl Pila {
                     self.x11_window_moved(&window);
                 }
             }
-            map_restore_geometry(&window, |rect| {
+            let recenter = |rect: &mut Rectangle<i32, Logical>| {
                 if !on_an_output(&self.space, *rect) {
                     rect.loc = centered_location(area, rect.size, bar);
                 }
-            });
+            };
+            map_restore_geometry(&window, recenter);
+            crate::snap::map_snap_restore_geometry(&window, recenter);
         }
         self.refit_to_usable_area();
         // Where those that left an output went (`windows_return.rs`): once

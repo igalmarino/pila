@@ -24,7 +24,7 @@ use tracing::debug;
 use crate::{
     config::OutputTarget,
     decoration,
-    fill::{fill_state, restore_geometry, set_restore_geometry},
+    fill::{fill_state, map_restore_geometry},
     placement::fit_in_area,
     workspaces::is_override_redirect,
     Pila,
@@ -118,7 +118,14 @@ impl Pila {
             .rev()
             .filter(|w| !is_x11_menu(w))
             .filter(|w| !is_always_on_top(w) || fill_state(w).1)
-            .find(|w| self.window_output(w).as_ref() == Some(output))
+            .find(|w| {
+                let on = if fill_state(w).1 {
+                    self.fullscreen_output(w)
+                } else {
+                    self.window_output(w)
+                };
+                on.as_ref() == Some(output)
+            })
             .filter(|w| fill_state(w).1)
             .cloned()
     }
@@ -316,10 +323,11 @@ impl Pila {
             return;
         };
         if maximized || fullscreen {
-            if let Some(mut rect) = restore_geometry(&window) {
-                rect.loc = moved(rect, bar);
-                set_restore_geometry(&window, rect);
-            }
+            let move_saved = |rect: &mut Rectangle<i32, Logical>| {
+                rect.loc = moved(*rect, bar);
+            };
+            map_restore_geometry(&window, move_saved);
+            crate::snap::map_snap_restore_geometry(&window, move_saved);
             self.animate_geometry(&window);
             self.set_fill_state_on(&window, maximized, fullscreen, Some(&to));
         } else if !self.move_snapped_to(&window, to_area, |rect| moved(rect, bar)) {

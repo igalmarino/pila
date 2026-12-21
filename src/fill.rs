@@ -21,6 +21,7 @@ impl Pila {
     /// had before fullscreen (`snap_after_fullscreen`).
     pub fn clear_fill_state(&mut self, window: &Window) {
         self.forget_snap_under_fullscreen(window);
+        set_fullscreen_on(window, None);
         write_fill_states(window, false, false, |_| {});
         if let Some(restore) = window.user_data().get::<RestoreGeometry>() {
             restore.0.borrow_mut().take();
@@ -172,8 +173,9 @@ impl Pila {
             if fullscreen {
                 // Remembered: its commits at another size, before it takes
                 // this one, could be mostly over another output.
-                let on = window.user_data().get_or_insert(FullscreenOn::default);
-                *on.0.borrow_mut() = target.as_ref().map(|o| o.name());
+                set_fullscreen_on(window, target.as_ref().map(|o| o.name()));
+            } else {
+                set_fullscreen_on(window, None);
             }
             let Some(output_geo) = output_geo else {
                 // No output at all (unplugged, or off the bus): the state is
@@ -205,6 +207,7 @@ impl Pila {
             };
             self.place_window(window, loc, raise);
         } else {
+            set_fullscreen_on(window, None);
             // The saved geometry, or (if the window started out filled, as
             // a terminal configured to open maximized) two thirds of its
             // output, centered: left where it was, at a size of its own
@@ -525,6 +528,13 @@ struct FullscreenBlack(RefCell<SolidColorBuffer>);
 #[derive(Default)]
 struct FullscreenOn(RefCell<Option<String>>);
 
+pub(crate) fn set_fullscreen_on(window: &Window, output: Option<String>) {
+    if output.is_some() || window.user_data().get::<FullscreenOn>().is_some() {
+        let on = window.user_data().get_or_insert(FullscreenOn::default);
+        *on.0.borrow_mut() = output;
+    }
+}
+
 /// Where a fullscreen window of `size` goes on an output of `area`: its
 /// corner when it fills it (or draws bigger), else centered, as xdg-shell
 /// asks of a surface smaller than the output (a game of a fixed size);
@@ -556,7 +566,9 @@ impl Pila {
         };
         let wanted = fullscreen_location(area, window.geometry().size);
         if wanted != loc {
-            self.place_window(window, wanted, false);
+            self.note_window_adjusted(window, |state| {
+                state.place_window(window, wanted, false);
+            });
         }
     }
 

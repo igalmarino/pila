@@ -2458,7 +2458,8 @@ Key flows and invariants:
   (`set_fill_state_on`) or resizing it (`begin_resize`, keyboard resizes) calls
   `forget_snap`, and maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
   from snapped stashes the side and that rect apart from `SnapState` (`SnapUnderFullscreen`,
-  `keep_snap_under_fullscreen`, so refits and output moves leave it alone) and leaving
+  `keep_snap_under_fullscreen`, so refits leave it alone while `snap::map_snap_restore_geometry`
+  still moves the saved pre-snap rect with output changes) and leaving
   fullscreen snaps it again to that side of its output (`snap_after_fullscreen`); maximizing
   in between drops the stash.
   `MoveSurfaceGrab` previews the edge snap target (`snap::edge_target`: a side edge's half, or

@@ -279,6 +279,26 @@ fn set_snap_under_fullscreen(window: &Window, state: Option<(Side, Rectangle<i32
         .set(state);
 }
 
+/// Change where a snapped window (or one snapped under fullscreen) goes
+/// back to when unsnapped: it follows its output, or comes back onto one.
+pub(crate) fn map_snap_restore_geometry(
+    window: &Window,
+    mut change: impl FnMut(&mut Rectangle<i32, Logical>),
+) {
+    if let Some(state) = window.user_data().get::<SnapState>() {
+        if let Some((side, mut before)) = state.0.get() {
+            change(&mut before);
+            state.0.set(Some((side, before)));
+        }
+    }
+    if let Some(state) = window.user_data().get::<SnapUnderFullscreen>() {
+        if let Some((side, mut before)) = state.0.get() {
+            change(&mut before);
+            state.0.set(Some((side, before)));
+        }
+    }
+}
+
 impl Pila {
     /// `side_rect` of `area` for `window`: under its title bar, with the
     /// configured gaps.
@@ -424,7 +444,7 @@ impl Pila {
 
     /// `snap_window`, to `side` of `output` instead of the output the
     /// window is on (dropped at the edge of the pointer's output).
-    fn snap_window_on(&mut self, window: &Window, side: Side, output: Option<&Output>) {
+    pub(crate) fn snap_window_on(&mut self, window: &Window, side: Side, output: Option<&Output>) {
         if self.is_locked() || !crate::fill::resizable(window) {
             return;
         }
