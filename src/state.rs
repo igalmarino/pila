@@ -909,6 +909,7 @@ impl Pila {
         self.drop_lock_surface(output);
         self.drop_ripple_on(output);
         self.share_picker_output_removed(output);
+        self.close_window_menu();
 
         if let Some(pointer) = self.seat.get_pointer() {
             let pos = pointer.current_location();

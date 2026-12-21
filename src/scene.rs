@@ -132,12 +132,20 @@ impl Pila {
     }
 
     /// A modal panel opens: what of Pila's own is open and would sit under
-    /// it goes (the switcher, the cheatsheet, the overview, a window menu).
+    /// it goes (the switcher, the cheatsheet, the overview, a window menu),
+    /// along with any active grab or pointer constraint so the pointer is
+    /// free to use the panel.
     pub(crate) fn close_transient_panels(&mut self) {
         self.end_switch();
         self.hide_shortcuts();
         self.close_overview();
         self.close_window_menu();
+        self.dismiss_popup_grab();
+        if let Some(pointer) = self.seat.get_pointer().filter(|p| p.is_grabbed()) {
+            let time = smithay::backend::input::InputTime::now();
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
+        self.release_constraint();
     }
 
     /// A modal panel closed: a share or a capture permission asked

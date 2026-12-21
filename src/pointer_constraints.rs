@@ -143,17 +143,12 @@ impl Pila {
         }
     }
 
-    /// Release the active constraint when keyboard focus moves to `focused`,
-    /// unless that's still the constrained surface's window (or its menu).
-    pub fn release_constraint_for_focus(&mut self, focused: Option<&WlSurface>) {
-        let Some(surface) = self.input.constrained.clone() else {
+    /// Release any active pointer constraint (focus left, the overview or a
+    /// modal panel opened).
+    pub fn release_constraint(&mut self) {
+        let Some(surface) = self.input.constrained.take() else {
             return;
         };
-        let focused_root = focused.map(|f| self.popup_root(f).unwrap_or_else(|| f.clone()));
-        if surface.is_alive() && focused_root.as_ref() == Some(&root_surface(&surface)) {
-            return;
-        }
-        self.input.constrained = None;
         if !surface.is_alive() {
             return;
         }
@@ -165,6 +160,19 @@ impl Pila {
                 constraint.deactivate();
             }
         });
+    }
+
+    /// Release the active constraint when keyboard focus moves to `focused`,
+    /// unless that's still the constrained surface's window (or its menu).
+    pub fn release_constraint_for_focus(&mut self, focused: Option<&WlSurface>) {
+        let Some(surface) = self.input.constrained.as_ref() else {
+            return;
+        };
+        let focused_root = focused.map(|f| self.popup_root(f).unwrap_or_else(|| f.clone()));
+        if surface.is_alive() && focused_root.as_ref() == Some(&root_surface(surface)) {
+            return;
+        }
+        self.release_constraint();
     }
 
     /// Where a pointer confined to `surface` (origin `origin`, inside
@@ -259,8 +267,11 @@ impl Pila {
     /// a game left fullscreen): the nearest point of what the surface shows
     /// (in the constraint's region: its first rectangle there), so it isn't
     /// left free while the client believes it's held. `None` while it's
-    /// still on it, or during one of Pila's own grabs.
+    /// still on it, or during one of Pila's own grabs or panels.
     pub fn pull_into_constraint(&self, pos: Point<f64, Logical>) -> Option<Point<f64, Logical>> {
+        if self.is_locked() || self.modal_panel_open() || self.overview_open() {
+            return None;
+        }
         let surface = self.input.constrained.clone().filter(|s| s.is_alive())?;
         let pointer = self.seat.get_pointer()?;
         if pointer.is_grabbed() {

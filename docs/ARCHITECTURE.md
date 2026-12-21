@@ -2276,8 +2276,9 @@ Key flows and invariants:
   for a warning only (`IdleFile`).
 - **Pointer constraints** (`pointer_constraints.rs`): a lock/confine activates only while
   the pointer is over its surface (inside its region) and that window has keyboard focus;
-  `SeatHandler::focus_changed` releases it (`release_constraint_for_focus`), which makes
-  Mod+Tab / clicking elsewhere / locking the escape. One is active at a time
+  `SeatHandler::focus_changed` (`release_constraint_for_focus`), `open_overview`, and
+  `close_transient_panels` (opening any modal panel) release it (`release_constraint`), which makes
+  Mod+Tab / clicking elsewhere / locking / the overview / modal panels escape it. One is active at a time
   (`Pila::input`'s `constrained`): another activating (a subsurface's, put under the pointer)
   deactivates the one before (`maybe_activate_constraint`). Not during one of Pila's pointer grabs (a
   move, a resize, a menu; a button held on the surface, Smithay's click grab, is none): a
@@ -2511,7 +2512,7 @@ Key flows and invariants:
   already open first (`open_window_menu`). Inside
   the grab the pointer is locked, so the grab ends itself through its `handle` and runs an
   item from an idle callback (with the `wake` ping); `close_window_menu` (keys,
-  `forget_window`, a lock, a workspace switch) ends it through the pointer. The keyboard
+  `forget_window`, a lock, a workspace switch, `output_removed`) ends it through the pointer. The keyboard
   filter gives it every press while open (returned as `Taken::Menu`, acted on after the
   filter in `on_keyboard`). Drawn first by
   `output_elements` from `Scene::window_menu` (in front of Pila's other panels), as they are

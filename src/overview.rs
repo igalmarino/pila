@@ -588,6 +588,7 @@ impl Pila {
         self.close_window_menu();
         self.hide_shortcuts();
         self.dismiss_popup_grab();
+        self.release_constraint();
         // From where a closing one is, if it's on its way back.
         let now = self.animation_time();
         let from = self.overview_shown(now);

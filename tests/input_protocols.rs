@@ -718,6 +718,74 @@ fn a_confined_pointer_left_outside_a_shrinking_window_comes_back_in() {
     assert!(!client.has_logged("confined", "Unconfined"));
 }
 
+/// Opening the overview or a modal panel (here the quit dialog) over a window
+/// confining the pointer releases the constraint so the pointer isn't pulled
+/// back into the hidden window's rectangle on every move.
+#[test]
+fn a_pointer_constraint_releases_for_the_overview_and_modal_panels() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("game").size(400, 300).create();
+    pila.wait_focus("game");
+    let (x, y, ..) = pila.geometry("game");
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    let _confined = confine_pointer(&client, &client.surface(window), None, "confined");
+    client.wait_logged("confined", "Confined");
+
+    // Overview releases the constraint and lets the pointer leave the window.
+    pila.combo("Super+w");
+    pila.wait("overview open", |s| s["overview"]["open"] == true);
+    client.wait_logged("confined", "Unconfined");
+    pila.move_by(-500.0, -400.0);
+    let state = pila.settle();
+    let (px, py) = (
+        state["pointer"]["x"].as_f64().unwrap(),
+        state["pointer"]["y"].as_f64().unwrap(),
+    );
+    assert!(
+        px < x as f64 && py < y as f64,
+        "pointer at {px},{py} trapped inside {x},{y}"
+    );
+    pila.key("Escape");
+    pila.wait("overview closed", |s| s["overview"]["open"] == false);
+
+    // Moving back inside re-activates the persistent constraint.
+    pila.move_to((x + 100) as f64, (y + 100) as f64);
+    client.wait("confined again", |s| {
+        s.log
+            .iter()
+            .filter(|l| l.tag == "confined" && l.event.contains("Confined"))
+            .count()
+            >= 2
+    });
+
+    // A modal panel (quit dialog) also releases the constraint so the pointer
+    // can reach its buttons outside the window.
+    pila.combo("Super+Shift+e");
+    pila.wait("quit dialog", |s| !s["quit_dialog"]["shown"].is_null());
+    client.wait("unconfined again", |s| {
+        s.log
+            .iter()
+            .filter(|l| l.tag == "confined" && l.event.contains("Unconfined"))
+            .count()
+            >= 2
+    });
+    pila.move_by(-500.0, -400.0);
+    let state = pila.settle();
+    let (px, py) = (
+        state["pointer"]["x"].as_f64().unwrap(),
+        state["pointer"]["y"].as_f64().unwrap(),
+    );
+    assert!(
+        px < x as f64 && py < y as f64,
+        "pointer at {px},{py} trapped inside {x},{y}"
+    );
+    pila.key("Escape");
+    pila.wait("quit dialog closed", |s| {
+        s["quit_dialog"]["shown"].is_null()
+    });
+}
+
 /// A confined pointer that would leave goes as far as the edge, and slides
 /// along it with what's left of the motion (a game scrolling at the screen's
 /// edge): it doesn't stop short. Inside a region too.

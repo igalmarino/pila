@@ -797,3 +797,32 @@ fn a_scroll_or_gesture_while_the_window_menu_is_open_changes_nothing() {
         assert!(client.logged(kind).is_empty(), "the app got a {kind}");
     }
 }
+
+/// Removing an output while the window menu is open closes the menu and
+/// releases its pointer grab so keys and clicks aren't swallowed off-screen.
+#[test]
+fn removing_an_output_closes_an_open_window_menu() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1024x768".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    pila.move_to(1500.0, 300.0);
+    let _a = client.window("a").size(400, 300).create();
+    let state = pila.wait_focus("a");
+    let geometry = geometry_in(&state, "a");
+    assert_eq!(window_in(&state, "a").unwrap()["output"], "B");
+    open_from_title_bar(&mut pila, geometry);
+
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("menu closed and grab released", |s| {
+        s["outputs"].as_array().unwrap().len() == 1
+            && menu(s).is_null()
+            && s["pointer"]["grabbed"] == false
+    });
+    client.clear_events();
+    pila.key("a");
+    client.wait("key reached a", |s| {
+        s.events.iter().any(|e| matches!(e, Ev::Key { .. }))
+    });
+}
