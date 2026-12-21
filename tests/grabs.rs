@@ -1482,6 +1482,46 @@ fn one_window_on_a_of_two() -> (TestPila, Client, common::client::Window) {
     (pila, client, window)
 }
 
+/// Dragged by its title bar to an output's edge, a window snaps on the
+/// output the pointer is on, whichever its body is mostly on: below B's
+/// bottom edge it's on no output, and was snapped on A, the first; at A's
+/// right edge, grabbed near its left end, it's mostly on B, and was snapped
+/// to B's right half.
+#[test]
+fn a_window_dragged_to_an_edge_snaps_on_the_pointers_output() {
+    for (grab_x, to, preview, side, geometry) in [
+        (
+            100,
+            (1800.0, 767.0),
+            (1280, 384, 1024, 384),
+            "bottom",
+            (1280, 384 + BAR, 1024, 384 - BAR),
+        ),
+        (
+            20,
+            (1279.0, 400.0),
+            (640, 0, 640, 800),
+            "right",
+            (640, BAR, 640, 800 - BAR),
+        ),
+    ] {
+        let (mut pila, _client, _window) = one_window_on_a_of_two();
+        let (x, y, _, _) = pila.geometry("a");
+        pila.move_to((x + grab_x) as f64, (y - BAR / 2) as f64);
+        pila.press("left");
+        pila.move_by(20.0, 0.0);
+        pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+        pila.move_to(to.0, to.1);
+        let state = pila.wait("a preview", |s| !s["snap_preview"].is_null());
+        assert_eq!(rect(&state["snap_preview"]), preview, "at {to:?}");
+        pila.release("left");
+        pila.wait(&format!("snapped {side} at {geometry:?}"), |s| {
+            let a = window_in(s, "a").unwrap();
+            a["snapped"] == side && rect(&a["geometry"]) == geometry
+        });
+    }
+}
+
 /// Escape after a maximized window was dragged out of maximized onto the
 /// other output maximizes it again on the output it was on, not the one the
 /// drag took it to.

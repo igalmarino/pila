@@ -2459,7 +2459,9 @@ Key flows and invariants:
   its quarter within a quarter of the output's height of either end; the bottom edge's half;
   the top edge's maximize; a quarter within `CORNER` of a corner along the top or bottom;
   `Pila::snap_preview`, a solid element
-  drawn just above the windows) and applies it on release; dragging a snapped or filled
+  drawn just above the windows) and applies it on release, both on the output under the pointer
+  (`MoveSurfaceGrab::snap`), not the one the window is mostly on (none, hanging below a bottom
+  edge by its title bar); dragging a snapped or filled
   window first restores its old size under the cursor, once the pointer has moved
   `RESTORE_DISTANCE` (`restore_for_drag`; a click on its title bar or a Mod+click isn't a
   drag and leaves it as it is); a snapped one also goes down as far as the pointer did since
