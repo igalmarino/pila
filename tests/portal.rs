@@ -3061,6 +3061,43 @@ fn a_held_arrow_goes_on_resizing_the_region() {
     assert_eq!(png.0, (stopped as u32, 240), "the region's size");
 }
 
+/// A held arrow's steps follow the modifiers held at each, as a key's
+/// repeat does in an app: Shift let go of, the region moves on instead of
+/// growing; pressed again, it grows again.
+#[test]
+fn a_held_arrow_follows_the_modifiers_held_at_each_step() {
+    let (mut pila, bus, _pipewire) = start_with_config("HEADLESS-1:640x480", REPEAT_QUICKLY);
+    pila.move_to(100.0, 100.0);
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", true, true);
+    pick_region(&mut pila);
+    pila.key("Right");
+    pila.wait("a rectangle", |s| region_is(s, (160, 120, 320, 240)));
+    let rect = |s: &Value| common::rect(&s["share_picker"]["region"]["rect"]);
+    pila.key_press("Shift");
+    pila.key_press("Right");
+    pila.wait("wider", |s| rect(s).2 >= 340);
+    pila.key_release("Shift");
+    let state = pila.state();
+    let (x, width) = (rect(&state).0, rect(&state).2);
+    pila.wait("moving on, as wide", |s| {
+        rect(s).0 >= x + 20 && rect(s).2 <= width + 10
+    });
+    let state = pila.state();
+    let width = rect(&state).2;
+    pila.key_press("Shift");
+    pila.wait("wider again", |s| rect(s).2 >= width + 20);
+    pila.key_release("Right");
+    pila.key_release("Shift");
+    // Escape goes back to the picker, and there it cancels.
+    pila.key("Escape");
+    pila.wait("back to the picker", |s| {
+        s["share_picker"]["shown"] == true && s["share_picker"]["region"]["selecting"] == false
+    });
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap().0, 1, "cancelled");
+}
+
 /// A rectangle the arrows made keeps the guide on its output, wherever the
 /// pointer goes; a drag of the mouse replaces it.
 #[test]

@@ -138,7 +138,8 @@ Key flows and invariants:
     as `forward_key` does: `repeat_key`), a binding with `repeat = true`
     (`config::Binding::repeat`, parsed via `config::BindingFile`), a key the overview took, or an
     arrow in a modal panel it moves something in (`panel_arrows_move`: the color picker's pointer,
-    the region selected; `Repeated::PanelArrow`, given to `modal_panel_key` again).
+    the region selected; `Repeated::PanelArrow`, given to `modal_panel_key` again with the
+    modifiers held at that tick, as an app's repeat reads them).
     Each tick re-checks what its press went through: for a binding the lock, window menu, modal
     panel (`modal_panel_open`) and inhibitor; for the overview's key that it's still open and not
     locked; for a panel's arrow that the arrows still move something there (not a share picker
