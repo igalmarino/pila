@@ -389,6 +389,50 @@ fn the_restore_action_brings_back_the_window_minimized_last() {
     );
 }
 
+/// Mod+Tab passing over minimized windows (each shown while picked, then
+/// minimized again), or Escape on one, leaves the window minimized last as
+/// it was: `restore` brings back the one the user minimized last, not the
+/// one the switcher passed over last.
+#[test]
+fn a_switch_over_minimized_windows_leaves_the_one_minimized_last() {
+    for cancel in [false, true] {
+        let mut pila = TestPila::with_config("[bindings]\n\"Mod+R\" = \"restore\"\n");
+        let client = pila.client();
+        // a minimized, then b; c on screen.
+        for name in ["a", "b", "c"] {
+            client.window(name).size(400, 300).create();
+            pila.wait_focus(name);
+            if name != "c" {
+                pila.combo("Super+n");
+                pila.wait("minimized", |s| {
+                    window_in(s, name).unwrap()["minimized"] == true
+                });
+            }
+        }
+        // Over b and a (most recent first) and, without Escape, around to c.
+        pila.key_press("Super");
+        pila.key("Tab");
+        pila.wait_focus("b");
+        pila.key("Tab");
+        pila.wait_focus("a");
+        if cancel {
+            pila.key("Escape");
+        } else {
+            pila.key("Tab");
+        }
+        pila.wait_focus("c");
+        pila.key_release("Super");
+        pila.wait("a and b minimized again", |s| {
+            window_in(s, "a").unwrap()["minimized"] == true
+                && window_in(s, "b").unwrap()["minimized"] == true
+                && s["switch"].is_null()
+        });
+        pila.combo("Super+r");
+        pila.wait_focus("b");
+        assert_eq!(pila.window("a")["minimized"], true, "cancel: {cancel}");
+    }
+}
+
 /// Waits for window "a" to be snapped to `side` (`None`: not snapped) with
 /// `geometry`.
 fn wait_snapped(pila: &mut TestPila, side: Option<&str>, geometry: (i64, i64, i64, i64)) {

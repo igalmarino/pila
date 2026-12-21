@@ -12,10 +12,12 @@
 //! and shown by Pila's own switcher (`switcher_view.rs`).
 //!
 //! The windows only passed over leave no trace: their urgency stays
-//! (`focus_changed` keeps it while switching), and the stacking order goes
-//! back to the one the switch started from, with the pick on top. Escape
-//! cancels a switch (`Pila::cancel_switch`): focus and stacking as before;
-//! the arrows step through it as Tab and Shift+Tab do.
+//! (`focus_changed` keeps it while switching), a minimized one is minimized
+//! again in its place (`restore` still brings back the window minimized
+//! last), and the stacking order goes back to the one the switch started
+//! from, with the pick on top. Escape cancels a switch
+//! (`Pila::cancel_switch`): focus and stacking as before; the arrows step
+//! through it as Tab and Shift+Tab do.
 
 use smithay::{
     desktop::Window,
@@ -29,8 +31,10 @@ pub struct Switch {
     /// Snapshot of the candidates, most recent first.
     order: Vec<Window>,
     index: usize,
-    /// The current pick was minimized and is only shown while selected.
-    shown_minimized: Option<Window>,
+    /// The current pick was minimized and is only shown while selected,
+    /// and the windows minimized when it was shown, in their order
+    /// (`Pila::minimize_again`).
+    shown_minimized: Option<(Window, Vec<Window>)>,
     /// The output the pointer was on when it started, where a switcher
     /// shows it (`docs/IPC.md`).
     output: Option<String>,
@@ -159,15 +163,16 @@ impl Pila {
         }
         // A minimized window passed over goes back to being minimized.
         if let Some(previous) = switch.shown_minimized.take() {
-            self.hide_window(&previous);
+            self.minimize_again(previous);
         }
         switch.index = step(switch.index, switch.order.len(), forward);
         let window = switch.order[switch.index].clone();
         if self.is_minimized(&window) {
             // A dialog that went with its window, with that window.
             let shown = self.minimized_root(&window);
+            let minimized = self.windows.minimized.clone();
             self.show_window(&shown);
-            switch.shown_minimized = Some(shown);
+            switch.shown_minimized = Some((shown, minimized));
         }
         // `focus_window` must not reorder the history mid-switch.
         self.windows.switch = Some(switch);
@@ -222,7 +227,7 @@ impl Pila {
             return;
         };
         if let Some(shown) = switch.shown_minimized.take() {
-            self.hide_window(&shown);
+            self.minimize_again(shown);
         }
         self.switch_changed();
         self.restore_stacking(&switch.stacking, None);
@@ -233,6 +238,18 @@ impl Pila {
             Some(window) => self.focus_window(Some(window), serial),
             None => self.focus_recent_window(),
         }
+    }
+
+    /// A minimized pick passed over (or the one Escape left) minimized
+    /// again, in its place among the windows minimized (`minimized`, as
+    /// they were when it was shown), with its dialogs: not as the window
+    /// minimized last, which `restore` brings back. Those minimized since go
+    /// after them, as they were.
+    fn minimize_again(&mut self, (window, minimized): (Window, Vec<Window>)) {
+        self.hide_window(&window);
+        self.windows
+            .minimized
+            .sort_by_key(|w| minimized.iter().position(|m| m == w).unwrap_or(usize::MAX));
     }
 
     /// Put the windows of `order` (back to front) back in that order, then
@@ -261,7 +278,11 @@ impl Pila {
             if switch.index > index || switch.index >= switch.order.len() {
                 switch.index = switch.index.saturating_sub(1);
             }
-            if switch.shown_minimized.as_ref() == Some(window) {
+            if switch
+                .shown_minimized
+                .as_ref()
+                .is_some_and(|(shown, _)| shown == window)
+            {
                 switch.shown_minimized = None;
             }
             // None left to switch to: it ends there, not an empty switcher

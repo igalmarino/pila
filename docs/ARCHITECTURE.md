@@ -1141,7 +1141,9 @@ Key flows and invariants:
   does (`close_transient_panels`), after a `pila msg` action that left one open (`ipc_action`: no
   modifier to release), and in `release_all_keys`. The windows only passed over leave no trace: `focus_changed` keeps their
   urgency while switching (`end_switch` clears the pick's), and `end_switch` puts the stacking
-  order the switch started from back (`Switch::stacking`) with the pick on top. Escape cancels
+  order the switch started from back (`Switch::stacking`) with the pick on top; a minimized
+  window shown while picked is minimized again in its place among the minimized
+  (`minimize_again`), so `restore` still brings back the one minimized last. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
   and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
   switch (`forget_in_switch`). Whenever the focus has
