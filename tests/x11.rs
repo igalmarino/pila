@@ -5230,6 +5230,88 @@ fn an_x11_menu_of_a_blocked_app_is_black_in_captures() {
     );
 }
 
+/// An X11 menu already open when its app's title begins (or stops) matching
+/// a `block-out-from = "capture"` rule follows it in captures.
+#[test]
+fn an_open_x11_menu_follows_its_apps_block_out_rule_on_title_change() {
+    let mut pila = TestPila::with_config(
+        "[[window-rule]]\ntitle = \"Secret\"\nblock-out-from = \"capture\"\n",
+    );
+    let Some(x11) = X11::connect(&mut pila) else {
+        return;
+    };
+    let app = x11.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x11.menu((900, 500), (100, 80));
+    x11.override_redirect_of(
+        (900, 100),
+        (100, 80),
+        Some("_NET_WM_WINDOW_TYPE_POPUP_MENU"),
+        None,
+        Some(app),
+    );
+    for (x, y) in [(950.0, 540.0), (950.0, 140.0)] {
+        pila.wait_pixel(x, y, [0, 255, 0, 255]);
+    }
+    pila.settle();
+
+    let client = pila.client();
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy_before");
+    let pixel = |file, x, y| common::protocols::read_pixel(file, 1280, x, y);
+    assert_eq!(pixel(&file, 950, 540), [0, 255, 0], "pid menu before");
+    assert_eq!(pixel(&file, 950, 140), [0, 255, 0], "transient menu before");
+
+    x11.conn
+        .change_property8(
+            PropMode::REPLACE,
+            app,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            b"Secret",
+        )
+        .unwrap();
+    x11.conn.flush().unwrap();
+    pila.wait("title changed to Secret", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title"] == "Secret")
+    });
+    pila.settle();
+
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy_blocked");
+    assert_eq!(pixel(&file, 950, 540), [0, 0, 0], "pid menu once blocked");
+    assert_eq!(
+        pixel(&file, 950, 140),
+        [0, 0, 0],
+        "transient menu once blocked"
+    );
+
+    x11.conn
+        .change_property8(
+            PropMode::REPLACE,
+            app,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            b"Plain",
+        )
+        .unwrap();
+    x11.conn.flush().unwrap();
+    pila.wait("title changed to Plain", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title"] == "Plain")
+    });
+    pila.settle();
+
+    let (_frame, file) = client.screencopy("HEADLESS-1", "copy_unblocked");
+    assert_eq!(
+        pixel(&file, 950, 540),
+        [0, 255, 0],
+        "pid menu once unblocked"
+    );
+    assert_eq!(
+        pixel(&file, 950, 140),
+        [0, 255, 0],
+        "transient menu once unblocked"
+    );
+}
+
 // --- Drag and drop between X11 and Wayland (XDND) -------------------------
 //
 // Smithay's window manager bridges XDND: a Wayland drag over an X11 window

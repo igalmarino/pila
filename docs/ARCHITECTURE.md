@@ -1686,7 +1686,8 @@ Key flows and invariants:
   with nothing blocked drops them (`BlurCache::forget_captures`) and shares the screen's. A window
   captured alone is one black box (`capture::window_elements`, `block_out::alone_element`).
   An X11 override-redirect window (a menu, a tooltip; its rules resolved when it maps, as
-  `refresh_rule_props` does, last) that matches no blocking rule itself is blocked with its
+  `refresh_rule_props` does, last, and again by `rules_maybe_changed` when a managed X11
+  window's `block-out-from` changes) that matches no blocking rule itself is blocked with its
   app: the managed X11 window of the same `_NET_WM_PID` or the one it's transient for
   (`Pila::x11_app_blocks_out`, from `resolve_window_rules`).
   On bare metal, output captures aren't filled from the frame just composited while the

@@ -567,14 +567,52 @@ impl Pila {
             .user_data()
             .get::<WindowRuleProps>()
             .map(|stored| stored.0.borrow().clone());
+        // Measured before resolving: a rule hiding the title bar drops it
+        // from `window_visual_rect`, and the bar may have sat on another
+        // output.
+        let before_rect = self.window_visual_rect(window);
         let after = self.resolve_window_rules(window);
         if before.as_ref() == Some(&after) {
             return;
         }
-        if before.is_some_and(|before| before.title_bar != after.title_bar) {
+        if let Some(rect) = before_rect {
+            self.queue_redraw_rect(rect);
+        }
+        if before
+            .as_ref()
+            .is_some_and(|before| before.title_bar != after.title_bar)
+        {
             self.apply_title_bar_rule(window);
             // A title bar shown or hidden changes where filled windows go.
             self.refit_to_usable_area();
+        }
+        // Open X11 menus and tooltips (override-redirect) inherit
+        // `block-out-from` from their app's managed window
+        // (`x11_app_blocks_out`): resolve them again if that changed.
+        if window
+            .x11_surface()
+            .is_some_and(|surface| !surface.is_override_redirect())
+            && before.as_ref().map(|b| b.block_out_from) != Some(after.block_out_from)
+        {
+            let popups: Vec<Window> = self
+                .all_windows()
+                .filter(|other| {
+                    other
+                        .x11_surface()
+                        .is_some_and(|surface| surface.is_override_redirect())
+                })
+                .cloned()
+                .collect();
+            for popup in popups {
+                let popup_before = popup
+                    .user_data()
+                    .get::<WindowRuleProps>()
+                    .map(|stored| stored.0.borrow().clone());
+                let popup_after = self.resolve_window_rules(&popup);
+                if popup_before.as_ref() != Some(&popup_after) {
+                    self.queue_redraw_window(&popup);
+                }
+            }
         }
         self.queue_redraw_window(window);
     }
