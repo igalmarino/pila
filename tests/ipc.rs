@@ -1160,6 +1160,79 @@ fn a_subscriber_done_sending_keeps_getting_events() {
     });
 }
 
+/// A half-closed subscriber (`shutdown(SHUT_WR)`) that closes its socket
+/// frees its client slot even if no subscribed event ever fires.
+#[test]
+fn a_half_closed_subscriber_that_exits_frees_its_slot() {
+    let mut pila = TestPila::start();
+    // More than IPC's MAX_CLIENTS (32): leaked slots would turn away new
+    // clients once all 32 are taken.
+    for _ in 0..35 {
+        let (mut events, _) = Subscription::new(&pila, Some(&["colors"]));
+        events.line().unwrap();
+        events
+            .reader
+            .get_ref()
+            .shutdown(std::net::Shutdown::Write)
+            .unwrap();
+        pila.settle();
+        drop(events);
+        pila.settle();
+    }
+    let reply = query(&pila, &["version"]);
+    assert_eq!(reply["ok"], true, "{reply}");
+}
+
+/// A subscriber that pipelines more than `REQUESTS_PER_WAKE` (64) requests
+/// before `subscribe` and immediately calls `shutdown(SHUT_WR)` still keeps
+/// its subscription alive for subsequent events.
+#[test]
+fn a_pipelined_subscribe_done_sending_keeps_getting_events() {
+    let mut pila = TestPila::with_config("workspaces = 2\n");
+    let mut stream = std::os::unix::net::UnixStream::connect(pila.ipc_socket()).unwrap();
+    let mut batch = String::new();
+    for _ in 0..64 {
+        batch.push_str("{\"request\":\"version\"}\n");
+    }
+    batch.push_str("{\"request\":\"subscribe\",\"events\":[\"workspaces\"]}\n");
+    std::io::Write::write_all(&mut stream, batch.as_bytes()).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let mut reader = std::io::BufReader::new(stream);
+    let mut line = String::new();
+    for _ in 0..64 {
+        line.clear();
+        assert!(std::io::BufRead::read_line(&mut reader, &mut line).unwrap() > 0);
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    // Subscribe reply and initial workspaces snapshot.
+    line.clear();
+    assert!(std::io::BufRead::read_line(&mut reader, &mut line).unwrap() > 0);
+    let sub: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(sub["ok"], true, "{sub}");
+    line.clear();
+    assert!(std::io::BufRead::read_line(&mut reader, &mut line).unwrap() > 0);
+    let first: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(first["event"], "workspaces", "{first}");
+    pila.settle();
+    pila.combo("Super+2");
+    line.clear();
+    let n = std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
+    assert!(n > 0, "subscriber disconnected before the next event");
+    let next: Value = serde_json::from_str(&line).unwrap();
+    assert!(
+        next["workspaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["index"] == 2 && w["active"] == true),
+        "{next}"
+    );
+}
+
 /// `config` names the file Pila reads (`--config` here), so a settings app
 /// edits the one in use.
 #[test]

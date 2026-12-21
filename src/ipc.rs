@@ -38,7 +38,7 @@ use std::{
 use serde_json::{json, Value};
 use smithay::{
     desktop::{layer_map_for_output, Window},
-    reexports::calloop::{generic::Generic, Interest, Mode, PostAction},
+    reexports::calloop::{generic::Generic, Interest, Mode, PostAction, RegistrationToken},
     utils::{IsAlive, SERIAL_COUNTER},
     wayland::shell::wlr_layer::{ExclusiveZone, KeyboardInteractivity, Layer},
 };
@@ -83,6 +83,11 @@ struct Client {
     writing: bool,
     /// An idle callback is queued to answer the rest of `pending`.
     continuing: bool,
+    /// The client reached EOF (`shutdown(SHUT_WR)`) and its read source is gone.
+    at_end: bool,
+    /// Watches for peer hangup (`EPOLLHUP`) on a half-closed subscriber so
+    /// closing its socket frees its slot even if no event fires.
+    hangup: Option<RegistrationToken>,
     clients: Rc<Cell<usize>>,
 }
 
@@ -222,6 +227,8 @@ fn add_client(
         after_answer: Vec::new(),
         writing: false,
         continuing: false,
+        at_end: false,
+        hangup: None,
         clients: clients.clone(),
     }));
     let result = state.loop_handle.insert_source(
@@ -263,21 +270,19 @@ fn client_readable(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction
     // Requests already read and not answered yet go first: read no more
     // until they are, so what's held stays bounded.
     let at_end = !client.borrow().has_request() && read_some(client);
+    if at_end {
+        client.borrow_mut().at_end = true;
+    }
     if answer_some(state, client).is_err() {
-        return disconnect(client);
+        return disconnect(state, client);
     }
     if at_end {
         // The write source, if any, keeps the client until it's all written,
         // and a queued `continue_later` until its requests are answered; a
-        // subscriber is kept for its events.
+        // subscriber stays alive via a hangup watcher until the peer closes.
         let weak = Rc::downgrade(client);
-        if let Some(subscriber) = state
-            .ipc_events
-            .list
-            .iter_mut()
-            .find(|s| s.client.ptr_eq(&weak))
-        {
-            subscriber.held = Some(client.clone());
+        if state.ipc_events.list.iter().any(|s| s.client.ptr_eq(&weak)) {
+            watch_hangup(state, client);
         }
         PostAction::Remove
     } else {
@@ -367,14 +372,56 @@ fn continue_later(state: &mut Pila, client: &Rc<RefCell<Client>>) {
     state.loop_handle.insert_idle(move |state| {
         client.borrow_mut().continuing = false;
         if answer_some(state, &client).is_err() {
-            disconnect(&client);
+            disconnect(state, &client);
         }
     });
     state.wake.ping();
 }
 
-/// End a client: its other source, if any, finds out through the socket.
-fn disconnect(client: &Rc<RefCell<Client>>) -> PostAction {
+fn remove_subscriber(state: &mut Pila, client: &Rc<RefCell<Client>>) {
+    let weak = Rc::downgrade(client);
+    state.ipc_events.list.retain(|s| !s.client.ptr_eq(&weak));
+}
+
+/// Watch a half-closed subscriber (`shutdown(SHUT_WR)`) with `Interest::EMPTY`
+/// so epoll wakes on `EPOLLHUP` as soon as the peer closes its socket, freeing
+/// the client slot without waiting for an event of its subscribed kind.
+fn watch_hangup(state: &mut Pila, client: &Rc<RefCell<Client>>) {
+    if client.borrow().hangup.is_some() {
+        return;
+    }
+    let source = match client.borrow().stream.try_clone() {
+        Ok(source) => source,
+        Err(err) => {
+            warn!(?err, "IPC: can't watch subscriber hangup");
+            disconnect(state, client);
+            return;
+        }
+    };
+    let shared = client.clone();
+    match state.loop_handle.insert_source(
+        Generic::new(source, Interest::EMPTY, Mode::Level),
+        move |_, _, state| {
+            shared.borrow_mut().hangup = None;
+            remove_subscriber(state, &shared);
+            Ok(PostAction::Remove)
+        },
+    ) {
+        Ok(token) => client.borrow_mut().hangup = Some(token),
+        Err(err) => {
+            warn!(?err, "IPC: can't watch subscriber hangup");
+            disconnect(state, client);
+        }
+    }
+}
+
+/// End a client: drop its subscription and hangup watcher, and shut down the
+/// socket so any other source finds out.
+fn disconnect(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction {
+    remove_subscriber(state, client);
+    if let Some(token) = client.borrow_mut().hangup.take() {
+        state.loop_handle.remove(token);
+    }
     let mut client = client.borrow_mut();
     // Nothing more answered: a queued `continue_later` finds no request.
     client.pending.clear();
@@ -396,7 +443,7 @@ fn write_the_rest(state: &mut Pila, client: &Rc<RefCell<Client>>) {
             // Out of fds: what's left would wait forever, and the client
             // with it. It's told by the connection closing.
             warn!(?err, "IPC: can't wait to write");
-            let _ = client.borrow().stream.shutdown(Shutdown::Both);
+            disconnect(state, client);
             return;
         }
     };
@@ -404,13 +451,13 @@ fn write_the_rest(state: &mut Pila, client: &Rc<RefCell<Client>>) {
     let shared = client.clone();
     let result = state.loop_handle.insert_source(
         Generic::new(source, Interest::WRITE, Mode::Level),
-        move |_, _, _| {
-            let mut client = shared.borrow_mut();
-            if client.flush().is_err() {
-                let _ = client.stream.shutdown(Shutdown::Both);
-                client.writing = false;
-                return Ok(PostAction::Remove);
+        move |_, _, state| {
+            let failed = shared.borrow_mut().flush().is_err();
+            if failed {
+                shared.borrow_mut().writing = false;
+                return Ok(disconnect(state, &shared));
             }
+            let mut client = shared.borrow_mut();
             if client.unread.is_empty() {
                 client.writing = false;
                 return Ok(PostAction::Remove);
@@ -421,7 +468,7 @@ fn write_the_rest(state: &mut Pila, client: &Rc<RefCell<Client>>) {
     if let Err(err) = result {
         warn!(?err, "IPC: can't wait to write");
         client.borrow_mut().writing = false;
-        let _ = client.borrow().stream.shutdown(Shutdown::Both);
+        disconnect(state, client);
     }
 }
 
@@ -659,10 +706,6 @@ impl Kind {
 
 struct Subscriber {
     client: Weak<RefCell<Client>>,
-    /// The client itself once it's done sending (`shutdown(SHUT_WR)`, a
-    /// script's here-document): its read source is gone, and it's kept for
-    /// the events until a write to it fails.
-    held: Option<Rc<RefCell<Client>>>,
     kinds: Vec<Kind>,
     /// The last event of each kind it was sent, by `Kind::ALL`'s order.
     last: [Option<String>; Kind::ALL.len()],
@@ -708,7 +751,6 @@ impl Pila {
         self.ipc_events.list.retain(|s| !s.client.ptr_eq(&weak));
         let mut subscriber = Subscriber {
             client: weak,
-            held: None,
             kinds,
             last: Default::default(),
         };
@@ -724,6 +766,9 @@ impl Pila {
             .after_answer
             .extend_from_slice(first.as_bytes());
         self.ipc_events.list.push(subscriber);
+        if client.borrow().at_end {
+            watch_hangup(self, client);
+        }
     }
 
     /// Send each subscriber the windows, workspaces and outputs that changed
@@ -850,7 +895,6 @@ impl Pila {
                 written.push(client);
             }
         }
-        let mut gone = Vec::new();
         for client in written {
             let behind = {
                 let mut c = client.borrow_mut();
@@ -858,16 +902,11 @@ impl Pila {
             };
             if behind {
                 debug!("IPC: a subscriber isn't reading");
-                let _ = client.borrow().stream.shutdown(Shutdown::Both);
-                gone.push(Rc::downgrade(&client));
+                disconnect(self, &client);
                 continue;
             }
             write_the_rest(self, &client);
         }
-        // One done sending was kept for its events alone.
-        self.ipc_events
-            .list
-            .retain(|s| !gone.iter().any(|g| g.ptr_eq(&s.client)));
     }
 
     /// An event line: `{"event": kind, field: [...]}` (`{...}` for colors).
