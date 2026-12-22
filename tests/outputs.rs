@@ -2404,3 +2404,51 @@ fn a_snapped_window_keeps_its_restore_geometry_across_output_changes() {
         );
     }
 }
+
+/// Editing a monitor's section leaves alone what a tool set for another one
+/// that doesn't say which it is (no EDID), though the edited one was once on
+/// its connector.
+#[test]
+fn editing_a_section_keeps_a_tools_setting_of_a_monitor_without_edid() {
+    let mut pila = with_monitor_on("B", "[[output]]\nname = \"GSM 27GL850\"\nscale = 2.0\n");
+    pila.wait("the monitor at 2", |s| scale_of(s, "B") == 2.0);
+    let scale_b = |pila: &mut TestPila, scale: f64| {
+        let (client, manager) = manager(pila);
+        let cfg = configuration(&client, &manager);
+        let setup = cfg.enable_head(&head(&client, "B"), &client.qh, "config_head".into());
+        setup.set_scale(scale);
+        cfg.enable_head(&head(&client, "A"), &client.qh, "config_head".into());
+        cfg.apply();
+        client.flush();
+        client.wait_logged("config", "Succeeded");
+        pila.wait("B's new scale", |s| scale_of(s, "B") == scale);
+    };
+    scale_b(&mut pila, 1.5);
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.request(json!({ "cmd": "output_add", "spec": "B:1024x768" }));
+    pila.wait("another B", |s| s["outputs"].as_array().unwrap().len() == 2);
+    scale_b(&mut pila, 1.75);
+    pila.write_config("[[output]]\nname = \"GSM 27GL850\"\nscale = 1.25\n");
+    assert!(pila.msg(&["action", "reload-config"]).status.success());
+    assert_eq!(scale_of(&pila.settle(), "B"), 1.75);
+}
+
+/// A tool that wants no more events (`stop`) can still finish the
+/// configuration it was building, modes included.
+#[test]
+fn a_configuration_goes_on_after_its_manager_stops() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let a = head(&client, "A");
+    let b = head(&client, "B");
+    let extra = mode(&client, &a, (1024, 768));
+    let cfg = configuration(&client, &manager);
+    let setup = cfg.enable_head(&a, &client.qh, "config_head".into());
+    cfg.enable_head(&b, &client.qh, "config_head".into());
+    manager.stop();
+    setup.set_mode(&extra);
+    cfg.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    pila.wait("A's new mode", |s| s["outputs"][0]["mode"]["w"] == 1024);
+}

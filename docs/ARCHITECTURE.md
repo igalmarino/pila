@@ -2013,10 +2013,12 @@ Key flows and invariants:
   overrides and `apply_outputs` sets the outputs up again, which comes back to
   `refresh_output_heads`; a set with nothing saved keeps the overrides as they are. An edited
   `[[output]]` section drops its monitor from every set too (`forget_saved_outputs`, matching
-  disconnected monitors by the description recorded in the set key: `saved_output_changed`). A head's property set twice (a mode and a custom mode
+  disconnected monitors by the description recorded in the set key: `saved_output_changed`; the
+  override of one connected, with an EDID or not, goes by its own section alone). A head's property set twice (a mode and a custom mode
   count as one) is the protocol error `already_set`, as the protocol says. When a head's mode
   list changes, `update_head` finishes the old immutable mode objects and advertises fresh ones;
-  passing a finished or foreign mode to `set_mode` is `invalid_mode` (`current_mode`). A finished head (its
+  passing a finished or foreign mode to `set_mode` is `invalid_mode` (`ModeData`: a mode knows its
+  head and whether it's finished, so a configuration goes on after its manager's `stop`). A finished head (its
   output unplugged) that a client still names configures nothing (`current_head`): its override
   would keep that monitor disabled for when it comes back. Disabling a head
   (`disable_output`) clears its CRTC, removes its global and runs `output_removed`; the

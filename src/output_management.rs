@@ -14,7 +14,10 @@
 //! (`saved_outputs.rs`); editing a monitor's `[[output]]` section drops
 //! its override. Nested, only the scale can change.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use smithay::{
     reexports::{
@@ -121,6 +124,31 @@ pub enum ModeChoice {
     Custom { size: (i32, i32), refresh_mhz: i32 },
 }
 
+/// A mode object's user data: the head it's of and its index there, until
+/// it's finished (the head's modes changed, or its output went). Kept here
+/// and not looked up in the manager's objects: a client that stopped its
+/// manager can still finish the configuration it was building.
+pub struct ModeData {
+    head: String,
+    index: usize,
+    finished: AtomicBool,
+}
+
+impl ModeData {
+    fn new(head: &str, index: usize) -> Self {
+        Self {
+            head: head.to_string(),
+            index,
+            finished: AtomicBool::new(false),
+        }
+    }
+
+    /// Its index on `head`, if it's one of its modes and not finished.
+    fn index_on(&self, head: &str) -> Option<usize> {
+        (self.head == head && !self.finished.load(Ordering::Relaxed)).then_some(self.index)
+    }
+}
+
 /// A client's manager and the head/mode objects it was given.
 struct ClientHeads {
     heads: HashMap<String, (ZwlrOutputHeadV1, Vec<ZwlrOutputModeV1>)>,
@@ -156,24 +184,6 @@ impl OutputManagement {
             .values()
             .any(|client| client.heads.get(name).is_some_and(|(h, _)| h == head))
             .then(|| name.clone())
-    }
-
-    /// The index of `mode` on `head_name` if it's one listed now, not a
-    /// finished mode (from before a mode-list change) or another head's.
-    fn current_mode(&self, head_name: &str, mode: &ZwlrOutputModeV1) -> Option<usize> {
-        let (head, index) = mode.data::<(String, usize)>()?;
-        if head != head_name {
-            return None;
-        }
-        self.managers
-            .values()
-            .any(|client| {
-                client
-                    .heads
-                    .get(head_name)
-                    .is_some_and(|(_, modes)| modes.get(*index) == Some(mode))
-            })
-            .then_some(*index)
     }
 }
 
@@ -296,6 +306,13 @@ fn send_mode(mode: &ZwlrOutputModeV1, info: &ModeInfo) {
     }
 }
 
+fn finish_mode(mode: &ZwlrOutputModeV1) {
+    if let Some(data) = mode.data::<ModeData>() {
+        data.finished.store(true, Ordering::Relaxed);
+    }
+    mode.finished();
+}
+
 /// The settings that only an enabled head has.
 fn send_enabled_state(head: &ZwlrOutputHeadV1, modes: &[ZwlrOutputModeV1], info: &HeadInfo) {
     if let Some(mode) = info.current_mode.and_then(|i| modes.get(i)) {
@@ -326,10 +343,10 @@ impl ClientHeads {
         head.physical_size(info.physical.0, info.physical.1);
         let mut modes = Vec::new();
         for (i, mode_info) in info.modes.iter().enumerate() {
-            let Ok(mode) = client.create_resource::<ZwlrOutputModeV1, (String, usize), Pila>(
+            let Ok(mode) = client.create_resource::<ZwlrOutputModeV1, ModeData, Pila>(
                 dh,
                 version,
-                (info.name.clone(), i),
+                ModeData::new(&info.name, i),
             ) else {
                 continue;
             };
@@ -371,17 +388,15 @@ impl ClientHeads {
             // Modes are immutable in wlr-output-management: finish the old
             // objects and advertise fresh ones for the new mode list.
             for mode in modes.drain(..) {
-                mode.finished();
+                finish_mode(&mode);
             }
             if let Some(client) = manager.client() {
                 for (i, info) in new.modes.iter().enumerate() {
-                    let Ok(mode) = client
-                        .create_resource::<ZwlrOutputModeV1, (String, usize), Pila>(
-                            dh,
-                            manager.version(),
-                            (new.name.clone(), i),
-                        )
-                    else {
+                    let Ok(mode) = client.create_resource::<ZwlrOutputModeV1, ModeData, Pila>(
+                        dh,
+                        manager.version(),
+                        ModeData::new(&new.name, i),
+                    ) else {
                         continue;
                     };
                     head.mode(&mode);
@@ -421,7 +436,7 @@ impl ClientHeads {
     fn remove_head(&mut self, name: &str) {
         if let Some((head, modes)) = self.heads.remove(name) {
             for mode in modes {
-                mode.finished();
+                finish_mode(&mode);
             }
             head.finished();
         }
@@ -751,13 +766,13 @@ impl Dispatch<ZwlrOutputHeadV1, String> for Pila {
     }
 }
 
-impl Dispatch<ZwlrOutputModeV1, (String, usize)> for Pila {
+impl Dispatch<ZwlrOutputModeV1, ModeData> for Pila {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ZwlrOutputModeV1,
         _: mode::Request,
-        _: &(String, usize),
+        _: &ModeData,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -895,12 +910,6 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
         let Some((name, configuration)) = data else {
             return;
         };
-        let resolved_mode = match &request {
-            config_head::Request::SetMode { mode } => {
-                state.outputs.management.current_mode(name, mode)
-            }
-            _ => None,
-        };
         let Some(config) = state
             .outputs
             .management
@@ -932,13 +941,15 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
             return;
         }
         match request {
-            config_head::Request::SetMode { .. } => match resolved_mode {
-                Some(i) => config.mode = Some(ModeChoice::Index(i)),
-                None => resource.post_error(
-                    config_head::Error::InvalidMode,
-                    "the mode is finished or belongs to another head",
-                ),
-            },
+            config_head::Request::SetMode { mode } => {
+                match mode.data::<ModeData>().and_then(|m| m.index_on(name)) {
+                    Some(i) => config.mode = Some(ModeChoice::Index(i)),
+                    None => resource.post_error(
+                        config_head::Error::InvalidMode,
+                        "the mode is finished or belongs to another head",
+                    ),
+                }
+            }
             config_head::Request::SetCustomMode {
                 width,
                 height,
