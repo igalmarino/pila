@@ -157,6 +157,24 @@ impl OutputManagement {
             .any(|client| client.heads.get(name).is_some_and(|(h, _)| h == head))
             .then(|| name.clone())
     }
+
+    /// The index of `mode` on `head_name` if it's one listed now, not a
+    /// finished mode (from before a mode-list change) or another head's.
+    fn current_mode(&self, head_name: &str, mode: &ZwlrOutputModeV1) -> Option<usize> {
+        let (head, index) = mode.data::<(String, usize)>()?;
+        if head != head_name {
+            return None;
+        }
+        self.managers
+            .values()
+            .any(|client| {
+                client
+                    .heads
+                    .get(head_name)
+                    .is_some_and(|(_, modes)| modes.get(*index) == Some(mode))
+            })
+            .then_some(*index)
+    }
 }
 
 /// What's known and set about outputs beyond the `Space` (`Pila::outputs`).
@@ -350,17 +368,13 @@ impl ClientHeads {
             return;
         };
         if old.modes != new.modes {
-            // Modes change in place where they can (the nested window
-            // resizing), else the list is trimmed or extended.
-            for (mode, info) in modes.iter().zip(&new.modes) {
-                send_mode(mode, info);
+            // Modes are immutable in wlr-output-management: finish the old
+            // objects and advertise fresh ones for the new mode list.
+            for mode in modes.drain(..) {
+                mode.finished();
             }
-            if new.modes.len() < modes.len() {
-                for mode in modes.drain(new.modes.len()..) {
-                    mode.finished();
-                }
-            } else if let Some(client) = manager.client() {
-                for (i, info) in new.modes.iter().enumerate().skip(modes.len()) {
+            if let Some(client) = manager.client() {
+                for (i, info) in new.modes.iter().enumerate() {
                     let Ok(mode) = client
                         .create_resource::<ZwlrOutputModeV1, (String, usize), Pila>(
                             dh,
@@ -881,6 +895,12 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
         let Some((name, configuration)) = data else {
             return;
         };
+        let resolved_mode = match &request {
+            config_head::Request::SetMode { mode } => {
+                state.outputs.management.current_mode(name, mode)
+            }
+            _ => None,
+        };
         let Some(config) = state
             .outputs
             .management
@@ -912,16 +932,13 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
             return;
         }
         match request {
-            config_head::Request::SetMode { mode } => {
-                let index = mode.data::<(String, usize)>();
-                match index {
-                    Some((head, i)) if head == name => config.mode = Some(ModeChoice::Index(*i)),
-                    _ => resource.post_error(
-                        config_head::Error::InvalidMode,
-                        "the mode belongs to another head",
-                    ),
-                }
-            }
+            config_head::Request::SetMode { .. } => match resolved_mode {
+                Some(i) => config.mode = Some(ModeChoice::Index(i)),
+                None => resource.post_error(
+                    config_head::Error::InvalidMode,
+                    "the mode is finished or belongs to another head",
+                ),
+            },
             config_head::Request::SetCustomMode {
                 width,
                 height,

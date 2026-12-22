@@ -189,11 +189,13 @@ pub fn prepare(dir: &Path, icon_font: bool, colors: &Colors) -> std::io::Result<
     write_into(dir, WALLPAPER, &wallpaper)
 }
 
-/// `prepare` in `$XDG_RUNTIME_DIR` (a session's own, gone at logout), with
-/// symbols for waybar where Font Awesome is installed; the directory, or
-/// `None` (logged) if there's none or it can't be written. At startup, before
-/// the event loop runs, or on a thread: it reads the font directories.
-pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
+// One write at a time: startup/re-enable (`prepare_for_session`) and color
+// reloads (`rewrite_in_background`) never write concurrently, and a rewrite
+// overtaken by a newer reload is skipped so the files end in the latest colors.
+static REWRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn prepare_for_session_locked(colors: &Colors) -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty())?;
     let dir = Path::new(&runtime).join("pila-tools");
     let home = crate::config::home();
@@ -210,14 +212,20 @@ pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
     }
 }
 
+/// `prepare` in `$XDG_RUNTIME_DIR` (a session's own, gone at logout), with
+/// symbols for waybar where Font Awesome is installed; the directory, or
+/// `None` (logged) if there's none or it can't be written. At startup, before
+/// the event loop runs, or on a thread: it reads the font directories.
+pub fn prepare_for_session(colors: &Colors) -> Option<PathBuf> {
+    use crate::sync::Locked;
+    let _one_at_a_time = REWRITING.locked();
+    prepare_for_session_locked(colors)
+}
+
 /// `prepare_for_session` again in `colors`, on a thread of its own (file I/O
-/// off the event loop), after a reload changed `[colors]`.
+/// off the event loop), after a reload changed `[colors]` or turned
+/// `tool-configs` back on.
 pub fn rewrite_in_background(colors: Colors) {
-    // One rewrite at a time: two reloads in a row (an editor saving twice)
-    // write their files one after the other, never mixed; one overtaken by a
-    // newer reload's is skipped, so the files end in the latest colors.
-    static REWRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let generation = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let spawned = std::thread::Builder::new()
         .name("pila-tool-configs".into())
@@ -225,7 +233,7 @@ pub fn rewrite_in_background(colors: Colors) {
             use crate::sync::Locked;
             let _one_at_a_time = REWRITING.locked();
             if STARTED.load(std::sync::atomic::Ordering::Relaxed) == generation {
-                prepare_for_session(&colors);
+                prepare_for_session_locked(&colors);
             }
         });
     if let Err(err) = spawned {

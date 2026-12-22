@@ -312,6 +312,31 @@ fn handle(state: &mut Pila, request: &Value) -> Result<Value, String> {
             }
             json!({})
         }
+        "output_modes" => {
+            let name = str_field(request, "name")?;
+            let list = request
+                .get("modes")
+                .and_then(Value::as_array)
+                .ok_or("output_modes needs modes: [[w, h, refresh_mhz], ...]")?;
+            let mut modes = Vec::with_capacity(list.len());
+            for entry in list {
+                let arr = entry
+                    .as_array()
+                    .filter(|a| a.len() == 3)
+                    .ok_or("each mode is [w, h, refresh_mhz]")?;
+                let w = arr[0].as_i64().ok_or("bad width")? as i32;
+                let h = arr[1].as_i64().ok_or("bad height")? as i32;
+                let refresh = arr[2].as_i64().ok_or("bad refresh")? as i32;
+                modes.push(smithay::output::Mode {
+                    size: (w, h).into(),
+                    refresh,
+                });
+            }
+            if !headless::set_output_modes(state, name, modes) {
+                return Err("no such output or empty modes".into());
+            }
+            json!({})
+        }
         "fonts_release" => {
             crate::text::release_held();
             json!({})

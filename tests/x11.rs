@@ -771,6 +771,46 @@ fn x11_states_pila_wrote_dont_come_back_after_a_withdraw() {
     pila.wait_focus("XApp");
 }
 
+/// Maximized, fullscreen and modal `_NET_WM_STATE` atoms are also cleared when
+/// an X11 window is withdrawn, so remapping it doesn't bring back stale fill
+/// or modal state.
+#[test]
+fn x11_maximized_fullscreen_and_modal_dont_come_back_after_a_withdraw() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (200, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    pila.combo("Super+m");
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_MAXIMIZED_VERT", true);
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_MAXIMIZED_HORZ", true);
+    pila.combo("Super+f");
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_FULLSCREEN", true);
+    x.net_wm_state(id, true, &["_NET_WM_STATE_MODAL"]);
+    wait_net_wm_state(&x, id, "_NET_WM_STATE_MODAL", true);
+
+    x.conn.unmap_window(id).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("XApp withdrawn", |s| x11_window(s, "XApp").is_none());
+    for state in [
+        "_NET_WM_STATE_MAXIMIZED_VERT",
+        "_NET_WM_STATE_MAXIMIZED_HORZ",
+        "_NET_WM_STATE_FULLSCREEN",
+        "_NET_WM_STATE_MODAL",
+    ] {
+        wait_net_wm_state(&x, id, state, false);
+    }
+    x.conn.map_window(id).unwrap();
+    x.conn.flush().unwrap();
+    let state = pila.wait("XApp mapped again", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["mapped"] == true)
+    });
+    let window = x11_window(&state, "XApp").unwrap();
+    assert_eq!(window["maximized"], false);
+    assert_eq!(window["fullscreen"], false);
+}
+
 /// The states Pila keeps for an X11 window go back to X, so a TOGGLE (which
 /// X decides from them: `wmctrl -b toggle,above`) turns them off again and
 /// the app shows Pila's; and those an app sets before mapping (`mpv

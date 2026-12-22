@@ -692,6 +692,30 @@ pub fn remove_output(state: &mut Pila, name: &str) -> bool {
     true
 }
 
+/// Replace a virtual output's modes (as a monitor rescan or nested resize can)
+/// and notify wlr-output-management clients.
+pub fn set_output_modes(state: &mut Pila, name: &str, modes: Vec<Mode>) -> bool {
+    let Some(Backend::Headless(data)) = &mut state.backend else {
+        return false;
+    };
+    let Some(o) = data.outputs.iter_mut().find(|o| o.output.name() == name) else {
+        return false;
+    };
+    let Some(&first) = modes.first() else {
+        return false;
+    };
+    o.modes = modes;
+    if o.output
+        .current_mode()
+        .is_none_or(|cur| !o.modes.contains(&cur))
+    {
+        o.output.change_current_state(Some(first), None, None, None);
+    }
+    state.refresh_output_heads();
+    state.queue_redraw();
+    true
+}
+
 /// The mode `spec` asks for, as bare metal picks it (`ModeSpec::pick`), else
 /// the output's own (the first, its preferred one).
 fn pick_mode(modes: &[Mode], spec: Option<ModeSpec>) -> Mode {

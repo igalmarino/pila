@@ -1008,6 +1008,7 @@ fn the_cursor_theme_and_size_are_optional_and_bounded() {
     assert_eq!(cursor.size, Some(32));
     for (text, wanted) in [
         ("[cursor]\ntheme = \" \"", "cursor.theme is empty"),
+        ("[cursor]\ntheme = \"Adwaita\\u0000\"", "NUL"),
         ("[cursor]\nsize = 4", "cursor.size = 4: must be 8 to 256"),
         ("[cursor]\nsize = 300", "cursor.size = 300"),
     ] {

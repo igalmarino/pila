@@ -393,12 +393,13 @@ impl CursorFile {
             SHAKE_MAGNIFICATIONS,
             "",
         )?;
-        if self
-            .theme
-            .as_deref()
-            .is_some_and(|theme| theme.trim().is_empty())
-        {
-            return Err("cursor.theme is empty: name a theme, or leave it out".to_string());
+        if let Some(theme) = self.theme.as_deref() {
+            if theme.trim().is_empty() {
+                return Err("cursor.theme is empty: name a theme, or leave it out".to_string());
+            }
+            if theme.contains('\0') {
+                return Err("cursor.theme has a NUL character in it".to_string());
+            }
         }
         if let Some(size) = self.size {
             in_range(size, "cursor.size", CURSOR_SIZES, "")?;

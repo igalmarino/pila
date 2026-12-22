@@ -120,11 +120,11 @@ impl Pila {
 
     /// Drop what tools set for the outputs `edited` says, from every set
     /// (their `[[output]]` sections were edited).
-    pub(crate) fn forget_saved_outputs(&mut self, edited: impl Fn(&str) -> bool) {
+    pub(crate) fn forget_saved_outputs(&mut self, edited: impl Fn(&str, &str) -> bool) {
         let mut changed = false;
-        for set in self.outputs.saved.values_mut() {
+        for (set_key, set) in &mut self.outputs.saved {
             let before = set.len();
-            set.retain(|name, _| !edited(name));
+            set.retain(|name, _| !edited(set_key, name));
             changed |= set.len() != before;
         }
         self.outputs.saved.retain(|_, set| !set.is_empty());
@@ -150,5 +150,92 @@ impl Pila {
             })
             .collect();
         crate::state_file::save_keyed(FILE, KEY, "monitor settings", file);
+    }
+}
+
+/// The monitor description (`"{make} {model}"` or `"{make} {model} {serial}"`)
+/// recorded for `output_name` inside a `monitor_set_key`.
+fn monitor_desc_in_key<'a>(set_key: &'a str, output_name: &str) -> Option<&'a str> {
+    set_key
+        .split("; ")
+        .find_map(|part| part.strip_prefix(output_name)?.strip_prefix(' '))
+}
+
+/// The `[[output]]` section matching `output_name` and its saved monitor
+/// description `desc`, mirroring `Config::output`'s priority (exact EDID with
+/// serial, model, then connector name) when that monitor isn't connected now.
+fn output_for_saved<'a>(
+    config: &'a crate::config::Config,
+    output_name: &str,
+    desc: Option<&str>,
+) -> Option<&'a OutputConfig> {
+    if let Some(desc) = desc {
+        if let Some(exact) = config.outputs.iter().find(|o| o.name == desc) {
+            return Some(exact);
+        }
+        // `desc` has `"{make} {model} {serial}"` while a model-only section
+        // has `"{make} {model}"` (at least one space, followed by a space).
+        if let Some(model) = config
+            .outputs
+            .iter()
+            .filter(|o| {
+                o.name.contains(' ')
+                    && desc
+                        .strip_prefix(o.name.as_str())
+                        .is_some_and(|rest| rest.starts_with(' '))
+            })
+            .max_by_key(|o| o.name.len())
+        {
+            return Some(model);
+        }
+    }
+    config.outputs.iter().find(|o| o.name == output_name)
+}
+
+/// Whether a reload changed the `[[output]]` section that applies to
+/// `output_name` in saved monitor set `set_key`.
+pub(crate) fn saved_output_changed(
+    set_key: &str,
+    output_name: &str,
+    live: Option<&crate::edid::Monitor>,
+    old: &crate::config::Config,
+    new: &crate::config::Config,
+) -> bool {
+    let desc = monitor_desc_in_key(set_key, output_name);
+    if let Some(monitor) = live {
+        let serial = monitor.serial.as_deref().unwrap_or("");
+        let live_desc = format!("{} {} {serial}", monitor.make, monitor.model);
+        if desc == Some(live_desc.trim_end()) {
+            return old.output(output_name, Some(monitor))
+                != new.output(output_name, Some(monitor));
+        }
+    }
+    output_for_saved(old, output_name, desc) != output_for_saved(new, output_name, desc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::saved_output_changed;
+    use crate::config::Config;
+
+    fn cfg(toml: &str) -> Config {
+        Config::from_toml(toml, &|_| None).unwrap()
+    }
+
+    #[test]
+    fn saved_output_changed_matches_disconnected_edid_sections() {
+        let key = "A pila headless; B GSM 27GL850 ABC";
+        let old = cfg("[[output]]\nname = \"GSM 27GL850\"\nscale = 2.0\n");
+        let new = cfg("[[output]]\nname = \"GSM 27GL850\"\nscale = 1.5\n");
+        assert!(saved_output_changed(key, "B", None, &old, &new));
+        assert!(!saved_output_changed(key, "A", None, &old, &new));
+
+        let exact_new = cfg("[[output]]\nname = \"GSM 27GL850\"\nscale = 2.0\n\
+             [[output]]\nname = \"GSM 27GL850 ABC\"\nscale = 1.25\n");
+        assert!(saved_output_changed(key, "B", None, &old, &exact_new));
+
+        let other = cfg("[[output]]\nname = \"GSM 27GL850\"\nscale = 2.0\n\
+             [[output]]\nname = \"DEL U2720Q\"\nscale = 1.5\n");
+        assert!(!saved_output_changed(key, "B", None, &old, &other));
     }
 }

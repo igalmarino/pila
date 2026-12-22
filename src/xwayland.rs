@@ -1337,11 +1337,14 @@ impl XwmHandler for Pila {
             // `_NET_WM_STATE`. The states Pila writes there would otherwise
             // read back as its app asking when it maps again
             // (`map_window_request`: kept on top, on all workspaces, urgent,
-            // minimized).
+            // minimized, maximized, fullscreen, modal).
             let _ = surface.set_above(false);
             let _ = surface.set_sticky(false);
             let _ = surface.set_demands_attention(false);
             let _ = surface.set_hidden(false);
+            let _ = surface.set_maximized(false);
+            let _ = surface.set_fullscreen(false);
+            let _ = surface.set_modal(false);
         }
         if was_focused {
             // A launcher closing over another one still open (its own

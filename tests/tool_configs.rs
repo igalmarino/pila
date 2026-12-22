@@ -336,3 +336,60 @@ fn the_tools_follow_the_users_colors() {
     assert!(read(&mako).contains("\nbackground-color=#654321\n"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Turning `tool-configs` off, changing `[colors]`, and turning `tool-configs`
+/// back on rewrites the tool config files in the new colors.
+#[test]
+fn tool_configs_reenabled_after_a_color_change_rewrite_in_the_new_colors() {
+    let dir = sandbox("reenable-colors");
+    let first = "tool-configs = true\n[colors]\nbar-inactive = \"#123456\"\n";
+    let mut pila = start(&dir, &format!("{}{first}", example_autostart()));
+    ran(&pila, 4);
+    let fuzzel = pila.dir.join("pila-tools/fuzzel/fuzzel.ini");
+    assert!(std::fs::read_to_string(&fuzzel)
+        .unwrap()
+        .contains("\nbackground=123456ff\n"));
+
+    let reloads = |p: &TestPila| p.log().matches("config reloaded").count();
+    let wait_reload = |p: &TestPila, before: usize| {
+        let started = Instant::now();
+        while reloads(p) <= before {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{}",
+                p.log_tail()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+
+    let n = reloads(&pila);
+    pila.write_config(&format!(
+        "{}tool-configs = false\n[colors]\nbar-inactive = \"#654321\"\n",
+        example_autostart()
+    ));
+    wait_reload(&pila, n);
+    let n = reloads(&pila);
+    pila.write_config(&format!(
+        "{}tool-configs = true\n[colors]\nbar-inactive = \"#654321\"\n",
+        example_autostart()
+    ));
+    wait_reload(&pila, n);
+
+    let started = Instant::now();
+    loop {
+        if std::fs::read_to_string(&fuzzel)
+            .unwrap()
+            .contains("\nbackground=654321ff\n")
+        {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "fuzzel.ini stayed on old colors:\n{}",
+            std::fs::read_to_string(&fuzzel).unwrap()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

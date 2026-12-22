@@ -823,6 +823,7 @@ impl Pila {
         self.input.mod_tap = None;
         self.stop_repeat();
         for keycode in keyboard.pressed_keys() {
+            self.app_shortcut_released(keycode.raw());
             let serial = SERIAL_COUNTER.next_serial();
             let released = keyboard.input_intercept::<bool, _>(
                 smithay::input::keyboard::KeyboardSource::MAIN,
@@ -844,6 +845,7 @@ impl Pila {
                 );
             }
         }
+        self.release_all_app_shortcuts();
         self.input.suppressed_keys.clear();
         self.end_switch();
     }

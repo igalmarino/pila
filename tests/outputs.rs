@@ -1577,6 +1577,93 @@ fn a_tools_setting_stays_until_the_monitors_section_is_edited() {
     pila.wait("B at 1.25", |s| scale_of(s, "B") == 1.25);
 }
 
+/// When a head's mode list changes, wlr-output-management finishes the old
+/// (immutable) mode objects and advertises fresh ones rather than mutating old
+/// modes in place; a finished mode passed to `set_mode` is rejected.
+#[test]
+fn changing_a_heads_modes_finishes_the_old_modes_and_sends_new_ones() {
+    let mut pila = two_outputs();
+    let (client, manager) = manager(&pila);
+    let a = head(&client, "A");
+    let old_mode = mode(&client, &a, (1280, 800));
+    let old_events_before = client.events_of(&old_mode).len();
+    let serial_before = last_serial(&client);
+
+    pila.request(json!({
+        "cmd": "output_modes",
+        "name": "A",
+        "modes": [[1600, 900, 60_000], [1024, 768, 60_000]]
+    }));
+    client.wait("new done serial", |s| {
+        serial_in(s).is_some_and(|n| n != serial_before)
+    });
+
+    let old_after = client.events_of(&old_mode);
+    let added = &old_after[old_events_before..];
+    assert!(
+        added.iter().any(|e| e == "Finished"),
+        "old mode was not finished: {added:?}"
+    );
+    assert!(
+        !added.iter().any(|e| e.starts_with("Size ")),
+        "old mode was mutated in place: {added:?}"
+    );
+    let fresh = mode(&client, &a, (1600, 900));
+    assert_ne!(fresh.id(), old_mode.id(), "reused old mode resource");
+    let head_events = client.events_of(&a);
+    let fresh_id = format!("zwlr_output_mode_v1@{}", fresh.id().protocol_id());
+    assert!(
+        head_events
+            .iter()
+            .any(|e| e.starts_with("CurrentMode ") && e.contains(&fresh_id)),
+        "head current_mode not updated to fresh mode: {head_events:?}"
+    );
+
+    // Passing the finished mode to set_mode on a new configuration must fail
+    // with InvalidMode rather than indexing into the new mode list.
+    let cfg = configuration(&client, &manager);
+    let cfg_a = cfg.enable_head(&a, &client.qh, "config_head".into());
+    client.expect_error();
+    cfg_a.set_mode(&old_mode);
+    client.flush();
+    let error = client.wait_error();
+    let expected = format!(
+        "Protocol error {} on object zwlr_output_configuration_head_v1",
+        ConfigHeadError::InvalidMode as u32
+    );
+    assert!(error.contains(&expected), "{error}");
+}
+
+/// Editing an EDID-named `[[output]]` section while that monitor is
+/// disconnected still drops the saved tool override for it, so plugging it
+/// back in uses the edited section.
+#[test]
+fn editing_an_edid_outputs_section_while_disconnected_drops_its_saved_override() {
+    let mut pila = with_monitor_on("B", "[[output]]\nname = \"GSM 27GL850\"\nscale = 2.0\n");
+    pila.wait("the monitor at 2", |s| scale_of(s, "B") == 2.0);
+    let (client, manager) = manager(&pila);
+    let cfg = configuration(&client, &manager);
+    let setup = cfg.enable_head(&head(&client, "B"), &client.qh, "config_head".into());
+    setup.set_scale(1.5);
+    cfg.enable_head(&head(&client, "A"), &client.qh, "config_head".into());
+    cfg.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    pila.wait("B at 1.5", |s| scale_of(s, "B") == 1.5);
+
+    // Unplug B, edit its EDID-named section while it's away, then plug it back in.
+    pila.request(json!({ "cmd": "output_remove", "name": "B" }));
+    pila.wait("B gone", |s| s["outputs"].as_array().unwrap().len() == 1);
+    pila.write_config("[[output]]\nname = \"GSM 27GL850\"\nscale = 1.25\n");
+    assert!(pila.msg(&["action", "reload-config"]).status.success());
+    pila.request(json!({
+        "cmd": "output_add",
+        "spec": format!("B:1024x768{MONITOR}")
+    }));
+    pila.wait("B back", |s| s["outputs"].as_array().unwrap().len() == 2);
+    pila.wait("B at 1.25 after reconnect", |s| scale_of(s, "B") == 1.25);
+}
+
 #[test]
 fn clients_get_the_monitors_make_model_and_serial() {
     let mut pila = TestPila::start_with(Options {

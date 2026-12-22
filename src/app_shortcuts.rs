@@ -763,6 +763,14 @@ impl Pila {
         true
     }
 
+    /// Release any held portal global shortcuts (`Deactivated` for each), e.g.
+    /// when synthetic key releases clear keyboard state on nested focus loss.
+    pub(crate) fn release_all_app_shortcuts(&mut self) {
+        for (_, shortcut) in std::mem::take(&mut self.app_shortcuts.held) {
+            self.emit_app_shortcut(&shortcut, Signal::Deactivated);
+        }
+    }
+
     fn emit_app_shortcut(&mut self, (session, id): &(String, String), signal: Signal) {
         let Some(connection) = self.screencast.portal.clone() else {
             return;

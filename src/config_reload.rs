@@ -242,20 +242,35 @@ impl Pila {
             // An edited [[output]] section takes over from what a display
             // tool set for that monitor; untouched sections don't.
             let (monitors, config) = (&self.outputs.monitors, &self.config);
-            let edited = |name: &str| {
+            let edited_live = |name: &str| {
                 let monitor = monitors.get(name);
                 old.output(name, monitor) != config.output(name, monitor)
             };
-            self.outputs.overrides.retain(|name, _| !edited(name));
-            let edited: Vec<String> = self
+            let edited_saved: Vec<(String, String)> = self
                 .outputs
                 .saved
-                .values()
-                .flat_map(|set| set.keys())
-                .filter(|name| edited(name))
-                .cloned()
+                .iter()
+                .flat_map(|(set_key, set)| {
+                    set.keys()
+                        .filter(|name| {
+                            crate::saved_outputs::saved_output_changed(
+                                set_key,
+                                name,
+                                monitors.get(name.as_str()),
+                                &old,
+                                config,
+                            )
+                        })
+                        .map(|name| (set_key.clone(), name.clone()))
+                })
                 .collect();
-            self.forget_saved_outputs(|name| edited.iter().any(|e| e == name));
+            self.outputs.overrides.retain(|name, _| {
+                !edited_live(name)
+                    && (monitors.contains_key(name) || !edited_saved.iter().any(|(_, n)| n == name))
+            });
+            self.forget_saved_outputs(|set_key, name| {
+                edited_saved.iter().any(|(k, n)| k == set_key && n == name)
+            });
         }
         if old.other_gpus != self.config.other_gpus {
             crate::backend::apply_other_gpus(self);
@@ -276,16 +291,20 @@ impl Pila {
         }
         // What Pila starts from now on gets it (`session_env`); on bare
         // metal, the bus and systemd too.
-        if cursor_changed || old.environment != self.config.environment {
+        if should_export_environment(&old, &self.config) {
             self.export_environment(false);
         }
         // Clients that look like Pila take them up (`pila msg subscribe colors`).
         if old.colors != self.config.colors {
             self.send_colors_event();
-            // The tools' too, for their next start (`tool_configs.rs`).
-            if self.config.tool_configs && matches!(self.tool_configs_dir.get(), Some(Some(_))) {
-                crate::tool_configs::rewrite_in_background(self.config.colors);
-            }
+        }
+        // The tools' too, for their next start (`tool_configs.rs`), including
+        // when `tool-configs` is turned back on after `[colors]` changed.
+        if self.config.tool_configs
+            && (old.colors != self.config.colors || !old.tool_configs)
+            && matches!(self.tool_configs_dir.get(), Some(Some(_)))
+        {
+            crate::tool_configs::rewrite_in_background(self.config.colors);
         }
         // Turned on: written now, off the event loop (the font directories
         // read, a wallpaper drawn); a tool started meanwhile runs as written.
@@ -294,8 +313,12 @@ impl Pila {
             self.off_loop(
                 "pila-tool-configs",
                 move || crate::tool_configs::prepare_for_session(&colors),
-                |state, dir| {
+                move |state, dir| {
+                    let ok = dir.is_some();
                     let _ = state.tool_configs_dir.set(dir);
+                    if ok && state.config.tool_configs && state.config.colors != colors {
+                        crate::tool_configs::rewrite_in_background(state.config.colors);
+                    }
                 },
             );
         }
@@ -635,6 +658,14 @@ fn read_events(fd: BorrowedFd<'_>, watch: &mut ConfigWatch) -> Events {
     }
 }
 
+/// Whether a config reload changed something `export_environment` hands the
+/// session bus (`[cursor]` theme/size, `[environment]`, or `[xwayland]`).
+fn should_export_environment(old: &Config, new: &Config) -> bool {
+    (&old.cursor.theme, old.cursor.size) != (&new.cursor.theme, new.cursor.size)
+        || old.environment != new.environment
+        || old.xwayland.enabled != new.xwayland.enabled
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -644,7 +675,17 @@ mod tests {
 
     use smithay::reexports::calloop::{generic::Generic, EventLoop, Interest, Mode};
 
-    use super::{on_ready, ConfigWatch};
+    use super::{on_ready, should_export_environment, ConfigWatch};
+    use crate::config::Config;
+
+    #[test]
+    fn xwayland_reload_triggers_environment_export() {
+        let off = Config::from_toml("[xwayland]\nenabled = false\n", &|_| None).unwrap();
+        let on = Config::from_toml("[xwayland]\nenabled = true\n", &|_| None).unwrap();
+        assert!(!should_export_environment(&off, &off));
+        assert!(should_export_environment(&off, &on));
+        assert!(should_export_environment(&on, &off));
+    }
 
     /// A read that fails for good stops the watch at once: in `Mode::Level`
     /// the fd stays readable, and the loop would spin on it, logging each

@@ -2482,6 +2482,27 @@ fn an_apps_global_shortcut_is_confirmed_then_sent_to_it() {
     );
 }
 
+/// Releasing every held key (nested focus lost: `release_all_keys`) sends
+/// `Deactivated` for a portal global shortcut that was held, instead of
+/// leaving it stuck active.
+#[test]
+fn releasing_all_keys_deactivates_a_held_app_shortcut() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let signals = portal.shortcut_signals();
+    portal.shortcuts_session("s1", "org.example.Talk");
+    let bound = portal.bind_shortcuts("s1", &[("talk", "Push to talk", "CTRL+F12")]);
+    wait_shortcuts_panel(&mut pila);
+    pila.key("Return");
+    assert_eq!(bound.join().unwrap().0, 0);
+
+    pila.key_press("Ctrl");
+    pila.key_press("F12");
+    assert_eq!(next_signal(&signals), ("Activated".into(), "talk".into()));
+    pila.request(json!({ "cmd": "release_keys" }));
+    assert_eq!(next_signal(&signals), ("Deactivated".into(), "talk".into()));
+}
+
 /// `app-shortcuts.json` is a file anything may have written: a remembered
 /// key no app could be given (a plain letter) isn't bound, and the app is
 /// asked again.
