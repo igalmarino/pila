@@ -694,6 +694,8 @@ impl Pila {
                     debug!(session = cast.session, "portal: streaming");
                     cast.streaming = true;
                     cast.tracker = None;
+                    // A consumer that just connected has no pointer image.
+                    cast.cursor_sent = None;
                     // The first frame now, whether or not the screen changes.
                     self.capture_due = true;
                     self.wake.ping();
@@ -707,6 +709,7 @@ impl Pila {
                 CastEvent::Buffers => {
                     cast.buffers.set(cast.buffers.get() + 1);
                     cast.tracker = None;
+                    cast.cursor_sent = None;
                 }
                 // Shared memory: the texture frames are read back through,
                 // made now, ahead of the first frame (a one-time cost that
@@ -1025,10 +1028,13 @@ impl Pila {
         unsafe { write_header(buffer, pts, cast.seq) };
         cast.seq += 1;
         if let Some(frame) = cursor_frame {
-            let new_image = cast
-                .cursor_sent
-                .as_ref()
-                .is_none_or(|sent| !sent.same_image(&frame));
+            // Again with a frame sent again: the consumer may have dropped
+            // the one that had it.
+            let new_image = cast.resends.owed()
+                || cast
+                    .cursor_sent
+                    .as_ref()
+                    .is_none_or(|sent| !sent.same_image(&frame));
             // SAFETY: dequeued, so ours to write until queued.
             unsafe { write_cursor_meta(buffer, &frame, new_image) };
             cast.cursor_sent = Some(frame);

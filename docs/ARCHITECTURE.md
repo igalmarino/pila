@@ -1755,7 +1755,8 @@ Key flows and invariants:
     `SPA_META_Cursor` metadata (`cursor::NamedCursor::image`, resized to the stream's scale with
     its hotspot, as an app's cursor surface is from its logical size: `CursorPixels::scaled`;
     pointer-only updates send empty
-    `chunk.size = 0` corrupted buffers so consumers keep the last frame). Every buffer writes
+    `chunk.size = 0` corrupted buffers so consumers keep the last frame; the image goes when it
+    changes, to a consumer that just connected, `Cast::cursor_sent`, and with a frame sent again). Every buffer writes
     `SPA_META_Header` (`write_header`, `pts` on `CLOCK_MONOTONIC`) so GStreamer (`pipewiresrc` /
     Kooha) doesn't record 0-second files.
   - *Buffer negotiation and lifecycle:* `screencast.rs` (`ALLOC_BUFFERS`, `format_params`) offers

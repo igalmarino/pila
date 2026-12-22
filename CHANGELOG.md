@@ -30,6 +30,8 @@
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
+  - An app sharing the screen that connected again to a share showed no pointer until it changed
+    shape.
 
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the

@@ -464,6 +464,15 @@ fn the_pointer_shows_as_the_app_asks() {
     });
     assert!(moved.data.is_empty(), "a picture for the pointer alone");
     assert_eq!(moved.cursor.unwrap().bitmap, None, "the same image again");
+
+    // The app connects again (its pipeline restarted): it has no image, and
+    // gets it with the first frame.
+    drop(consumer);
+    pila.settle();
+    let consumer = pipewire.consume(node);
+    let frame = consumer.wait_frame("the first again", |f| f.cursor.is_some());
+    let bitmap = frame.cursor.unwrap().bitmap;
+    assert!(bitmap.is_some(), "no image for a new connection");
 }
 
 #[test]
