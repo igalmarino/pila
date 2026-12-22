@@ -1526,6 +1526,24 @@ fn rows_optional_number() {
     });
 }
 
+/// A number with more decimals than its field shows, the field focused and
+/// left (GTK reads its text again): the file keeps it.
+fn rows_number_with_more_decimals_kept() {
+    let (shown, store) = page_and_store("input", "[input.mouse]\naccel-speed = 0.333\n");
+    let root = shown.root();
+    let spin = in_row::<gtk::SpinButton>(&group(&root, "Mouse"), "Pointer speed").remove(0);
+    assert_eq!(spin.text(), "0.33");
+    spin.update();
+    assert_eq!(spin.value(), 0.33, "GTK rounds it to its text");
+    let speed = || store.get(&["input", "mouse", "accel-speed"]).0.unwrap();
+    assert_eq!(speed().as_float(), Some(0.333));
+    // Changed, and changed back: what it says.
+    spin.set_value(0.35);
+    assert_eq!(speed().as_float(), Some(0.35));
+    spin.set_value(0.33);
+    assert_eq!(speed().as_float(), Some(0.33));
+}
+
 /// An animation: off writes `false`, on again its length, which the spin
 /// changes; a file's `true` shows the default length.
 fn rows_animation_off() {
@@ -2237,9 +2255,17 @@ const CASES: &[(&str, fn())] = &[
     ("rows_set_in_include", rows_set_in_include),
     ("rows_renamed_in_include", rows_renamed_in_include),
     ("rows_optional_number", rows_optional_number),
+    (
+        "rows_number_with_more_decimals_kept",
+        rows_number_with_more_decimals_kept,
+    ),
     ("rows_animation_off", rows_animation_off),
     ("rows_odd_file_values", rows_odd_file_values),
     ("displays_dragged_beside", displays_dragged_beside),
+    (
+        "displays_neighbor_follows_a_new_size",
+        displays_neighbor_follows_a_new_size,
+    ),
     ("displays_variable_refresh", displays_variable_refresh),
     ("window_refused_banner_undo", window_refused_banner_undo),
     ("window_warning_banner", window_warning_banner),
@@ -2262,10 +2288,6 @@ const CASES: &[(&str, fn())] = &[
     (
         "keyboard_clears_included_values",
         keyboard_clears_included_values,
-    (
-        "displays_neighbor_follows_a_new_size",
-        displays_neighbor_follows_a_new_size,
-    ),
     ),
     ("keyboard_variant_search", keyboard_variant_search),
     ("keyboard_add_variant", keyboard_add_variant),

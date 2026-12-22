@@ -94,6 +94,9 @@
     next one, where they had been arranged. Those beside it now follow.
   - Two monitors with the same make, model and serial number (some makers don't number them) got
     each other's settings. They are now told apart by their connectors.
+  - Entering and leaving a number's field rounded a value with more decimals than it shows.
+  - With `config.toml`, or a file it includes, a link to a file kept elsewhere (dotfiles), a change
+    made to it in an editor wasn't noticed, and a rule or display changed next could be another one.
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away; setting a display's value back to its default deleted the comment above it.
   - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule

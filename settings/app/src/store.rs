@@ -102,15 +102,18 @@ pub struct Store {
     /// that aren't in `pending` any more.
     generation: Cell<u64>,
     saving: Cell<bool>,
-    monitor: RefCell<Option<gio::FileMonitor>>,
-    /// The included files followed, and their monitors.
-    include_monitors: RefCell<Vec<(PathBuf, gio::FileMonitor)>>,
+    /// The file's own monitors, and those of the files it includes.
+    monitors: Monitors,
+    include_monitors: Monitors,
     on_status: Listener<Status>,
     /// Told when the config shown changed under the window (read again).
     on_reloaded: Listener<()>,
     /// Told after each change made here; one returning false is dropped.
     on_changed: RefCell<Vec<ChangeListener>>,
 }
+
+/// The files followed, and their monitors.
+type Monitors = RefCell<Vec<(PathBuf, gio::FileMonitor)>>;
 
 impl Store {
     /// The config at `path`, checked with `pila` when saved.
@@ -126,14 +129,13 @@ impl Store {
             scheduled: Cell::new(0),
             generation: Cell::new(0),
             saving: Cell::new(false),
-            monitor: RefCell::new(None),
-            include_monitors: RefCell::new(Vec::new()),
+            monitors: Monitors::default(),
+            include_monitors: Monitors::default(),
             on_status: RefCell::new(Vec::new()),
             on_reloaded: RefCell::new(Vec::new()),
             on_changed: RefCell::new(Vec::new()),
         });
-        store.watch();
-        store.follow_includes();
+        store.follow();
         Ok(store)
     }
 
@@ -282,7 +284,7 @@ impl Store {
                 Ok(Err(status)) => status,
                 Err(_) => Status::Failed("the save stopped halfway".into()),
             };
-            store.follow_includes();
+            store.follow();
             Store::tell(&store.on_status, &status);
             if matches!(status, Status::Saved(_)) && !store.pending.borrow().is_empty() {
                 store.schedule();
@@ -340,54 +342,54 @@ impl Store {
         Store::tell(&self.on_reloaded, &());
     }
 
-    /// Follow the file: a change by someone else, with nothing waiting
-    /// here, is shown.
-    fn watch(self: &Rc<Self>) {
-        let monitor = self.monitor(&self.path, |store| {
-            let Ok(text) = read(&store.path) else {
-                return;
-            };
-            if text != *store.disk.borrow() {
+    /// Follow the file, and those the config includes as it does now: one
+    /// changed by someone else, with nothing waiting here, is shown. (A
+    /// change waiting is saved on what they say then: `save_changes` reads
+    /// them.)
+    fn follow(self: &Rc<Self>) {
+        self.follow_files(&self.monitors, with_target(self.path.clone()), |store| {
+            if read(&store.path).is_ok_and(|text| text != *store.disk.borrow()) {
                 store.reload();
-                store.follow_includes();
             }
+            store.follow();
         });
-        *self.monitor.borrow_mut() = monitor;
+        let includes = self.config.borrow().include_paths();
+        let includes = includes.into_iter().flat_map(with_target).collect();
+        self.follow_files(&self.include_monitors, includes, |store| {
+            store.reload();
+            store.follow();
+        });
     }
 
-    /// Follow the files the config includes, as it does now: one changed
-    /// by someone else, with nothing waiting here, is shown. (A change
-    /// waiting is saved on what they say then: `save_changes` reads them.)
-    fn follow_includes(self: &Rc<Self>) {
-        let wanted = self.config.borrow().include_paths();
-        let followed: Vec<PathBuf> = self
-            .include_monitors
-            .borrow()
+    /// Follow the files `wanted` with `monitors`, running `changed` for one
+    /// that is.
+    fn follow_files(
+        self: &Rc<Self>,
+        monitors: &Monitors,
+        wanted: Vec<PathBuf>,
+        changed: fn(&Rc<Store>),
+    ) {
+        if wanted
             .iter()
-            .map(|(path, _)| path.clone())
-            .collect();
-        if wanted == followed {
+            .eq(monitors.borrow().iter().map(|(path, _)| path))
+        {
             return;
         }
-        let monitors = wanted
+        let new = wanted
             .into_iter()
             .filter_map(|path| {
-                let monitor = self.monitor(&path, |store| store.reload())?;
+                let monitor = self.monitor(&path, changed)?;
                 Some((path, monitor))
             })
             .collect();
-        *self.include_monitors.borrow_mut() = monitors;
+        monitors.replace(new);
     }
 
     /// A monitor of the file at `path` that runs `changed` once it's done
     /// changing, unless this store is saving or has changes waiting (a
     /// change of its own, or one it will save over); `None` if the file
     /// can't be followed.
-    fn monitor(
-        self: &Rc<Self>,
-        path: &Path,
-        changed: impl Fn(&Rc<Store>) + 'static,
-    ) -> Option<gio::FileMonitor> {
+    fn monitor(self: &Rc<Self>, path: &Path, changed: fn(&Rc<Store>)) -> Option<gio::FileMonitor> {
         let file = gio::File::for_path(path);
         let monitor = file
             .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
@@ -407,6 +409,14 @@ impl Store {
         });
         Some(monitor)
     }
+}
+
+/// `path`, and the file it leads to where it's a link: a monitor of the link
+/// says nothing of a change to that file.
+fn with_target(path: PathBuf) -> Vec<PathBuf> {
+    let is_link = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+    let target = is_link.then(|| std::fs::canonicalize(&path).ok()).flatten();
+    [Some(path), target].into_iter().flatten().collect()
 }
 
 /// Whether a file monitor's `event` is a file done changing (written,
@@ -541,6 +551,40 @@ mod tests {
             let settle = Instant::now();
             until(context, "a while", || settle.elapsed() > SAVE_AFTER * 2);
             assert_eq!(told.borrow().len(), 1, "{told:?}");
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+
+    /// Dotfiles kept elsewhere: the config and a file it includes are links,
+    /// and an editor changes the files they lead to.
+    #[test]
+    fn a_change_to_the_file_a_link_leads_to_is_shown() {
+        with_loop(|context| {
+            let dir = dir("links");
+            let real = dir.join("dotfiles");
+            std::fs::create_dir(&real).unwrap();
+            std::fs::write(
+                real.join("pila.toml"),
+                "include = [\"more.toml\"]\ngaps = 1\n",
+            )
+            .unwrap();
+            std::fs::write(real.join("more.toml"), "border-width = 1\n").unwrap();
+            for (link, file) in [("config.toml", "pila.toml"), ("more.toml", "more.toml")] {
+                std::os::unix::fs::symlink(real.join(file), dir.join(link)).unwrap();
+            }
+            let store = Store::open(&dir.join("config.toml"), pila()).unwrap();
+            let number = |key| store.get(&[key]).0.and_then(|v| v.as_integer());
+            assert_eq!((number("gaps"), number("border-width")), (Some(1), Some(1)));
+            std::fs::write(
+                real.join("pila.toml"),
+                "include = [\"more.toml\"]\ngaps = 2\n",
+            )
+            .unwrap();
+            until(context, "the config's change", || number("gaps") == Some(2));
+            std::fs::write(real.join("more.toml"), "border-width = 3\n").unwrap();
+            until(context, "the include's change", || {
+                number("border-width") == Some(3)
+            });
             std::fs::remove_dir_all(&dir).ok();
         });
     }
