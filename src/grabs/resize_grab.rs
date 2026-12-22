@@ -85,8 +85,8 @@ pub struct ResizeSurfaceGrab {
 
     initial_rect: Rectangle<i32, Logical>,
     last_window_size: Size<i32, Logical>,
-    /// Escape gave the window back its size: the rest of the drag resizes
-    /// nothing.
+    /// Escape gave the window back its size, or it was maximized, fullscreen
+    /// or snapped meanwhile: the rest of the drag resizes nothing.
     cancelled: bool,
     /// The pointer moved since the grab started (`MoveSurfaceGrab::moved`):
     /// only a press of its button after that means its release was lost.
@@ -185,6 +185,11 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             return;
         }
         self.moved = true;
+        // Filled or snapped meanwhile (a binding, a taskbar, its app): its
+        // size and place are that state's.
+        if crate::snap::is_placed(&self.window) {
+            self.cancelled = true;
+        }
         // Escape: its size and place when the resize started.
         if std::mem::take(&mut data.input.cancel_drag) && !self.cancelled {
             self.cancelled = true;
@@ -243,7 +248,8 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
     /// However the grab ends (button released, the session locked, another
     /// grab taking over), the client is told the resize is over; otherwise
     /// it would stay `Resizing`, and every later commit would be placed
-    /// from this resize's start.
+    /// from this resize's start. One filled or snapped meanwhile keeps the
+    /// size that gave it.
     fn unset(&mut self, data: &mut Pila) {
         data.set_cursor(CursorImageStatus::default_named());
 
@@ -262,11 +268,20 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             return;
         }
         let xdg = toplevel;
+        let placed = crate::snap::is_placed(&self.window);
         xdg.with_pending_state(|state| {
             state.states.unset(xdg_toplevel::State::Resizing);
-            state.size = Some(self.last_window_size);
+            if !placed {
+                state.size = Some(self.last_window_size);
+            }
         });
         let last = xdg.send_pending_configure();
+        if placed {
+            ResizeSurfaceState::with(xdg.wl_surface(), |state| {
+                *state = ResizeSurfaceState::Idle;
+            });
+            return;
+        }
 
         let placed_at = data.space.element_location(&self.window);
         ResizeSurfaceState::with(xdg.wl_surface(), |state| {
@@ -411,6 +426,8 @@ impl Pila {
             return;
         };
         let geometry = window.geometry();
+        // Filled or snapped in the middle of it: where that put it.
+        let placed = crate::snap::is_placed(&window);
         let acked = window
             .toplevel()
             .and_then(|t| t.with_cached_state(|s| s.last_acked.as_ref().map(|c| c.serial)));
@@ -418,6 +435,7 @@ impl Pila {
         let new_loc: Point<Option<i32>, Logical> = ResizeSurfaceState::with(surface, |state| {
             state
                 .commit(window_loc, acked)
+                .filter(|_| !placed)
                 .and_then(|(edges, initial_rect)| {
                     // If the window is being resized by top or left, its location must be adjusted
                     // accordingly.

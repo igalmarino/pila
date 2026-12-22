@@ -27,9 +27,10 @@ pub struct MoveSurfaceGrab {
     /// modifier or title bar drag reaches the grab after it's installed; only
     /// a press after some motion means a release was lost.
     pub moved: bool,
-    /// The window is maximized, fullscreen or snapped: it's restored (and
-    /// starts following the pointer) only once the pointer has moved
-    /// `RESTORE_DISTANCE` from where the grab started.
+    /// The window is maximized, fullscreen or snapped, when the grab started
+    /// or since (a binding, its app): it's restored (and starts following
+    /// the pointer) only once the pointer has moved `RESTORE_DISTANCE` from
+    /// where it was then (`start_data`'s location).
     pub restore_on_drag: bool,
     /// A move the client asked for on a press (Qt's title bars do): its
     /// window keeps the pointer, and gets the motion and the release, until
@@ -62,10 +63,7 @@ impl MoveSurfaceGrab {
     /// or snaps again, keeping what it goes back to.
     fn put_back(&mut self, data: &mut Pila) {
         self.cancelled = true;
-        self.snap = None;
-        if data.snap_preview.take().is_some() {
-            data.queue_redraw();
-        }
+        self.forget_snap_target(data);
         // Still waiting for the pointer to move far enough: nothing changed.
         if self.restore_on_drag {
             return;
@@ -93,6 +91,14 @@ impl MoveSurfaceGrab {
             data.map_window(window.clone(), self.origin.location, focused);
             data.keep_transients_above(window);
             data.x11_window_moved(window);
+        }
+    }
+
+    /// Released now, the window doesn't snap: no preview.
+    fn forget_snap_target(&mut self, data: &mut Pila) {
+        self.snap = None;
+        if data.snap_preview.take().is_some() {
+            data.queue_redraw();
         }
     }
 }
@@ -158,6 +164,7 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
                 return;
             }
         }
+        let from = handle.current_location();
         // While the grab is active, no client has pointer focus
         handle.motion(data, None, event);
         if std::mem::take(&mut self.keeps_pointer) {
@@ -167,6 +174,13 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         if super::window_left(&self.window, data) {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
+        }
+        // Filled or snapped since the last motion (a binding, a taskbar, its
+        // app): dragged from here as one that was from the start.
+        if !self.restore_on_drag && !self.cancelled && crate::snap::is_placed(&self.window) {
+            self.restore_on_drag = true;
+            self.start_data.location = from;
+            self.forget_snap_target(data);
         }
         if std::mem::take(&mut data.input.cancel_drag) && !self.cancelled {
             self.put_back(data);

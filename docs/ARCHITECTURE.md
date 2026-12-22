@@ -296,7 +296,8 @@ Key flows and invariants:
   while the drag is ongoing (mapped before it starts, it opens where windows do and the start
   picks it up). Once its drag has ended the object is inert (`Phase::Ended`): an attach is
   ignored, or the client could open a window under the pointer whenever it liked. Each pointer motion moves it
-  after the grab's (`toplevel_drag_motion`, `move_window`: in place in the stack), its title bar
+  after the grab's (`toplevel_drag_motion`, `move_window`: in place in the stack; out of a fill
+  state or snap first, if it was given one meanwhile), its title bar
   kept reachable as a move keeps it (`reachable_location`, shared with the move grab), and
   `end_dnd` leaves it where it is (`toplevel_drag_ended`), with no snapping. Always under the
   pointer, it's never the drop target: `window_under` passes over it while the drag lasts (the
@@ -934,7 +935,9 @@ Key flows and invariants:
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
   on the output it filled, `MoveOrigin::output`, unless that's gone; a
   resize asks for its first size) and ignores the rest of the drag until the release, which ends
-  it as usual. A left press on a title bar button (minimize, maximize, close) holds it
+  it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
+  is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
+  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
   with `TitleButtonGrab` (`grabs/button_grab.rs`, `InputState::held_title_button`): the
   button acts on the release only if the pointer is still on it (`Pila::title_button_at`),
   from an idle callback (minimizing moves the pointer's focus, which the grab holds), and
@@ -2849,4 +2852,5 @@ Key flows and invariants:
   frame at the size before (an app animating) would otherwise take the adjustment, and the last
   size would grow from the top left. A toplevel its app unmapped during the resize gets no
   configure as the grab ends, and its state goes back to `Idle`: mapped again, it isn't placed by
-  that resize.
+  that resize. Nor is one filled or snapped before the grab ended (`snap::is_placed`): it keeps
+  the size and place that gave it.

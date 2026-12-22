@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fixed:** windows and input:
+  - A window maximized, made fullscreen or snapped (by a key, a taskbar or its app) while it was
+    being dragged went on with the pointer at that size, out of place. It now stays there until
+    the pointer moves some way, then comes back at its size under it, as when a maximized window
+    is dragged. Done while it was being resized, it could end up at the resize's size, or
+    displaced: it now stays maximized or snapped.
+
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
   pointer is on.

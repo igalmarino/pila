@@ -102,6 +102,27 @@ fn a_window_attached_to_a_drag_follows_the_pointer_and_stays_where_dropped() {
     );
 }
 
+/// A carried window maximized meanwhile (its app, a taskbar) comes back at
+/// its size with the pointer's next motion, as one picked up maximized does.
+#[test]
+fn a_carried_window_maximized_meanwhile_comes_back_under_the_pointer() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let (window, (x, y), drag) = app_pressed(&mut pila, &client);
+    carry(&client, &drag, window);
+    pila.move_to(x as f64 + 240.0, y as f64 + 130.0);
+    wait_at(&mut pila, "app", x + 200, y + 100);
+    client.request(window, |t| t.set_maximized());
+    pila.wait("maximized", |s| geometry_in(s, "app").2 == 1280);
+    pila.move_by(-50.0, 20.0);
+    pila.wait("carried at its size", |s| {
+        geometry_in(s, "app") == (x + 150, y + 120, 300, 200)
+            && window_in(s, "app").unwrap()["maximized"] == false
+    });
+    pila.release("left");
+    client.wait_logged("drag", "Cancelled");
+}
+
 /// A window picked up by a drag of its only tab is raised with its dialogs
 /// still above it, as a click or a move keeps them.
 #[test]
