@@ -2617,7 +2617,8 @@ Key flows and invariants:
   hot corner back.
   A window on all workspaces is never parked: `show_workspace` leaves it in the `Space`, raises
   it after focusing, and a slide draws it fixed (`SceneSlide::carried`); `workspace_of` says the
-  active one; `move-to-workspace` removes the mark. A parked window given the mark (an X11 app's
+  active one; `move-to-workspace` removes the mark, to the active one too
+  (`move_window_to_workspace`: the window stays, its minimized dialogs come to that workspace). A parked window given the mark (an X11 app's
   `_NET_WM_STATE_STICKY` from another workspace) is mapped back at once
   (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Neither is saved with a session.
 - **Between outputs** (`stacking.rs`): `move_focused_to_output` keeps the window's place relative

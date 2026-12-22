@@ -505,6 +505,45 @@ fn sending_a_window_on_all_workspaces_to_one_leaves_it_there() {
     assert_eq!(pin["workspace"], 3);
 }
 
+/// The workspace shown is one as any other to be sent to; a dialog minimized
+/// on another comes along.
+#[test]
+fn sending_a_window_on_all_workspaces_to_the_one_shown_leaves_it_there() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let pin = client.window("pin").create();
+    pila.wait_focus("pin");
+    let parent = client.toplevel(pin);
+    client
+        .window("dialog")
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+p");
+    pila.wait("marked", |s| {
+        window_in(s, "pin").unwrap()["all_workspaces"] == true
+    });
+    pila.combo("Super+n");
+    pila.wait_focus("pin");
+    pila.combo("Super+2");
+    pila.wait("workspace 2", |s| s["workspace"] == 2);
+    pila.wait_focus("pin");
+
+    pila.combo("Super+Shift+2");
+    let state = pila.wait("on this one alone", |s| {
+        window_in(s, "pin").unwrap()["all_workspaces"] == false
+    });
+    assert_eq!(state["focused"], "pin");
+    assert_eq!(window_in(&state, "pin").unwrap()["mapped"], true);
+    for window in ["pin", "dialog"] {
+        assert_eq!(window_in(&state, window).unwrap()["workspace"], 2);
+    }
+    pila.combo("Super+1");
+    let state = pila.wait("workspace 1", |s| s["workspace"] == 1);
+    assert_eq!(window_in(&state, "pin").unwrap()["mapped"], false);
+    assert_eq!(window_in(&state, "pin").unwrap()["workspace"], 2);
+}
+
 #[test]
 fn a_minimized_window_on_all_workspaces_comes_back_where_you_are() {
     let mut pila = TestPila::start();
