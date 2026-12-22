@@ -1,6 +1,7 @@
 //! The pointer's focus follows what's under it when that changes and the
 //! pointer doesn't move: a window opened, closed, raised, moved, grown or
-//! shrunk, a title bar come or gone, a layer surface shown, hidden or moved.
+//! shrunk, a title bar come or gone, a layer surface shown, hidden or moved,
+//! a panel of Pila's over it come or gone.
 //! Each of those marks it stale (`Pila::pointer_focus_stale`), and once the
 //! event loop's iteration is over (`Pila::after_frames`) the apps are told
 //! with an enter and a leave if what's on top under the pointer is no longer
@@ -65,6 +66,16 @@ impl Pila {
         }
     }
 
+    /// A panel of Pila's (a modal one, the cheatsheet, the switcher) came
+    /// over the pointer or went, however it did: what's under it is another.
+    /// Every iteration, from `after_frames`.
+    pub(crate) fn panel_over_pointer_changed(&mut self) {
+        let over = self.panel_covers(self.pointer_location());
+        if std::mem::replace(&mut self.panel_over_pointer, over) != over {
+            self.pointer_focus_stale = true;
+        }
+    }
+
     /// Once something under the pointer may have changed
     /// (`Pila::pointer_focus_stale`): if the pointer, which may not have
     /// moved, has entered something other than what's on top under it now,
@@ -83,6 +94,9 @@ impl Pila {
             .map(|(s, _)| s.into());
         if pointer.current_focus() != under {
             self.refresh_pointer_focus();
+            // Left by a window for Pila's own: the cursor is Pila's to set
+            // (the color picker's crosshair).
+            self.update_decoration_cursor(pointer.current_location());
         }
     }
 }

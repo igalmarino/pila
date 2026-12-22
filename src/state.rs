@@ -172,6 +172,9 @@ pub struct Pila {
     /// window's size or title bar, a layer surface; `pointer_focus.rs`):
     /// checked once the iteration is over (`refresh_stale_pointer_focus`).
     pub pointer_focus_stale: bool,
+    /// Whether a panel of Pila's was over the pointer
+    /// (`Pila::panel_over_pointer_changed`).
+    pub panel_over_pointer: bool,
     /// The window that last had keyboard focus (`SeatHandler::focus_changed`),
     /// so a focus change redraws only the window losing focus and the one
     /// gaining it.
@@ -665,6 +668,7 @@ impl Pila {
             hidden_frame_timer: false,
             hidden_frames_dirty: false,
             pointer_focus_stale: false,
+            panel_over_pointer: false,
             last_focused: None,
             commit_pacing: Default::default(),
             toplevel_management: Default::default(),
@@ -1481,6 +1485,7 @@ impl Pila {
         // Every iteration, after the commits applied above: a window opened,
         // closed or raised under a pointer that doesn't move tells the apps
         // at once, not at the next motion (`pointer_focus.rs`).
+        self.panel_over_pointer_changed();
         if self.pointer_focus_stale {
             self.defer_redraws(Self::refresh_stale_pointer_focus);
         }

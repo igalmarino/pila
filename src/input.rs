@@ -904,6 +904,8 @@ impl Pila {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        // The cursor, hidden while typing or at rest, shows where it goes.
+        self.cursor_pointer_input();
         let current = pointer.current_location();
         let to = current + delta;
         let location = self.clamp_to_outputs(current, to);
@@ -1066,7 +1068,7 @@ impl Pila {
 
     /// Resize arrows over a window's resize border, the default arrow over a
     /// title bar or the background. Client surfaces set their own.
-    fn update_decoration_cursor(&mut self, pos: Point<f64, Logical>) {
+    pub(crate) fn update_decoration_cursor(&mut self, pos: Point<f64, Logical>) {
         if self.is_locked() {
             return;
         }

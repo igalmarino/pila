@@ -20,6 +20,9 @@
   - A window being resized while another monitor was unplugged, turned off or rearranged could
     jump in size by a monitor's width, and one being moved, put back with Escape, end up off the
     screen. The drag now ends there, the window as it was.
+  - After closing a panel of Pila's from the keyboard (the quit question, the shortcuts, the
+    window switcher, the color picker, a question to share), the first click or scroll was lost if
+    the pointer hadn't moved since.
   - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
     bring the windows back.
   - A dialog opened by a minimized window couldn't be minimized.
@@ -41,6 +44,8 @@
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
+  - The color picker's crosshair was invisible with the cursor hidden (`hide-when-typing`,
+    `hide-after-inactive`), even when moved with the arrows.
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
 

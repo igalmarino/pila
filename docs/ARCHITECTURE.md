@@ -705,7 +705,9 @@ Key flows and invariants:
   its new place and old size it would leave a pointer it covers again a frame later), a window's
   commit with a first buffer, a new extent or a title bar come or gone (`window_shape_committed`),
   an X11 window's surface associated (it may be mapped before) and a layer surface shown, hidden, moved or destroyed
-  (`handle_layer_commit`, `remove_layer`) set `Pila::pointer_focus_stale`; `after_frames` then
+  (`handle_layer_commit`, `remove_layer`), and a panel of Pila's come over the pointer or gone (a modal one, the
+  cheatsheet, the switcher: `panel_covers`, compared every iteration by `panel_over_pointer_changed`, so no
+  panel does it itself) set `Pila::pointer_focus_stale`; `after_frames` then
   queues `refresh_stale_pointer_focus` (`defer_redraws`) once per iteration, which re-picks the focus
   (`refresh_pointer_focus`, a motion where the pointer is) only if what it entered isn't what's on
   top under it now, and waits while the pointer is grabbed (the grab picks the focus; checked
@@ -1823,7 +1825,7 @@ Key flows and invariants:
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
   another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
   the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
-  `nudge_pointer`, which redraws the pointer's outputs, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
+  `nudge_pointer`, which redraws the pointer's outputs and shows a hidden cursor, as starting the picker does, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it

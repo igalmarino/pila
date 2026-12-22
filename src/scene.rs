@@ -167,6 +167,13 @@ impl Pila {
         }
     }
 
+    /// Whether one of Pila's own panels keeps the pointer from what's under
+    /// it at `pos`: the switcher and the cheatsheet, in front of everything,
+    /// where they are; a modal panel everywhere.
+    pub(crate) fn panel_covers(&self, pos: Point<f64, Logical>) -> bool {
+        self.modal_panel_open() || self.switcher_view_covers(pos) || self.shortcuts_view_covers(pos)
+    }
+
     /// What's under `pos`, in stacking order: layer surfaces above the
     /// windows, the popups of those below them, the windows, then layer
     /// surfaces below them. While locked,
@@ -177,12 +184,7 @@ impl Pila {
                 .lock_surface_under(pos)
                 .map(|(surface, origin)| Under::Lock(surface, origin));
         }
-        // Pila's switcher is in front of everything, and no client's; the
-        // modal panels: nothing is hit while one is shown.
-        if self.modal_panel_open()
-            || self.switcher_view_covers(pos)
-            || self.shortcuts_view_covers(pos)
-        {
+        if self.panel_covers(pos) {
             return None;
         }
         let layer = |layers| {

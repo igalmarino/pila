@@ -96,6 +96,8 @@ impl Pila {
         self.color_pick.reply = Some(reply);
         self.color_pick.pending = None;
         *self.color_pick.buffers.borrow_mut() = Buffers::default();
+        // Shown though it was hidden (typing, at rest): it's what picks.
+        self.cursor_pointer_input();
         self.set_cursor(CursorImageStatus::Named(CursorIcon::Crosshair));
         self.redraw_color_pick();
         self.draw_color_pick_text();

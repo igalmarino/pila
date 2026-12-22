@@ -1725,6 +1725,60 @@ fn the_still_pointer_follows_windows_coming_going_and_rising_under_it() {
     pointer_now_in_window(&mut pila, &client, "raised over it again", Some("b"));
 }
 
+/// Pila's own panels come over a window and go from the keyboard, with the
+/// pointer still over it: the app is told each time, and once the panel is
+/// gone the next click is the window's.
+#[test]
+fn the_still_pointer_follows_pilas_panels_over_it() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(900, 600).create();
+    pila.wait_focus("a");
+    client.window("b").size(200, 150).create();
+    pila.wait_focus("b");
+    msg_ok(&pila, &["focus", &ipc_id(&pila, "a")]);
+    pila.wait_focus("a");
+    covers_still(&mut pila, "a");
+    pila.move_to(STILL.0, STILL.1);
+    pointer_now_in_window(&mut pila, &client, "the pointer moved onto a", Some("a"));
+
+    for (action, shown) in [
+        ("confirm-quit", "/quit_dialog/shown/output"),
+        ("show-shortcuts", "/shortcuts_view/rect"),
+    ] {
+        msg_ok(&pila, &["action", action]);
+        pila.wait(&format!("{action} shown"), |s| {
+            s.pointer(shown).is_some_and(|v| !v.is_null())
+        });
+        pointer_now_in_window(&mut pila, &client, &format!("{action} opened"), None);
+        pila.key("Escape");
+        pila.wait(&format!("{action} closed"), |s| {
+            s.pointer(shown).is_none_or(Value::is_null)
+        });
+        pointer_now_in_window(&mut pila, &client, &format!("{action} closed"), Some("a"));
+        client.clear_events();
+        pila.click("left");
+        client.wait("the click in the window", |s| {
+            s.events
+                .iter()
+                .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
+        });
+        client.roundtrip();
+    }
+
+    // The window switcher, cancelled: no window is raised.
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait("the switcher shown", |s| {
+        s["switcher_view"]["shown"] == true
+    });
+    pointer_now_in_window(&mut pila, &client, "the switcher shown", None);
+    pila.key("Escape");
+    pila.key_release("Super");
+    pointer_now_in_window(&mut pila, &client, "the switch cancelled", Some("a"));
+    client.destroy(a);
+}
+
 /// The pointer doesn't move (or only within a grab that hides it from the
 /// apps), and what's under it changes with Pila's own title bars, menus and
 /// the outputs: each time the app is told at once and Pila's pointer focus
