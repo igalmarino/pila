@@ -1662,3 +1662,58 @@ fn a_subscriber_hears_layer_surfaces_come_and_go() {
         e["layers"] == serde_json::json!([])
     });
 }
+
+/// Out of file descriptors, a subscriber done sending can't be watched for
+/// its end: it's let go, and Pila goes on.
+#[test]
+fn a_subscriber_done_sending_out_of_file_descriptors_is_let_go() {
+    let mut pila = TestPila::start();
+    let mut events = Raw::connect(&pila);
+    events.send(b"{\"request\":\"subscribe\",\"events\":[\"colors\"]}\n");
+    assert_eq!(events.answer()["ok"], true);
+    assert_eq!(events.answer()["event"], "colors");
+    pila.limit_open_files(0);
+    events.writer.shutdown(std::net::Shutdown::Write).unwrap();
+    pila.wait_log("can't watch subscriber hangup");
+    assert!(events.closed());
+    assert!(pila.alive(), "{}", pila.log_tail());
+}
+
+/// Out of file descriptors, a client slow to read its answers can't be
+/// waited for: it's let go, and Pila goes on.
+#[test]
+fn a_client_slow_to_read_out_of_file_descriptors_is_let_go() {
+    let mut pila = TestPila::start();
+    let mut slow = Raw::connect(&pila);
+    slow.send(b"{\"request\":\"version\"}\n");
+    slow.answer();
+    pila.limit_open_files(0);
+    // More answers than the socket holds.
+    let writer = slow.writer.try_clone().unwrap();
+    let flood = std::thread::spawn(move || {
+        let _ = (&writer).write_all(&b"{\"request\": \"outputs\"}\n".repeat(10_000));
+    });
+    pila.wait_log("can't wait to write");
+    flood.join().unwrap();
+    assert!(slow.closed());
+    assert!(pila.alive(), "{}", pila.log_tail());
+}
+
+/// A subscriber gone by the time its own request sends it an event (a
+/// script that reloads new colors and exits) is let go, and Pila goes on.
+#[test]
+fn a_subscriber_gone_during_its_own_reload_is_let_go() {
+    let mut pila = TestPila::with_config("workspaces = 2\n");
+    pila.wait_log("watching the config for changes");
+    let mut script = Raw::connect(&pila);
+    pila.write_config("[colors]\nbackground = \"#123456\"\n");
+    script.send(
+        b"{\"request\":\"subscribe\",\"events\":[\"colors\"]}\n\
+          {\"request\":\"action\",\"action\":\"reload-config\"}\n",
+    );
+    drop(script);
+    pila.wait_log("config reloaded");
+    pila.settle();
+    assert!(pila.alive(), "{}", pila.log_tail());
+    assert_eq!(query(&pila, &["version"])["ok"], true);
+}

@@ -2679,7 +2679,9 @@ Key flows and invariants:
   and `switch-layout`). `subscribe` registers a `Weak` client in `Pila::ipc_events` and queues
   initial snapshots in `Client::after_answer`; one done sending (its read source gone at EOF) is
   kept alive by an `Interest::EMPTY` hangup watcher (`Client::hangup`, `watch_hangup`) until the
-  peer closes its socket or a write fails, freeing its slot even if no subscribed event fires. `Pila::send_ipc_events` (in
+  peer closes its socket or a write fails, freeing its slot even if no subscribed event fires. A
+  client can be ended (`disconnect`) from inside its own request, by an event that request sends:
+  `answer_some` looks (`Client::gone`) after each. `Pila::send_ipc_events` (in
   `after_frames` after `refresh_toplevels`, or without a frame when `Pila::ipc_events_due` is set by e.g.
   `set_output_power`) diffs and emits full snapshots (windows, workspaces, outputs, and the layer
   surfaces drawn, `ipc_layers`: per output front to back in `layers::push_layer`'s order, those with a buffer, focused when a popup of theirs is), holding `grabbed_window` geometry at
