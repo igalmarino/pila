@@ -172,6 +172,9 @@ pub struct Pila {
     /// window's size or title bar, a layer surface; `pointer_focus.rs`):
     /// checked once the iteration is over (`refresh_stale_pointer_focus`).
     pub pointer_focus_stale: bool,
+    /// Whether a panel of Pila's was over the pointer
+    /// (`Pila::panel_over_pointer_changed`).
+    pub panel_over_pointer: bool,
     /// The window that last had keyboard focus (`SeatHandler::focus_changed`),
     /// so a focus change redraws only the window losing focus and the one
     /// gaining it.
@@ -665,6 +668,7 @@ impl Pila {
             hidden_frame_timer: false,
             hidden_frames_dirty: false,
             pointer_focus_stale: false,
+            panel_over_pointer: false,
             last_focused: None,
             commit_pacing: Default::default(),
             toplevel_management: Default::default(),
@@ -917,20 +921,7 @@ impl Pila {
                 // The pointer jumps: a window's move or resize would take the
                 // jump for a drag (a resize hundreds of pixels wide). It ends
                 // where the window is, which goes onto an output below.
-                let window_grab = pointer
-                    .with_grab(|_, grab| {
-                        grab.downcast_ref::<crate::grabs::MoveSurfaceGrab>()
-                            .is_some()
-                            || grab
-                                .downcast_ref::<crate::grabs::ResizeSurfaceGrab>()
-                                .is_some()
-                    })
-                    .unwrap_or(false);
-                if window_grab {
-                    let time = smithay::backend::input::InputTime::now();
-                    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                    pointer.unset_grab(self, serial, time);
-                }
+                self.end_move_or_resize();
                 if let Some(geo) = self.output_geometry_at(pos) {
                     pointer.set_location((geo.loc + geo.size.downscale(2).to_point()).to_f64());
                 }
@@ -1271,6 +1262,19 @@ impl Pila {
         })
     }
 
+    /// End a window's move or resize, if one is under way, where the window
+    /// is: the outputs changed under it, and the pointer's next place would
+    /// be taken for a drag.
+    pub(crate) fn end_move_or_resize(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        if self.moving_or_resizing() {
+            let time = smithay::backend::input::InputTime::now();
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
+    }
+
     pub fn begin_move(
         &mut self,
         window: Window,
@@ -1318,7 +1322,9 @@ impl Pila {
             fill: fill_state(&window),
             output: self.window_output(&window),
             restore: restore_geometry(&window),
-            snapped: crate::snap::snapped_side(&window).zip(crate::snap::snapped_from(&window)),
+            snapped: crate::snap::snapped_side(&window)
+                .zip(crate::snap::snapped_from(&window))
+                .or_else(|| crate::snap::snap_under_fullscreen(&window)),
         };
         let grab = MoveSurfaceGrab {
             start_data,
@@ -1479,6 +1485,7 @@ impl Pila {
         // Every iteration, after the commits applied above: a window opened,
         // closed or raised under a pointer that doesn't move tells the apps
         // at once, not at the next motion (`pointer_focus.rs`).
+        self.panel_over_pointer_changed();
         if self.pointer_focus_stale {
             self.defer_redraws(Self::refresh_stale_pointer_focus);
         }

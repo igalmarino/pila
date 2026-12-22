@@ -186,13 +186,22 @@ impl Pila {
     /// The window a modal dialog blocks, up through modal dialogs of modal
     /// dialogs; `window` itself if it isn't a modal one.
     pub(crate) fn modal_root(&self, window: &Window) -> Window {
+        self.modal_root_where(window, |_| true)
+    }
+
+    /// `modal_root`, going up only onto the windows `onto` accepts.
+    pub(crate) fn modal_root_where(
+        &self,
+        window: &Window,
+        onto: impl Fn(&Window) -> bool,
+    ) -> Window {
         let mut current = window.clone();
         let mut seen = vec![current.clone()];
         while is_modal(&current) {
             let Some(parent) = self.transient_parent(&current) else {
                 break;
             };
-            if seen.contains(&parent) {
+            if seen.contains(&parent) || !onto(&parent) {
                 break;
             }
             seen.push(parent.clone());

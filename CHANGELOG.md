@@ -15,6 +15,22 @@
   - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
     keyboard on that program's keymap.
 
+  - Two monitors turned off and on again, or unplugged and plugged in together, could swap windows:
+    those of the first to go came back on the second. Each now goes back to its own.
+  - A window being resized while another monitor was unplugged, turned off or rearranged could
+    jump in size by a monitor's width, and one being moved, put back with Escape, end up off the
+    screen. The drag now ends there, the window as it was.
+  - After closing a panel of Pila's from the keyboard (the quit question, the shortcuts, the
+    window switcher, the color picker, a question to share), the first click or scroll was lost if
+    the pointer hadn't moved since.
+  - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
+    bring the windows back.
+  - A dialog opened by a minimized window couldn't be minimized.
+  - A window on all workspaces (`Mod+P`) sent to the workspace shown (`Mod+Shift+` its number)
+    stayed on all of them. It's now on that one alone, as when it's sent to any other.
+  - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped
+    to before.
+
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
     first and last windows were cut. It now shows as many to a row, and as many rows, as fit.
@@ -30,8 +46,14 @@
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
+  - The color picker's crosshair was invisible with the cursor hidden (`hide-when-typing`,
+    `hide-after-inactive`), even when moved with the arrows.
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
+
+- **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
+  its buffers) could get no other until something moved on the screen, or miss what had changed;
+  and one that ended a capture with a frame still waiting was never told that none would come.
 
 - **Fixed:** Pila Settings:
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next

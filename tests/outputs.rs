@@ -116,6 +116,121 @@ fn unplugging_the_output_of_a_window_being_resized() {
     assert_eq!((w, h), (400, 300), "the size it had");
 }
 
+/// Both monitors go and come back (powered off, a dock pulled), in either
+/// order: a window the first left on the second goes back to the first, not
+/// to the one it was on in between.
+#[test]
+fn windows_go_back_to_their_own_monitor_when_two_went() {
+    for (gone, back) in [
+        (["A", "B"], ["A:1280x800", "B:1024x768"]),
+        (["A", "B"], ["B:1024x768", "A:1280x800"]),
+        (["B", "A"], ["A:1280x800", "B:1024x768"]),
+        (["B", "A"], ["B:1024x768", "A:1280x800"]),
+    ] {
+        let what = format!("{gone:?} gone, {back:?} back");
+        let mut pila = two_outputs();
+        let client = pila.client();
+        // The pointer on the other output: windows go there.
+        pila.move_to(300.0, 300.0);
+        client.window("on-a").size(400, 300).create();
+        pila.wait_focus("on-a");
+        pila.move_to(1500.0, 300.0);
+        client.window("on-b").size(300, 200).create();
+        pila.wait_focus("on-b");
+        pila.settle();
+        let was = pila.state();
+        assert_eq!(window_in(&was, "on-a").unwrap()["output"], "A");
+        assert_eq!(window_in(&was, "on-b").unwrap()["output"], "B");
+        for name in gone {
+            pila.request(json!({ "cmd": "output_remove", "name": name }));
+            pila.wait("it gone", |s| {
+                !s["outputs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|o| o["name"] == name)
+            });
+            pila.settle();
+        }
+        for spec in back {
+            pila.request(json!({ "cmd": "output_add", "spec": spec }));
+            pila.settle();
+        }
+        let now = pila.wait(&what, |s| s["outputs"].as_array().unwrap().len() == 2);
+        // Their places may be the other way around: relative to each.
+        let place = |state: &Value, app: &str| {
+            let window = window_in(state, app).unwrap();
+            let output = state["outputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|o| o["name"] == window["output"])
+                .unwrap()
+                .clone();
+            let (x, y, w, h) = rect(&window["geometry"]);
+            let (ox, oy, ..) = rect(&output["geometry"]);
+            (output["name"].to_string(), (x - ox, y - oy, w, h))
+        };
+        for app in ["on-a", "on-b"] {
+            assert_eq!(place(&now, app), place(&was, app), "{app}: {what}");
+        }
+    }
+}
+
+/// A window on B resized by its edge when A, on its left, is unplugged: the
+/// layout moves left with the window and the pointer, which isn't a drag
+/// (the window took it for one, a screen's width long); the resize ends at
+/// the size it had, the window where it was on B.
+#[test]
+fn unplugging_another_output_while_a_window_is_resized() {
+    for edge in ["w-resize", "e-resize"] {
+        let mut pila = two_outputs();
+        let client = pila.client();
+        let (_, (x, y, w, h)) = a_window_on_b(&mut pila, &client);
+        let at = if edge == "w-resize" { x - 3 } else { x + w + 2 };
+        pila.move_to(at as f64, (y + h / 2) as f64);
+        pila.wait("a resize cursor", |s| s["pointer"]["cursor"] == edge);
+        pila.press("left");
+        pila.wait("a resize", |s| s["pointer"]["grab"] == "resize");
+        pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+        pila.wait("A gone", |s| s["outputs"].as_array().unwrap().len() == 1);
+        pila.move_by(-30.0, 0.0);
+        pila.move_by(-30.0, 0.0);
+        pila.release("left");
+        pila.wait("the grab over", |s| s["pointer"]["grabbed"] == false);
+        pila.settle();
+        client.roundtrip();
+        pila.settle();
+        assert_eq!(pila.geometry("a"), (x - 1280, y, w, h), "{edge}");
+    }
+}
+
+/// The same for a window moved: Escape after it doesn't put the window back
+/// where the layout was.
+#[test]
+fn unplugging_another_output_while_a_window_is_moved() {
+    let mut pila = two_outputs();
+    let client = pila.client();
+    let (_, (x, y, w, h)) = a_window_on_b(&mut pila, &client);
+    pila.move_to((x + 50) as f64, (y + 50) as f64);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.move_by(30.0, 20.0);
+    pila.wait("a move", |s| s["pointer"]["grab"] == "move");
+    pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("A gone", |s| s["outputs"].as_array().unwrap().len() == 1);
+    pila.key("Escape");
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("the grab over", |s| s["pointer"]["grabbed"] == false);
+    pila.settle();
+    assert_eq!(
+        pila.geometry("a"),
+        (x - 1280 + 30, y + 20, w, h),
+        "where it was on B"
+    );
+}
+
 /// A drag and drop from a window on B when B is unplugged: dropped (on
 /// nothing that takes it), the drag is over.
 #[test]

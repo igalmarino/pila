@@ -108,7 +108,8 @@ fn share(pila: &mut TestPila, portal: &mut Portal, name: &str) -> u32 {
 }
 
 /// `share`, with the pointer hidden (1), drawn into the frames (2) or sent
-/// as metadata (4).
+/// as metadata (4). The question takes the pointer from the app while it's
+/// shown: with the pointer in the share, the app's cursor is back.
 fn share_with_cursor(pila: &mut TestPila, portal: &mut Portal, name: &str, cursor: u32) -> u32 {
     let started = portal.request(name, "org.example.Browser", cursor);
     wait_picker(pila);
@@ -116,6 +117,11 @@ fn share_with_cursor(pila: &mut TestPila, portal: &mut Portal, name: &str, curso
     let (response, nodes) = started.answer();
     assert_eq!(response, 0, "Start");
     assert_eq!(nodes.len(), 1, "one stream");
+    if cursor != 1 {
+        pila.wait("the app's cursor back", |s| {
+            s["pointer"]["cursor"] == "surface"
+        });
+    }
     nodes[0]
 }
 
@@ -291,14 +297,11 @@ fn pointer_with_a_cursor_surface(
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("app")
     });
-    let serial = client.lock().pointer_enter_serial;
     let compositor = client.lock().compositor.clone().unwrap();
     let surface = compositor.create_surface(&client.qh, ());
     let shm = client.lock().shm.clone().unwrap();
     common::client::paint(&shm, &client.qh, &surface, color, (16, 16));
-    let pointer = client.lock().pointer.clone().expect("a pointer");
-    pointer.set_cursor(serial, Some(&surface), 0, 0);
-    client.flush();
+    client.use_cursor(&surface, (0, 0));
     pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
     pila.wait_pixel(px + 8.0, py + 8.0, rgba(color));
     (px as u32, py as u32)
@@ -323,15 +326,12 @@ fn the_pointers_metadata_is_at_the_streams_scale() {
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("app")
     });
-    let serial = client.lock().pointer_enter_serial;
     let compositor = client.lock().compositor.clone().unwrap();
     let surface = compositor.create_surface(&client.qh, ());
     let shm = client.lock().shm.clone().unwrap();
     surface.set_buffer_scale(2);
     common::client::paint(&shm, &client.qh, &surface, RED, (32, 32));
-    let pointer = client.lock().pointer.clone().expect("a pointer");
-    pointer.set_cursor(serial, Some(&surface), 4, 4);
-    client.flush();
+    client.use_cursor(&surface, (4, 4));
     pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
     pila.settle();
 
@@ -375,7 +375,6 @@ fn a_huge_viewport_on_a_cursor_sends_no_picture_of_it() {
     client.wait("pointer enter", |s| {
         s.pointer_name.as_deref() == Some("app")
     });
-    let serial = client.lock().pointer_enter_serial;
     let compositor = client.lock().compositor.clone().unwrap();
     let surface = compositor.create_surface(&client.qh, ());
     let viewporter: WpViewporter = client.bind("wp_viewporter", 1);
@@ -383,9 +382,7 @@ fn a_huge_viewport_on_a_cursor_sends_no_picture_of_it() {
     viewport.set_destination(32768, 32768);
     let shm = client.lock().shm.clone().unwrap();
     common::client::paint(&shm, &client.qh, &surface, RED, (1, 1));
-    let pointer = client.lock().pointer.clone().expect("a pointer");
-    pointer.set_cursor(serial, Some(&surface), 0, 0);
-    client.flush();
+    client.use_cursor(&surface, (0, 0));
     pila.wait("a surface cursor", |s| s["pointer"]["cursor"] == "surface");
     pila.settle();
 
@@ -1625,14 +1622,14 @@ fn a_screenshot_is_asked_for_even_when_the_permission_store_allows_it() {
 #[test]
 fn a_screenshot_is_written_off_the_event_loop() {
     let (mut pila, bus, _pipewire) = start();
-    let before = pila.settle()["copies_off_loop"]
+    let before = pila.settle()["copies"]["off_loop"]
         .as_u64()
-        .expect("copies_off_loop");
+        .expect("copies off_loop");
     let mut portal = Portal::connect(&bus.address);
     let (response, uri) = screenshot_picked(&mut pila, &mut portal);
     assert_eq!(response, 0, "Screenshot");
     assert!(uri.is_some(), "its URI");
-    assert_eq!(pila.state()["copies_off_loop"], before + 1);
+    assert_eq!(pila.state()["copies"]["off_loop"], before + 1);
 }
 
 /// An app that wants to choose, or that its permission store doesn't let
@@ -1997,6 +1994,61 @@ fn a_color_is_picked_from_the_keyboard() {
     });
     pila.key("Escape");
     assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+}
+
+/// The color picker's crosshair shows though the cursor was hidden
+/// (`[cursor] hide-when-typing`), and an arrow that steers it shows it again
+/// once it hid at rest (`hide-after-inactive`).
+#[test]
+fn the_color_pickers_crosshair_shows_when_the_cursor_was_hidden() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "HEADLESS-1:640x480",
+        "[cursor]\nhide-when-typing = true\nhide-after-inactive = 1500\n",
+    );
+    let client = pila.client();
+    client.window("editor").size(200, 150).create();
+    let (x, y) = window_center(&mut pila, "editor");
+    pila.move_to(x as f64, y as f64);
+    pila.settle();
+    pila.key("a");
+    pila.wait("hidden", |s| s["pointer"]["cursor"] == "hidden");
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the crosshair as the picker starts", |s| {
+        color_pick_open(s) && s["pointer"]["cursor"] == "crosshair"
+    });
+    pila.wait("hidden at rest", |s| s["pointer"]["cursor"] == "hidden");
+    pila.key("Right");
+    pila.wait("the crosshair steered", |s| {
+        s["pointer"]["cursor"] == "crosshair"
+    });
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+}
+
+/// A portal panel closed from the keyboard under a pointer that moved over
+/// it and is still: the window there is told at once, as for every panel
+/// (`windows::the_still_pointer_follows_pilas_panels_over_it`).
+#[test]
+fn closing_the_color_picker_gives_the_pointer_back_to_the_window() {
+    let (mut pila, bus, _pipewire) = start();
+    let client = pila.client();
+    client.window("colors").size(200, 150).color(BLUE).create();
+    let (x, y) = window_center(&mut pila, "colors");
+    pila.move_to(x as f64, y as f64);
+    pila.wait("in the window", |s| s["pointer"]["entered"] == "colors");
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.pick_color("org.example.Paint");
+    pila.wait("the picker over the window, a crosshair", |s| {
+        color_pick_open(s)
+            && s["pointer"]["entered"].is_null()
+            && s["pointer"]["cursor"] == "crosshair"
+    });
+    pila.key("Escape");
+    assert_eq!(asked.join().unwrap(), (1, None), "cancelled");
+    pila.wait("back in the window", |s| {
+        s["pointer"]["entered"] == "colors"
+    });
 }
 
 /// An arrow held in the color picker goes on moving the pointer at the

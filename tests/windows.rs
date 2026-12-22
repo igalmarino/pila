@@ -1106,6 +1106,38 @@ fn minimizing_a_modal_dialog_minimizes_its_window_too() {
     assert_eq!(window_in(&state, "parent").unwrap()["mapped"], true);
 }
 
+/// A modal dialog opened by a window already minimized is minimized on its
+/// own (there's no window to go from), and comes back with its window.
+#[test]
+fn a_modal_dialog_of_a_minimized_window_can_be_minimized() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").size(400, 300).create();
+    pila.wait_focus("parent");
+    pila.combo("Super+n");
+    pila.wait("the parent minimized", |s| {
+        window_in(s, "parent").unwrap()["mapped"] == false
+    });
+    let toplevel = client.toplevel(parent);
+    let child = client
+        .window("child")
+        .size(200, 100)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    set_dialog(&client, child, true);
+    pila.wait_focus("child");
+    client.roundtrip();
+    pila.combo("Super+n");
+    pila.wait("the dialog minimized", |s| {
+        window_in(s, "child").unwrap()["mapped"] == false
+    });
+    msg_ok(&pila, &["focus", &ipc_id(&pila, "parent")]);
+    let state = pila.wait_focus("child");
+    for app in ["parent", "child"] {
+        assert_eq!(window_in(&state, app).unwrap()["mapped"], true, "{app}");
+    }
+}
+
 #[test]
 fn the_parent_gets_the_focus_again_when_its_modal_dialog_closes() {
     let mut pila = TestPila::start();
@@ -1691,6 +1723,60 @@ fn the_still_pointer_follows_windows_coming_going_and_rising_under_it() {
     client.request(a, |t| t.unset_fullscreen());
     msg_ok(&pila, &["focus", &b_id]);
     pointer_now_in_window(&mut pila, &client, "raised over it again", Some("b"));
+}
+
+/// Pila's own panels come over a window and go from the keyboard, with the
+/// pointer still over it: the app is told each time, and once the panel is
+/// gone the next click is the window's.
+#[test]
+fn the_still_pointer_follows_pilas_panels_over_it() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client.window("a").size(900, 600).create();
+    pila.wait_focus("a");
+    client.window("b").size(200, 150).create();
+    pila.wait_focus("b");
+    msg_ok(&pila, &["focus", &ipc_id(&pila, "a")]);
+    pila.wait_focus("a");
+    covers_still(&mut pila, "a");
+    pila.move_to(STILL.0, STILL.1);
+    pointer_now_in_window(&mut pila, &client, "the pointer moved onto a", Some("a"));
+
+    for (action, shown) in [
+        ("confirm-quit", "/quit_dialog/shown/output"),
+        ("show-shortcuts", "/shortcuts_view/rect"),
+    ] {
+        msg_ok(&pila, &["action", action]);
+        pila.wait(&format!("{action} shown"), |s| {
+            s.pointer(shown).is_some_and(|v| !v.is_null())
+        });
+        pointer_now_in_window(&mut pila, &client, &format!("{action} opened"), None);
+        pila.key("Escape");
+        pila.wait(&format!("{action} closed"), |s| {
+            s.pointer(shown).is_none_or(Value::is_null)
+        });
+        pointer_now_in_window(&mut pila, &client, &format!("{action} closed"), Some("a"));
+        client.clear_events();
+        pila.click("left");
+        client.wait("the click in the window", |s| {
+            s.events
+                .iter()
+                .any(|e| matches!(e, Ev::Button { pressed: true, .. }))
+        });
+        client.roundtrip();
+    }
+
+    // The window switcher, cancelled: no window is raised.
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait("the switcher shown", |s| {
+        s["switcher_view"]["shown"] == true
+    });
+    pointer_now_in_window(&mut pila, &client, "the switcher shown", None);
+    pila.key("Escape");
+    pila.key_release("Super");
+    pointer_now_in_window(&mut pila, &client, "the switch cancelled", Some("a"));
+    client.destroy(a);
 }
 
 /// The pointer doesn't move (or only within a grab that hides it from the

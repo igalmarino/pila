@@ -210,6 +210,9 @@ pub struct Shared {
     pub keymap: Option<(u32, String)>,
     /// The serial of the last pointer enter (for set_cursor).
     pub pointer_enter_serial: u32,
+    /// The cursor surface to set at each enter, with its hotspot, as apps do
+    /// (`Client::use_cursor`).
+    pub cursor: Option<(WlSurface, i32, i32)>,
     /// While `Some`, pings are kept here instead of answered, as a hung app
     /// (`Client::hold_pings`).
     pub held_pings: Option<Vec<u32>>,
@@ -756,6 +759,18 @@ impl Client {
             s.windows[window.0].configures.last().is_some_and(&cond)
         });
         self.last_configure(window)
+    }
+
+    /// Set `surface` as the cursor, with its hotspot, now that the pointer
+    /// is in and whenever it enters again, as apps do.
+    pub fn use_cursor(&self, surface: &WlSurface, hotspot: (i32, i32)) {
+        let mut state = self.lock();
+        let pointer = state.pointer.clone().expect("a pointer");
+        let serial = state.pointer_enter_serial;
+        pointer.set_cursor(serial, Some(surface), hotspot.0, hotspot.1);
+        state.cursor = Some((surface.clone(), hotspot.0, hotspot.1));
+        drop(state);
+        self.flush();
     }
 
     /// Stop answering pings, as a hung app (`answer_pings` answers them).
@@ -1467,7 +1482,7 @@ impl Dispatch<WlKeyboard, ()> for Handler {
 impl Dispatch<WlPointer, ()> for Handler {
     fn event(
         state: &mut Self,
-        _: &WlPointer,
+        pointer: &WlPointer,
         event: wl_pointer::Event,
         _: &(),
         _: &Connection,
@@ -1483,6 +1498,9 @@ impl Dispatch<WlPointer, ()> for Handler {
             } => {
                 s.last_serial = serial;
                 s.pointer_enter_serial = serial;
+                if let Some((cursor, x, y)) = &s.cursor {
+                    pointer.set_cursor(serial, Some(cursor), *x, *y);
+                }
                 s.pointer_name = s.name_of(&surface);
                 s.pointer_window = s.window_of(&surface);
                 s.pointer_at = (surface_x, surface_y);

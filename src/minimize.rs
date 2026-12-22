@@ -144,11 +144,13 @@ impl Pila {
     /// Minimize `window` (title bar button, Mod+N, the client or a taskbar
     /// asking, `pila msg minimize`); a modal dialog, from the window it's
     /// modal for (`modal_root`), which would be left on screen taking the
-    /// focus and ignoring every key.
+    /// focus and ignoring every key; one of a window minimized already
+    /// (opened since), on its own, to come back with that window.
     /// Focus moves to the most recently used window still on screen.
     pub fn minimize_window(&mut self, window: &Window) {
         let focused = self.focused_window();
-        let window = &self.modal_root(window);
+        let window = &self.modal_root_where(window, |parent| !self.is_minimized(parent));
+        let goes_after_parent = self.modal_root(window) != *window;
         if !self.hide_window(window) {
             // Not mapped yet: minimized as it maps.
             if self.windows.unmapped.contains(window) {
@@ -156,6 +158,9 @@ impl Pila {
                 minimize_at_map(window).set(true);
             }
             return;
+        }
+        if goes_after_parent {
+            went_with_parent(window).set(true);
         }
         // It, or a child that went with it.
         if focused.is_some_and(|focused| self.is_minimized(&focused)) {
@@ -201,7 +206,7 @@ impl Pila {
             return;
         };
         self.windows.minimized.remove(index);
-        self.windows.desktop_shown = None;
+        self.forget_shown_desktop();
         went_with_parent(window).set(false);
         self.map_window(window.clone(), space_location(window), false);
         // Back on screen even if its output went away meanwhile.

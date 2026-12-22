@@ -470,9 +470,11 @@ Key flows and invariants:
   in, `Pila::follow_outputs`, as a connected output does too; the gone output's windows (off the
   `Space` too, at the place they come back to) noted to go back when an output of that name comes
   again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`, from
-  `refresh_output_heads`); a window mostly on it is moved whole even with a sliver on another
-  output, `windows_return::just_left`; a window's move or resize ends first if the pointer must jump
-  to a remaining output, which the grab would take for a drag; then the pointer's focus refreshed:
+  `refresh_output_heads`), one still where another output that went before left it keeping the note
+  of that one (`note_windows_leaving`: every monitor powered off, one after the other); a window mostly on it is moved whole even with a sliver on another
+  output, `windows_return::just_left`; a window's move or resize ends first
+  (`end_move_or_resize`) if the pointer must jump to a remaining output, or an output moved in the
+  layout, which the grab would take for a drag; then the pointer's focus refreshed:
   the pointer put back on a remaining output keeps its focus otherwise, on what was under it there,
   a lock surface just dropped while locked).
 - **Bare metal (udev):** `udev/mod.rs` owns the seat session, `UdevData`, and per-GPU `GpuDevice`
@@ -703,7 +705,9 @@ Key flows and invariants:
   its new place and old size it would leave a pointer it covers again a frame later), a window's
   commit with a first buffer, a new extent or a title bar come or gone (`window_shape_committed`),
   an X11 window's surface associated (it may be mapped before) and a layer surface shown, hidden, moved or destroyed
-  (`handle_layer_commit`, `remove_layer`) set `Pila::pointer_focus_stale`; `after_frames` then
+  (`handle_layer_commit`, `remove_layer`), and a panel of Pila's come over the pointer or gone (a modal one, the
+  cheatsheet, the switcher: `panel_covers`, compared every iteration by `panel_over_pointer_changed`, so no
+  panel does it itself) set `Pila::pointer_focus_stale`; `after_frames` then
   queues `refresh_stale_pointer_focus` (`defer_redraws`) once per iteration, which re-picks the focus
   (`refresh_pointer_focus`, a motion where the pointer is) only if what it entered isn't what's on
   top under it now, and waits while the pointer is grabbed (the grab picks the focus; checked
@@ -935,7 +939,8 @@ Key flows and invariants:
   `InputState::cancel_drag` and sends a motion where the pointer is
   (`Pila::cancel_drag`: a grab only hears the pointer); the grab then puts the window back
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
-  on the output it filled, `MoveOrigin::output`, unless that's gone; a
+  on the output it filled, `MoveOrigin::output`, unless that's gone, and the side it had before
+  fullscreen, `snap_under_fullscreen`; a
   resize asks for its first size) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
@@ -1150,7 +1155,8 @@ Key flows and invariants:
   order the switch started from back (`Switch::stacking`) with the pick on top; a minimized
   window shown while picked is minimized again in its place among the minimized
   (`show_pick`, `minimize_again`; when the pick closes too), so `restore` still brings back the
-  one minimized last. Escape cancels
+  one minimized last, and the desktop is still shown if it was (`ShownPick::desktop`): `show-desktop`
+  still brings its windows back. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
   and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
   switch (`forget_in_switch`). Whenever the focus has
@@ -1187,7 +1193,8 @@ Key flows and invariants:
   it; showing such a child shows the parent it went with (`minimized_root`; the switch shows and
   hides that one). Minimizing a modal dialog minimizes the window it blocks, up through modal
   dialogs of modal dialogs (`transients::modal_root`): that window left on screen would take the
-  focus and the app would ignore its keys.
+  focus and the app would ignore its keys. One whose window is minimized already goes on its own
+  (`modal_root_where`), marked `went_with_parent`.
 - **Workspaces** (`workspaces.rs`, `config.workspaces` of them, spanning all outputs): the
   `Space` holds only the active workspace's windows, those on all workspaces (`stacking.rs`) and
   X11 override-redirect ones;
@@ -1624,7 +1631,9 @@ Key flows and invariants:
     offscreen and read back into shm with GL rows flipped. Up to 4 offscreen textures stay cached by
     size and are pruned via `Captures::trim_textures` in `after_frames` once idle. Copies run in
     `after_frames` after output redraws or `capture_due`, immediately for the first frame and
-    damage-gated thereafter; failed copies reset the tracker (`Session::start_over`). Size changes
+    damage-gated thereafter; failed copies, and those of a frame destroyed meanwhile
+    (`CopyError::Unwanted`), reset the tracker (`Session::start_over`). A session destroyed fails the
+    frame it leaves waiting. Size changes
     re-send constraints and fail the frame; gone sources call `stop_captures_of`; session lock
     pauses window captures. Window captures send frame callbacks to hidden surfaces
     (`send_capture_frames`) at the capturer's rate so covered/minimized shares keep updating. Cursor
@@ -1633,9 +1642,9 @@ Key flows and invariants:
     cursor modes: in the area, or over the window while it's on the screen; a minimized window's
     capture has none).
   - *Async fences and copy thread:* On bare metal and nested, `copy_frame` exports a native GPU
-    fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (skipping
+    fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (not into
     buffers whose frame was already destroyed). Shm writes (`capture::Write::OffLoop`) go to a
-    dedicated ordered `copy_thread.rs` (`copies_off_loop` in state; fallback `then_later` on-loop,
+    dedicated ordered `copy_thread.rs` (`copies` in state; fallback `then_later` on-loop,
     also when the thread or its channel can't be made, out of file descriptors)
     to avoid ~9 ms page-fault stalls on first client shm writes; portal screenshots use this thread
     too, while reused portal-share buffers and color-picker pixels stay `Write::OnLoop`. `Pila`'s
@@ -1818,7 +1827,7 @@ Key flows and invariants:
   `Pila::color_pick` holds the answer while it's on (one at a time; refused while locked or while
   another modal panel is shown, `modal_panel_open`). Modal: the keyboard filter gives it every press (Escape cancels;
   the arrows move the pointer, `input::arrow_step`, through the motion path as the mouse does,
-  `nudge_pointer`, which redraws the pointer's outputs, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
+  `nudge_pointer`, which redraws the pointer's outputs and shows a hidden cursor, as starting the picker does, repeated while held (*Key repeat*); Enter or Space picks under it as a click does),
   `pointer_button` every press (the first picks), `Pila::under` hits nothing; the pointer is a
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
@@ -2608,7 +2617,8 @@ Key flows and invariants:
   hot corner back.
   A window on all workspaces is never parked: `show_workspace` leaves it in the `Space`, raises
   it after focusing, and a slide draws it fixed (`SceneSlide::carried`); `workspace_of` says the
-  active one; `move-to-workspace` removes the mark. A parked window given the mark (an X11 app's
+  active one; `move-to-workspace` removes the mark, to the active one too
+  (`move_window_to_workspace`: the window stays, its minimized dialogs come to that workspace). A parked window given the mark (an X11 app's
   `_NET_WM_STATE_STICKY` from another workspace) is mapped back at once
   (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Neither is saved with a session.
 - **Between outputs** (`stacking.rs`): `move_focused_to_output` keeps the window's place relative

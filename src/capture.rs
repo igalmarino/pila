@@ -583,9 +583,9 @@ impl Session {
         }
     }
 
-    /// A copy failed after the damage tracker saw its changes: the next
-    /// frame is copied at once and whole, as a session's first is, or a
-    /// still source would never send it.
+    /// A copy failed, or was given up on, after the damage tracker saw its
+    /// changes: the next frame is copied at once and whole, as a session's
+    /// first is, or a still source would never send it.
     fn start_over(&mut self) {
         self.tracker = None;
     }
@@ -984,6 +984,8 @@ impl Pila {
                 if let Err(err) = result {
                     if let Some(session) = state.capture.session_mut(&resource) {
                         session.start_over();
+                        // Its next frame may wait already.
+                        state.capture_due = true;
                     }
                     frame.failed(copy_failure(err));
                     return;
@@ -1159,9 +1161,10 @@ impl Pila {
     /// waiting on the event loop. A copy still on the GPU or the copy thread
     /// never completes within this call, so `then` may look up the sessions
     /// `process_captures` holds meanwhile. If `wanted` says the client gave
-    /// up on the frame by then (destroyed it), neither the rest of the copy
-    /// (writing into its shm buffer, which it may have reused) nor `then`
-    /// runs; a write already on the copy thread is done, `then` isn't.
+    /// up on the frame by then (destroyed it), the rest of the copy (writing
+    /// into its shm buffer, which it may have reused) doesn't run, but for a
+    /// write already on the copy thread, and `then` gets
+    /// `CopyError::Unwanted`: the changes it carried weren't delivered.
     pub(crate) fn when_copied(
         &mut self,
         copied: Copied,
@@ -1183,8 +1186,7 @@ impl Pila {
             let taken = pending.borrow_mut().take();
             if let Some((finish, wanted, then)) = taken {
                 if !wanted() {
-                    trace!("capture: the frame is gone; its copy is dropped");
-                    return;
+                    return then(state, Err(CopyError::Unwanted));
                 }
                 let started = Instant::now();
                 let result = match state.backend.as_mut().and_then(|b| b.renderer()) {
@@ -1218,8 +1220,7 @@ impl Pila {
         }
     }
 
-    /// Write a copy on the copy thread, then `then` if the frame is still
-    /// `wanted`.
+    /// Write a copy on the copy thread, then `then` (`when_copied`).
     fn write_then(
         &mut self,
         job: Job,
@@ -1227,11 +1228,12 @@ impl Pila {
         then: impl FnOnce(&mut Pila, Result<(), CopyError>) + 'static,
     ) {
         self.write_off_loop(job, move |state, result| {
-            if wanted() {
-                then(state, result);
+            let result = if wanted() {
+                result
             } else {
-                trace!("capture: the frame is gone; its copy is dropped");
-            }
+                Err(CopyError::Unwanted)
+            };
+            then(state, result);
         });
     }
 }
@@ -1241,6 +1243,8 @@ pub(crate) enum CopyError {
     /// The buffer isn't shm, or doesn't match the size or formats.
     Constraints,
     Render(String),
+    /// Its client gave up on it meanwhile (`Pila::when_copied`).
+    Unwanted,
 }
 
 impl std::fmt::Display for CopyError {
@@ -1248,6 +1252,7 @@ impl std::fmt::Display for CopyError {
         match self {
             CopyError::Constraints => f.write_str("the buffer doesn't match the size or formats"),
             CopyError::Render(err) => f.write_str(err),
+            CopyError::Unwanted => f.write_str("the frame is gone; its copy is dropped"),
         }
     }
 }
@@ -1255,10 +1260,11 @@ impl std::fmt::Display for CopyError {
 impl CopyError {
     /// Log a copy into an app's buffer that failed, `what` ("screencopy")
     /// naming it: a buffer that doesn't match is the app's mistake (debug),
-    /// a render that failed Pila's (warn).
+    /// a render that failed Pila's (warn), one given up on nobody's.
     pub(crate) fn log(&self, what: &str) {
         match self {
             CopyError::Constraints => debug!("{what}: {self}"),
+            CopyError::Unwanted => trace!("{what}: {self}"),
             CopyError::Render(_) => warn!("{what} failed: {self}"),
         }
     }
@@ -1344,7 +1350,8 @@ fn copy_failure(err: CopyError) -> FailureReason {
     err.log("capture");
     match err {
         CopyError::Constraints => FailureReason::BufferConstraints,
-        CopyError::Render(_) => FailureReason::Unknown,
+        // (A frame that's gone hears nothing.)
+        CopyError::Render(_) | CopyError::Unwanted => FailureReason::Unknown,
     }
 }
 
@@ -1927,6 +1934,12 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, ()> for Pila {
     }
 
     fn destroyed(state: &mut Self, _: ClientId, resource: &ExtImageCopyCaptureSessionV1, _: &()) {
+        // The frame it leaves lives on: told, if it waits, that nothing comes.
+        if let Some(session) = state.capture.session_mut(resource) {
+            if session.pending() {
+                session.fail(FailureReason::Stopped);
+            }
+        }
         state.capture.sessions.retain(|s| s.resource != *resource);
         state.cancel_pending_capture_session(resource);
     }

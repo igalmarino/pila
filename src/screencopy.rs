@@ -402,6 +402,8 @@ impl Pila {
             move |state, result| {
                 if let Err(err) = result {
                     state.capture.screencopy_trackers.remove(&key);
+                    // The next one may wait already.
+                    state.capture_due = true;
                     err.log("screencopy");
                     frame.failed();
                     return;

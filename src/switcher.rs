@@ -26,15 +26,24 @@ use smithay::{
 
 use crate::Pila;
 
+/// A minimized window shown while Mod+Tab is on it, and what showing it
+/// changed, to put back if it isn't the one chosen (`Pila::minimize_again`).
+struct ShownPick {
+    window: Window,
+    /// The windows minimized before, in their order.
+    minimized: Vec<Window>,
+    /// What `show-desktop` had taken off screen: a window brought back for
+    /// good forgets it.
+    desktop: Option<crate::minimize::DesktopShown>,
+}
+
 /// A Mod+Tab in progress.
 pub struct Switch {
     /// Snapshot of the candidates, most recent first.
     order: Vec<Window>,
     index: usize,
-    /// The current pick was minimized and is only shown while selected,
-    /// and the windows minimized when it was shown, in their order
-    /// (`Pila::minimize_again`).
-    shown_minimized: Option<(Window, Vec<Window>)>,
+    /// The current pick was minimized and is only shown while selected.
+    shown_minimized: Option<ShownPick>,
     /// The output the pointer was on when it started, where a switcher
     /// shows it (`docs/IPC.md`).
     output: Option<String>,
@@ -233,11 +242,7 @@ impl Pila {
     /// The switch is on `pick` now: the window shown for the pick before
     /// (`Switch::shown_minimized`) goes back to being minimized, and `pick`
     /// is shown if it's minimized. What's shown for it.
-    fn show_pick(
-        &mut self,
-        previous: Option<(Window, Vec<Window>)>,
-        pick: &Window,
-    ) -> Option<(Window, Vec<Window>)> {
+    fn show_pick(&mut self, previous: Option<ShownPick>, pick: &Window) -> Option<ShownPick> {
         if let Some(previous) = previous {
             self.minimize_again(previous);
         }
@@ -247,20 +252,39 @@ impl Pila {
         // A dialog that went with its window, with that window.
         let shown = self.minimized_root(pick);
         let minimized = self.windows.minimized.clone();
+        let desktop = self.windows.desktop_shown.take();
         self.show_window(&shown);
-        Some((shown, minimized))
+        Some(ShownPick {
+            window: shown,
+            minimized,
+            desktop,
+        })
     }
 
     /// A minimized pick passed over (or the one Escape left) minimized
-    /// again, in its place among the windows minimized (`minimized`, as
-    /// they were when it was shown), with its dialogs: not as the window
-    /// minimized last, which `restore` brings back. Those minimized since go
-    /// after them, as they were.
-    fn minimize_again(&mut self, (window, minimized): (Window, Vec<Window>)) {
-        self.hide_window(&window);
-        self.windows
-            .minimized
-            .sort_by_key(|w| minimized.iter().position(|m| m == w).unwrap_or(usize::MAX));
+    /// again, in its place among the windows minimized, with its dialogs:
+    /// not as the window minimized last, which `restore` brings back. Those
+    /// minimized since go after them, as they were. The desktop is shown
+    /// again if it was.
+    fn minimize_again(&mut self, shown: ShownPick) {
+        self.hide_window(&shown.window);
+        self.windows.minimized.sort_by_key(|w| {
+            let before = shown.minimized.iter().position(|m| m == w);
+            before.unwrap_or(usize::MAX)
+        });
+        if shown.desktop.is_some() {
+            self.windows.desktop_shown = shown.desktop;
+        }
+    }
+
+    /// A window opened or was brought back for good: `show-desktop` starts
+    /// over (the windows a switch in progress would put it back to, too).
+    pub(crate) fn forget_shown_desktop(&mut self) {
+        self.windows.desktop_shown = None;
+        let shown = self.windows.switch.as_mut();
+        if let Some(shown) = shown.and_then(|s| s.shown_minimized.as_mut()) {
+            shown.desktop = None;
+        }
     }
 
     /// Put the windows of `order` (back to front) back in that order, then
@@ -299,9 +323,12 @@ impl Pila {
         if switch
             .shown_minimized
             .as_ref()
-            .is_some_and(|(shown, _)| shown == window)
+            .is_some_and(|shown| shown.window == *window)
         {
-            switch.shown_minimized = None;
+            let shown = switch.shown_minimized.take();
+            if let Some(desktop) = shown.and_then(|shown| shown.desktop) {
+                self.windows.desktop_shown = Some(desktop);
+            }
         }
         // None left to switch to: it ends there, not an empty switcher
         // until Mod is released.
