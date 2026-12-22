@@ -1358,6 +1358,39 @@ fn displays_dragged_beside() {
     });
 }
 
+/// A monitor made smaller in the layout (a scale) takes the one placed
+/// beside it along, and "Go back" both back; with no places set, Pila
+/// places them, and none is written.
+fn displays_neighbor_follows_a_new_size() {
+    let placed = "[[output]]\nname = \"GSM 27GL850 A1\"\nposition = [0, 0]\n\n\
+                  [[output]]\nname = \"HEADLESS-2\"\nposition = [1280, 0]\n";
+    let page = Shown::page("displays", placed);
+    let root = page.root();
+    pick(&row(&monitor(&root, "27GL850"), "Scale"), "200%");
+    page.wait_file("the laptop beside the desk still", |d| {
+        output_says(d, DESK, "scale", "2.0")
+            && output_says(d, DESK, "position", "[0, 0]")
+            && output_says(d, LAPTOP, "position", "[640, 0]")
+    });
+    pick(&row(&monitor(&root, "27GL850"), "Rotation"), "Turned left");
+    page.wait_file("and once turned", |d| {
+        output_says(d, LAPTOP, "position", "[400, 0]")
+    });
+    answer(&root, false);
+    page.wait_file("all taken back", |d| {
+        output_lacks(d, DESK, "scale") && output_says(d, LAPTOP, "position", "[1280, 0]")
+    });
+    assert_eq!(page.text(), placed);
+    drop(page);
+
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    pick(&row(&monitor(&root, "27GL850"), "Scale"), "200%");
+    page.wait_file("the desk's scale", |d| output_says(d, DESK, "scale", "2.0"));
+    assert!(!page.text().contains("position"), "{}", page.text());
+    answer(&root, false);
+}
+
 /// Variable refresh rate, where the monitor can: on writes it, off takes
 /// it out.
 fn displays_variable_refresh() {
@@ -2229,6 +2262,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "keyboard_clears_included_values",
         keyboard_clears_included_values,
+    (
+        "displays_neighbor_follows_a_new_size",
+        displays_neighbor_follows_a_new_size,
+    ),
     ),
     ("keyboard_variant_search", keyboard_variant_search),
     ("keyboard_add_variant", keyboard_add_variant),

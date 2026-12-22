@@ -90,6 +90,10 @@
   blocks, and the last ones before a crash not at all; `pila.log` had them.
 
 - **Fixed:** Pila Settings:
+  - Changing a monitor's scale, resolution or rotation left a gap beside it, or put it over the
+    next one, where they had been arranged. Those beside it now follow.
+  - Two monitors with the same make, model and serial number (some makers don't number them) got
+    each other's settings. They are now told apart by their connectors.
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away; setting a display's value back to its default deleted the comment above it.
   - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule

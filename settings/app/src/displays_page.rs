@@ -108,6 +108,30 @@ fn value(store: &Store, monitor: &Monitor, key: &str) -> Option<Value> {
     })
 }
 
+/// `head`'s size in the layout as its section sets it.
+fn set_size(store: &Store, head: &Head) -> (i32, i32) {
+    let get = |key| value(store, &head.monitor, key);
+    let mode = get("mode");
+    let transform = get("transform");
+    head.logical_size(
+        head.pick(mode.as_ref().and_then(Value::as_str)),
+        rows::number(get("scale").as_ref()).unwrap_or(1.0),
+        transform
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or("normal"),
+    )
+}
+
+/// A place as `position` is written.
+fn position((x, y): (i32, i32)) -> Value {
+    Value::Array(
+        [Value::from(i64::from(x)), Value::from(i64::from(y))]
+            .into_iter()
+            .collect(),
+    )
+}
+
 impl View {
     /// After a change Pila told of: the rows again if the monitors aren't
     /// the same, else the arrangement as it is now.
@@ -170,6 +194,39 @@ impl View {
         if risky {
             self.ask_to_keep(monitor, key, old);
         }
+    }
+
+    /// `change`, of a key that may change the monitor's size: those placed
+    /// beside it stay so. (Ones with no place written are placed by Pila.)
+    fn change_size(self: &Rc<Self>, head: &Head, key: &str, value: Option<Value>) {
+        let mut rects = self.rects();
+        let index = rects
+            .iter()
+            .position(|(h, _)| h.monitor == head.monitor)
+            .filter(|_| {
+                rects
+                    .iter()
+                    .any(|(h, _)| self::value(&self.store, &h.monitor, "position").is_some())
+            });
+        // As set before: Pila may not have applied it yet.
+        let old = set_size(&self.store, head);
+        self.change(&head.monitor, key, value, true);
+        let (Some(index), new) = (index, set_size(&self.store, head)) else {
+            return;
+        };
+        if new == old {
+            return;
+        }
+        (rects[index].1.w, rects[index].1.h) = old;
+        let all: Vec<Rect> = rects.iter().map(|(_, rect)| *rect).collect();
+        let mut placed = Vec::new();
+        for ((head, rect), place) in rects.iter().zip(outputs::resized(&all, index, new)) {
+            if place != (rect.x, rect.y) {
+                self.change(&head.monitor, "position", Some(position(place)), true);
+            }
+            placed.push((head.monitor.connector.clone(), place));
+        }
+        self.placed.replace(Some(placed));
     }
 
     fn ask_to_keep(self: &Rc<Self>, monitor: &Monitor, key: &str, old: Option<Value>) {
@@ -291,13 +348,13 @@ impl View {
             row.set_selected(i as u32);
         }
         {
-            let (view, monitor) = (self.clone(), monitor.clone());
+            let (view, head) = (self.clone(), head.clone());
             row.connect_selected_notify(move |row| {
                 let Some(scale) = scales.get(row.selected() as usize).copied() else {
                     return;
                 };
                 let value = ((scale - 1.0).abs() > 1e-6).then(|| Value::from(scale));
-                view.change(&monitor, "scale", value, true);
+                view.change_size(&head, "scale", value);
             });
         }
         group.add(&row);
@@ -323,13 +380,13 @@ impl View {
             row.set_selected(i as u32);
         }
         {
-            let (view, monitor) = (self.clone(), monitor.clone());
+            let (view, head) = (self.clone(), head.clone());
             row.connect_selected_notify(move |row| {
                 let Some((name, _)) = transforms.get(row.selected() as usize) else {
                     return;
                 };
                 let value = (*name != "normal").then(|| Value::from(*name));
-                view.change(&monitor, "transform", value, true);
+                view.change_size(&head, "transform", value);
             });
         }
         group.add(&row);
@@ -403,13 +460,13 @@ impl View {
             resolution.set_selected(i as u32 + 1);
         }
         {
-            let (view, monitor, sizes) = (self.clone(), head.monitor.clone(), sizes.clone());
+            let (view, head, sizes) = (self.clone(), head.clone(), sizes.clone());
             resolution.connect_selected_notify(move |row| {
                 let value = (row.selected() as usize)
                     .checked_sub(1)
                     .and_then(|i| sizes.get(i))
                     .map(|(w, h)| Value::from(format!("{w}x{h}")));
-                view.change(&monitor, "mode", value, true);
+                view.change_size(&head, "mode", value);
                 view.refill();
             });
         }
@@ -574,14 +631,9 @@ impl View {
             .collect();
         outputs::from_origin(&mut places);
         let mut placed = Vec::new();
-        for ((head, _), (x, y)) in rects.iter().zip(places) {
-            let value = Value::Array(
-                [Value::from(i64::from(x)), Value::from(i64::from(y))]
-                    .into_iter()
-                    .collect(),
-            );
-            self.change(&head.monitor, "position", Some(value), false);
-            placed.push((head.monitor.connector.clone(), (x, y)));
+        for ((head, _), place) in rects.iter().zip(places) {
+            self.change(&head.monitor, "position", Some(position(place)), false);
+            placed.push((head.monitor.connector.clone(), place));
         }
         self.placed.replace(Some(placed));
     }

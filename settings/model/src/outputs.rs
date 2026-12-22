@@ -62,17 +62,20 @@ pub struct Monitor {
     pub make: String,
     pub model: String,
     pub serial: Option<String>,
+    /// Another one connected has the same make, model and serial (some
+    /// makers give every monitor the same).
+    pub twin: bool,
 }
 
 impl Monitor {
     /// The name a new section gets: make, model and serial, which follow
-    /// the monitor to another connector, where it has a serial; else the
-    /// connector (a make and model alone may name the nested window's, which
-    /// Pila doesn't know as a monitor).
+    /// the monitor to another connector, where it has a serial of its own;
+    /// else the connector (a make and model alone may name the nested
+    /// window's, which Pila doesn't know as a monitor).
     pub fn section_name(&self) -> String {
         match &self.serial {
-            Some(serial) => format!("{} {} {serial}", self.make, self.model),
-            None => self.connector.clone(),
+            Some(serial) if !self.twin => format!("{} {} {serial}", self.make, self.model),
+            _ => self.connector.clone(),
         }
     }
 
@@ -242,6 +245,26 @@ pub fn snap(rect: Rect, others: &[Rect]) -> (i32, i32) {
     best.map_or((rect.x, rect.y), |(place, _)| place)
 }
 
+/// Where the monitors at `rects` go as the one at `index` becomes `w` by `h`:
+/// those past its right or bottom edge move with that edge, so that what's
+/// beside it stays beside it.
+pub fn resized(rects: &[Rect], index: usize, (w, h): (i32, i32)) -> Vec<(i32, i32)> {
+    let Some(old) = rects.get(index) else {
+        return rects.iter().map(|r| (r.x, r.y)).collect();
+    };
+    rects
+        .iter()
+        .map(|r| {
+            let right = r.x >= old.x.saturating_add(old.w);
+            let below = r.y >= old.y.saturating_add(old.h);
+            (
+                if right { r.x - old.w + w } else { r.x },
+                if below { r.y - old.h + h } else { r.y },
+            )
+        })
+        .collect()
+}
+
 /// `places` moved together so that their top-left corner is 0,0, as Pila
 /// lays them out.
 pub fn from_origin(places: &mut [(i32, i32)]) {
@@ -383,7 +406,8 @@ impl State {
     }
 
     fn heads(&self) -> Vec<Head> {
-        self.heads
+        let mut heads: Vec<Head> = self
+            .heads
             .iter()
             .filter_map(|(_, state)| {
                 let mut head = state.head.clone()?;
@@ -402,7 +426,28 @@ impl State {
                     .and_then(|c| ids.iter().position(|id| *id == c));
                 Some(head)
             })
-            .collect()
+            .collect();
+        tell_twins(&mut heads);
+        heads
+    }
+}
+
+/// Mark the monitors among `heads` that share their make, model and serial
+/// (`Monitor::twin`).
+fn tell_twins(heads: &mut [Head]) {
+    let names: Vec<_> = heads
+        .iter()
+        .map(|h| {
+            let m = &h.monitor;
+            (m.make.clone(), m.model.clone(), m.serial.clone())
+        })
+        .collect();
+    for (i, head) in heads.iter_mut().enumerate() {
+        head.monitor.twin = head.monitor.serial.is_some()
+            && names
+                .iter()
+                .enumerate()
+                .any(|(j, name)| j != i && *name == names[i]);
     }
 }
 
@@ -574,6 +619,7 @@ mod tests {
             make: "GSM".into(),
             model: "27GL850".into(),
             serial: serial.map(str::to_string),
+            twin: false,
         }
     }
 
@@ -585,6 +631,53 @@ mod tests {
     fn a_new_section_names_the_monitor_by_its_serial_else_its_connector() {
         assert_eq!(monitor("DP-1", Some("A1")).section_name(), "GSM 27GL850 A1");
         assert_eq!(monitor("DP-1", None).section_name(), "DP-1");
+    }
+
+    /// Two monitors alike, serial too, each get a section of their own, by
+    /// their connectors: one by the serial would be both's.
+    #[test]
+    fn monitors_with_the_same_serial_are_named_by_their_connectors() {
+        let head = |connector, serial| Head {
+            monitor: monitor(connector, serial),
+            ..blank_head()
+        };
+        let mut heads = [
+            head("DP-1", Some("0")),
+            head("DP-2", Some("0")),
+            head("DP-3", Some("A1")),
+            head("DP-4", None),
+        ];
+        tell_twins(&mut heads);
+        let names: Vec<_> = heads.iter().map(|h| h.monitor.section_name()).collect();
+        assert_eq!(names, ["DP-1", "DP-2", "GSM 27GL850 A1", "DP-4"]);
+        let mut c = config("");
+        for (head, scale) in heads.iter().zip([1.5, 2.0]) {
+            set(&mut c, &head.monitor, "scale", Some(Value::from(scale)));
+        }
+        for (head, scale) in heads.iter().zip(["1.5", "2.0"]) {
+            let (section, _) = section(&c, &head.monitor);
+            assert_eq!(section.unwrap()["scale"].to_string().trim(), scale);
+        }
+    }
+
+    #[test]
+    fn whats_beside_a_monitor_stays_beside_it_as_it_changes_size() {
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        // One in the middle, others to its left, right and below.
+        let rects = [
+            rect(1000, 0, 1920, 1080),
+            rect(0, 0, 1000, 800),
+            rect(2920, 100, 1280, 1024),
+            rect(1200, 1080, 800, 600),
+        ];
+        assert_eq!(
+            resized(&rects, 0, (960, 540)),
+            [(1000, 0), (0, 0), (1960, 100), (1200, 540)]
+        );
+        assert_eq!(
+            resized(&rects, 1, (500, 400)),
+            [(500, 0), (0, 0), (2420, 100), (700, 1080 - 400)]
+        );
     }
 
     #[test]
