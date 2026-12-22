@@ -271,7 +271,8 @@ Key flows and invariants:
   `Scene::dnd_icon`, drawn by `output_elements` at the pointer plus its offset (moved by the
   icon's `buffer_delta`, `handle_dnd_icon_commit`) above the scene (windows, layers), behind Pila's own panels (the window menu, a modal panel, the
   cheatsheet, the switcher, the overview's front) and the cursor, given frame
-  callbacks with the cursor (`frame::other_trees`), redrawn as the pointer moves, and dropped
+  callbacks with the cursor (`frame::other_trees`), redrawn as the pointer moves on every output
+  it reaches (`Pila::pointer_outputs`), and dropped
   by `DndGrabHandler::dropped`/`cancelled`. Smithay never sends the source
   `wl_data_source.target`. Nor does it end a drag whose source is destroyed (its app died): the
   pointer drag's Wayland source is kept (`Pila::dnd_source`) and `after_frames` cancels the drag
@@ -724,7 +725,7 @@ Key flows and invariants:
   `Pila::fills_output`, which has no shadow and reaches its output's edges: each of its frames
   would redraw the outputs next to it; maximized inside `gaps` it has the margin, its shadow
   reaching the next output), `queue_redraw_pointer` those of where the
-  pointer was and is. `queue_redraw` asks every output, for what's global: the config,
+  pointer was and is, and those a drag's icon reaches from there (`pointer_outputs`). `queue_redraw` asks every output, for what's global: the config,
   outputs, the lock, workspaces, a key Pila acts on, a click, a gesture's begin and end.
   `focus_changed` redraws only the window losing focus (`Pila::last_focused`) and the one
   gaining it (every output while the overview is open); starting a window or layer animation

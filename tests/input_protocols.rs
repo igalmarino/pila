@@ -1749,6 +1749,47 @@ fn a_drag_shows_its_icon_under_the_pointer() {
     );
 }
 
+/// A drag's icon reaching onto the next output is drawn there too as the
+/// pointer moves and the icon changes, and leaves it when the pointer goes
+/// away.
+#[test]
+fn a_drags_icon_shows_on_every_output_it_reaches() {
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
+    const ICON: [u8; 4] = [255, 255, 0, 255];
+    const CHANGED: [u8; 4] = [255, 0, 255, 0];
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    pila.move_to(300.0, 300.0);
+    let client = pila.client();
+    let window = client.window("source").size(400, 300).create();
+    let state = pila.wait_focus("source");
+    let (x, y, ..) = geometry_in(&state, "source");
+    pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
+    pila.press("left");
+    client.wait_pressed();
+    let source = client.data_source("drag", "dragged text");
+    source.set_actions(DndAction::Copy);
+    let icon = client.painted_surface(ICON, (100, 100));
+    client.start_drag(&source, window, Some(&icon));
+    client.roundtrip();
+    pila.settle();
+    let desktop = pila.pixel(1300.0, 420.0);
+
+    // The pointer stays on A; the icon goes 60 pixels into B.
+    pila.move_to(1240.0, 400.0);
+    pila.wait_pixel(1300.0, 420.0, rgba(ICON));
+    let shm = client.lock().shm.clone().unwrap();
+    common::client::paint(&shm, &client.qh, &icon, CHANGED, (100, 100));
+    client.flush();
+    pila.wait_pixel(1300.0, 420.0, rgba(CHANGED));
+    pila.move_to(1000.0, 400.0);
+    pila.wait_pixel(1300.0, 420.0, desktop);
+    pila.release("left");
+    client.wait_logged("drag", "Cancelled");
+}
+
 // --- Virtual keyboard ----------------------------------------------------------
 
 #[test]
