@@ -89,7 +89,7 @@ impl Pila {
     /// `place_new_window` with its window rules already resolved (an X11
     /// window's, whose size had to be set before).
     pub fn place_new_window_with(&mut self, window: Window, props: crate::rules::WindowProps) {
-        self.windows.desktop_shown = None;
+        self.forget_shown_desktop();
         self.mark_new_window(
             &window,
             props.open_always_on_top == Some(true),

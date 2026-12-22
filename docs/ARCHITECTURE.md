@@ -1152,7 +1152,8 @@ Key flows and invariants:
   order the switch started from back (`Switch::stacking`) with the pick on top; a minimized
   window shown while picked is minimized again in its place among the minimized
   (`show_pick`, `minimize_again`; when the pick closes too), so `restore` still brings back the
-  one minimized last. Escape cancels
+  one minimized last, and the desktop is still shown if it was (`ShownPick::desktop`): `show-desktop`
+  still brings its windows back. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
   and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
   switch (`forget_in_switch`). Whenever the focus has

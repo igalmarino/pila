@@ -206,7 +206,7 @@ impl Pila {
             return;
         };
         self.windows.minimized.remove(index);
-        self.windows.desktop_shown = None;
+        self.forget_shown_desktop();
         went_with_parent(window).set(false);
         self.map_window(window.clone(), space_location(window), false);
         // Back on screen even if its output went away meanwhile.

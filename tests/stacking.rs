@@ -1133,6 +1133,31 @@ fn bringing_one_window_back_ends_a_shown_desktop() {
     assert_eq!(window_in(&state, &back).unwrap()["minimized"], true);
 }
 
+/// Mod+Tab with the desktop shown, given up with Escape, leaves no trace:
+/// `show-desktop` again still brings every window back.
+#[test]
+fn a_cancelled_switch_keeps_the_desktop_shown() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    for name in ["a", "b"] {
+        client.window(name).create();
+        pila.wait_focus(name);
+    }
+    pila.combo("Super+h");
+    pila.wait("hidden", |s| stacking(s).is_empty());
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait("a pick shown", |s| stacking(s).len() == 1);
+    pila.key("Tab");
+    pila.wait("the other pick shown", |s| stacking(s).len() == 1);
+    pila.key("Escape");
+    pila.wait("hidden again", |s| stacking(s).is_empty());
+    pila.key_release("Super");
+    pila.combo("Super+h");
+    let state = pila.wait("both back", |s| stacking(s).len() == 2);
+    assert_eq!(stacking(&state), ["a", "b"]);
+}
+
 #[test]
 fn a_dialog_goes_and_comes_back_with_a_shown_desktop() {
     let mut pila = TestPila::start();

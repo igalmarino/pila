@@ -20,6 +20,8 @@
   - A window being resized while another monitor was unplugged, turned off or rearranged could
     jump in size by a monitor's width, and one being moved, put back with Escape, end up off the
     screen. The drag now ends there, the window as it was.
+  - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
+    bring the windows back.
   - A dialog opened by a minimized window couldn't be minimized.
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
