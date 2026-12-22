@@ -848,6 +848,24 @@ impl Portal {
         OwnedObjectPath::try_from(format!("{PATH}/request/1_1/t{}", self.serial)).unwrap()
     }
 
+    /// The object path of the last request made.
+    pub fn last_request(&self) -> String {
+        format!("{PATH}/request/1_1/t{}", self.serial)
+    }
+
+    /// Close the request at `path` (`last_request`), as xdg-desktop-portal
+    /// does when the app gives up on it or goes.
+    pub fn close_request(&self, path: &str) -> zbus::Result<()> {
+        zbus::block_on(self.bus.call_method(
+            Some(NAME),
+            path,
+            Some("org.freedesktop.impl.portal.Request"),
+            "Close",
+            &(),
+        ))
+        .map(drop)
+    }
+
     /// Create a session and select a monitor (`cursor_mode` 1: hidden, 2:
     /// embedded), then start it, as app `app_id`: Pila shows its picker, so
     /// `Start`'s answer comes once the test picks (`Started::answer`).

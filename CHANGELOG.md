@@ -45,6 +45,9 @@
   - Going to another tab of the share dialog and back quickly could leave the other's text.
 
 - **Fixed:** apps, through the portal:
+  - The question to share the screen or take a screenshot, the color picker and the panel for an
+    app's shortcuts stayed on the screen, taking every key and click, until answered, though the
+    app that asked had given up or closed. They now go with it.
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.

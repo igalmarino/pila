@@ -987,6 +987,63 @@ fn locking_cancels_the_picker() {
     assert_eq!(answered_with(started), 1);
 }
 
+/// An app that gives up on what it asked for, or goes, takes the question
+/// off the screen, whichever it is: the next one is asked, and the screen
+/// is the apps' again.
+#[test]
+fn a_request_its_app_gives_up_isnt_asked_anymore() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let shares = |s: &Value, app: &str| s["share_picker"]["app"] == app;
+
+    // A share, while its region is selected, and one waiting behind it.
+    let share = portal.request("share", "org.example.Browser", 1);
+    let share_request = portal.last_request();
+    wait_picker(&mut pila);
+    let waiting = portal.request("waiting", "org.example.Other", 1);
+    let waiting_request = portal.last_request();
+    pila.wait("one waiting", |s| s["share_picker"]["waiting"] == 1);
+    let shot = portal.screenshot("org.example.Paint", true, false);
+    let shot_request = portal.last_request();
+    pila.wait("two waiting", |s| s["share_picker"]["waiting"] == 2);
+
+    // The one waiting is never asked; the one shown stays.
+    portal.close_request(&waiting_request).unwrap();
+    assert_eq!(answered_with(waiting), 1, "the waiting one, cancelled");
+    let state = pila.wait("one waiting", |s| s["share_picker"]["waiting"] == 1);
+    assert!(shares(&state, "Web Browser"), "{}", state["share_picker"]);
+
+    // The one shown goes, and the next is asked.
+    portal.close_request(&share_request).unwrap();
+    assert_eq!(answered_with(share), 1, "the share, cancelled");
+    pila.wait("the screenshot's picker", |s| {
+        shares(s, "org.example.Paint") && s["share_picker"]["waiting"] == 0
+    });
+    portal.close_request(&shot_request).unwrap();
+    assert_eq!(shot.join().unwrap(), (1, None), "the screenshot");
+    pila.wait("no picker", |s| s["share_picker"]["shown"] == false);
+
+    let color = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    portal.close_request(&portal.last_request()).unwrap();
+    assert_eq!(color.join().unwrap(), (1, None), "the color");
+    pila.wait("no color picker", |s| !color_pick_open(s));
+
+    portal.shortcuts_session("keys", "org.example.Talk");
+    let bound = portal.bind_shortcuts("keys", &[("talk", "Push to talk", "CTRL+F12")]);
+    wait_shortcuts_panel(&mut pila);
+    portal.close_request(&portal.last_request()).unwrap();
+    assert_eq!(bound.join().unwrap(), (1, vec![]), "the shortcuts");
+    pila.wait("no panel", |s| s["app_shortcuts"]["panel"].is_null());
+
+    // Answered, a request is over: nothing's left to close.
+    let color = portal.pick_color("org.example.Paint");
+    pila.wait("the color picker", color_pick_open);
+    pila.key("Escape");
+    assert_eq!(color.join().unwrap(), (1, None));
+    assert!(portal.close_request(&portal.last_request()).is_err());
+}
+
 #[test]
 fn locking_cancels_the_requests_waiting_too_and_keys_on_the_lock_share_nothing() {
     let (mut pila, bus, _pipewire) = start();
@@ -4207,7 +4264,7 @@ fn the_picker_moves_off_an_unplugged_output() {
 /// is and asks its permission store: another program on the bus calling it
 /// directly (for global shortcuts in another app's name, a screenshot, a
 /// color, a screen) gets nothing and is shown nothing, and can't close the
-/// frontend's sessions.
+/// frontend's sessions or requests.
 #[test]
 fn only_xdg_desktop_portal_is_answered() {
     let (mut pila, bus, _daemon) = start();
@@ -4243,6 +4300,10 @@ fn only_xdg_desktop_portal_is_answered() {
     assert!(other.try_close("mine").is_err());
     let _started = portal.start("mine", "org.example.Browser");
     wait_picker(&mut pila);
+    let refused = other.close_request(&portal.last_request()).unwrap_err();
+    assert!(refused.to_string().contains("AccessDenied"), "{refused}");
+    pila.settle();
+    assert_eq!(pila.state()["share_picker"]["shown"], true);
 }
 
 /// A blurred window across two outputs has its backdrop on both in a

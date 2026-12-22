@@ -392,6 +392,7 @@ impl Pila {
             Request::UserActivity => self.input_activity |= !self.is_locked(),
             Request::ScreenSaverActive { reply } => reply.send(self.is_locked()),
             Request::Screenshot { shot } => self.portal_screenshot(shot),
+            Request::GivenUp => self.drop_given_up_asks(),
             Request::Close { session } => {
                 debug!(session, "portal: session closed");
                 self.screencast

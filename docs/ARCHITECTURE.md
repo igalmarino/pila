@@ -1718,7 +1718,7 @@ Key flows and invariants:
   `Backend::serves_portal`: bare metal, or headless with a test bus; nested defers to the host).
 
   - *D-Bus and PipeWire setup:* every method of the portal's interfaces (ScreenCast, Screenshot,
-    GlobalShortcuts, `Session.Close`) answers only the owner of `org.freedesktop.portal.Desktop`
+    GlobalShortcuts, `Session.Close`, `Request.Close`) answers only the owner of `org.freedesktop.portal.Desktop`
     (`portal::from_frontend`, asking the bus on each call): xdg-desktop-portal knows which app
     asks and has asked its permission store; anyone else gets response 2 (`Close`: an
     `AccessDenied` error) and is shown nothing. zbus's thread handles `CreateSession` and
@@ -1726,7 +1726,13 @@ Key flows and invariants:
     (`MAX_UNNAMED_SCREENCAST_SESSIONS` shared by apps with no app id; `SessionSlot`, given back
     when the session is dropped), and a session at a path already served (a session of either
     interface) is refused, the one there left alone (`serve_session`). `Start` sends a
-    `portal::Request` to the event loop and awaits `portal::Reply`.
+    `portal::Request` to the event loop and awaits `portal::Reply`. What asks the user (`Start`,
+    `Screenshot`, `PickColor`, `BindShortcuts`: `portal::ask`) is a `Request` object on the bus
+    meanwhile, at the handle the frontend gave (`OngoingRequest`, served before anything else: the
+    close may come right behind, and one that comes first is lost): the frontend closes it when the
+    app gives up or goes. The method answers cancelled at once, and the event loop
+    (`Request::GivenUp`) drops whatever waits or is shown for a `Reply` given up
+    (`Pila::drop_given_up_asks`), as if the user had cancelled it.
     Monitors and windows are advertised (`AvailableSourceTypes`, `portal::Sources`,
     `portal::SourceType`). PipeWire is warmed on the portal thread (`screencast::warm_pipewire`), after
     the connection to the bus is handed to the event loop (`portal::Request::Serving`: the
@@ -1885,7 +1891,8 @@ Key flows and invariants:
   under the sources (`Shown::remember`, `Layout::remember`; R or a click toggles it, its box a
   solid that changes at once, the label constant). Opening it ends a switch and closes the cheatsheet, the overview and the window
   menu; locking cancels it and every request waiting (`SessionLockHandler::lock`), the app
-  closing its session takes its request away (answered as failed). Its texts are one image
+  closing its session takes its request away (answered as failed), as giving up on it does
+  (`drop_given_up_asks`). Its texts are one image
   drawn on a thread with the cheatsheet's code (`panel::draw_text`); the panel shows
   without them until then, and until the fonts come if it opens before them. Each preview is its output's scene (`render::scene_elements`, no
   blur backdrops) drawn small into an `OffscreenWindow` from `after_frames`
