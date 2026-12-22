@@ -26,6 +26,8 @@
   - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
     bring the windows back.
   - A dialog opened by a minimized window couldn't be minimized.
+  - A window's minimized dialog stayed on its monitor when the window was sent to another. It now
+    goes along, and comes back there.
   - A window on all workspaces (`Mod+P`) sent to the workspace shown (`Mod+Shift+` its number)
     stayed on all of them. It's now on that one alone, as when it's sent to any other.
   - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped
@@ -43,6 +45,9 @@
   - Going to another tab of the share dialog and back quickly could leave the other's text.
 
 - **Fixed:** apps, through the portal:
+  - The question to share the screen or take a screenshot, the color picker and the panel for an
+    app's shortcuts stayed on the screen, taking every key and click, until answered, though the
+    app that asked had given up or closed. They now go with it.
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.

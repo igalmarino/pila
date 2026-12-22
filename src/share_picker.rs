@@ -227,6 +227,14 @@ impl Ask {
         }
     }
 
+    /// Whether its app gave up on it (`portal::Request::GivenUp`).
+    pub(crate) fn given_up(&self) -> bool {
+        match self {
+            Ask::Cast(share) => share.reply.given_up(),
+            Ask::Screenshot(shot) => shot.reply.given_up(),
+        }
+    }
+
     /// Nothing was picked: the app is told.
     pub(crate) fn cancel(self) {
         match self {
@@ -884,6 +892,23 @@ impl Pila {
         {
             self.take_share_picker();
             self.show_waiting_panels();
+        }
+    }
+
+    /// An app gave up on a request (`portal::Request::GivenUp`): it leaves
+    /// those waiting, or the panel that asks for it goes, as if cancelled.
+    pub(crate) fn drop_given_up_asks(&mut self) {
+        // Those waiting first: the panel going shows the next.
+        self.screencast.waiting.retain(|ask| !ask.given_up());
+        let shown = self.share_picker.shown.as_ref();
+        if shown.is_some_and(|shown| shown.ask.given_up()) {
+            self.cancel_share_picker();
+        }
+        if self.color_pick_given_up() {
+            self.cancel_color_pick();
+        }
+        if self.app_shortcuts_given_up() {
+            self.cancel_app_shortcuts();
         }
     }
 

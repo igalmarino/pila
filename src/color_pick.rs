@@ -107,6 +107,14 @@ impl Pila {
         self.color_pick.reply.is_some()
     }
 
+    /// Whether the app that asked gave up (`portal::Request::GivenUp`).
+    pub(crate) fn color_pick_given_up(&self) -> bool {
+        self.color_pick
+            .reply
+            .as_ref()
+            .is_some_and(|reply| reply.given_up())
+    }
+
     /// End it: its panel goes, the pointer is the default again (the app
     /// under it sets its own as it re-enters).
     fn end_color_pick(&mut self) -> Option<Reply<Result<Color, Refused>>> {

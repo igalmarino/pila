@@ -576,6 +576,15 @@ impl Pila {
         self.app_shortcuts.panel.is_some()
     }
 
+    /// Whether the app the panel asks for gave up
+    /// (`portal::Request::GivenUp`).
+    pub(crate) fn app_shortcuts_given_up(&self) -> bool {
+        let panel = self.app_shortcuts.panel.as_ref();
+        panel
+            .and_then(|panel| panel.reply.as_ref())
+            .is_some_and(|reply| reply.given_up())
+    }
+
     fn take_app_shortcuts_panel(&mut self) -> Option<Panel> {
         let panel = self.app_shortcuts.panel.take()?;
         self.app_shortcuts.text.reset();

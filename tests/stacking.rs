@@ -769,6 +769,65 @@ fn a_dialog_goes_to_the_next_output_with_its_window() {
     assert_eq!(after.1, before.1);
 }
 
+/// Its minimized dialog too, filled or snapped or not: it comes back on
+/// that output, fitted to it, and so do its size and place from before.
+#[test]
+fn a_minimized_dialog_goes_to_the_next_output_with_its_window() {
+    let bar = BAR;
+    for (combo, on_b) in [
+        (None, None),
+        (Some("Super+Right"), Some((1280 + 512, bar, 512, 768 - bar))),
+        (Some("Super+m"), Some((1280, bar, 1024, 768 - bar))),
+        (Some("Super+f"), Some((1280, 0, 1024, 768))),
+    ] {
+        let mut pila = TestPila::start_with(Options {
+            outputs: Some("A:1280x800,B:1024x768".into()),
+            ..Options::default()
+        });
+        let client = pila.client();
+        let parent = client.window("parent").size(400, 300).create();
+        pila.wait_focus("parent");
+        let toplevel = client.toplevel(parent);
+        client
+            .window("dialog")
+            .size(200, 150)
+            .before_commit(|t| t.set_parent(Some(&toplevel)))
+            .create();
+        pila.wait_focus("dialog");
+        let (x, y, w, h) = pila.geometry("dialog");
+        if let Some(combo) = combo {
+            pila.combo(combo);
+            pila.wait("filled or snapped", |s| {
+                geometry_in(s, "dialog") != (x, y, w, h)
+            });
+        }
+        pila.combo("Super+n");
+        pila.wait_focus("parent");
+        pila.combo("Super+Shift+o");
+        let state = pila.wait("the window on B", |s| {
+            window_in(s, "parent").unwrap()["output"] == "B"
+        });
+        let dialog = window_in(&state, "dialog").unwrap();
+        assert_eq!(dialog["minimized"], true, "{combo:?}: still minimized");
+        assert_eq!(dialog["mapped"], false, "{combo:?}: still minimized");
+
+        pila.combo("Super+Tab");
+        pila.wait_focus("dialog");
+        let floating = (x + 1280, y, w, h);
+        let what = format!("{combo:?}: on B");
+        pila.wait(&what, |s| {
+            window_in(s, "dialog").unwrap()["output"] == "B"
+                && geometry_in(s, "dialog") == on_b.unwrap_or(floating)
+        });
+        if let Some(combo) = combo {
+            pila.combo(combo);
+            pila.wait(&format!("{combo}: back at its size on B"), |s| {
+                geometry_in(s, "dialog") == floating
+            });
+        }
+    }
+}
+
 #[test]
 fn outputs_of_other_scales_take_a_moved_window() {
     let mut pila = two_outputs("[[output]]\nname = \"B\"\nscale = 2\n");
