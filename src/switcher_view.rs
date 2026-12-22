@@ -6,7 +6,8 @@
 //! windows' corners (`corner-radius`, `rounded-corners`).
 //!
 //! The panel is laid out from the switch as it is (`Pila::switcher_layout`):
-//! tiles of `COLUMNS` to a row, `ROWS` rows shown with the selected one's in
+//! tiles of `COLUMNS` to a row (fewer on an output too narrow for them, or
+//! too low: `Grid`), `ROWS` rows shown with the selected one's in
 //! view (`first_shown`). Each tile's preview is its window drawn into a
 //! texture of its own (an `OffscreenWindow`, scaled to fit, popups left
 //! out), with that texture's own damage tracker: a window that didn't change
@@ -46,7 +47,7 @@ use crate::{
 /// How long a switch goes on before it's shown: a quick Mod+Tab, there and
 /// back, shows nothing.
 pub const DELAY: Duration = Duration::from_millis(150);
-/// Tiles in a row, and rows shown at once.
+/// Tiles in a row, and rows shown at once, at most (`Grid::fitting`).
 pub const COLUMNS: usize = 5;
 pub const ROWS: usize = 3;
 /// A tile: its padding around a preview, the preview, and the title under it.
@@ -143,12 +144,33 @@ pub fn first_shown(len: usize, max: usize, selected: Option<usize>) -> usize {
     (selected + 1 - max).min(len.saturating_sub(max))
 }
 
-/// The panel's size for `tiles` tiles: rows of `COLUMNS`, at most `ROWS`.
-pub fn panel_size(tiles: usize) -> Size<i32, Logical> {
-    let columns = tiles.clamp(1, COLUMNS) as i32;
-    let rows = (tiles.div_ceil(COLUMNS)).clamp(1, ROWS) as i32;
-    let across = |n: i32, tile: i32| 2 * PADDING + n * tile + (n - 1) * SPACING;
-    (across(columns, TILE.0), across(rows, TILE.1)).into()
+/// How many tiles go in a row, and how many rows show at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Grid {
+    columns: usize,
+    rows: usize,
+}
+
+impl Grid {
+    /// `COLUMNS` by `ROWS`, or as many as fit in `area`: one at least.
+    fn fitting(area: Size<i32, Logical>) -> Self {
+        let fit = |space: i32, tile: i32, most: usize| {
+            let tiles = (space - 2 * PADDING + SPACING) / (tile + SPACING);
+            (tiles.max(1) as usize).min(most)
+        };
+        Self {
+            columns: fit(area.w, TILE.0, COLUMNS),
+            rows: fit(area.h, TILE.1, ROWS),
+        }
+    }
+
+    /// The panel's size for `tiles` tiles.
+    fn panel_size(self, tiles: usize) -> Size<i32, Logical> {
+        let columns = tiles.clamp(1, self.columns) as i32;
+        let rows = tiles.div_ceil(self.columns).clamp(1, self.rows) as i32;
+        let across = |n: i32, tile: i32| 2 * PADDING + n * tile + (n - 1) * SPACING;
+        (across(columns, TILE.0), across(rows, TILE.1)).into()
+    }
 }
 
 /// A title as a tile shows it: one line, control characters dropped; the
@@ -226,17 +248,19 @@ impl Pila {
         let switch = self.windows.switch.as_ref()?;
         let (order, index) = switch.order();
         let (output, area) = self.output_named_or_first(switch.output())?;
-        let rect = crate::panel::centered(area, panel_size(order.len()));
-        let rows = order.len().div_ceil(COLUMNS);
-        let first = first_shown(rows, ROWS, Some(index / COLUMNS));
+        let grid = Grid::fitting(area.size);
+        let columns = grid.columns;
+        let rect = crate::panel::centered(area, grid.panel_size(order.len()));
+        let rows = order.len().div_ceil(columns);
+        let first = first_shown(rows, grid.rows, Some(index / columns));
         let tiles = order
             .iter()
             .enumerate()
-            .skip(first * COLUMNS)
-            .take(ROWS * COLUMNS)
+            .skip(first * columns)
+            .take(grid.rows * columns)
             .map(|(i, window)| {
-                let shown = i - first * COLUMNS;
-                let (column, row) = ((shown % COLUMNS) as i32, (shown / COLUMNS) as i32);
+                let shown = i - first * columns;
+                let (column, row) = ((shown % columns) as i32, (shown / columns) as i32);
                 let at = rect.loc
                     + Point::from((
                         PADDING + column * (TILE.0 + SPACING),
@@ -492,17 +516,35 @@ mod tests {
 
     #[test]
     fn the_panel_fits_its_tiles() {
+        let full = Grid::fitting((1920, 1080).into());
         // One tile: a single cell with the padding around it.
         assert_eq!(
-            panel_size(1),
+            full.panel_size(1),
             (2 * PADDING + TILE.0, 2 * PADDING + TILE.1).into()
         );
         // Seven: a full row of five, two rows.
-        let size = panel_size(7);
+        let size = full.panel_size(7);
         assert_eq!(size.w, 2 * PADDING + 5 * TILE.0 + 4 * SPACING);
         assert_eq!(size.h, 2 * PADDING + 2 * TILE.1 + SPACING);
         // Forty: three rows at most.
-        assert_eq!(panel_size(40).h, 2 * PADDING + 3 * TILE.1 + 2 * SPACING);
+        assert_eq!(
+            full.panel_size(40).h,
+            2 * PADDING + 3 * TILE.1 + 2 * SPACING
+        );
+    }
+
+    #[test]
+    fn a_small_output_gets_the_tiles_that_fit() {
+        let grid = |w, h| {
+            let grid = Grid::fitting((w, h).into());
+            (grid.columns, grid.rows)
+        };
+        assert_eq!(grid(1920, 1080), (COLUMNS, ROWS));
+        // Five across take 1040 pixels.
+        assert_eq!(grid(1040, 503), (5, 3));
+        assert_eq!(grid(1039, 502), (4, 2));
+        // One, however small.
+        assert_eq!(grid(100, 50), (1, 1));
     }
 
     #[test]

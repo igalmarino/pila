@@ -306,6 +306,34 @@ fn the_pointer_over_a_panels_border_reaches_nothing_below() {
     );
 }
 
+/// On an output too small for five tiles across and three rows, fewer show:
+/// the panel and its tiles stay on it, the selected one always in view.
+#[test]
+fn the_switcher_fits_a_small_monitor() {
+    let mut pila = TestPila::with_config("[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n");
+    let client = pila.client();
+    let names = ["a", "b", "c", "d", "e", "f", "g"];
+    for name in names {
+        client.window(name).size(200, 150).create();
+        pila.wait_focus(name);
+    }
+    pila.key_press("Super");
+    for _ in names {
+        pila.key("Tab");
+        let state = pila.wait("the switcher", |s| s["switcher_view"]["shown"] == true);
+        let view = &state["switcher_view"];
+        let on_it = |r: &Value| {
+            let (x, y, w, h) = rect(r);
+            x >= 0 && y >= 0 && x + w <= 640 && y + h <= 400
+        };
+        assert!(on_it(&view["rect"]), "{view}");
+        let tiles = view["tiles"].as_array().unwrap();
+        assert!(tiles.iter().all(|t| on_it(&t["rect"])), "{view}");
+        assert!(tiles.iter().any(|t| t["selected"] == true), "{view}");
+    }
+    pila.key_release("Super");
+}
+
 /// A window only passed over during Mod+Tab keeps its urgency: the user
 /// didn't stop there. The one switched to loses it.
 #[test]

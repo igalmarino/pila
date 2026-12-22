@@ -1308,7 +1308,8 @@ Key flows and invariants:
   `DELAY` timer (150 ms: a quick tap, there and back, shows nothing), past which it's shown; a
   step or a window gone redraws the panel where it was and where it is (`redraw_switcher_view`),
   and the end hides it and drops its textures. The panel (`switcher_layout`, from the switch as
-  it is) is centered on the switch's output: tiles of `COLUMNS` to a row, `ROWS` rows shown
+  it is) is centered on the switch's output: tiles of `COLUMNS` to a row, `ROWS` rows shown, or as many as
+  fit on it (`Grid::fitting`)
   (`first_shown` keeps the selected one's in view), each a preview over the window's title (or
   its app id), the selected one on the accent color (`[colors] snap-preview`, opaque), on
   `bar-inactive` with a `hover` border, with the windows' corners (`SceneSwitcher::rounding`:

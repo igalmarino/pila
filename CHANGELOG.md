@@ -16,6 +16,8 @@
     keyboard on that program's keymap.
 
 - **Fixed:** what Pila draws:
+  - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
+    first and last windows were cut. It now shows as many to a row, and as many rows, as fit.
   - In the overview, a window closing faded out full size over the others; and a dialog on
     another monitor than its window's wasn't kept up to date over it.
   - The picture that follows the pointer in a drag and drop was missing, or left behind, on the
