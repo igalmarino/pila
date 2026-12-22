@@ -16,6 +16,8 @@
     keyboard on that program's keymap.
 
 - **Fixed:** what Pila draws:
+  - In the overview, a window closing faded out full size over the others; and a dialog on
+    another monitor than its window's wasn't kept up to date over it.
   - The picture that follows the pointer in a drag and drop was missing, or left behind, on the
     next monitor where it reached onto it.
   - Going to another tab of the share dialog and back quickly could leave the other's text.

@@ -1017,10 +1017,12 @@ impl Pila {
         if !self.overview_open() {
             return;
         }
+        // A modal dialog is drawn over its window's place.
+        let root = self.modal_root(window);
         let output = self
             .overview_slots()
             .into_iter()
-            .find(|slot| &slot.window == window)
+            .find(|slot| slot.window == root)
             .map(|slot| slot.output);
         if let Some(output) = output {
             self.queue_redraw_output(&output);

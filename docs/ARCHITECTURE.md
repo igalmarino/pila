@@ -1350,7 +1350,9 @@ Key flows and invariants:
     (`Open::pointed`, kept while the pointer is on the button, which reaches past the window; none
     while one is dragged; where `[overview] close-button-position` says, `close_rect`) in front of the windows, behind Pila's panels; `overview_press` closes
     the window on a press there (`Pila::request_close`). Commits on shown
-    windows redraw their output (`overview_committed`). The top workspace strip
+    windows redraw their output (`overview_committed`; a modal dialog's, the one its window's
+    place is on). Animations' snapshots (`Scene::ghosts`: a window closing) aren't drawn: they're where
+    the windows are on the desktop, full size. The top workspace strip
     (`Pila::overview_strip`, `scene_thumbs`, `render::draw_thumbnail`) renders live per-workspace
     thumbnails of each output's usable area (`SceneThumb::area`: what panels leave, which
     thumbnails don't draw, so a maximized window fills its thumbnail; `strip` gives them its shape)

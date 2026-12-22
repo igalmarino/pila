@@ -307,10 +307,12 @@ impl Pila {
             };
         }
         let now = self.animation_time();
-        let (mut windows, ghosts) = self.scene_windows(now);
+        let (mut windows, mut ghosts) = self.scene_windows(now);
         let overview = self.scene_overview();
         if overview.is_some() {
             windows = self.overview_scene_windows(windows, self.focused_window().as_ref());
+            // They're of windows where they are on the desktop, full size.
+            ghosts.clear();
         }
         let slide = self.scene_slide(now);
         if let Some(slide) = &slide {
