@@ -679,9 +679,19 @@ impl Pila {
             let Some(window_geo) = self.space.element_geometry(&window) else {
                 return;
             };
-            let anchor = window_geo.loc
-                + get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()))
-                + popup.with_pending_state(|state| state.positioner.get_anchor_point());
+            // On the anchor rectangle's last pixel, not past it: at its right
+            // or bottom edge the point may be the next output's first.
+            let anchor = popup.with_pending_state(|state| {
+                let point = state.positioner.get_anchor_point();
+                let rect = state.positioner.anchor_rect;
+                let last = rect.loc + rect.size.to_point() - Point::from((1, 1));
+                Point::from((
+                    point.x.min(last.x.max(rect.loc.x)),
+                    point.y.min(last.y.max(rect.loc.y)),
+                ))
+            });
+            let anchor =
+                window_geo.loc + get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())) + anchor;
             // Clear of panels' exclusive zones (a bottom bar on the Top layer
             // covers windows), but for a fullscreen window, which covers them.
             let usable = !fill_state(&window).1;

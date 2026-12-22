@@ -1249,7 +1249,8 @@ Key flows and invariants:
   the bar drops it), gives the keyboard to the most recent window (`handle_layer_commit`);
   a menu of it still grabbing keeps it until it closes. Popups may
   have a layer-surface root (`unconstrain_popup`, popup `grab`); a window's are kept on the output
-  their anchor point is on (a window may be across two), else the one it's mostly on, clear of
+  their anchor point is on (a window may be across two; one past its anchor rectangle's right or
+  bottom edge counts as on its last pixel, or a menu at an output's edge would be the next one's), else the one it's mostly on, clear of
   exclusive zones unless the window is fullscreen (a layer surface's use the whole output). Smithay resets a layer
   surface's or popup's role in the commit that unmaps it (null buffer); that commit is never
   answered as an initial commit (`state::commit_map_change` says `MapChange::Unmapped`): a

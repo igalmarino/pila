@@ -38,6 +38,7 @@
   - A binding to a digit of the keypad (`Mod+KP_1`) never ran with Num Lock on.
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
     with it.
+  - A menu opened at the very edge of a monitor could open on the one beside it.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
