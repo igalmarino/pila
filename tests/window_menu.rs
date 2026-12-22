@@ -87,6 +87,23 @@ fn the_window_menu_runs_from_the_keyboard() {
     });
 }
 
+/// Behind one of Pila's modal panels, which takes every key and click, the
+/// menu doesn't open: it would cover the panel, and take nothing.
+#[test]
+fn the_window_menu_doesnt_open_over_a_modal_panel() {
+    let (mut pila, _client, _a, _) = one_window();
+    assert!(pila.msg(&["action", "confirm-quit"]).status.success());
+    pila.wait("the quit dialog", |s| !s["quit_dialog"]["shown"].is_null());
+    pila.msg(&["action", "window-menu"]);
+    pila.stays("no menu", std::time::Duration::from_millis(200), |s| {
+        menu(s).is_null()
+    });
+    pila.key("Escape");
+    pila.wait("the dialog closed", |s| s["quit_dialog"]["shown"].is_null());
+    pila.msg(&["action", "window-menu"]);
+    pila.wait("the menu", |s| !menu(s).is_null());
+}
+
 /// Up with nothing picked goes to the last item and wraps backwards;
 /// "On all workspaces" puts the window on every workspace.
 #[test]

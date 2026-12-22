@@ -2527,7 +2527,8 @@ Key flows and invariants:
   release if that came meanwhile (`InputState::menu_press_replay`); any other's release reaches
   no window (it would get it without its press): the grab stays, `WindowMenuGrab::closed`,
   until the next button event, and its `unset` then leaves alone a menu opened meanwhile. Opening a menu closes one
-  already open first (`open_window_menu`). Inside
+  already open first (`open_window_menu`), and none opens over a modal panel, which it would cover
+  while the panel takes the keys and clicks. Inside
   the grab the pointer is locked, so the grab ends itself through its `handle` and runs an
   item from an idle callback (with the `wake` ping); `close_window_menu` (keys,
   `forget_window`, a lock, a workspace switch, `output_removed`) ends it through the pointer. The keyboard

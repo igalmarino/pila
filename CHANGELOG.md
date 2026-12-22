@@ -20,6 +20,8 @@
     another monitor than its window's wasn't kept up to date over it.
   - The picture that follows the pointer in a drag and drop was missing, or left behind, on the
     next monitor where it reached onto it.
+  - The window menu could open over a dialog of Pila's, the question to share the screen
+    included, and couldn't be used or closed.
   - Going to another tab of the share dialog and back quickly could leave the other's text.
 
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
