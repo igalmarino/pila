@@ -8,6 +8,8 @@
     the pointer moves some way, then comes back at its size under it, as when a maximized window
     is dragged. Done while it was being resized, it could end up at the resize's size, or
     displaced: it now stays maximized or snapped.
+  - With the monitors turned off by idling and then unplugged, the next key or click was lost
+    though the screen left was on.
   - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
     keyboard on that program's keymap.
 

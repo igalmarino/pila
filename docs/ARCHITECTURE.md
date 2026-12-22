@@ -1983,6 +1983,7 @@ Key flows and invariants:
   output that drops off and comes back meanwhile (DisplayPort monitors do, once off) is turned
   off again as it connects (`keep_off_until_input`, from each backend's connect); any input then
   turns those back on (`wake_monitors`, from `process_input_event`), and a key or click that does
+  (not if they're all gone: nothing was woken)
   is kept from apps (`suppressed_keys`, `InputState::suppressed_buttons`). Outputs a client turned
   off aren't woken: that client says when.
 - **Output management** (`output_management.rs`, wlr-output-management v4): heads are

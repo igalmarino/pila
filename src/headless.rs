@@ -760,6 +760,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     };
     let mut right_edge = 0;
     let mut placed = Vec::new();
+    let mut off = Vec::new();
     let mut disabled = Vec::new();
     for (i, (o, config)) in data.outputs.iter_mut().zip(&configs).enumerate() {
         // Never zero outputs: one stays on.
@@ -793,6 +794,7 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
                 info!(name = o.output.name(), "output disabled");
                 disabled.push(o.output.clone());
             }
+            off.push((o.output.clone(), loc));
             continue;
         }
         if !o.enabled() {
@@ -805,13 +807,24 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
         right_edge = right_edge.max(loc.x + width);
         placed.push((o.output.clone(), loc));
     }
-    for (output, loc) in placed {
-        state.space.map_output(&output, loc);
-        layer_map_for_output(&output).arrange();
+    // As bare metal does: those turned on first, then the ones off gone, each
+    // with the others where they were, then every place (again: the layout
+    // may have shifted as one went, `Pila::fixup_windows`).
+    for (output, loc) in &placed {
+        if !state.space.outputs().any(|o| o == output) {
+            state.space.map_output(output, *loc);
+        }
     }
     for output in disabled {
         state.space.unmap_output(&output);
         state.output_removed(&output);
+    }
+    for (output, loc) in off.iter().chain(&placed) {
+        output.change_current_state(None, None, None, Some(*loc));
+    }
+    for (output, loc) in placed {
+        state.space.map_output(&output, loc);
+        layer_map_for_output(&output).arrange();
     }
     if let Some((name, _)) = kept.and_then(|i| places.get(i)) {
         state.no_output_left_on(name);

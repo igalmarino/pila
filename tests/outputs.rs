@@ -205,7 +205,8 @@ fn enabled(state: &Value, name: &str) -> bool {
 }
 
 /// A laptop docked: closing its lid turns its built-in screen off, its
-/// windows go to the monitor, and opening it turns the screen back on.
+/// windows go to the monitor, and opening it turns the screen back on, its
+/// windows on it again.
 #[test]
 fn closing_the_lid_with_a_monitor_turns_the_built_in_screen_off() {
     let mut pila = TestPila::start_with(Options {
@@ -223,6 +224,9 @@ fn closing_the_lid_with_a_monitor_turns_the_built_in_screen_off() {
     assert_eq!(window_in(&state, "a").unwrap()["output"], "DP-1");
     lid(&mut pila, false);
     pila.wait("eDP-1 on", |s| enabled(s, "eDP-1") && enabled(s, "DP-1"));
+    pila.wait("its window back on it", |s| {
+        window_in(s, "a").unwrap()["output"] == "eDP-1"
+    });
 }
 
 /// Undocked, the lid leaves the built-in screen alone (the system suspends
@@ -1923,6 +1927,32 @@ fn a_click_wakes_the_monitors_and_does_nothing_else() {
     pila.wait("every monitor on", |s| powered(s) == [true, true]);
     app.roundtrip();
     assert_eq!(app.buttons().len(), buttons, "{:?}", app.buttons());
+}
+
+/// The one monitor turned off is unplugged, and the laptop's own screen
+/// comes on in its place: with nothing left to wake, the next key is the
+/// app's.
+#[test]
+fn a_key_with_no_monitor_left_to_wake_reaches_the_app() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("eDP-1:1280x800,DP-1:1920x1080".into()),
+        ..Options::default()
+    });
+    lid(&mut pila, true);
+    pila.wait("eDP-1 off", |s| !enabled(s, "eDP-1"));
+    let app = pila.client();
+    app.window("app").create();
+    pila.wait_focus("app");
+    pila.msg(&["action", "power-off-monitors"]);
+    pila.wait("DP-1 dark", |s| powered(s) == [false, false]);
+    pila.request(json!({ "cmd": "output_remove", "name": "DP-1" }));
+    pila.wait("eDP-1 lit", |s| powered(s) == [true]);
+    pila.settle();
+    app.roundtrip();
+    pila.key("a");
+    app.wait("the key", |s| {
+        s.events.iter().any(|e| matches!(e, Ev::Key { .. }))
+    });
 }
 
 #[test]
