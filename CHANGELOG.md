@@ -36,6 +36,8 @@
 - **Fixed:** Pila Settings:
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away.
+  - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule
+    added was lost without a word or, for those of an included file, replaced them all.
 
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the

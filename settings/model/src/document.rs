@@ -8,12 +8,13 @@
 //! whole from one file.
 
 use std::{
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
     sync::LazyLock,
 };
 
-use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Key, Table, TableLike, Value};
 
 /// Where Pila finds a config's files: its own code, so the two can't differ.
 #[path = "../../../src/config/paths.rs"]
@@ -108,6 +109,10 @@ pub struct Config {
     header: String,
     /// The included files that are there, in `include`'s order.
     includes: Vec<(PathBuf, DocumentMut)>,
+    /// The file's arrays of tables written inline (`window-rule = [{ ... }]`),
+    /// as tables: what `array` gives. The file keeps them as written until one
+    /// changes (`array_mut`).
+    inline: HashMap<String, ArrayOfTables>,
 }
 
 /// The text of the file at `path`, as Pila reads a config: opened without
@@ -154,6 +159,7 @@ impl Config {
         };
         let mut config = Config {
             path: path.to_path_buf(),
+            inline: inline_arrays(&doc),
             doc,
             header,
             includes: Vec::new(),
@@ -172,7 +178,11 @@ impl Config {
                 Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
                 Err(err) => return Err(OpenError::Io(path, err)),
             };
-            let doc = parse(&path, &text).map_err(OpenError::Parse)?;
+            let mut doc = parse(&path, &text).map_err(OpenError::Parse)?;
+            // Never written: its inline arrays as tables from the start.
+            for (name, tables) in inline_arrays(&doc) {
+                doc.insert(&name, Item::ArrayOfTables(tables));
+            }
             includes.push((path, doc));
         }
         self.includes = includes;
@@ -459,27 +469,31 @@ impl Config {
     /// they come from: one file's, whole.
     pub fn array(&self, name: &str) -> (Vec<&Table>, Source) {
         let (item, source) = self.get(&[name]);
-        let tables = match item {
-            Some(Item::ArrayOfTables(array)) => array.iter().collect(),
-            _ => Vec::new(),
+        let array = match item {
+            Some(Item::ArrayOfTables(array)) => Some(array),
+            Some(_) if source == Source::File => self.inline.get(name),
+            _ => None,
         };
-        (tables, source)
+        (array.into_iter().flatten().collect(), source)
     }
 
     /// The array `name` in the config file, to change: made from where it
     /// comes from now (an included file, the example) when the file has
-    /// none, as setting it there replaces that one whole. `None` only if
+    /// none, as setting it there replaces that one whole. One written inline
+    /// becomes `[[name]]` tables, its comments above them. `None` only if
     /// the file has `name` as something else than an array of tables,
     /// which Pila wouldn't take either.
-    pub fn array_mut(&mut self, name: &str) -> Option<&mut toml_edit::ArrayOfTables> {
+    pub fn array_mut(&mut self, name: &str) -> Option<&mut ArrayOfTables> {
         if self.doc.get(name).is_none() {
             let (current, _) = self.array(name);
-            let mut array = toml_edit::ArrayOfTables::new();
+            let mut array = ArrayOfTables::new();
             for table in current {
                 let mut table = table.clone();
                 table.decor_mut().clear();
                 array.push(table);
             }
+            self.doc.insert(name, Item::ArrayOfTables(array));
+        } else if let Some(array) = self.inline.remove(name) {
             self.doc.insert(name, Item::ArrayOfTables(array));
         }
         self.doc
@@ -497,7 +511,7 @@ impl Config {
         );
         if empty {
             self.doc
-                .insert(name, Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
+                .insert(name, Item::ArrayOfTables(ArrayOfTables::new()));
         }
     }
 
@@ -557,6 +571,60 @@ fn parse(path: &Path, text: &str) -> Result<DocumentMut, ParseError> {
             path: path.to_path_buf(),
             message: err.to_string(),
         })
+}
+
+/// `doc`'s arrays of tables written inline (`name = [{ ... }]`, which Pila
+/// takes as `[[name]]`), as tables. The comments in and above one go above
+/// its tables: those before a table above it, any after them all above the
+/// last.
+fn inline_arrays(doc: &DocumentMut) -> HashMap<String, ArrayOfTables> {
+    let mut arrays = HashMap::new();
+    for (name, item) in doc.iter() {
+        let Some(array) = item.as_array().filter(|array| !array.is_empty()) else {
+            continue;
+        };
+        let Some(inner) = array
+            .iter()
+            .map(Value::as_inline_table)
+            .collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
+        let above = doc.key(name).and_then(|key| key.leaf_decor().prefix());
+        let mut before = comment_lines(above);
+        let mut tables = ArrayOfTables::new();
+        for (i, table) in inner.iter().enumerate() {
+            before += &comment_lines(table.decor().prefix());
+            if i + 1 == inner.len() {
+                before += &comment_lines(table.decor().suffix());
+                before += &comment_lines(Some(array.trailing()));
+                before += &comment_lines(array.decor().suffix());
+            }
+            let mut own = (*table).clone().into_table();
+            own.decor_mut().clear();
+            if !before.is_empty() {
+                own.decor_mut().set_prefix(format!("\n{before}"));
+            }
+            before = match i + 1 < inner.len() {
+                true => comment_lines(table.decor().suffix()),
+                false => String::new(),
+            };
+            tables.push(own);
+        }
+        arrays.insert(name.to_string(), tables);
+    }
+    arrays
+}
+
+/// The comments in `raw`, a line each.
+fn comment_lines(raw: Option<&toml_edit::RawString>) -> String {
+    raw.and_then(|raw| raw.as_str())
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with('#'))
+        .map(|line| format!("{line}\n"))
+        .collect()
 }
 
 /// The item at `path` in `table`, through tables, inline ones and dotted
@@ -950,6 +1018,65 @@ mod tests {
             config.text().contains("window-rule = []"),
             "{}",
             config.text()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An array of tables written inline (`name = [{ ... }]`) is one like
+    /// any other: read, left as written by a change elsewhere, and written
+    /// as tables, its comments kept, once it changes itself.
+    #[test]
+    fn an_inline_array_of_tables_is_read_and_changed() {
+        let text = "# Mine\nwindow-rule = [\n  # The terminal\n  { app-id = \"foot\", open-maximized = true },\n  \
+                    { app-id = \"mpv\" }, # video\n]\nworkspaces = 2\n\n[keyboard]\nlayout = \"us\"\n";
+        let mut c = config(text);
+        let (rules, source) = c.array("window-rule");
+        assert_eq!((rules.len(), source), (2, Source::File));
+        let app_id = |c: &Config, i: usize| {
+            c.get(&["window-rule", &at(i), "app-id"])
+                .0
+                .and_then(Item::as_str)
+                .map(str::to_string)
+        };
+        assert_eq!(app_id(&c, 1).as_deref(), Some("mpv"));
+        c.set(&["keyboard", "layout"], "de");
+        assert_eq!(
+            c.text(),
+            text.replace("\"us\"", "\"de\""),
+            "left as written"
+        );
+
+        c.set(&["window-rule", &at(0), "app-id"], "kitty");
+        c.set(&["window-rule", &at(2), "app-id"], "new");
+        assert_eq!(
+            c.text(),
+            "workspaces = 2\n\n# Mine\n# The terminal\n[[window-rule]]\napp-id = \"kitty\"\n\
+             open-maximized = true\n\n# video\n[[window-rule]]\napp-id = \"mpv\"\n\n\
+             [[window-rule]]\napp-id = \"new\"\n\n[keyboard]\nlayout = \"de\"\n"
+        );
+        let again = config(&c.text());
+        assert_eq!(app_id(&again, 2).as_deref(), Some("new"));
+    }
+
+    /// An included file's inline array counts too: a rule added to it goes
+    /// after its own, copied whole.
+    #[test]
+    fn an_included_inline_array_is_copied_whole() {
+        let dir = std::env::temp_dir().join(format!("pila-settings-inline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("rules.toml"),
+            "window-rule = [{ app-id = \"foot\" }]\n",
+        )
+        .unwrap();
+        let mut c =
+            Config::from_text(&dir.join("config.toml"), "include = [\"rules.toml\"]\n").unwrap();
+        assert_eq!(c.array("window-rule").0.len(), 1);
+        c.set(&["window-rule", &at(1), "app-id"], "mpv");
+        assert_eq!(
+            c.text(),
+            "include = [\"rules.toml\"]\n\n[[window-rule]]\napp-id = \"foot\"\n\n\
+             [[window-rule]]\napp-id = \"mpv\"\n"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
