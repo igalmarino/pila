@@ -168,8 +168,13 @@ impl Pila {
             return reply.send(Err(Refused::Cancelled));
         };
         let scale = output_scale(&output);
-        // The pixel under the pointer, its top-left the texture's.
+        // The logical pixel under the pointer, whole: at a scale above 1
+        // it's several of the output's, one of them under the pointer.
         let origin = location.to_i32_floor();
+        let side = scale.x.max(scale.y).ceil().max(1.0) as i32;
+        let within = (location - origin.to_f64()).to_physical(scale);
+        let at = |v: f64| (v as i32).clamp(0, side - 1) as usize;
+        let first = (at(within.y) * side as usize + at(within.x)) * 4;
         let input = self.capture_input();
         let clear = render::clear_color(&input.scene);
         let Pila {
@@ -193,20 +198,20 @@ impl Pila {
             geo,
             Canvas { origin, scale },
         );
-        let color = Rc::new(RefCell::new([0u8; 4]));
-        let read = color.clone();
+        let pixels = Rc::new(RefCell::new(vec![0u8; (side * side * 4) as usize]));
+        let read = pixels.clone();
         let copied = capture.read_back(
             renderer,
-            Size::from((1, 1)),
+            Size::from((side, side)),
             scale,
             Source::Elements {
                 elements: &elements,
                 clear,
             },
             Fourcc::Abgr8888,
-            // One pixel: on the event loop.
+            // A few pixels: on the event loop.
             Write::OnLoop(Box::new(move |pixels| {
-                pixels.write_into(&mut read.borrow_mut()[..], 0, 4)
+                pixels.write_into(&mut read.borrow_mut()[..], 0, side as usize * 4)
             })),
         );
         self.when_copied_or(
@@ -217,8 +222,7 @@ impl Pila {
                     warn!(%err, "portal: can't read the color");
                     return reply.send(Err(Refused::Failed));
                 }
-                let [r, g, b, _] = *color.borrow();
-                let color = [r, g, b].map(|c| f64::from(c) / 255.0);
+                let color = [0, 1, 2].map(|c| f64::from(pixels.borrow()[first + c]) / 255.0);
                 info!(?color, "portal: color picked");
                 reply.send(Ok(color));
             },

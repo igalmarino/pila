@@ -1888,6 +1888,39 @@ fn a_color_is_picked_with_a_click() {
     assert_eq!(buttons, 0, "the window got the click");
 }
 
+/// On an output at scale 2 the color is the very pixel's under the pointer,
+/// not that of the first of the four of its logical pixel.
+#[test]
+fn a_color_is_picked_to_the_pixel_on_a_scaled_output() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "HEADLESS-1:640x480",
+        "[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n",
+    );
+    let client = pila.client();
+    let window = client.window("pattern").size(200, 150).create();
+    pila.wait_focus("pattern");
+    // A pixel of the buffer for each of the screen's, each its own color.
+    client.surface(window).set_buffer_scale(2);
+    client.draw_damaged(window, &[(0, 0, 200, 150)], [0, 0, 0]);
+    client.roundtrip();
+    pila.settle();
+    let (x, y, ..) = pila.geometry("pattern");
+    let mut portal = Portal::connect(&bus.address);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let at = |v: i64, half: i32| v as f64 + 10.0 + f64::from(half) / 2.0;
+        pila.move_to(at(x, dx), at(y, dy));
+        let asked = portal.pick_color("org.example.Paint");
+        pila.wait("the color picker", color_pick_open);
+        pila.click("left");
+        let (response, color) = asked.join().unwrap();
+        assert_eq!(response, 0, "PickColor");
+        let (r, g, b) = color.expect("a color");
+        let got = [r, g, b].map(|c| (c * 255.0).round() as u8);
+        let want = common::client::damaged_pixel(20 + dx, 20 + dy);
+        assert_eq!(got, want[..3], "{dx},{dy} in the logical pixel");
+    }
+}
+
 fn pointer_at(state: &Value) -> (f64, f64) {
     (
         state["pointer"]["x"].as_f64().unwrap(),

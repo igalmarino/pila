@@ -1822,8 +1822,8 @@ Key flows and invariants:
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
   follows the pointer to another output, `color_pick_moved`). The color is the output's
-  elements drawn into a 1x1 texture with the pointer's pixel at its origin, read back
-  (`Captures::read_back`, `when_copied`). Locking cancels it (`SessionLockHandler::lock`).
+  elements drawn into a texture of the logical pixel under the pointer (2x2 at scale 2), read back
+  (`Captures::read_back`, `when_copied`), and in it the pixel the pointer is on. Locking cancels it (`SessionLockHandler::lock`).
 - **Share picker** (`share_picker.rs`): the consent to share, or to take a screenshot (`Ask`:
   either kind waits in `ScreenCasts::waiting`, also while another modal panel is
   shown, each showing it when it closes, `show_waiting_panels`; `Pila::queue_ask` refuses one
