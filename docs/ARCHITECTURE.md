@@ -1180,7 +1180,8 @@ Key flows and invariants:
   below the shown ones in X: "Stacking order").
   `window_for_surface`/`window_for_x11` search it too, and destroyed windows are removed
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
-  (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays
+  (`show_window`) while selected, hidden again (`hide_window_but`: not what was on the
+  screen before it, a dialog it opened since it was minimized) when the switch moves on, and stays
   when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
   request (all `activate_window`: on the window's workspace, nothing while locked), the
   `restore` action with no snap or maximize to undo, but on a fullscreen window
@@ -2636,7 +2637,8 @@ Key flows and invariants:
   active one; `move-to-workspace` removes the mark, to the active one too
   (`move_window_to_workspace`: the window stays, its minimized dialogs come to that workspace). A parked window given the mark (an X11 app's
   `_NET_WM_STATE_STICKY` from another workspace) is mapped back at once
-  (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Neither is saved with a session.
+  (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Taken off, its minimized
+  dialogs get the active workspace too, or they'd stay on all. Neither is saved with a session.
 - **Between outputs** (`stacking.rs`): `move_focused_to_output` keeps the window's place relative
   to the usable area (`fit_in_area`), fills the new output if it was filled, or takes the same
   side (`move_snapped_to`), and translates where it goes back to; the move animates
@@ -2647,7 +2649,8 @@ Key flows and invariants:
   only those are there; else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent on the `Space` (their children go with them), then any left (X11 windows
-  transient for each other, none a root), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
+  transient for each other, none a root; those marked `went_with_parent` where they'd have gone with
+  one, so that they come back with it), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
   order, the focus back on the one that had it if it's still on the space (else the most recent).
   `show_window` and `place_new_window` forget them, so the next press starts over.
 - **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)

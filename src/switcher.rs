@@ -32,6 +32,8 @@ struct ShownPick {
     window: Window,
     /// The windows minimized before, in their order.
     minimized: Vec<Window>,
+    /// Those of its family on screen without it (a dialog opened since).
+    on_screen: Vec<Window>,
     /// What `show-desktop` had taken off screen: a window brought back for
     /// good forgets it.
     desktop: Option<crate::minimize::DesktopShown>,
@@ -252,22 +254,26 @@ impl Pila {
         // A dialog that went with its window, with that window.
         let shown = self.minimized_root(pick);
         let minimized = self.windows.minimized.clone();
+        let mut on_screen = self.transient_family(&shown);
+        on_screen.retain(|w| self.space.element_location(w).is_some());
         let desktop = self.windows.desktop_shown.take();
         self.show_window(&shown);
         Some(ShownPick {
             window: shown,
             minimized,
+            on_screen,
             desktop,
         })
     }
 
     /// A minimized pick passed over (or the one Escape left) minimized
-    /// again, in its place among the windows minimized, with its dialogs:
+    /// again, in its place among the windows minimized, with the dialogs
+    /// that came with it:
     /// not as the window minimized last, which `restore` brings back. Those
     /// minimized since go after them, as they were. The desktop is shown
     /// again if it was.
     fn minimize_again(&mut self, shown: ShownPick) {
-        self.hide_window(&shown.window);
+        self.hide_window_but(&shown.window, &shown.on_screen);
         self.windows.minimized.sort_by_key(|w| {
             let before = shown.minimized.iter().position(|m| m == w);
             before.unwrap_or(usize::MAX)

@@ -40,6 +40,9 @@
     snapped, so restoring it didn't bring it back to its size.
   - A window that can't be as small as half the screen, snapped to the right or bottom, went off
     the screen's edge. It now stays on it, over the other half.
+  - A dialog minimized with the desktop (`Mod+H`) didn't come back with its window when that one
+    was restored; a dialog opened by a minimized window was hidden as `Mod+Tab` passed over the
+    window; and a window's minimized dialog stayed on all workspaces when the window no longer was.
   - With two monitors unplugged one after the other, the minimized windows of the first came back
     on the second.
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag

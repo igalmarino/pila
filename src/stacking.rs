@@ -26,7 +26,7 @@ use crate::{
     decoration,
     fill::{fill_state, map_restore_geometry},
     placement::fit_in_area,
-    workspaces::is_override_redirect,
+    workspaces::{is_override_redirect, leave_space, space_location},
     Pila,
 };
 
@@ -157,8 +157,14 @@ impl Pila {
     pub fn toggle_all_workspaces(&mut self, window: &Window) {
         let on = !is_on_all_workspaces(window);
         debug!(on, "on all workspaces");
+        let active = self.workspaces.active;
         for member in self.transient_family(window) {
             set_all_workspaces(&member, on);
+            // On this one alone from now on, minimized ones too, not on the
+            // one they were minimized on.
+            if !on && self.is_minimized(&member) {
+                leave_space(&member, active, space_location(&member));
+            }
         }
         // Parked on another workspace (an X11 app asking from there): on
         // all of them now, it shows on this one.
