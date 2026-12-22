@@ -1326,7 +1326,9 @@ Key flows and invariants:
   bar, no popups) drawn into an `OffscreenWindow` of its own the size of its place, scaled to
   fit as a whole (`RescaleRenderElement`: a surface element scales only its place) and never
   grown: that texture's own damage tracker redraws only what the window changed, and the output
-  sees one texture per tile. Live: while it's shown its windows get frame callbacks from its
+  sees one texture per tile. What's drawn at another size than its texture's is smoothed, so a pixel
+  changed shows past its place: `resampled.rs` grows its damage by that much (a surface's, on an
+  output of another scale than its client draws at, too). Live: while it's shown its windows get frame callbacks from its
   output (`frame::send_frames`), minimized ones and those elsewhere included, and a commit of
   one redraws its tile (`switcher_view_committed`; a window on another output wouldn't redraw
   this one). Titles are rasterized once per text, scale and state (`text::render_title`) and

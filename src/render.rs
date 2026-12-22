@@ -39,6 +39,7 @@ use crate::{
     config::Colors,
     cursor::{CursorTheme, MagnifiedCursor, NamedCursor},
     decoration::{self, TitleBarPart},
+    resampled::Resampled,
     rounded::{
         self, Corners, RoundedSolid, RoundedSurface, Rounding, Shadow, ShadowElement, ShapeDamage,
     },
@@ -47,16 +48,23 @@ use crate::{
 
 smithay::backend::renderer::element::render_elements! {
     pub PilaRenderElement<=GlesRenderer>;
-    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Surface=Resampled<WaylandSurfaceRenderElement<GlesRenderer>>,
     Solid=SolidColorRenderElement,
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
-    Texture=TextureRenderElement<GlesTexture>,
+    Texture=Resampled<TextureRenderElement<GlesTexture>>,
     RoundedSurface=RoundedSurface,
     RoundedSolid=RoundedSolid,
     ShapeDamage=ShapeDamage,
     Shadow=ShadowElement,
-    Rescaled=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
+    Rescaled=Resampled<RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>>,
     PixelShader=smithay::backend::renderer::gles::element::PixelShaderElement,
+}
+
+// What Smithay's functions that make a surface tree's elements ask for.
+impl From<WaylandSurfaceRenderElement<GlesRenderer>> for PilaRenderElement {
+    fn from(element: WaylandSurfaceRenderElement<GlesRenderer>) -> Self {
+        Self::Surface(Resampled(element))
+    }
 }
 
 /// Shaders kept in the EGL context's user data, compiled by `compile` the
@@ -907,7 +915,7 @@ fn single_layer_elements(
         }
         Surfaces::MainOnly => main_surface_element(renderer, layer.wl_surface(), location, alpha)
             .into_iter()
-            .map(PilaRenderElement::Surface)
+            .map(PilaRenderElement::from)
             .collect(),
     }
 }
@@ -1103,7 +1111,7 @@ fn single_window_elements(
                 Some((rounding, shaders)) => {
                     elements.extend(rounded::clip_surfaces(main, shaders, rounding, canvas))
                 }
-                None => elements.extend(main.into_iter().map(PilaRenderElement::Surface)),
+                None => elements.extend(main.into_iter().map(PilaRenderElement::from)),
             }
         }
         // By hand when the popups need their backdrops, or a part of them.
@@ -1440,14 +1448,14 @@ pub(crate) fn texture_element(
     // scale 1): without it Smithay samples a `size`-sized corner, cropping
     // a shrunk texture and repeating a stretched one.
     let src = Rectangle::from_size((f64::from(texture_size.w), f64::from(texture_size.h)).into());
-    PilaRenderElement::Texture(TextureRenderElement::from_texture_render_buffer(
+    PilaRenderElement::Texture(Resampled(TextureRenderElement::from_texture_render_buffer(
         location,
         buffer,
         Some(alpha),
         Some(src),
         Some((size.w.max(1), size.h.max(1)).into()),
         Kind::Unspecified,
-    ))
+    )))
 }
 
 /// Where something covering `rect` is drawn while `effect` transforms it.
@@ -1655,7 +1663,7 @@ fn slid_texture(
         )
             .into(),
     );
-    Some(PilaRenderElement::Texture(
+    Some(PilaRenderElement::Texture(Resampled(
         TextureRenderElement::from_texture_render_buffer(
             location,
             buffer,
@@ -1664,7 +1672,7 @@ fn slid_texture(
             Some((visible, rect.size.h).into()),
             Kind::Unspecified,
         ),
-    ))
+    )))
 }
 
 /// The windows (and ghosts) on the output at `rect`, as they look now,
@@ -1861,7 +1869,7 @@ fn window_tree_elements(
         Some((rounding, shaders)) => {
             elements.extend(rounded::clip_surfaces(surfaces, shaders, rounding, canvas))
         }
-        None => elements.extend(surfaces.into_iter().map(PilaRenderElement::Surface)),
+        None => elements.extend(surfaces.into_iter().map(PilaRenderElement::from)),
     }
     elements
 }
@@ -1966,19 +1974,16 @@ pub fn cursor_elements(
     let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
         render_elements_from_surface_tree(renderer, surface, location, scale, 1.0, Kind::Cursor);
     let Some(factor) = magnification else {
-        return elements
-            .into_iter()
-            .map(PilaRenderElement::Surface)
-            .collect();
+        return elements.into_iter().map(PilaRenderElement::from).collect();
     };
     // Grown around the hotspot: the rounded pointer, as `location` is.
     let hotspot = (pointer.to_i32_round() - output_location).to_physical_precise_round(scale);
     elements
         .into_iter()
         .map(|element| {
-            PilaRenderElement::Rescaled(RescaleRenderElement::from_element(
+            PilaRenderElement::Rescaled(Resampled(RescaleRenderElement::from_element(
                 element, hotspot, factor,
-            ))
+            )))
         })
         .collect()
 }

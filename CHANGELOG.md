@@ -43,6 +43,9 @@
   - The window menu could open over a dialog of Pila's, the question to share the screen
     included, and couldn't be used or closed.
   - Going to another tab of the share dialog and back quickly could leave the other's text.
+  - An app drawing at another scale than its monitor's (one without fractional scaling at 150%, or
+    a preview in the switcher or the overview) could leave faint traces where something had just
+    changed, such as around a terminal's cursor that moved.
 
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an

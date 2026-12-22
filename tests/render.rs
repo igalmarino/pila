@@ -1772,3 +1772,75 @@ fn blur_over_bare_background_updates_when_background_color_changes() {
     );
     wait_near(&mut pila, 200.0, 200.0, [0, 0, 255, 255]);
 }
+
+/// The pixels of the global rectangle given, as last drawn.
+fn pixels_in(pila: &mut TestPila, (x, y, w, h): (i32, i32, i32, i32)) -> Vec<u8> {
+    let answer = pila.request(json!({ "cmd": "pixels", "x": x, "y": y, "w": w, "h": h }));
+    let rgba = answer["rgba"].as_array().unwrap();
+    rgba.iter().map(|v| v.as_u64().unwrap() as u8).collect()
+}
+
+/// What an app that draws at a whole scale changes is drawn smoothed on an
+/// output of another, a little past what it changed: that's redrawn too, or
+/// a trace of what was there stays around it (a terminal's cursor that
+/// moved). Also with corners rounded, and as a thumbnail in the overview.
+#[test]
+fn a_change_in_a_scaled_window_leaves_no_trace_around_it() {
+    for (scale, corners, overview) in [
+        (1.5, 0, false),
+        (1.25, 0, false),
+        (0.75, 0, false),
+        (3.0, 0, false),
+        (1.5, 40, false),
+        (1.0, 0, true),
+    ] {
+        let what = format!("scale {scale}, corners {corners}, overview {overview}");
+        let mut pila = TestPila::with_config(&format!(
+            "corner-radius = {corners}\nrounded-corners = \"all\"\n\
+             [animations]\nenabled = false\n[shadow]\nenabled = false\n\
+             [[output]]\nname = \"HEADLESS-1\"\nscale = {scale}\n"
+        ));
+        let client = pila.client();
+        let size = if overview { (1200, 700) } else { (301, 201) };
+        let window = client
+            .window("a")
+            .size(size.0, size.1)
+            .color([0xff; 4])
+            .create();
+        pila.wait_window("a");
+        let mut place = pila.geometry("a");
+        if overview {
+            pila.combo("Super+w");
+            let state = pila.wait("the overview", |s| s["overview"]["open"] == true);
+            place = rect(&state["overview"]["slots"][0]["rect"]);
+            assert!(place.2 < 1200, "{what}: a thumbnail, {place:?}");
+        }
+        pila.settle();
+        let (x, y, ..) = place;
+        let around = (x as i32, y as i32, 140, 90);
+        let white = pixels_in(&mut pila, around);
+
+        // Spots, the whole window drawn with them, then only them white
+        // again: what's left is a trace.
+        let spots = [(3, 4, 7, 9), (51, 43, 11, 17), (120, 77, 8, 5)];
+        client.commit_damaged(window, &[(0, 0, size.0, size.1)], |x, y| {
+            let hit = spots
+                .iter()
+                .any(|&(sx, sy, w, h)| (sx..sx + w).contains(&x) && (sy..sy + h).contains(&y));
+            if hit {
+                [0; 3]
+            } else {
+                [0xff; 3]
+            }
+        });
+        client.roundtrip();
+        pila.settle();
+        assert_ne!(pixels_in(&mut pila, around), white, "{what}: spots");
+        client.commit_damaged(window, &spots, |_, _| [0xff; 3]);
+        client.roundtrip();
+        pila.settle();
+        let left = pixels_in(&mut pila, around);
+        let traces = left.iter().zip(&white).filter(|(a, b)| a != b).count();
+        assert_eq!(traces, 0, "{what}: of a trace left");
+    }
+}

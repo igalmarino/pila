@@ -41,6 +41,7 @@ use crate::render::Canvas;
 use crate::{
     config::Colors,
     render::{OffscreenWindow, PilaRenderElement},
+    resampled::Resampled,
     Pila,
 };
 
@@ -482,11 +483,11 @@ pub(crate) fn preview(
     let surfaces: Vec<PilaRenderElement> = surfaces
         .into_iter()
         .map(|surface| {
-            PilaRenderElement::Rescaled(RescaleRenderElement::from_element(
+            PilaRenderElement::Rescaled(Resampled(RescaleRenderElement::from_element(
                 surface,
                 Point::default(),
                 fit,
-            ))
+            )))
         })
         .collect();
     if !target.draw(renderer, &surfaces) {

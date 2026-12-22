@@ -77,6 +77,7 @@ use tracing::{debug, warn};
 
 use crate::{
     render::{self, Behind, PilaRenderElement, PopupBlur, Scene},
+    resampled::Resampled,
     rounded::{Corners, Rounding},
     Pila,
 };
@@ -1147,7 +1148,7 @@ impl BlurCache {
         let location: Point<f64, Physical> = (entry.global - origin).to_f64().to_physical(scale);
         let in_use: Size<i32, Buffer> = (entry.size.w, entry.size.h).into();
         let src = Rectangle::from_size(in_use.to_logical(1, Transform::Normal).to_f64());
-        Some(PilaRenderElement::Texture(
+        Some(PilaRenderElement::Texture(Resampled(
             TextureRenderElement::from_texture_render_buffer(
                 location,
                 &entry.result,
@@ -1156,7 +1157,7 @@ impl BlurCache {
                 Some(entry.rect.size),
                 Kind::Unspecified,
             ),
-        ))
+        )))
     }
 }
 
