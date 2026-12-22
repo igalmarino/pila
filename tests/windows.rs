@@ -1106,6 +1106,38 @@ fn minimizing_a_modal_dialog_minimizes_its_window_too() {
     assert_eq!(window_in(&state, "parent").unwrap()["mapped"], true);
 }
 
+/// A modal dialog opened by a window already minimized is minimized on its
+/// own (there's no window to go from), and comes back with its window.
+#[test]
+fn a_modal_dialog_of_a_minimized_window_can_be_minimized() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let parent = client.window("parent").size(400, 300).create();
+    pila.wait_focus("parent");
+    pila.combo("Super+n");
+    pila.wait("the parent minimized", |s| {
+        window_in(s, "parent").unwrap()["mapped"] == false
+    });
+    let toplevel = client.toplevel(parent);
+    let child = client
+        .window("child")
+        .size(200, 100)
+        .before_commit(|t| t.set_parent(Some(&toplevel)))
+        .create();
+    set_dialog(&client, child, true);
+    pila.wait_focus("child");
+    client.roundtrip();
+    pila.combo("Super+n");
+    pila.wait("the dialog minimized", |s| {
+        window_in(s, "child").unwrap()["mapped"] == false
+    });
+    msg_ok(&pila, &["focus", &ipc_id(&pila, "parent")]);
+    let state = pila.wait_focus("child");
+    for app in ["parent", "child"] {
+        assert_eq!(window_in(&state, app).unwrap()["mapped"], true, "{app}");
+    }
+}
+
 #[test]
 fn the_parent_gets_the_focus_again_when_its_modal_dialog_closes() {
     let mut pila = TestPila::start();

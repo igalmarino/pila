@@ -1189,7 +1189,8 @@ Key flows and invariants:
   it; showing such a child shows the parent it went with (`minimized_root`; the switch shows and
   hides that one). Minimizing a modal dialog minimizes the window it blocks, up through modal
   dialogs of modal dialogs (`transients::modal_root`): that window left on screen would take the
-  focus and the app would ignore its keys.
+  focus and the app would ignore its keys. One whose window is minimized already goes on its own
+  (`modal_root_where`), marked `went_with_parent`.
 - **Workspaces** (`workspaces.rs`, `config.workspaces` of them, spanning all outputs): the
   `Space` holds only the active workspace's windows, those on all workspaces (`stacking.rs`) and
   X11 override-redirect ones;
