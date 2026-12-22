@@ -854,3 +854,71 @@ fn the_selected_window_closing_during_mod_tab_restores_a_minimized_next_pick() {
     assert_eq!(window_in(&state, "a").unwrap()["minimized"], false);
     assert_eq!(state["focused"], "a", "{state:#}");
 }
+
+/// Mod+Tab on the dialog `c` of `p`, minimized together, `next` the entry
+/// after it: `c` closes itself, Escape. The state then.
+fn a_minimized_dialog_picked_closes(next: &str) -> Value {
+    let (mut pila, client, handles) = windows(&["q", "p"]);
+    let parent = client.toplevel(handles[1]);
+    let dialog = client
+        .window("c")
+        .size(200, 120)
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("c");
+    client.window("w").create();
+    pila.wait_focus("w");
+    let listed = pila.msg(&["--json", "windows"]);
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let id = |name: &str| {
+        let windows = listed["windows"].as_array().unwrap();
+        let window = windows.iter().find(|w| w["app_id"] == name).unwrap();
+        window["id"].as_str().unwrap().to_string()
+    };
+    for name in [next, "c", "p", "w"] {
+        assert!(pila.msg(&["focus", &id(name)]).status.success());
+        pila.wait_focus(name);
+    }
+    for name in ["q", "p"] {
+        assert!(pila.msg(&["minimize", &id(name)]).status.success());
+    }
+    let state = pila.settle();
+    assert_eq!(history(&state)[..3], ["w", "p", "c"], "{state:#}");
+    pila.key_press("Super");
+    pila.key("Tab");
+    pila.wait_focus("p");
+    pila.key("Tab");
+    pila.wait_focus("c");
+    client.destroy(dialog);
+    client.flush();
+    pila.wait("c gone", |s| window_in(s, "c").is_none());
+    let state = pila.settle();
+    assert_eq!(
+        window_in(&state, "p").unwrap()["minimized"],
+        true,
+        "only shown while its dialog was picked: {state:#}"
+    );
+    assert_ne!(state["focused"], "p", "{state:#}");
+    pila.key("Escape");
+    pila.key_release("Super");
+    pila.settle()
+}
+
+/// The window shown for the pick that closed is minimized again when the
+/// next one is minimized too, which Escape then hides.
+#[test]
+fn a_pick_closing_hides_what_was_shown_for_it_before_a_minimized_one() {
+    let state = a_minimized_dialog_picked_closes("q");
+    for name in ["p", "q"] {
+        assert_eq!(window_in(&state, name).unwrap()["minimized"], true);
+    }
+    assert_eq!(state["focused"], "w", "{state:#}");
+}
+
+/// The same when the next one isn't minimized.
+#[test]
+fn a_pick_closing_hides_what_was_shown_for_it_before_a_shown_one() {
+    let state = a_minimized_dialog_picked_closes("w");
+    assert_eq!(window_in(&state, "p").unwrap()["minimized"], true);
+    assert_eq!(state["focused"], "w", "{state:#}");
+}

@@ -161,19 +161,9 @@ impl Pila {
         if switch.order.is_empty() {
             return;
         }
-        // A minimized window passed over goes back to being minimized.
-        if let Some(previous) = switch.shown_minimized.take() {
-            self.minimize_again(previous);
-        }
         switch.index = step(switch.index, switch.order.len(), forward);
         let window = switch.order[switch.index].clone();
-        if self.is_minimized(&window) {
-            // A dialog that went with its window, with that window.
-            let shown = self.minimized_root(&window);
-            let minimized = self.windows.minimized.clone();
-            self.show_window(&shown);
-            switch.shown_minimized = Some((shown, minimized));
-        }
+        switch.shown_minimized = self.show_pick(switch.shown_minimized.take(), &window);
         // `focus_window` must not reorder the history mid-switch.
         self.windows.switch = Some(switch);
         // Shown after its delay, or redrawn on the step (`switcher_view.rs`).
@@ -240,6 +230,27 @@ impl Pila {
         }
     }
 
+    /// The switch is on `pick` now: the window shown for the pick before
+    /// (`Switch::shown_minimized`) goes back to being minimized, and `pick`
+    /// is shown if it's minimized. What's shown for it.
+    fn show_pick(
+        &mut self,
+        previous: Option<(Window, Vec<Window>)>,
+        pick: &Window,
+    ) -> Option<(Window, Vec<Window>)> {
+        if let Some(previous) = previous {
+            self.minimize_again(previous);
+        }
+        if !self.is_minimized(pick) {
+            return None;
+        }
+        // A dialog that went with its window, with that window.
+        let shown = self.minimized_root(pick);
+        let minimized = self.windows.minimized.clone();
+        self.show_window(&shown);
+        Some((shown, minimized))
+    }
+
     /// A minimized pick passed over (or the one Escape left) minimized
     /// again, in its place among the windows minimized (`minimized`, as
     /// they were when it was shown), with its dialogs: not as the window
@@ -298,13 +309,12 @@ impl Pila {
             self.end_switch();
             return;
         }
-        let next = was_selected.then(|| switch.order[switch.index].clone());
-        if let Some(next) = next.filter(|w| self.is_minimized(w)) {
-            let shown = self.minimized_root(&next);
-            let minimized = self.windows.minimized.clone();
-            self.show_window(&shown);
+        if was_selected {
+            let next = switch.order[switch.index].clone();
+            let previous = switch.shown_minimized.take();
+            let shown = self.show_pick(previous, &next);
             if let Some(switch) = &mut self.windows.switch {
-                switch.shown_minimized = Some((shown, minimized));
+                switch.shown_minimized = shown;
             }
         }
         self.switch_changed();
