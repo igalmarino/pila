@@ -59,6 +59,7 @@
     app that asked had given up or closed. They now go with it.
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
+  - A region to share couldn't reach the last row and column of pixels of the screen.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
   - The color picker's crosshair was invisible with the cursor hidden (`hide-when-typing`,
     `hide-after-inactive`), even when moved with the arrows.

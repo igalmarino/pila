@@ -1909,7 +1909,7 @@ Key flows and invariants:
   `share_picker_press`, `share_picker_moved`, `share_picker_release`, called from `input.rs`; a press the picker took has its
   release go to it, not dropped). The pointer is a crosshair (`update_decoration_cursor`). A press
   starts a rectangle on the output under it, the motion while held moves its other corner, kept
-  inside that output; letting go with one at least `MIN_SIDE` either way finishes the pick
+  inside that output (`clamp`: the pointer stops on the last pixel, which counts as the edge); letting go with one at least `MIN_SIDE` either way finishes the pick
   (`Pila::finish_share_pick` with a `capture::Target::Region`, local to its output), a click leaves
   none; Enter finishes it too, Escape goes back to the panel. From the keyboard
   (`region_arrow`, not while the mouse drags): the first arrow makes a rectangle, the middle half
