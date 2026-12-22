@@ -691,7 +691,8 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
 - A `spawn` binding with `allow-when-locked = true` also runs on the lock screen, as the default
   volume, brightness and media keys do: `"XF86AudioMute" = { action = "spawn wpctl set-mute
   @DEFAULT_AUDIO_SINK@ toggle", allow-when-locked = true }`. `allow-when-locked` is for `spawn`
-  bindings only (Pila refuses it on others, which would act on what the lock hides);
+  bindings only (Pila refuses it on others, which would act on what the lock hides), a scroll's or
+  a modifier tap's included;
   `switch-layout`, `power-off-monitors` and `power-on-monitors` run while locked without it.
 - Key names use XKB keysyms (`Return`, `Tab`, `q`, `F5`, `XF86AudioMute`), or mouse wheel
   directions (`WheelScrollUp`, `WheelScrollDown`, `WheelScrollLeft`, `WheelScrollRight`, governed
@@ -1332,7 +1333,8 @@ with a warning pointing to the equivalent `swayidle` line.
 
 **If the lock screen crashes:** For security, the session remains locked, black. Press the binding
 that starts that locker (`Mod+L` for `swaylock`): a binding whose command runs the program that
-held the lock runs then, and only it, so a new lock screen takes over. Otherwise switch to an
+held the lock runs then, and only it, so a new lock screen takes over (one that runs a script of
+yours isn't recognized: name the program in the binding). Otherwise switch to an
 unused TTY (`Ctrl+Alt+F3`, or another free VT), log in, and launch a new locker on Pila's display, for example:
 `WAYLAND_DISPLAY=wayland-1 swaylock` (check `ls $XDG_RUNTIME_DIR` for the socket name). Unlocking
 it restores your session.

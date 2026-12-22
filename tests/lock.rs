@@ -174,12 +174,14 @@ fn a_binding_starts_again_a_locker_that_died_and_nothing_else_runs() {
         "[bindings]\n\
          \"F6\" = \"spawn {exe} --list >/dev/null 2>&1 & echo ran >> $XDG_RUNTIME_DIR/relocked\"\n\
          \"F7\" = \"spawn touch $XDG_RUNTIME_DIR/other\"\n\
+         \"F9\" = \"spawn true; exec {exe} --list >/dev/null 2>$XDG_RUNTIME_DIR/again\"\n\
          \"F8\" = {{ action = \"spawn echo ran >> $XDG_RUNTIME_DIR/allowed\", allow-when-locked = true }}\n",
         exe = exe.display()
     );
     let (mut pila, apps, mut locker, _lock) = locked_with(&config);
     // Alive, the locker's binding is refused as any other.
     pila.key("F6");
+    pila.key("F9");
     pila.key("F8");
     assert_eq!(pila.wait_file("allowed"), "ran\n");
     pila.key("F8");
@@ -191,6 +193,8 @@ fn a_binding_starts_again_a_locker_that_died_and_nothing_else_runs() {
         !pila.dir.join("relocked").exists(),
         "ran with the locker alive"
     );
+    let again = pila.dir.join("again");
+    assert!(!again.exists(), "ran with the locker alive");
 
     locker.disconnect();
     pila.settle();
@@ -199,12 +203,49 @@ fn a_binding_starts_again_a_locker_that_died_and_nothing_else_runs() {
     pila.combo("Super+Shift+q");
     pila.key("F6");
     assert_eq!(pila.wait_file("relocked"), "ran\n");
+    // Also past what the command does before (pause the music, say).
+    pila.key("F9");
+    pila.wait("the other binding's locker", |_| again.exists());
     apps.roundtrip();
     let state = pila.settle();
     assert!(!pila.dir.join("other").exists(), "another spawn ran");
     assert_eq!(state["workspace"], 1);
     assert!(!apps.with_window(common::client::Window(0), |w| w.close_requested));
     assert_eq!(state["locked"], true);
+}
+
+/// `allow-when-locked` on a wheel notch or a modifier's tap, as on a key,
+/// and the actions that run while locked without it; the lock screen still
+/// gets the notches of the others.
+#[test]
+fn wheel_and_tap_bindings_allowed_while_locked_run() {
+    let ran = "action = \"spawn echo ran >> $XDG_RUNTIME_DIR";
+    let (mut pila, _apps, locker, _lock) = locked_with(&format!(
+        "[bindings]\n\
+         \"Mod+WheelScrollUp\" = {{ {ran}/wheel\", allow-when-locked = true }}\n\
+         \"Mod+WheelScrollDown\" = {{ {ran}/refused\" }}\n\
+         \"Ctrl\" = {{ {ran}/tap\", allow-when-locked = true }}\n\
+         \"Mod+WheelScrollLeft\" = \"power-off-monitors\"\n"
+    ));
+    pila.move_to(600.0, 400.0);
+    pila.key_press("Super_L");
+    pila.scroll("wheel", 0.0, 1.0);
+    locker.wait("the wheel, on the lock screen", |s| {
+        s.events
+            .iter()
+            .any(|e| matches!(e, common::client::Ev::Axis { .. }))
+    });
+    pila.scroll("wheel", 0.0, -1.0);
+    assert_eq!(pila.wait_file("wheel"), "ran\n");
+    pila.key_release("Super_L");
+    pila.key("Control_L");
+    assert_eq!(pila.wait_file("tap"), "ran\n");
+    assert!(!pila.dir.join("refused").exists(), "ran without the option");
+
+    pila.key_press("Super_L");
+    pila.scroll("wheel", -1.0, 0.0);
+    pila.key_release("Super_L");
+    pila.wait("the monitors off", |s| s["outputs"][0]["power"] == false);
 }
 
 #[test]

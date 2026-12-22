@@ -158,9 +158,10 @@ Key flows and invariants:
     `value120` accumulates in `InputState::wheel_v120` (reversing resets it) to support hi-res
     wheels, capped at `WHEEL_STEPS_PER_EVENT` notches (a huge value must not spin the loop). Each notch triggers once unless within `wheel-binding-cooldown` on that axis
     (`InputState::wheel_ran`, an `Instant`, not the event's time), suppressing the bound axis from the client and obeying
-    lock/menu/inhibitor filters.
+    lock/menu/inhibitor filters: `Pila::may_run`, one for keys, wheels and taps.
   - *Priority and filters:* The filter runs before any input method's keyboard grab so Pila's keys
-    never reach the IME. Before normal bindings, waking powered-off monitors consumes the key,
+    never reach the IME. A keypad digit is looked up by its own name first (`KP_7`), whatever Num
+    Lock makes of it. Before normal bindings, waking powered-off monitors consumes the key,
     `Ctrl+Alt+F<N>` (`XF86_Switch_VT_<N>`) runs `Action::ChangeVt` (allowed while locked), an open
     modal panel (`Pila::modal_panel_open`) captures all presses (`ModalKey` →
     `Pila::modal_panel_key`; pointer presses through `Pila::modal_panel_press`), an open window
@@ -2257,7 +2258,8 @@ Key flows and invariants:
   move/resize grabs are refused, gestures don't run their actions, bindings and `pila msg`
   only those of `runs_while_locked` (bindings also spawns with `allow-when-locked`,
   `Binding::when_locked`, and, once the client holding the lock is gone, the spawn of its
-  program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client;
+  program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client, any
+  command of a compound one; `Pila::when_locked` says it for keys, wheels and taps;
   `input.rs`'s `run_binding` spawns them itself), nor does
   `run_action` itself, save `runs_while_locked`, a VT switch and `quit`/`confirm-quit` in debug builds, `Action::quits`). `lock` ends grabs before the state changes (ending one sends its focus a motion);
   so does `drop_lock_surface` (an output gone) for a grab on the lock surface it drops (a button

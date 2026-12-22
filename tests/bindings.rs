@@ -1303,6 +1303,28 @@ fn the_screenshot_bindings_run_grim() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A keypad's digit is bound by the name of what it types with Num Lock on,
+/// and by its other name with it off (either way, if only that is bound).
+#[test]
+fn a_keypad_digit_is_bound_by_its_name() {
+    let mut pila = TestPila::with_config(
+        "[bindings]\n\"Mod+KP_1\" = \"workspace 2\"\n\"Mod+KP_End\" = \"workspace 3\"\n\
+         \"Mod+KP_Home\" = \"workspace 4\"\n",
+    );
+    let combo = |pila: &mut TestPila, key: &str, workspace: i64| {
+        pila.key_press("Super_L");
+        pila.key(key);
+        pila.key_release("Super_L");
+        pila.wait(&format!("{key}: workspace {workspace}"), |s| {
+            s["workspace"] == workspace
+        });
+    };
+    combo(&mut pila, "KP_End", 3);
+    pila.key("Num_Lock");
+    combo(&mut pila, "KP_End", 2);
+    combo(&mut pila, "KP_Home", 4);
+}
+
 /// However far one event turns the wheel (a device or a nested host's
 /// scroll reporting a huge value), it runs a bounded number of steps: Pila
 /// doesn't spin through them, and keeps answering.

@@ -372,7 +372,7 @@ pub struct InputState {
     /// with its serial after the release (`window_menu::recent_press`).
     pub last_press: Option<crate::window_menu::LastPress>,
     /// A modifier key pressed alone, which runs its tap binding when
-    /// released if nothing else happened before (`Config::tap_action`).
+    /// released if nothing else happened before (`Config::tap_binding`).
     pub mod_tap: Option<ModTap>,
     /// Mouse wheel bindings: the `value120` scrolled toward a notch on each
     /// axis (horizontal, vertical), for wheels that send parts of one.

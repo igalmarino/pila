@@ -27,7 +27,7 @@
 //! A bare modifier (`"Mod"`, `"Super"`, `"Alt"`, `"Ctrl"`) is a tap: it runs
 //! when that key is released with no other key, button, scroll, gesture or
 //! touch since its press (`input.rs`), never on the press (`action_for`
-//! skips modifier keys; `tap_action` looks taps up).
+//! skips modifier keys; `tap_binding` looks taps up).
 //!
 //! Nested, Alt is the default because a host desktop such as GNOME grabs
 //! Super while pila runs inside it.
@@ -1576,26 +1576,26 @@ impl Config {
         })
     }
 
-    /// The action bound to a wheel step that way with exactly the pressed
+    /// The binding of a wheel step that way with exactly the pressed
     /// modifiers.
-    pub fn wheel_action(&self, direction: WheelDirection, mods: &ModifiersState) -> Option<Action> {
-        self.bound(KeyCombo {
+    pub fn wheel_binding(
+        &self,
+        direction: WheelDirection,
+        mods: &ModifiersState,
+    ) -> Option<&Binding> {
+        self.binding(KeyCombo {
             mods: mods.into(),
             trigger: Trigger::Wheel(direction),
         })
     }
 
-    /// The action of tapping the modifier key `sym` alone, `mods` being the
+    /// The binding of tapping the modifier key `sym` alone, `mods` being the
     /// modifiers its press left (its own).
-    pub fn tap_action(&self, sym: Keysym, mods: &ModifiersState) -> Option<Action> {
-        self.bound(KeyCombo {
+    pub fn tap_binding(&self, sym: Keysym, mods: &ModifiersState) -> Option<&Binding> {
+        self.binding(KeyCombo {
             mods: mods.into(),
             trigger: Trigger::Key(tap_sym(sym)?),
         })
-    }
-
-    fn bound(&self, combo: KeyCombo) -> Option<Action> {
-        self.binding(combo).map(|b| b.action.clone())
     }
 
     fn binding(&self, combo: KeyCombo) -> Option<&Binding> {
