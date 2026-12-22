@@ -161,7 +161,8 @@ impl Pila {
 
     /// Input after `power-off-monitors`: the displays it turned off come
     /// back (not those a client turned off: that client says when). `true`
-    /// if this input did it, so a key or click can be kept from apps.
+    /// if this input did it, so a key or click can be kept from apps (not if
+    /// they're all gone, unplugged meanwhile).
     pub fn wake_monitors(&mut self) -> bool {
         let names = std::mem::take(&mut self.outputs.off_until_input);
         if names.is_empty() {
@@ -173,9 +174,10 @@ impl Pila {
             .filter(|o| names.contains(&o.name()))
             .cloned()
             .collect();
+        let woken = outputs.iter().any(|output| self.output_off(output));
         self.power_on(outputs);
         self.queue_redraw();
-        true
+        woken
     }
 
     /// An output went away: its power objects are over. Off until input,

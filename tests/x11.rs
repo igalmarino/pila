@@ -4148,6 +4148,33 @@ fn mod_right_drag_resizes_an_x11_window_from_its_corner() {
     pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
 }
 
+/// An X11 window maximized in the middle of its resize stays maximized.
+#[test]
+fn an_x11_window_maximized_mid_resize_stays_so() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let (gx, gy, ..) = pila.geometry("XApp");
+    pila.move_to((gx + 30) as f64, (gy + 30) as f64);
+    pila.key_press("Super");
+    pila.press("right");
+    pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+    pila.move_by(-40.0, -30.0);
+    pila.key("m");
+    let placed = (0, BAR, 1280, 800 - BAR);
+    let is_placed =
+        move |s: &Value| x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]) == placed);
+    pila.wait("maximized", is_placed);
+    pila.move_by(-20.0, -20.0);
+    pila.release("right");
+    pila.key_release("Super");
+    pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
+    pila.stays("maximized", Duration::from_millis(200), is_placed);
+}
+
 /// An X11 window with resize increments (`WM_NORMAL_HINTS`: a terminal's
 /// cells) is resized by whole steps from its base size, with the pointer
 /// and the keyboard: never to a size between two.

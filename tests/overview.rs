@@ -496,6 +496,61 @@ fn a_modal_dialog_has_no_place_of_its_own() {
     assert_eq!(pila.settle()["focused"], "dialog");
 }
 
+/// A modal dialog on another output than its window's is drawn with its
+/// window's place: a change of the dialog redraws that output.
+#[test]
+fn a_modal_dialog_on_another_output_is_live_over_its_windows_place() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    pila.move_to(300.0, 300.0);
+    let client = pila.client();
+    let parent = client.window("parent").size(600, 400).create();
+    pila.wait_focus("parent");
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    let toplevel = client.toplevel(parent);
+    let dialog = client
+        .window("dialog")
+        .size(200, 120)
+        .color([255, 30, 200, 30])
+        .before_commit(|t| {
+            t.set_parent(Some(&toplevel));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    let state = pila.wait_focus("dialog");
+    let (x, y) = center(geometry_in(&state, "dialog"));
+    pila.move_to(x, y);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_to(1900.0, 400.0);
+    pila.release("left");
+    pila.key_release("Super");
+    pila.wait("the dialog on B", |s| {
+        window_in(s, "dialog").unwrap()["output"] == "B"
+            && window_in(s, "parent").unwrap()["output"] == "A"
+    });
+    let state = open(&mut pila);
+    // To the right of its window, so drawn at its place's right edge.
+    let (left, top, w, h) = slot(&state, "parent");
+    let (x, y) = ((left + w - 50) as f64, (top + h / 2) as f64);
+    pila.wait_pixel_is(x, y, "the dialog over its window", |px| {
+        px[1] > 150 && px[0] < 80
+    });
+    // Nothing else redraws A.
+    pila.settle();
+    client.with_window(dialog, |w| w.color = [255, 30, 30, 200]);
+    client.draw(dialog, None);
+    client.flush();
+    pila.wait_pixel_is(x, y, "the dialog's new color", |px| {
+        px[2] > 150 && px[1] < 80
+    });
+}
+
 #[test]
 fn a_minimized_window_has_a_place_and_picking_it_brings_it_back() {
     let mut pila = TestPila::start();
@@ -528,6 +583,38 @@ fn a_window_opening_or_closing_meanwhile_takes_or_leaves_its_place() {
     let places: Vec<_> = slots(&state).iter().map(|s| rect(&s["rect"])).collect();
     assert_eq!(places.len(), 2);
     assert!(!overlap(places[0], places[1]));
+}
+
+/// A window closing in the overview goes from its place: it doesn't fade
+/// out full size where it is on the desktop, over the others.
+#[test]
+fn a_window_closing_in_it_doesnt_fade_out_at_its_desktop_place() {
+    let mut pila = TestPila::with_config("workspaces = 1\n[animations]\nwindow-close = 3000\n");
+    let client = pila.client();
+    client
+        .window("b")
+        .size(300, 200)
+        .color([255, 30, 30, 200])
+        .create();
+    pila.wait_focus("b");
+    let a = client
+        .window("a")
+        .size(900, 600)
+        .color([255, 230, 20, 20])
+        .create();
+    pila.wait_focus("a");
+    open(&mut pila);
+    let state = pila.wait("all the way", |s| s["overview"]["shown"] == 1.0);
+    let (x, y, w, h) = geometry_in(&state, "a");
+    client.destroy(a);
+    pila.wait("closing", |s| s["animations"]["ghosts"] == 1);
+    for (across, down) in [(1, 1), (9, 1), (1, 9), (9, 9), (5, 9)] {
+        let (px, py) = (x + w * across / 10, y + h * down / 10);
+        let p = pila.pixel(px as f64, py as f64);
+        assert!(p[0] < 120, "it shows at {px},{py}: {p:?}");
+    }
+    let state = pila.state();
+    assert_eq!(state["animations"]["ghosts"], 1, "over too soon");
 }
 
 #[test]

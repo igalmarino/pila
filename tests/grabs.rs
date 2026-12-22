@@ -601,6 +601,51 @@ fn a_window_maximized_before_its_resize_ends_fills_the_output() {
     });
 }
 
+/// A window maximized or snapped in the middle of its resize stays so: the
+/// rest of the drag and its end neither move it nor give it the resize's
+/// size.
+#[test]
+fn a_window_filled_or_snapped_mid_resize_stays_so() {
+    for (key, placed) in [
+        ("m", (0, BAR, 1280, 800 - BAR)),
+        ("Left", (0, BAR, 640, 800 - BAR)),
+    ] {
+        // Released where it was as the key came, or dragged on first.
+        for moves_on in [false, true] {
+            let (mut pila, client, window, (x, y, w, h)) = one_window(Decorations::Server);
+            pila.move_to((x + 50) as f64, (y + 50) as f64);
+            pila.key_press("Super");
+            pila.press("right");
+            pila.wait("a resize grab", |s| s["pointer"]["grab"] == "resize");
+            pila.move_by(-40.0, -30.0);
+            pila.wait("resized up and left", |s| {
+                geometry_in(s, "a") == (x - 40, y - 30, w + 40, h + 30)
+            });
+            pila.key(key);
+            pila.wait("placed", |s| geometry_in(s, "a") == placed);
+            if moves_on {
+                pila.move_by(-20.0, -20.0);
+            }
+            pila.release("right");
+            pila.key_release("Super");
+            pila.wait("the grab ends", |s| s["pointer"]["grabbed"] == false);
+            client.wait_configure(window, "resize over", |c| !c.has(states::RESIZING));
+            pila.settle();
+            client.roundtrip();
+            let state = pila.settle();
+            assert_eq!(geometry_in(&state, "a"), placed, "{key}, {moves_on}");
+            // Its next frames are placed by nothing left of the resize.
+            client.draw(window, None);
+            client.roundtrip();
+            assert_eq!(
+                geometry_in(&pila.settle(), "a"),
+                placed,
+                "{key}, {moves_on}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_border_reaches_around_the_title_bar() {
     let (mut pila, _client, _, (x, y, _, _)) = one_window(Decorations::Server);
@@ -909,6 +954,46 @@ fn a_window_minimized_mid_drag_isnt_maximized_where_dropped() {
     let state = pila.state();
     let a = window_in(&state, "a").unwrap();
     assert_eq!(a["maximized"], false, "{state}");
+}
+
+/// A window maximized or snapped in the middle of its drag (a binding, a
+/// taskbar, its app) is dragged as one that was from the start: it stays
+/// where that put it until the pointer has moved some way, then comes back
+/// at its size under the pointer.
+#[test]
+fn a_window_filled_or_snapped_mid_drag_comes_back_under_the_pointer() {
+    for (key, placed) in [
+        ("m", (0, BAR, 1280, 800 - BAR)),
+        ("Left", (0, BAR, 640, 800 - BAR)),
+    ] {
+        let (mut pila, client, _, (x, y, w, h)) = one_window(Decorations::Server);
+        pila.move_to((x + 100) as f64, (y + 100) as f64);
+        pila.key_press("Super");
+        pila.press("left");
+        pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+        pila.move_by(30.0, 20.0);
+        pila.wait("moved", |s| geometry_in(s, "a") == (x + 30, y + 20, w, h));
+        pila.key(key);
+        pila.wait("placed", |s| geometry_in(s, "a") == placed);
+        pila.settle();
+        client.roundtrip();
+        pila.move_by(3.0, 0.0);
+        let state = pila.settle();
+        assert_eq!(geometry_in(&state, "a"), placed, "after {key}");
+        pila.move_by(100.0, 100.0);
+        let state = pila.wait("its size back", |s| {
+            let (_, _, gw, gh) = geometry_in(s, "a");
+            (gw, gh) == (w, h)
+        });
+        let a = window_in(&state, "a").unwrap();
+        assert_eq!(a["maximized"], false, "after {key}");
+        assert!(a["snapped"].is_null(), "after {key}");
+        let (gx, _, gw, _) = geometry_in(&state, "a");
+        let px = state["pointer"]["x"].as_f64().unwrap() as i64;
+        assert!((gx..gx + gw).contains(&px), "{px} off {gx}+{gw}");
+        pila.release("left");
+        pila.key_release("Super");
+    }
 }
 
 #[test]

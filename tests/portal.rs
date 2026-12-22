@@ -464,6 +464,15 @@ fn the_pointer_shows_as_the_app_asks() {
     });
     assert!(moved.data.is_empty(), "a picture for the pointer alone");
     assert_eq!(moved.cursor.unwrap().bitmap, None, "the same image again");
+
+    // The app connects again (its pipeline restarted): it has no image, and
+    // gets it with the first frame.
+    drop(consumer);
+    pila.settle();
+    let consumer = pipewire.consume(node);
+    let frame = consumer.wait_frame("the first again", |f| f.cursor.is_some());
+    let bitmap = frame.cursor.unwrap().bitmap;
+    assert!(bitmap.is_some(), "no image for a new connection");
 }
 
 #[test]
@@ -1888,6 +1897,39 @@ fn a_color_is_picked_with_a_click() {
     assert_eq!(buttons, 0, "the window got the click");
 }
 
+/// On an output at scale 2 the color is the very pixel's under the pointer,
+/// not that of the first of the four of its logical pixel.
+#[test]
+fn a_color_is_picked_to_the_pixel_on_a_scaled_output() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "HEADLESS-1:640x480",
+        "[[output]]\nname = \"HEADLESS-1\"\nscale = 2\n",
+    );
+    let client = pila.client();
+    let window = client.window("pattern").size(200, 150).create();
+    pila.wait_focus("pattern");
+    // A pixel of the buffer for each of the screen's, each its own color.
+    client.surface(window).set_buffer_scale(2);
+    client.draw_damaged(window, &[(0, 0, 200, 150)], [0, 0, 0]);
+    client.roundtrip();
+    pila.settle();
+    let (x, y, ..) = pila.geometry("pattern");
+    let mut portal = Portal::connect(&bus.address);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let at = |v: i64, half: i32| v as f64 + 10.0 + f64::from(half) / 2.0;
+        pila.move_to(at(x, dx), at(y, dy));
+        let asked = portal.pick_color("org.example.Paint");
+        pila.wait("the color picker", color_pick_open);
+        pila.click("left");
+        let (response, color) = asked.join().unwrap();
+        assert_eq!(response, 0, "PickColor");
+        let (r, g, b) = color.expect("a color");
+        let got = [r, g, b].map(|c| (c * 255.0).round() as u8);
+        let want = common::client::damaged_pixel(20 + dx, 20 + dy);
+        assert_eq!(got, want[..3], "{dx},{dy} in the logical pixel");
+    }
+}
+
 fn pointer_at(state: &Value) -> (f64, f64) {
     (
         state["pointer"]["x"].as_f64().unwrap(),
@@ -2801,6 +2843,56 @@ fn keys_another_app_has_are_refused_and_keys_move_between_rows() {
     });
     pila.key("Escape");
     assert_eq!(bound.join().unwrap().0, 1);
+}
+
+/// Two of an app's shortcuts that prefer the same keys: the first gets
+/// them, the second is left for the user to set.
+#[test]
+fn two_shortcuts_preferring_the_same_keys_dont_both_get_them() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s1", "org.example.Rec");
+    let bound = portal.bind_shortcuts(
+        "s1",
+        &[("start", "Start", "CTRL+F12"), ("stop", "Stop", "CTRL+F12")],
+    );
+    let state = wait_shortcuts_panel(&mut pila);
+    let rows = &state["app_shortcuts"]["panel"]["rows"];
+    assert_eq!(rows[0]["keys"], "Ctrl+F12");
+    assert_eq!(rows[1]["keys"], Value::Null, "the first has them");
+    pila.key("Escape");
+    assert_eq!(bound.join().unwrap().0, 1);
+}
+
+/// While an app's panel offers some keys, another app that had them
+/// confirmed before binds them: saved, the panel's row goes without.
+#[test]
+fn keys_bound_while_the_panel_asks_arent_bound_twice() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let talk = [("talk", "Push to talk", "CTRL+F12")];
+    bind_saved(&mut pila, &mut portal, "talk", "org.example.Talk", &talk);
+    portal.close("talk");
+
+    portal.shortcuts_session("rec", "org.example.Rec");
+    let bound = portal.bind_shortcuts("rec", &[("start", "Start", "CTRL+F12")]);
+    let state = wait_shortcuts_panel(&mut pila);
+    assert_eq!(
+        state["app_shortcuts"]["panel"]["rows"][0]["keys"],
+        "Ctrl+F12"
+    );
+    portal.shortcuts_session("again", "org.example.Talk");
+    let again = portal.bind_shortcuts("again", &talk);
+    assert_eq!(
+        again.join().unwrap(),
+        (0, vec![("talk".to_string(), "Ctrl+F12".to_string())]),
+        "bound as before, with no panel"
+    );
+    pila.key("Return");
+    let (response, _) = bound.join().unwrap();
+    assert_eq!(response, 0, "saved");
+    let keys = portal.list_shortcuts("rec");
+    assert_ne!(keys[0].1, "Ctrl+F12", "Talk has them");
 }
 
 /// With the pointer: a row clicked is selected, Cancel binds nothing, Save

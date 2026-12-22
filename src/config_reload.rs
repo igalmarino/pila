@@ -364,8 +364,10 @@ impl Pila {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        // Replaces a virtual keyboard's keymap too (`virtual_keyboard.rs`).
-        self.input.virtual_keymap = None;
+        // Replaces a virtual keyboard's keymap too (`virtual_keyboard.rs`):
+        // the user's goes back first, for a config xkbcommon doesn't take to
+        // keep that one.
+        self.restore_configured_keymap();
         self.input.configured_keymap = None;
         let kb = self.config.keyboard.clone();
         if let Err(err) = keyboard.set_xkb_config(self, crate::state::xkb_config(&kb)) {

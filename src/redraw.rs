@@ -16,7 +16,7 @@
 //! means it wasn't new (a covered surface's, say), and the next waits too.
 
 use smithay::{
-    desktop::Window,
+    desktop::{utils::bbox_from_surface_tree, Window},
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Rectangle},
@@ -226,24 +226,41 @@ impl Pila {
     }
 
     /// The pointer moved from `from` to `to`: redraw the outputs of both,
-    /// where its cursor (and a drag's icon, a title bar button's highlight)
-    /// was and is. `content`: `Sure` if Pila draws something there that
-    /// moved, else `Maybe` (the cursor is the host's or a plane's).
+    /// where its cursor (and a title bar button's highlight) was and is, and
+    /// those a drag's icon reached and reaches. `content`: `Sure` if Pila
+    /// draws something there that moved, else `Maybe` (the cursor is the
+    /// host's or a plane's).
     pub fn queue_redraw_pointer(
         &mut self,
         from: Point<f64, Logical>,
         to: Point<f64, Logical>,
         content: Content,
     ) {
-        let mut outputs: Vec<Output> = self.space.output_under(from).cloned().collect();
-        for output in self.space.output_under(to) {
-            if !outputs.contains(output) {
-                outputs.push(output.clone());
+        let mut outputs = self.pointer_outputs(from);
+        for output in self.pointer_outputs(to) {
+            if !outputs.contains(&output) {
+                outputs.push(output);
             }
         }
         for output in outputs {
             self.request_redraw_as(&output, content);
         }
+    }
+
+    /// The outputs what follows the pointer shows on with it at `pointer`:
+    /// the one it's on (its cursor), and those a drag's icon reaches, which
+    /// is drawn on them all.
+    fn pointer_outputs(&self, pointer: Point<f64, Logical>) -> Vec<Output> {
+        let mut outputs: Vec<Output> = self.space.output_under(pointer).cloned().collect();
+        if let Some(icon) = &self.dnd_icon {
+            let icon = bbox_from_surface_tree(&icon.surface, icon.location(pointer));
+            for output in self.outputs_overlapping(icon) {
+                if !outputs.contains(&output) {
+                    outputs.push(output);
+                }
+            }
+        }
+        outputs
     }
 
     /// Hold back the redraws `f` asks for until an idle callback (with a
@@ -322,19 +339,13 @@ impl Pila {
     /// `Space`), `None` if it isn't known (no role yet, say).
     pub fn surface_outputs(&self, surface: &WlSurface) -> Option<Vec<Output>> {
         let root = root_surface(surface);
-        let pointer = || {
-            self.space
-                .output_under(self.pointer_location())
-                .cloned()
-                .collect::<Vec<_>>()
-        };
         if matches!(&self.cursor_status, smithay::input::pointer::CursorImageStatus::Surface(s) if *s == root)
             || self
                 .dnd_icon
                 .as_ref()
                 .is_some_and(|icon| icon.surface == root)
         {
-            return Some(pointer());
+            return Some(self.pointer_outputs(self.pointer_location()));
         }
         // A popup belongs to its window or layer surface.
         let root = self.popup_root(&root).unwrap_or(root);

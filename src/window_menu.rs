@@ -254,7 +254,8 @@ fn width() -> i32 {
 
 impl Pila {
     /// Open the menu of `window` with its top-left at `at` (moved to stay on
-    /// the output), taking the pointer from `start_data`'s press.
+    /// the output), taking the pointer from `start_data`'s press. Not over a
+    /// modal panel, which it would cover without getting its keys or clicks.
     pub fn open_window_menu(
         &mut self,
         window: &Window,
@@ -262,7 +263,7 @@ impl Pila {
         start_data: PointerGrabStartData<Pila>,
         serial: Serial,
     ) {
-        if self.is_locked() {
+        if self.is_locked() || self.modal_panel_open() {
             return;
         }
         let Some(pointer) = self.seat.get_pointer() else {

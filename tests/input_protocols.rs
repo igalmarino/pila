@@ -64,6 +64,34 @@ fn an_idle_inhibitor_on_a_shown_window_stops_idling() {
     client.wait_logged("idle", "Idled");
 }
 
+/// Two inhibitors on one surface (a page's video and its call): one gone,
+/// the other still counts.
+#[test]
+fn a_surfaces_second_idle_inhibitor_outlives_the_first() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("video").create();
+    pila.wait_window("video");
+    let manager: ZwpIdleInhibitManagerV1 = client.bind("zwp_idle_inhibit_manager_v1", 1);
+    let surface = client.surface(window);
+    let first = manager.create_inhibitor(&surface, &client.qh, "first".into());
+    let second = manager.create_inhibitor(&surface, &client.qh, "second".into());
+    first.destroy();
+    client.roundtrip();
+    let notifier: ExtIdleNotifierV1 = client.bind("ext_idle_notifier_v1", 1);
+    let _n = notifier.get_idle_notification(100, &client.seat(), &client.qh, "idle".into());
+    client.flush();
+    std::thread::sleep(Duration::from_millis(400));
+    client.roundtrip();
+    assert!(
+        !client.has_logged("idle", "Idled"),
+        "idled despite the second inhibitor"
+    );
+    second.destroy();
+    client.flush();
+    client.wait_logged("idle", "Idled");
+}
+
 #[test]
 fn an_inhibitor_on_a_minimized_window_doesnt_count() {
     let mut pila = TestPila::start();
@@ -1721,6 +1749,47 @@ fn a_drag_shows_its_icon_under_the_pointer() {
     );
 }
 
+/// A drag's icon reaching onto the next output is drawn there too as the
+/// pointer moves and the icon changes, and leaves it when the pointer goes
+/// away.
+#[test]
+fn a_drags_icon_shows_on_every_output_it_reaches() {
+    use wayland_client::protocol::wl_data_device_manager::DndAction;
+    const ICON: [u8; 4] = [255, 255, 0, 255];
+    const CHANGED: [u8; 4] = [255, 0, 255, 0];
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    pila.move_to(300.0, 300.0);
+    let client = pila.client();
+    let window = client.window("source").size(400, 300).create();
+    let state = pila.wait_focus("source");
+    let (x, y, ..) = geometry_in(&state, "source");
+    pila.move_to(x as f64 + 50.0, y as f64 + 50.0);
+    pila.press("left");
+    client.wait_pressed();
+    let source = client.data_source("drag", "dragged text");
+    source.set_actions(DndAction::Copy);
+    let icon = client.painted_surface(ICON, (100, 100));
+    client.start_drag(&source, window, Some(&icon));
+    client.roundtrip();
+    pila.settle();
+    let desktop = pila.pixel(1300.0, 420.0);
+
+    // The pointer stays on A; the icon goes 60 pixels into B.
+    pila.move_to(1240.0, 400.0);
+    pila.wait_pixel(1300.0, 420.0, rgba(ICON));
+    let shm = client.lock().shm.clone().unwrap();
+    common::client::paint(&shm, &client.qh, &icon, CHANGED, (100, 100));
+    client.flush();
+    pila.wait_pixel(1300.0, 420.0, rgba(CHANGED));
+    pila.move_to(1000.0, 400.0);
+    pila.wait_pixel(1300.0, 420.0, desktop);
+    pila.release("left");
+    client.wait_logged("drag", "Cancelled");
+}
+
 // --- Virtual keyboard ----------------------------------------------------------
 
 #[test]
@@ -1967,6 +2036,29 @@ fn removing_a_virtual_keyboard_restores_the_keymap() {
     app.wait("the virtual keyboard's keymap", has_marked_keymap);
     keyboard.destroy();
     typist.flush();
+    app.wait("the configured keymap back", |s| {
+        s.keymap.is_some() && !has_marked_keymap(s)
+    });
+}
+
+/// A keyboard layout xkbcommon doesn't know, saved while a virtual
+/// keyboard's keymap is in place: the keymap kept is the user's, not the
+/// virtual keyboard's.
+#[test]
+fn a_bad_layout_saved_under_a_virtual_keymap_keeps_the_configured_one() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    app.window("editor").create();
+    pila.wait_focus("editor");
+    let typist = pila.client();
+    let keyboard = virtual_keyboard(&typist, &marked(&keymap_of(&app)));
+    keyboard.key(1, 16, 1);
+    keyboard.key(2, 16, 0);
+    typist.flush();
+    app.wait("the virtual keyboard's keymap", has_marked_keymap);
+    pila.write_config("[keyboard]\nlayout = \"nosuchlayout\"\n");
+    pila.wait_log("invalid keyboard config");
+    pila.key("a");
     app.wait("the configured keymap back", |s| {
         s.keymap.is_some() && !has_marked_keymap(s)
     });

@@ -2050,6 +2050,13 @@ pub struct DndIcon {
     pub offset: Point<i32, Logical>,
 }
 
+impl DndIcon {
+    /// Where its top-left is with the pointer at `pointer`.
+    pub fn location(&self, pointer: Point<f64, Logical>) -> Point<i32, Logical> {
+        pointer.to_i32_round() + self.offset
+    }
+}
+
 /// What drawing a frame needs from `Pila` (`Pila::frame_input`), taken
 /// before the backend's renderer is borrowed.
 pub struct FrameInput {

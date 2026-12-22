@@ -311,7 +311,11 @@ pub fn set(config: &mut Config, monitor: &Monitor, key: &str, value: Option<Valu
             }
         },
         None => {
-            table.remove(key);
+            config.reset(&[ARRAY, &crate::document::at(index), key]);
+            let (sections, _) = config.array(ARRAY);
+            let Some(table) = sections.get(index) else {
+                return;
+            };
             let own = crate::document::own_comment(table.decor());
             if table.len() == 1 && table.contains_key("name") && !own {
                 config.remove_from_array(ARRAY, index);
@@ -616,6 +620,19 @@ mod tests {
         // Nothing to take out: nothing made.
         set(&mut c, &m, "mode", None);
         assert_eq!(c.text(), "# Mine.\n[keyboard]\nlayout = \"us\"\n");
+    }
+
+    /// A key taken out leaves the comment above it, for the next key.
+    #[test]
+    fn a_key_taken_out_of_a_section_leaves_its_comment() {
+        let mut c = config(
+            "[[output]]\nname = \"DP-1\"\n# For my eyes\nscale = 1.5\nmode = \"1920x1080\"\n",
+        );
+        set(&mut c, &monitor("DP-1", None), "scale", None);
+        assert_eq!(
+            c.text(),
+            "[[output]]\nname = \"DP-1\"\n# For my eyes\nmode = \"1920x1080\"\n"
+        );
     }
 
     /// Taking out a key an included section lacks: no copy of the

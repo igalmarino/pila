@@ -14,7 +14,7 @@
 //! What to do when idle (lock, turn the monitors off) is the client's:
 //! swayidle, in the example's `autostart`.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use smithay::{
     reexports::wayland_server::{protocol::wl_surface::WlSurface, Resource},
@@ -32,8 +32,9 @@ use crate::{screensaver::Inhibitor, Pila};
 /// What inhibits idle.
 #[derive(Default)]
 pub struct IdleInhibitors {
-    /// Surfaces with an idle inhibitor, visible or not.
-    surfaces: HashSet<WlSurface>,
+    /// Surfaces with an idle inhibitor, visible or not, and how many each
+    /// has: it inhibits until the last one goes.
+    surfaces: HashMap<WlSurface, usize>,
     /// Apps holding a D-Bus cookie (`screensaver.rs`).
     pub dbus: Vec<Inhibitor>,
 }
@@ -50,7 +51,7 @@ impl Pila {
     pub fn update_idle_inhibit(&mut self) {
         self.idle_inhibitors
             .surfaces
-            .retain(|surface| surface.is_alive());
+            .retain(|surface, _| surface.is_alive());
         let inhibited = self.idle_inhibited();
         // A no-op unless it changed.
         self.globals.idle_notifier.set_is_inhibited(inhibited);
@@ -70,7 +71,7 @@ impl Pila {
                 || self
                     .idle_inhibitors
                     .surfaces
-                    .iter()
+                    .keys()
                     .any(|surface| self.surface_alive_and_visible(surface)))
     }
 
@@ -85,7 +86,7 @@ impl Pila {
         let wayland = self
             .idle_inhibitors
             .surfaces
-            .iter()
+            .keys()
             .filter(|surface| self.surface_alive_and_visible(surface))
             .filter_map(|surface| {
                 let root = crate::redraw::root_surface(surface);
@@ -96,7 +97,7 @@ impl Pila {
                 Some(json!({ "source": "wayland", "app": app, "reason": Value::Null }))
             });
         let mut wayland: Vec<Value> = wayland.collect();
-        // A stable order (the surfaces are a set).
+        // A stable order (the surfaces are in none).
         wayland.sort_by(|a, b| a["app"].as_str().cmp(&b["app"].as_str()));
         dbus.chain(wayland).collect()
     }
@@ -126,12 +127,18 @@ impl IdleNotifierHandler for Pila {
 // zwp_idle_inhibit_manager_v1
 impl IdleInhibitHandler for Pila {
     fn inhibit(&mut self, surface: WlSurface) {
-        self.idle_inhibitors.surfaces.insert(surface);
+        *self.idle_inhibitors.surfaces.entry(surface).or_default() += 1;
         self.update_idle_inhibit();
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
-        self.idle_inhibitors.surfaces.remove(&surface);
+        let surfaces = &mut self.idle_inhibitors.surfaces;
+        if let Some(count) = surfaces.get_mut(&surface) {
+            *count -= 1;
+            if *count == 0 {
+                surfaces.remove(&surface);
+            }
+        }
         self.update_idle_inhibit();
     }
 }

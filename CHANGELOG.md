@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- **Fixed:** windows and input:
+  - A window maximized, made fullscreen or snapped (by a key, a taskbar or its app) while it was
+    being dragged went on with the pointer at that size, out of place. It now stays there until
+    the pointer moves some way, then comes back at its size under it, as when a maximized window
+    is dragged. Done while it was being resized, it could end up at the resize's size, or
+    displaced: it now stays maximized or snapped.
+  - The screen could lock or turn off during a video: an app that inhibited idling twice for one
+    window and gave one back was taken as inhibiting no more.
+  - With the monitors turned off by idling and then unplugged, the next key or click was lost
+    though the screen left was on.
+  - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
+    keyboard on that program's keymap.
+
+- **Fixed:** what Pila draws:
+  - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
+    first and last windows were cut. It now shows as many to a row, and as many rows, as fit.
+  - In the overview, a window closing faded out full size over the others; and a dialog on
+    another monitor than its window's wasn't kept up to date over it.
+  - The picture that follows the pointer in a drag and drop was missing, or left behind, on the
+    next monitor where it reached onto it.
+  - The window menu could open over a dialog of Pila's, the question to share the screen
+    included, and couldn't be used or closed.
+  - Going to another tab of the share dialog and back quickly could leave the other's text.
+
+- **Fixed:** apps, through the portal:
+  - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
+    is now left for you to set.
+  - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
+  - An app sharing the screen that connected again to a share showed no pointer until it changed
+    shape.
+
+- **Fixed:** Pila Settings:
+  - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
+    one or away; setting a display's value back to its default deleted the comment above it.
+  - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule
+    added was lost without a word or, for those of an included file, replaced them all.
+
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
   pointer is on.

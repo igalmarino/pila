@@ -197,7 +197,8 @@ Key flows and invariants:
   before. A device with no keymap, or the configured one, doesn't swap: the held and latched
   modifiers it sets with `modifiers` that weren't already (the masks are absolute) are let go as
   it goes (`InputState::virtual_modifiers`; its locks stay), else a killed `wtype -M ctrl` would
-  leave Control held. `apply_keyboard_config` drops a virtual keymap standing in and the saved configured one (`virtual_keymap`, `configured_keymap`). The input method's own (the client holding the keyboard grab,
+  leave Control held. `apply_keyboard_config` puts the configured keymap back first if a virtual one stands in (a config xkbcommon
+  refuses keeps the user's, not the virtual one), then drops the saved one (`configured_keymap`). The input method's own (the client holding the keyboard grab,
   `InputMethodHandle::keyboard_grab_client`) is the exception: what it types are keys it
   hands back, and they go straight to the focus (`forward_input_method_key`; see "Input
   methods"). The ones it handed back pressed are kept (`InputState::handed_back_keys`):
@@ -270,7 +271,8 @@ Key flows and invariants:
   `Scene::dnd_icon`, drawn by `output_elements` at the pointer plus its offset (moved by the
   icon's `buffer_delta`, `handle_dnd_icon_commit`) above the scene (windows, layers), behind Pila's own panels (the window menu, a modal panel, the
   cheatsheet, the switcher, the overview's front) and the cursor, given frame
-  callbacks with the cursor (`frame::other_trees`), redrawn as the pointer moves, and dropped
+  callbacks with the cursor (`frame::other_trees`), redrawn as the pointer moves on every output
+  it reaches (`Pila::pointer_outputs`), and dropped
   by `DndGrabHandler::dropped`/`cancelled`. Smithay never sends the source
   `wl_data_source.target`. Nor does it end a drag whose source is destroyed (its app died): the
   pointer drag's Wayland source is kept (`Pila::dnd_source`) and `after_frames` cancels the drag
@@ -296,7 +298,8 @@ Key flows and invariants:
   while the drag is ongoing (mapped before it starts, it opens where windows do and the start
   picks it up). Once its drag has ended the object is inert (`Phase::Ended`): an attach is
   ignored, or the client could open a window under the pointer whenever it liked. Each pointer motion moves it
-  after the grab's (`toplevel_drag_motion`, `move_window`: in place in the stack), its title bar
+  after the grab's (`toplevel_drag_motion`, `move_window`: in place in the stack; out of a fill
+  state or snap first, if it was given one meanwhile), its title bar
   kept reachable as a move keeps it (`reachable_location`, shared with the move grab), and
   `end_dnd` leaves it where it is (`toplevel_drag_ended`), with no snapping. Always under the
   pointer, it's never the drop target: `window_under` passes over it while the drag lasts (the
@@ -722,7 +725,7 @@ Key flows and invariants:
   `Pila::fills_output`, which has no shadow and reaches its output's edges: each of its frames
   would redraw the outputs next to it; maximized inside `gaps` it has the margin, its shadow
   reaching the next output), `queue_redraw_pointer` those of where the
-  pointer was and is. `queue_redraw` asks every output, for what's global: the config,
+  pointer was and is, and those a drag's icon reaches from there (`pointer_outputs`). `queue_redraw` asks every output, for what's global: the config,
   outputs, the lock, workspaces, a key Pila acts on, a click, a gesture's begin and end.
   `focus_changed` redraws only the window losing focus (`Pila::last_focused`) and the one
   gaining it (every output while the overview is open); starting a window or layer animation
@@ -934,7 +937,9 @@ Key flows and invariants:
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
   on the output it filled, `MoveOrigin::output`, unless that's gone; a
   resize asks for its first size) and ignores the rest of the drag until the release, which ends
-  it as usual. A left press on a title bar button (minimize, maximize, close) holds it
+  it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
+  is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
+  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
   with `TitleButtonGrab` (`grabs/button_grab.rs`, `InputState::held_title_button`): the
   button acts on the release only if the pointer is still on it (`Pila::title_button_at`),
   from an idle callback (minimizing moves the pointer's focus, which the grab holds), and
@@ -1289,7 +1294,8 @@ Key flows and invariants:
   drawn by `draw_text` on a thread into one image the size of the panel (`TextKey` says what it
   shows, the keycaps in `key_caps`), shown as one texture by `ContentImage`. Every such panel
   asks for it through `Pila::draw_panel_text` (skipped when drawn or on its way; the panel keeps
-  what's pending and takes the image), except the region guide, which draws one at a time; the
+  what's pending and takes the image; going back to what's drawn forgets what's pending,
+  `panel::to_draw`), except the region guide, which draws one at a time; the
   switcher, the window menu and the overview draw their labels one by one instead
   (`panel::label`, cached per key). A
   draw that finds no fonts yet (`NoText::NoFonts`) is asked again when they come
@@ -1302,7 +1308,8 @@ Key flows and invariants:
   `DELAY` timer (150 ms: a quick tap, there and back, shows nothing), past which it's shown; a
   step or a window gone redraws the panel where it was and where it is (`redraw_switcher_view`),
   and the end hides it and drops its textures. The panel (`switcher_layout`, from the switch as
-  it is) is centered on the switch's output: tiles of `COLUMNS` to a row, `ROWS` rows shown
+  it is) is centered on the switch's output: tiles of `COLUMNS` to a row, `ROWS` rows shown, or as many as
+  fit on it (`Grid::fitting`)
   (`first_shown` keeps the selected one's in view), each a preview over the window's title (or
   its app id), the selected one on the accent color (`[colors] snap-preview`, opaque), on
   `bar-inactive` with a `hover` border, with the windows' corners (`SceneSwitcher::rounding`:
@@ -1344,7 +1351,9 @@ Key flows and invariants:
     (`Open::pointed`, kept while the pointer is on the button, which reaches past the window; none
     while one is dragged; where `[overview] close-button-position` says, `close_rect`) in front of the windows, behind Pila's panels; `overview_press` closes
     the window on a press there (`Pila::request_close`). Commits on shown
-    windows redraw their output (`overview_committed`). The top workspace strip
+    windows redraw their output (`overview_committed`; a modal dialog's, the one its window's
+    place is on). Animations' snapshots (`Scene::ghosts`: a window closing) aren't drawn: they're where
+    the windows are on the desktop, full size. The top workspace strip
     (`Pila::overview_strip`, `scene_thumbs`, `render::draw_thumbnail`) renders live per-workspace
     thumbnails of each output's usable area (`SceneThumb::area`: what panels leave, which
     thumbnails don't draw, so a maximized window fills its thumbnail; `strip` gives them its shape)
@@ -1746,7 +1755,8 @@ Key flows and invariants:
     `SPA_META_Cursor` metadata (`cursor::NamedCursor::image`, resized to the stream's scale with
     its hotspot, as an app's cursor surface is from its logical size: `CursorPixels::scaled`;
     pointer-only updates send empty
-    `chunk.size = 0` corrupted buffers so consumers keep the last frame). Every buffer writes
+    `chunk.size = 0` corrupted buffers so consumers keep the last frame; the image goes when it
+    changes, to a consumer that just connected, `Cast::cursor_sent`, and with a frame sent again). Every buffer writes
     `SPA_META_Header` (`write_header`, `pts` on `CLOCK_MONOTONIC`) so GStreamer (`pipewiresrc` /
     Kooha) doesn't record 0-second files.
   - *Buffer negotiation and lifecycle:* `screencast.rs` (`ALLOC_BUFFERS`, `format_params`) offers
@@ -1790,8 +1800,9 @@ Key flows and invariants:
   for (`parse_trigger`, the shortcuts XDG specification's text; its key by `config::key_by_name`,
   as a binding's: case-insensitive, by code too, none with a NUL in its name, which xkbcommon
   panics on; only `assignable` ones: with Ctrl,
-  Alt or Super, or a key that types nothing), none where Pila's bindings or another session have
-  them (`keys_taken`). The keyboard filter gives the panel every press but a modifier's
+  Alt or Super, or a key that types nothing), none where Pila's bindings, another session
+  (`keys_taken`) or a row before has them (`free_keys`, again as they're saved: another app may
+  have bound them while the panel asked). The keyboard filter gives the panel every press but a modifier's
   (`app_shortcuts_key`: arrows pick, Backspace clears, Enter saves, Escape cancels, other keys
   become the selected row's, unless taken: `refused` says by whom); `pointer_button` every press
   (rows, Save, Cancel); Save, by key or click, waits `permissions::ALLOW_DELAY` from when the
@@ -1812,8 +1823,8 @@ Key flows and invariants:
   crosshair (`update_decoration_cursor`), the hot corner is off, and a panel at the top of the
   output under the pointer says what to do (`scene_color_pick`, in `output_elements` behind the window menu alone; it
   follows the pointer to another output, `color_pick_moved`). The color is the output's
-  elements drawn into a 1x1 texture with the pointer's pixel at its origin, read back
-  (`Captures::read_back`, `when_copied`). Locking cancels it (`SessionLockHandler::lock`).
+  elements drawn into a texture of the logical pixel under the pointer (2x2 at scale 2), read back
+  (`Captures::read_back`, `when_copied`), and in it the pixel the pointer is on. Locking cancels it (`SessionLockHandler::lock`).
 - **Share picker** (`share_picker.rs`): the consent to share, or to take a screenshot (`Ask`:
   either kind waits in `ScreenCasts::waiting`, also while another modal panel is
   shown, each showing it when it closes, `show_waiting_panels`; `Pila::queue_ask` refuses one
@@ -1979,6 +1990,7 @@ Key flows and invariants:
   output that drops off and comes back meanwhile (DisplayPort monitors do, once off) is turned
   off again as it connects (`keep_off_until_input`, from each backend's connect); any input then
   turns those back on (`wake_monitors`, from `process_input_event`), and a key or click that does
+  (not if they're all gone: nothing was woken)
   is kept from apps (`suppressed_keys`, `InputState::suppressed_buttons`). Outputs a client turned
   off aren't woken: that client says when.
 - **Output management** (`output_management.rs`, wlr-output-management v4): heads are
@@ -2254,7 +2266,8 @@ Key flows and invariants:
   iteration (each re-arms every notification's timer: not a thousand times a second for a
   1000 Hz mouse); Smithay runs the notification timers on `loop_handle`. Idle inhibitors
   only count while their surface is part of a mapped window or layer surface and the
-  session isn't locked; `update_idle_inhibit` re-checks in `after_frames` (after a frame,
+  session isn't locked, and as long as it has one left of those it was given
+  (`IdleInhibitors`); `update_idle_inhibit` re-checks in `after_frames` (after a frame,
   a client dispatch or input). Apps also inhibit over D-Bus (`screensaver.rs`:
   `org.freedesktop.ScreenSaver`'s `Inhibit`/`UnInhibit` at `/org/freedesktop/ScreenSaver` and
   `/ScreenSaver`, served on the portal's connection, so on udev and headless only; the name is
@@ -2517,7 +2530,8 @@ Key flows and invariants:
   release if that came meanwhile (`InputState::menu_press_replay`); any other's release reaches
   no window (it would get it without its press): the grab stays, `WindowMenuGrab::closed`,
   until the next button event, and its `unset` then leaves alone a menu opened meanwhile. Opening a menu closes one
-  already open first (`open_window_menu`). Inside
+  already open first (`open_window_menu`), and none opens over a modal panel, which it would cover
+  while the panel takes the keys and clicks. Inside
   the grab the pointer is locked, so the grab ends itself through its `handle` and runs an
   item from an idle callback (with the `wake` ping); `close_window_menu` (keys,
   `forget_window`, a lock, a workspace switch, `output_removed`) ends it through the pointer. The keyboard
@@ -2849,4 +2863,5 @@ Key flows and invariants:
   frame at the size before (an app animating) would otherwise take the adjustment, and the last
   size would grow from the top left. A toplevel its app unmapped during the resize gets no
   configure as the grab ends, and its state goes back to `Idle`: mapped again, it isn't placed by
-  that resize.
+  that resize. Nor is one filled or snapped before the grab ended (`snap::is_placed`): it keeps
+  the size and place that gave it.

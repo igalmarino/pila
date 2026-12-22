@@ -125,6 +125,10 @@ impl Pila {
             }
             return;
         }
+        // Filled or snapped since it was picked up: out of it again.
+        if crate::snap::is_placed(&window) {
+            self.restore_for_drag(&window, location, location);
+        }
         let Some(location) = self.toplevel_drag_location(&window, location) else {
             return;
         };
