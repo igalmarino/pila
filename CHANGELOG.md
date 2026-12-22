@@ -8,6 +8,8 @@
     the pointer moves some way, then comes back at its size under it, as when a maximized window
     is dragged. Done while it was being resized, it could end up at the resize's size, or
     displaced: it now stays maximized or snapped.
+  - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
+    keyboard on that program's keymap.
 
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the

@@ -197,7 +197,8 @@ Key flows and invariants:
   before. A device with no keymap, or the configured one, doesn't swap: the held and latched
   modifiers it sets with `modifiers` that weren't already (the masks are absolute) are let go as
   it goes (`InputState::virtual_modifiers`; its locks stay), else a killed `wtype -M ctrl` would
-  leave Control held. `apply_keyboard_config` drops a virtual keymap standing in and the saved configured one (`virtual_keymap`, `configured_keymap`). The input method's own (the client holding the keyboard grab,
+  leave Control held. `apply_keyboard_config` puts the configured keymap back first if a virtual one stands in (a config xkbcommon
+  refuses keeps the user's, not the virtual one), then drops the saved one (`configured_keymap`). The input method's own (the client holding the keyboard grab,
   `InputMethodHandle::keyboard_grab_client`) is the exception: what it types are keys it
   hands back, and they go straight to the focus (`forward_input_method_key`; see "Input
   methods"). The ones it handed back pressed are kept (`InputState::handed_back_keys`):

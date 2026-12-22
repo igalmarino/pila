@@ -1972,6 +1972,29 @@ fn removing_a_virtual_keyboard_restores_the_keymap() {
     });
 }
 
+/// A keyboard layout xkbcommon doesn't know, saved while a virtual
+/// keyboard's keymap is in place: the keymap kept is the user's, not the
+/// virtual keyboard's.
+#[test]
+fn a_bad_layout_saved_under_a_virtual_keymap_keeps_the_configured_one() {
+    let mut pila = TestPila::start();
+    let app = pila.client();
+    app.window("editor").create();
+    pila.wait_focus("editor");
+    let typist = pila.client();
+    let keyboard = virtual_keyboard(&typist, &marked(&keymap_of(&app)));
+    keyboard.key(1, 16, 1);
+    keyboard.key(2, 16, 0);
+    typist.flush();
+    app.wait("the virtual keyboard's keymap", has_marked_keymap);
+    pila.write_config("[keyboard]\nlayout = \"nosuchlayout\"\n");
+    pila.wait_log("invalid keyboard config");
+    pila.key("a");
+    app.wait("the configured keymap back", |s| {
+        s.keymap.is_some() && !has_marked_keymap(s)
+    });
+}
+
 /// Swapping keymaps resets xkb's state; the user's layout and Num Lock
 /// survive a virtual keyboard's turn.
 #[test]
