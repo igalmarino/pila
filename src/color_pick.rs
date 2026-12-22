@@ -217,6 +217,7 @@ impl Pila {
             Source::Elements {
                 elements: &elements,
                 clear,
+                transform: smithay::utils::Transform::Normal,
             },
             Fourcc::Abgr8888,
             // A few pixels: on the event loop.

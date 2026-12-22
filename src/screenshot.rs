@@ -156,6 +156,7 @@ impl Pila {
             Source::Elements {
                 elements: &elements,
                 clear,
+                transform: smithay::utils::Transform::Normal,
             },
             Fourcc::Abgr8888,
             // Memory of its own, new: its pages fault in as it's written.

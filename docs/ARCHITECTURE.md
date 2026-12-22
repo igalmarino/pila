@@ -1671,6 +1671,8 @@ Key flows and invariants:
     `Captures::screencopy_presented`) so duplicate timestamps don't break recorders like
     `wf-recorder`.
 - **Screencopy** (`screencopy.rs`, `wlr-screencopy` v3): Legacy capture protocol for older clients.
+  A frame is as the output scans out (grim turns it back): on a rotated one, its size, its picture and
+  its damage are turned (`buffer_size`; the regions stay logical), unlike the other captures', upright.
   Frames name an output and optional logical region; Pila advertises `buffer` (shm Xrgb8888),
   `linux_dmabuf` when supported, and `buffer_done`. `copy` renders via `capture::copy_frame` after the
   next pass that draws its output or is `capture_due` (it asks for its own output's redraw, as one

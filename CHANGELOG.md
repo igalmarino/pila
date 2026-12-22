@@ -80,6 +80,9 @@
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.
 
+- **Fixed:** a screenshot or recording of a rotated monitor through wlr-screencopy (an older
+  `grim`, `wf-recorder`) came out turned the wrong way, or stretched.
+
 - **Fixed:** a `~/.config/waybar/style.css` of your own, with no waybar config beside it, was ignored
   for Pila's; it now restyles Pila's bar.
 

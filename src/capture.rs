@@ -949,6 +949,7 @@ impl Pila {
         let source = Source::Elements {
             elements: &elements,
             clear,
+            transform: Transform::Normal,
         };
         let copied = match copy_frame(renderer, &buffer, capture, size, scale, source) {
             Ok(copied) => copied,
@@ -1300,12 +1301,14 @@ pub(crate) fn copy_frame(
 }
 
 /// How a copy draws its frame into the buffer it fills, all of it, top row
-/// first (`Transform::Normal`).
+/// first.
 pub(crate) enum Source<'a> {
-    /// Render these elements over `clear`, as the backends draw an output.
+    /// Render these elements over `clear`, as the backends draw an output of
+    /// `transform` (`Normal`: upright).
     Elements {
         elements: &'a [PilaRenderElement],
         clear: [f32; 4],
+        transform: Transform,
     },
     /// Some other way: the frame a DRM output just composited, blitted
     /// (`udev/draw.rs`). The error is logged.
@@ -1321,8 +1324,12 @@ fn draw(
     source: Source<'_>,
 ) -> Result<SyncPoint, CopyError> {
     match source {
-        Source::Elements { elements, clear } => {
-            let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
+        Source::Elements {
+            elements,
+            clear,
+            transform,
+        } => {
+            let mut tracker = OutputDamageTracker::new(size, scale, transform);
             tracker
                 .render_output(renderer, target, 0, elements, clear)
                 .map(|result| result.sync)
