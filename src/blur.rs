@@ -548,6 +548,8 @@ struct Entry {
     result: TextureRenderBuffer<GlesTexture>,
     /// What was behind the region when it was last blurred.
     tracker: OutputDamageTracker,
+    /// Clear color used the last time this entry was blurred.
+    last_clear: Option<[f32; 4]>,
     /// Blurred at least once.
     drawn: bool,
     used: bool,
@@ -1006,6 +1008,7 @@ impl BlurCache {
                     levels,
                     result,
                     tracker: OutputDamageTracker::new(size, scale, Transform::Normal),
+                    last_clear: None,
                     drawn: false,
                     used: true,
                 },
@@ -1019,6 +1022,7 @@ impl BlurCache {
             // size tells nothing about the new one.
             entry.size = size;
             entry.tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
+            entry.last_clear = None;
             entry.drawn = false;
         }
         let reshaped = entry.rects != rects || entry.rect != rect || entry.shape != shape;
@@ -1046,7 +1050,8 @@ impl BlurCache {
             Ok((None, _)) => false,
             Err(err) => return Err(render_error(&err)),
         };
-        if entry.drawn && !changed && !reshaped {
+        let clear_changed = entry.last_clear != Some(clear);
+        if entry.drawn && !changed && !reshaped && !clear_changed {
             return Ok(());
         }
 
@@ -1061,6 +1066,7 @@ impl BlurCache {
                 .render_output(renderer, &mut target, 0, &behind, clear)
                 .map_err(|e| render_error(&e))?;
         }
+        entry.last_clear = Some(clear);
         let used = |k: usize| level_size(size, k);
         for k in 1..=BLUR_PASSES {
             let (before, after) = entry.levels.split_at_mut(k);

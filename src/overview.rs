@@ -799,6 +799,28 @@ impl Pila {
         if !self.overview_open() {
             return;
         }
+        let dragging = self
+            .overview
+            .open
+            .as_ref()
+            .is_some_and(|open| open.press.is_some());
+        if !dragging && self.under(location).is_some() {
+            // Pointer is over a panel above the overview: clear overview hover.
+            let old_close = self.overview_close_button();
+            let old_hovered = if let Some(open) = self.overview.open.as_mut() {
+                open.pointed = None;
+                open.hovered.take()
+            } else {
+                None
+            };
+            if let Some((_, rect)) = old_close {
+                self.queue_redraw_rect(rect);
+            }
+            if let Some(rect) = old_hovered {
+                self.queue_redraw_rect(thumb_border_rect(rect, THUMB_BORDER_MARKED));
+            }
+            return;
+        }
         self.overview_drag(location);
         if let Some(window) = self.overview_window_at(location) {
             self.select_in_overview(Some(window));
@@ -832,6 +854,10 @@ impl Pila {
             .is_some_and(|o| o.press.is_some())
         {
             return true;
+        }
+        // Panels above the overview (Overlay, Top) still take their clicks.
+        if self.under(location).is_some() {
+            return false;
         }
         // Only the left button does what's below: the others on them do
         // nothing (closing has its button).
@@ -869,10 +895,6 @@ impl Pila {
                 });
             }
             return true;
-        }
-        // Panels above it still take their clicks.
-        if self.under(location).is_some() {
-            return false;
         }
         self.close_overview();
         true

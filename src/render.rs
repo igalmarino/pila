@@ -297,6 +297,24 @@ impl Scene {
             || self.shortcuts.is_some()
             || self.overview.is_some()
             || self.modal.is_some()
+            || self.dnd_icon.is_some()
+            || self
+                .snap_preview
+                .as_ref()
+                .is_some_and(|(_, rect)| rect.overlaps(output))
+            || self
+                .ripple
+                .as_ref()
+                .is_some_and(|ripple| ripple.area.overlaps(output))
+            || self
+                .upper
+                .iter()
+                .any(|entry| layer_shows(entry, Some(output)))
+            || self
+                .layer_ghosts
+                .iter()
+                .chain(&self.ghosts)
+                .any(|ghost| ghost_rect(ghost).overlaps(output.to_f64()))
             || self
                 .shared_regions
                 .iter()
@@ -598,8 +616,19 @@ fn scene_elements_from(
                 // Right behind the surface (elements go front to back).
                 elements.extend(backdrop(entry.layer.wl_surface(), canvas, entry.alpha()));
             }
-            // The overview leaves them out: its windows are its own.
-            if scene.overview.is_none() {
+            // The overview's close button sits behind Overlay/Top layers and
+            // in front of the overview's windows.
+            if let Some(view) = scene.overview.as_ref() {
+                if let Some(area) = visible {
+                    elements.extend(crate::overview::overview_front_elements(
+                        renderer,
+                        view,
+                        &scene.colors,
+                        area,
+                        canvas,
+                    ));
+                }
+            } else {
                 elements.extend(lower_layer_popups(renderer, &scene.lower, canvas, visible));
             }
             if let Some((buffer, rect)) = &scene.snap_preview {
@@ -701,7 +730,8 @@ enum LayerPopups {
 /// The popups of the layer surfaces below the windows (Background, Bottom:
 /// `Scene::lower`), which are drawn above the windows, as `Pila::under`
 /// hits them: a bottom panel's menus open over a maximized window. Not
-/// those of a surface that animates or is blocked out (drawn with it).
+/// those of a fullscreen-covered `Top` layer, or a surface that animates
+/// or is blocked out (drawn with it).
 fn lower_layer_popups(
     renderer: &mut GlesRenderer,
     layers: &[SceneLayer],
@@ -714,7 +744,10 @@ fn lower_layer_popups(
     } = canvas;
     let mut elements = Vec::new();
     for entry in layers.iter().filter(|entry| {
-        entry.effect.is_none() && entry.blocked_out.is_none() && layer_shows(entry, visible)
+        entry.layer.layer() != smithay::wayland::shell::wlr_layer::Layer::Top
+            && entry.effect.is_none()
+            && entry.blocked_out.is_none()
+            && layer_shows(entry, visible)
     }) {
         let location: Point<i32, Physical> =
             (entry.location - output_location).to_physical_precise_round(scale);
@@ -757,10 +790,16 @@ fn layer_elements(
 ) -> Vec<PilaRenderElement> {
     let mut elements = Vec::new();
     for entry in layers.iter().filter(|entry| layer_shows(entry, visible)) {
-        // Popups drawn apart are left out, but for a surface that animates:
-        // its popups animate with it (`lower_layer_popups`).
+        // Popups drawn apart are left out, except for a fullscreen-covered
+        // `Top` layer or a surface that animates: their popups stay with them
+        // (`lower_layer_popups`).
         let first_popup = match popups {
-            LayerPopups::Apart if entry.effect.is_none() => usize::MAX,
+            LayerPopups::Apart
+                if entry.effect.is_none()
+                    && entry.layer.layer() != smithay::wayland::shell::wlr_layer::Layer::Top =>
+            {
+                usize::MAX
+            }
             _ => 0,
         };
         if let Some(boxes) = &entry.blocked_out {
@@ -1742,14 +1781,20 @@ pub fn snapshot_window(
     )
 }
 
-fn ghost_element(ghost: &SceneGhost, canvas: Canvas) -> PilaRenderElement {
+/// Where a fading ghost is drawn in global logical coordinates.
+fn ghost_rect(ghost: &SceneGhost) -> Rectangle<f64, Logical> {
     let snapshot = &ghost.snapshot;
-    let dst = match &ghost.frame {
+    match &ghost.frame {
         Some(frame) => frame.apply(snapshot.rect.to_f64()),
         None => ghost
             .transform
             .apply(snapshot.rect.to_f64(), snapshot.center),
-    };
+    }
+}
+
+fn ghost_element(ghost: &SceneGhost, canvas: Canvas) -> PilaRenderElement {
+    let snapshot = &ghost.snapshot;
+    let dst = ghost_rect(ghost);
     texture_element(
         &snapshot.buffer,
         snapshot.size,
@@ -2236,11 +2281,6 @@ pub fn output_elements(
                 renderer, view, colors, canvas,
             ));
         }
-        if let Some(view) = scene.overview.as_ref() {
-            elements.extend(crate::overview::overview_front_elements(
-                renderer, view, colors, output_geo, canvas,
-            ));
-        }
     }
     elements.extend(dnd_icon_elements(renderer, scene, canvas));
     elements.extend(scene_elements(
@@ -2251,6 +2291,86 @@ pub fn output_elements(
         Some(output_geo),
     ));
     elements
+}
+
+/// The scene's elements across `shown` outputs in one global Z-order pass
+/// (portal "All screens" screenshot): avoids Z-order inversion across
+/// outputs, duplicates no drag icon or global panel, and keeps capture blur
+/// backdrops apart from the live screen's cache.
+pub fn layout_elements(
+    renderer: &mut GlesRenderer,
+    blur: &mut BlurCache,
+    scene: &Scene,
+    shown: &[(String, Rectangle<i32, Logical>)],
+    canvas: Canvas,
+) -> Vec<PilaRenderElement> {
+    let [(name, geo)] = shown else {
+        let Some(bounds) = shown.iter().map(|(_, geo)| *geo).reduce(|a, b| a.merge(b)) else {
+            return Vec::new();
+        };
+        let Canvas { origin, scale } = canvas;
+        let blur_keys: Vec<String> = shown
+            .iter()
+            .map(|(name, geo)| {
+                let key = crate::blur::capture_key(name);
+                blur.prepare(renderer, scene, &key, geo.loc, geo.size, scale);
+                key
+            })
+            .collect();
+        let mut elements = Vec::new();
+        if !scene.locked {
+            let colors = &scene.colors;
+            if let Some(menu) = scene.window_menu.as_ref() {
+                elements.extend(crate::window_menu::elements(renderer, menu, colors, canvas));
+            }
+            for (name, output_geo) in shown {
+                let geo = Rectangle::new(origin, output_geo.size);
+                match &scene.modal {
+                    Some(SceneModal::ColorPick(view)) if view.output == *name => {
+                        elements
+                            .extend(crate::color_pick::elements(renderer, view, colors, canvas));
+                    }
+                    Some(SceneModal::ColorPick(_)) | None => {}
+                    Some(SceneModal::QuitDialog(view)) => elements.extend(
+                        crate::quit_dialog::elements(renderer, view, colors, name, geo, scale),
+                    ),
+                    Some(SceneModal::CapturePermission(view)) => elements.extend(
+                        crate::permissions::elements(renderer, view, colors, name, geo, scale),
+                    ),
+                    Some(SceneModal::AppShortcuts(view)) => elements.extend(
+                        crate::app_shortcuts::elements(renderer, view, colors, name, geo, scale),
+                    ),
+                    Some(SceneModal::SharePicker(view)) => elements.extend(
+                        crate::share_picker::elements(renderer, view, colors, name, geo, scale),
+                    ),
+                }
+                if let Some(view) = scene.shortcuts.as_ref() {
+                    elements.extend(crate::shortcuts_view::elements(
+                        renderer, view, colors, name, geo, scale,
+                    ));
+                }
+                if let Some(view) = scene.switcher.as_ref().filter(|view| view.output == *name) {
+                    elements.extend(crate::switcher_view::elements(
+                        renderer, view, colors, canvas,
+                    ));
+                }
+            }
+        }
+        elements.extend(dnd_icon_elements(renderer, scene, canvas));
+        elements.extend(scene_elements(
+            renderer,
+            scene,
+            canvas,
+            &mut |surface, canvas, alpha| {
+                blur_keys
+                    .iter()
+                    .find_map(|key| blur.element(surface, key, canvas, alpha))
+            },
+            Some(bounds),
+        ));
+        return elements;
+    };
+    output_elements(renderer, blur, scene, name, *geo, canvas)
 }
 
 /// The drag icon's elements, relative to `origin` (front of the scene).

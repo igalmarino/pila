@@ -18,7 +18,7 @@ use crate::sync::Locked;
 use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use smithay::{
-    backend::renderer::{buffer_type, damage::OutputDamageTracker, BufferType},
+    backend::renderer::{buffer_type, BufferType},
     output::{Output, WeakOutput},
     reexports::{
         wayland_protocols_wlr::screencopy::v1::server::{
@@ -32,7 +32,7 @@ use smithay::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
         },
     },
-    utils::{Logical, Physical, Rectangle, Size, Transform},
+    utils::{Logical, Physical, Rectangle, Size},
     wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents},
 };
 use tracing::debug;
@@ -359,8 +359,8 @@ impl Pila {
             let tracker = capture
                 .screencopy_trackers
                 .entry(key.clone())
-                .or_insert_with(|| OutputDamageTracker::new(size, scale, Transform::Normal));
-            match capture::damage_of(tracker, &elements, "screencopy") {
+                .or_insert_with(|| capture::CaptureTracker::new(size, scale));
+            match tracker.damage(&elements, clear, "screencopy") {
                 capture::Damage::Rects(rects) => damage = rects,
                 capture::Damage::Unchanged => return false,
                 capture::Damage::Unknown => {

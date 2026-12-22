@@ -41,14 +41,14 @@ use pipewire::{
     stream::{StreamFlags, StreamListener, StreamRc, StreamState},
 };
 use smithay::{
-    backend::{allocator::Fourcc, renderer::damage::OutputDamageTracker},
+    backend::allocator::Fourcc,
     reexports::calloop::{
         channel::Event,
         generic::Generic,
         timer::{TimeoutAction, Timer},
         Interest, Mode, PostAction, RegistrationToken,
     },
-    utils::{Physical, Scale, Size, Transform},
+    utils::{Physical, Scale, Size},
 };
 use tracing::{debug, info, warn};
 
@@ -224,7 +224,7 @@ struct Cast {
     /// A consumer is linked: frames go out.
     streaming: bool,
     /// Changes since the last frame sent; `None` before the first.
-    tracker: Option<OutputDamageTracker>,
+    tracker: Option<crate::capture::CaptureTracker>,
     /// Bumped when the stream's buffers change and when the cast ends: a
     /// copy in flight into one of the old ones is dropped. A buffer's memory
     /// goes at once, in `remove_buffer`, during the PipeWire loop's
@@ -977,8 +977,8 @@ impl Pila {
 
         let tracker = cast
             .tracker
-            .get_or_insert_with(|| OutputDamageTracker::new(size, scale, Transform::Normal));
-        let changed = match crate::capture::damage_of(tracker, &elements, "portal") {
+            .get_or_insert_with(|| crate::capture::CaptureTracker::new(size, scale));
+        let changed = match tracker.damage(&elements, clear, "portal") {
             crate::capture::Damage::Rects(_) => true,
             crate::capture::Damage::Unchanged => false,
             crate::capture::Damage::Unknown => {

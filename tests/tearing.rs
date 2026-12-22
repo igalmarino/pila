@@ -152,3 +152,31 @@ fn a_window_over_the_whole_output_that_isnt_fullscreen_doesnt_tear() {
         |s| !tears(s),
     );
 }
+
+/// An overlay layer surface (e.g. a notification) over a fullscreen window
+/// stops its output from tearing until the overlay goes away.
+#[test]
+fn an_overlay_layer_over_a_fullscreen_window_stops_tearing() {
+    use common::protocols::LayerSpec;
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
+    };
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    fullscreen_game(&mut pila, &client);
+    let (toast, layer) = client.layer_surface(
+        "toast",
+        &LayerSpec {
+            layer: Layer::Overlay,
+            anchor: Anchor::Top | Anchor::Right,
+            size: (200, 60),
+            ..LayerSpec::default()
+        },
+        [255, 0, 0, 255],
+    );
+    client.wait_surface_configured(toast);
+    pila.wait("overlay stops tearing", |s| !tears(s));
+    layer.destroy();
+    client.flush();
+    pila.wait("tears again once overlay goes", tears);
+}

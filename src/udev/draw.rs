@@ -493,7 +493,8 @@ fn draw(
                         // frame is a copy there: they're drawn from the
                         // scene, `process_captures`.)
                         let capture_started = std::time::Instant::now();
-                        for job in capture.take_composited(&output, &elements, pointer_here) {
+                        for job in capture.take_composited(&output, &elements, clear, pointer_here)
+                        {
                             let (size, scale) = (job.size, job.scale);
                             let mut blit =
                                 |renderer: &mut GlesRenderer, target: &mut GlesTarget<'_>| {

@@ -1316,6 +1316,7 @@ impl Pila {
         // release.
         if button_state == ButtonState::Pressed
             && !self.is_locked()
+            && !pointer.is_grabbed()
             && self.overview_press(pointer.current_location(), button)
         {
             self.input.suppressed_buttons.insert(button);

@@ -230,7 +230,7 @@ pub struct Captures {
     /// frame of an output's region, the next waiting for a later refresh
     /// (`screencopy.rs`).
     pub screencopies: Vec<ZwlrScreencopyFrameV1>,
-    pub screencopy_trackers: HashMap<crate::screencopy::TrackerKey, OutputDamageTracker>,
+    pub screencopy_trackers: HashMap<crate::screencopy::TrackerKey, CaptureTracker>,
     pub screencopy_presented: HashMap<crate::screencopy::PresentedKey, Duration>,
     /// When the frame being processed started to be built (its scene and
     /// elements, then the copy if it changed), for `Pila::record_capture`;
@@ -333,6 +333,7 @@ impl Captures {
         &mut self,
         output: &Output,
         elements: &[PilaRenderElement],
+        clear: [f32; 4],
         pointer_here: bool,
     ) -> Vec<Composited> {
         if output.current_transform() != Transform::Normal {
@@ -363,7 +364,7 @@ impl Captures {
                 continue;
             };
             let (size, scale) = geometry;
-            let damage = session.take_damage(size, scale, elements);
+            let damage = session.take_damage(size, scale, elements, clear);
             session.composited = true;
             let Some(damage) = damage else {
                 continue;
@@ -422,6 +423,45 @@ pub(crate) fn output_pixels(output: &Output) -> Option<Size<i32, Physical>> {
     )
 }
 
+/// The damage tracker for a capture stream: Smithay's `OutputDamageTracker`
+/// tracks only elements, so this also remembers the last clear color and
+/// reports full damage when it changes (e.g. background color reload or
+/// locking an empty output).
+pub struct CaptureTracker {
+    tracker: OutputDamageTracker,
+    size: Size<i32, Physical>,
+    last_clear: Option<[f32; 4]>,
+}
+
+impl CaptureTracker {
+    pub(crate) fn new(size: Size<i32, Physical>, scale: Scale<f64>) -> Self {
+        Self {
+            tracker: OutputDamageTracker::new(size, scale, Transform::Normal),
+            size,
+            last_clear: None,
+        }
+    }
+
+    pub(crate) fn damage(
+        &mut self,
+        elements: &[PilaRenderElement],
+        clear: [f32; 4],
+        what: &str,
+    ) -> Damage {
+        let clear_changed = self.last_clear != Some(clear);
+        let result = damage_of(&mut self.tracker, elements, what);
+        if matches!(result, Damage::Unknown) {
+            return Damage::Unknown;
+        }
+        self.last_clear = Some(clear);
+        if clear_changed {
+            Damage::Rects(vec![Rectangle::from_size(self.size)])
+        } else {
+            result
+        }
+    }
+}
+
 /// What changed in a capture since its tracker's last frame (`damage_of`).
 pub(crate) enum Damage {
     Unchanged,
@@ -455,7 +495,7 @@ pub struct Session {
     geometry: Option<(Size<i32, Physical>, Scale<f64>)>,
     /// Damage since the last copied frame; `None` before the first (or
     /// after `start_over`): a new tracker's first damage is the whole frame.
-    tracker: Option<OutputDamageTracker>,
+    tracker: Option<CaptureTracker>,
     /// The session's frame object, if the client has one.
     frame: Option<SessionFrame>,
     status: Status,
@@ -558,11 +598,12 @@ impl Session {
         size: Size<i32, Physical>,
         scale: Scale<f64>,
         elements: &[PilaRenderElement],
+        clear: [f32; 4],
     ) -> Option<Vec<Rectangle<i32, Physical>>> {
         let tracker = self
             .tracker
-            .get_or_insert_with(|| OutputDamageTracker::new(size, scale, Transform::Normal));
-        match damage_of(tracker, elements, "capture") {
+            .get_or_insert_with(|| CaptureTracker::new(size, scale));
+        match tracker.damage(elements, clear, "capture") {
             Damage::Unchanged => None,
             Damage::Rects(rects) => Some(rects),
             Damage::Unknown => {
@@ -901,7 +942,7 @@ impl Pila {
         }
 
         // Changes since the last copied frame; later frames wait for one.
-        let Some(damage) = session.take_damage(size, scale, &elements) else {
+        let Some(damage) = session.take_damage(size, scale, &elements, clear) else {
             return;
         };
 

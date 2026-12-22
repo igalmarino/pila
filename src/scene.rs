@@ -193,11 +193,16 @@ impl Pila {
         if self.overview_open() {
             return layer(self.upper_layers());
         }
-        // The popups of the layers below the windows are above them, as
+        // The popups of Bottom/Background layers are above windows, as
         // they're drawn (`render::lower_layer_popups`): a bottom panel's menu
-        // over a maximized window.
+        // over a maximized window. Covered `Top` layers and animating layers
+        // keep their popups with them.
+        let now = self.animation_time();
         let lower_popup = || {
             self.lower_layers().into_iter().find_map(|(layer, loc)| {
+                if layer.layer() == Layer::Top || self.layer_effect(&layer, loc, now).is_some() {
+                    return None;
+                }
                 let (surface, origin) =
                     layer.surface_under(pos - loc.to_f64(), WindowSurfaceType::POPUP)?;
                 Some(Under::Layer(layer, surface, (origin + loc).to_f64()))

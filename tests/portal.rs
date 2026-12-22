@@ -1726,6 +1726,45 @@ fn a_screenshot_of_every_output_is_them_all_as_laid_out() {
     assert_eq!(png_pixel(&png, x, y), expected, "the window on B in it");
 }
 
+/// A screenshot of every output keeps global Z-order across outputs: a
+/// background window straddling A and B doesn't paint over a foreground
+/// window on B.
+#[test]
+fn a_screenshot_of_every_output_keeps_global_z_order() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "A:1280x800,B:1280x800",
+        "[[window-rule]]\napp-id = \"bg\"\nopen-position = [1000, 200]\n\
+         [[window-rule]]\napp-id = \"fg\"\nopen-position = [70, 220]\n",
+    );
+    let client = pila.client();
+    pila.move_to(500.0, 400.0);
+    client.window("bg").size(600, 300).color(RED).create();
+    pila.wait_focus("bg");
+    pila.move_to(1920.0, 400.0);
+    client.window("fg").size(300, 200).color(BLUE).create();
+    pila.wait_focus("fg");
+    pila.wait_pixel(1450.0, 300.0, rgba(BLUE));
+
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", false, true);
+    let picker = wait_picker(&mut pila);
+    let (cx, cy) = tile_of(&picker, 2);
+    pila.click_at(cx, cy);
+    pila.wait("every output selected", |s| {
+        s["share_picker"]["selected"] == 2
+    });
+    pila.key("Return");
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let png = screenshot_png(&uri.expect("its URI"));
+    assert_eq!(png.0, (2560, 800));
+    assert_eq!(
+        png_pixel(&png, 1450, 300),
+        rgba(BLUE),
+        "foreground window on B stays above straddling background window"
+    );
+}
+
 /// Outputs laid out far apart are tiny tiles in the picker, with no room
 /// for their names: the picker shows all the same (a label with no room
 /// isn't drawn, rather than failing the panel's text).

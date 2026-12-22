@@ -1931,3 +1931,48 @@ fn a_held_escape_clears_the_text_and_leaves_the_overview_open() {
     });
     pila.key_release("Escape");
 }
+
+/// An overlay layer overlapping an overview workspace thumbnail takes clicks
+/// over the thumbnail instead of letting the overview switch workspaces.
+#[test]
+fn an_overlay_layer_over_an_overview_thumbnail_gets_the_click() {
+    use common::client::Ev;
+    use common::protocols::LayerSpec;
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
+    };
+    let mut pila = TestPila::start();
+    let (client, _) = windows(&mut pila, &["a"]);
+    let state = open(&mut pila);
+    let (tx, ty) = thumb_center(&state, 2);
+    let blue = [255, 0, 0, 255];
+    let (overlay, _) = client.layer_surface(
+        "toast",
+        &LayerSpec {
+            layer: Layer::Overlay,
+            anchor: Anchor::Top | Anchor::Left,
+            size: (80, 80),
+            margin: ((ty as i32 - 40).max(0), 0, 0, (tx as i32 - 40).max(0)),
+            ..LayerSpec::default()
+        },
+        blue,
+    );
+    client.wait_surface_configured(overlay);
+    pila.wait_pixel(tx, ty, [0, 0, 255, 255]);
+
+    let before = client.buttons().len();
+    pila.click_at(tx, ty);
+    client.wait("click on overlay layer", |s| {
+        s.events
+            .iter()
+            .filter(|e| matches!(e, Ev::Button { .. }))
+            .count()
+            > before
+    });
+    let state = pila.settle();
+    assert_eq!(
+        state["workspace"], 1,
+        "overlay click didn't switch workspace"
+    );
+    assert_eq!(state["overview"]["open"], true);
+}

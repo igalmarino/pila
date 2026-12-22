@@ -939,3 +939,56 @@ fn a_layer_rule_opacity_blends_the_surface_with_whats_behind() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
+
+/// A `Top` layer surface pushed behind a fullscreen window keeps its popups
+/// behind that fullscreen window too (neither drawn nor hit above it).
+#[test]
+fn a_popup_of_a_fullscreen_covered_top_layer_stays_below_the_fullscreen_window() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let (bar, _) = client.layer_surface(
+        "bar",
+        &LayerSpec {
+            layer: Layer::Top,
+            anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+            size: (0, 30),
+            exclusive_zone: 30,
+            ..LayerSpec::default()
+        },
+        RED,
+    );
+    client.wait_surface_configured(bar);
+    let (popup, _) = client.popup(
+        "bar-popup",
+        Err(bar),
+        &Placement {
+            size: (120, 120),
+            anchor_rect: (100, 30, 1, 1),
+            ..Placement::default()
+        },
+        false,
+        BLUE,
+    );
+    client.wait_surface_configured(popup);
+    pila.wait_pixel(150.0, 80.0, rgba(BLUE));
+
+    let app = pila.client();
+    app.window("fs").fullscreen().color(GREEN).create();
+    pila.wait_focus("fs");
+    pila.wait("fullscreen", |s| geometry_in(s, "fs") == (0, 0, 1280, 800));
+    pila.settle();
+    assert_eq!(
+        pila.pixel(150.0, 80.0),
+        rgba(GREEN),
+        "covered Top layer popup stays drawn below fullscreen window"
+    );
+    let app_before = app.buttons().len();
+    pila.click_at(150.0, 80.0);
+    app.wait("click reaches fullscreen window", |s| {
+        s.events
+            .iter()
+            .filter(|e| matches!(e, common::client::Ev::Button { .. }))
+            .count()
+            > app_before
+    });
+}

@@ -1743,3 +1743,32 @@ fn debug_damage_tints_what_a_frame_redraws() {
         "the rest isn't any more"
     );
 }
+
+/// A blurred surface over the bare desktop background re-blurs when
+/// `[colors] background` changes on config reload (even with no elements
+/// behind it).
+#[test]
+fn blur_over_bare_background_updates_when_background_color_changes() {
+    let mut pila = TestPila::with_config(
+        "[colors]\nbackground = \"#ff0000\"\n\n[[layer-rule]]\nnamespace = \"glass\"\nblur = true\n",
+    );
+    let client = pila.client();
+    let (glass, _) = client.layer_surface(
+        "glass",
+        &LayerSpec {
+            layer: Layer::Top,
+            anchor: Anchor::Top | Anchor::Left,
+            size: (200, 200),
+            margin: (100, 0, 0, 100),
+            ..LayerSpec::default()
+        },
+        [0, 0, 0, 0],
+    );
+    client.wait_surface_configured(glass);
+    wait_near(&mut pila, 200.0, 200.0, [255, 0, 0, 255]);
+
+    pila.write_config(
+        "[colors]\nbackground = \"#0000ff\"\n\n[[layer-rule]]\nnamespace = \"glass\"\nblur = true\n",
+    );
+    wait_near(&mut pila, 200.0, 200.0, [0, 0, 255, 255]);
+}

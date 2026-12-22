@@ -3437,3 +3437,23 @@ fn pila_msg_lists_the_captures_and_follows_them_for_waybar() {
     let _ = waybar.kill();
     let _ = waybar.wait();
 }
+
+/// An active capture session on an empty output delivers a new frame when
+/// `[colors] background` changes on config reload (clear color changes with
+/// no elements on the output).
+#[test]
+fn an_empty_output_capture_updates_when_the_background_color_changes() {
+    let mut pila = TestPila::with_config("[colors]\nbackground = \"#ff0000\"\n");
+    let client = pila.client();
+    let source = client.output_source("HEADLESS-1");
+    let (session, size) = session(&client, &source, "session");
+    let (frame1, file1) = capture(&client, &session, size, "frame1");
+    client.wait_logged("frame1", "Ready");
+    assert_eq!(read_pixel(&file1, 1280, 100, 100), [255, 0, 0]);
+    frame1.destroy();
+
+    let (_frame2, file2) = capture(&client, &session, size, "frame2");
+    pila.write_config("[colors]\nbackground = \"#0000ff\"\n");
+    client.wait_logged("frame2", "Ready");
+    assert_eq!(read_pixel(&file2, 1280, 100, 100), [0, 0, 255]);
+}

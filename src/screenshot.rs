@@ -137,16 +137,13 @@ impl Pila {
                 elements.extend(crate::capture::window_elements(renderer, window, scale))
             }
             None => {
-                for (name, geo) in &shown {
-                    elements.extend(render::output_elements(
-                        renderer,
-                        blur,
-                        &input.scene,
-                        name,
-                        *geo,
-                        Canvas { origin, scale },
-                    ));
-                }
+                elements.extend(render::layout_elements(
+                    renderer,
+                    blur,
+                    &input.scene,
+                    &shown,
+                    Canvas { origin, scale },
+                ));
             }
         }
         let pixels = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
