@@ -35,7 +35,7 @@
 
 - **Fixed:** Pila Settings:
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
-    one or away.
+    one or away; setting a display's value back to its default deleted the comment above it.
   - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule
     added was lost without a word or, for those of an included file, replaced them all.
 
