@@ -292,7 +292,10 @@ impl Pila {
     /// Pushed far enough and long enough: open or close the overview,
     /// unless something refuses it now. Either way, once per visit.
     fn hot_corner_act(&mut self) {
-        let held = self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
+        // A press Pila took too (a window held in the overview), which grabs
+        // no pointer.
+        let held = !self.input.suppressed_buttons.is_empty()
+            || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         let Some(visit) = self.overview.hot_corner.visit.as_mut() else {
             return;
         };

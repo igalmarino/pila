@@ -351,8 +351,9 @@ pub struct InputState {
     /// The configured keymap as text, kept while a virtual keyboard's is in
     /// place; reset when the keyboard config is applied.
     pub configured_keymap: Option<smithay::input::keyboard::KeymapFile>,
-    /// Pointer buttons whose press only woke the monitors: their release
-    /// isn't forwarded either.
+    /// Pointer buttons held whose press Pila took (it woke the monitors, or
+    /// went to a panel or the overview): their release isn't forwarded
+    /// either.
     pub suppressed_buttons: HashSet<u32>,
     /// A right press that closed the window menu, waiting to be replayed
     /// (`window_menu.rs`): whether its release came meanwhile (a quick

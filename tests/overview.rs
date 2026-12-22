@@ -1230,6 +1230,21 @@ fn the_hot_corner_does_nothing_over_a_fullscreen_window_or_with_a_button_held() 
     );
 }
 
+/// Nor does it close the overview on a window dragged in it that goes by
+/// the corner: the drag goes on.
+#[test]
+fn the_hot_corner_leaves_a_window_dragged_in_the_overview() {
+    let mut pila = TestPila::start();
+    let _client = windows(&mut pila, &["a", "b"]);
+    let state = open(&mut pila);
+    drag(&mut pila, center(slot(&state, "a")), (0.0, 0.0));
+    pila.stays("still dragged", Duration::from_millis(300), |s| {
+        s["overview"]["open"] == true && s["overview"]["dragging"] == "a"
+    });
+    pila.release("left");
+    pila.wait("dropped", |s| s["overview"]["dragging"].is_null());
+}
+
 /// A window kept on top over a fullscreen one (a picture in picture)
 /// doesn't make the corner hot again, as it doesn't bring the panels back:
 /// the fullscreen window is still what the output shows.

@@ -36,6 +36,8 @@
     and a lock screen that crashed couldn't be started again by a binding whose command does more
     than run it (`spawn playerctl pause; swaylock`).
   - A binding to a digit of the keypad (`Mod+KP_1`) never ran with Num Lock on.
+  - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
+    with it.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its

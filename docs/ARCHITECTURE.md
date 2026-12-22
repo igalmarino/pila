@@ -1403,7 +1403,8 @@ Key flows and invariants:
     (`[overview] hot-corner-position`). `hot-corner-pressure` accumulates relative motion clamped
     by `clamp_to_outputs` (`pushed`; absolute pointers never push); `hot-corner-delay` waits in the
     corner via a timer cancelled on exit. Disabled during pointer grabs (`is_grabbed`), held
-    buttons, fullscreen windows, lock, color/region pickers, or `hot-corner = false`, and never
+    buttons (a window dragged in the overview takes no grab: its press is in
+    `InputState::suppressed_buttons`), fullscreen windows, lock, color/region pickers, or `hot-corner = false`, and never
     opens behind any modal panel (`Pila::modal_panel`, `ModalPanel`, `SceneModal`). Four-finger
     swipes up/down bind `overview open`/`overview close`. Opening and closing glide via
     `[animations] overview` (`Overview::glide`, `overview_shown`, `Overview::closing`,
