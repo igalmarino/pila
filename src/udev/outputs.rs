@@ -782,7 +782,10 @@ fn rescan_connected(state: &mut Pila, node: DrmNode) {
                     monitor = ?scanned,
                     "another monitor, or its mode gone: setting the output up again"
                 );
-                connector_disconnected(state, id);
+                // Reconnecting right away below: don't turn a disabled screen
+                // back on in between (`scan_connectors` runs `keep_a_screen_on`
+                // once every output is set up).
+                disconnect_connector(state, id, false);
                 connector_connected(state, info, id);
             }
         }
@@ -900,7 +903,9 @@ fn retrain_bad_links(state: &mut Pila) {
         }
         info!(name, "link set up again");
     }
-    data.queue_redraw();
+    // `scan_pending` runs from an idle callback: `state.queue_redraw()` also
+    // pings `Pila::wake` so the newly queued render idle runs immediately.
+    state.queue_redraw();
     // On a lighter mode: windows, panels and lock surfaces follow it.
     if refit {
         state.fit_to_outputs();
@@ -1340,6 +1345,10 @@ pub(super) fn keep_a_screen_on(state: &mut Pila) {
 }
 
 pub(super) fn connector_disconnected(state: &mut Pila, id: OutputId) {
+    disconnect_connector(state, id, true);
+}
+
+fn disconnect_connector(state: &mut Pila, id: OutputId, keep_screen_on: bool) {
     let Some(Backend::Udev(data)) = &mut state.backend else {
         return;
     };
@@ -1354,9 +1363,11 @@ pub(super) fn connector_disconnected(state: &mut Pila, id: OutputId) {
     }
     data.restore_modifiers_of(id.node, "a disconnect");
     state.outputs.monitors.remove(&surface.output.name());
-    // Before it's unmapped: the windows of the monitor that went away move
-    // onto the built-in screen, if that has to come back.
-    keep_a_screen_on(state);
+    if keep_screen_on {
+        // Before it's unmapped: the windows of the monitor that went away move
+        // onto the built-in screen, if that has to come back.
+        keep_a_screen_on(state);
+    }
     // Enabled: it has a global, and is mapped.
     if let Some(global) = surface.global {
         state.retire_output(&surface.output, global);
