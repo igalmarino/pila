@@ -956,7 +956,9 @@ impl BlurCache {
                 surface,
                 Rectangle::new(origin, rect.size),
                 scale,
-                &mut |surface, canvas, alpha| cache.element(surface, &key.1, canvas, alpha),
+                &mut |surface, canvas, alpha, elements| {
+                    elements.extend(cache.element(surface, &key.1, canvas, alpha));
+                },
             )
         };
         let clear = render::clear_color(scene);

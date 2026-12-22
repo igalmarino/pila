@@ -115,9 +115,10 @@ pub struct Canvas {
     pub scale: Scale<f64>,
 }
 
-/// The blurred backdrop to draw behind a surface, if it has one (`blur.rs`):
-/// relative to a global point, at a scale and an opacity.
-pub type Backdrop<'a> = &'a mut dyn FnMut(&WlSurface, Canvas, f32) -> Option<PilaRenderElement>;
+/// Adds the blurred backdrop to draw behind a surface, if it has one
+/// (`blur.rs`), to the elements: relative to a global point, at a scale and
+/// an opacity. One for each output drawn it has one on.
+pub type Backdrop<'a> = &'a mut dyn FnMut(&WlSurface, Canvas, f32, &mut Vec<PilaRenderElement>);
 
 /// A surface of the scene whose backdrop is being prepared: what's behind it is
 /// what the backdrop shows.
@@ -542,7 +543,12 @@ pub fn elements_behind(
                 entry.opacity,
                 Some(&mut *backdrop),
             ));
-            elements.extend(backdrop(entry.layer.wl_surface(), canvas, entry.alpha()));
+            backdrop(
+                entry.layer.wl_surface(),
+                canvas,
+                entry.alpha(),
+                &mut elements,
+            );
             Start::Upper(index + 1)
         }
     };
@@ -614,7 +620,12 @@ fn scene_elements_from(
                     LayerPopups::With,
                 ));
                 // Right behind the surface (elements go front to back).
-                elements.extend(backdrop(entry.layer.wl_surface(), canvas, entry.alpha()));
+                backdrop(
+                    entry.layer.wl_surface(),
+                    canvas,
+                    entry.alpha(),
+                    &mut elements,
+                );
             }
             // The overview's close button sits behind Overlay/Top layers and
             // in front of the overview's windows.
@@ -1003,7 +1014,7 @@ pub(crate) fn draw_thumbnail(
         windows,
         &[],
         canvas,
-        &mut |_, _, _| None,
+        &mut |_, _, _, _| {},
         Some(output),
     );
     elements.extend(layer_elements(
@@ -1140,7 +1151,7 @@ fn single_window_elements(
     if !entry.blur.is_empty() {
         if let Some(surface) = entry.window.wl_surface() {
             // Whole whatever its opacity: that's of what it draws.
-            elements.extend(backdrop(&surface, canvas, 1.0));
+            backdrop(&surface, canvas, 1.0, &mut elements);
         }
     }
     // Behind all of it.
@@ -1906,7 +1917,7 @@ fn popup_elements(
         ));
         if let Some(backdrop) = backdrop.as_mut() {
             // Whole whatever its opacity, as a window's.
-            elements.extend(backdrop(popup.wl_surface(), canvas, 1.0));
+            backdrop(popup.wl_surface(), canvas, 1.0, &mut elements);
         }
     }
     elements
@@ -2287,7 +2298,9 @@ pub fn output_elements(
         renderer,
         scene,
         canvas,
-        &mut |surface, canvas, alpha| blur.element(surface, &blur_name, canvas, alpha),
+        &mut |surface, canvas, alpha, elements| {
+            elements.extend(blur.element(surface, &blur_name, canvas, alpha));
+        },
         Some(output_geo),
     ));
     elements
@@ -2361,10 +2374,13 @@ pub fn layout_elements(
             renderer,
             scene,
             canvas,
-            &mut |surface, canvas, alpha| {
-                blur_keys
-                    .iter()
-                    .find_map(|key| blur.element(surface, key, canvas, alpha))
+            // Each output's part of it: one across two has a backdrop on both.
+            &mut |surface, canvas, alpha, elements| {
+                elements.extend(
+                    blur_keys
+                        .iter()
+                        .filter_map(|key| blur.element(surface, key, canvas, alpha)),
+                );
             },
             Some(bounds),
         ));

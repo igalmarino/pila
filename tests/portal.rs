@@ -4100,3 +4100,54 @@ fn only_xdg_desktop_portal_is_answered() {
     let _started = portal.start("mine", "org.example.Browser");
     wait_picker(&mut pila);
 }
+
+/// A blurred window across two outputs has its backdrop on both in a
+/// screenshot of every output, as on the screen.
+#[test]
+fn a_screenshot_of_every_output_blurs_behind_a_window_across_them() {
+    let (mut pila, bus, _pipewire) = start_with_config(
+        "A:1280x800,B:1280x800",
+        "[[window-rule]]\napp-id = \"left\"\nopen-position = [1080, 200]\n\
+         [[window-rule]]\napp-id = \"right\"\nopen-position = [80, 200]\n\
+         [[window-rule]]\napp-id = \"glass\"\nopen-position = [980, 150]\nblur = true\nopacity = 0.3\n",
+    );
+    let client = pila.client();
+    // A red window on each output, and the glass over both.
+    for (name, on, size, color) in [
+        ("left", 500.0, (100, 300), RED),
+        ("right", 1900.0, (100, 300), RED),
+        ("glass", 500.0, (600, 400), BLUE),
+    ] {
+        pila.move_to(on, 700.0);
+        client
+            .window(name)
+            .size(size.0, size.1)
+            .color(color)
+            .create();
+        pila.wait_focus(name);
+    }
+    let state = pila.settle();
+    for (name, x) in [("left", 1080), ("right", 1360), ("glass", 980)] {
+        assert_eq!(geometry_in(&state, name).0, x, "{name}");
+    }
+    // Across the red windows' edges, which the blur spreads.
+    let points = [1070u32, 1090, 1170, 1190, 1350, 1370, 1450, 1470];
+    let screen = points.map(|x| pila.pixel(x as f64, 350.0));
+    assert!(!near(screen[4], screen[5], 20), "an edge: {screen:?}");
+    let mut portal = Portal::connect(&bus.address);
+    let asked = portal.screenshot("org.example.Browser", false, true);
+    let picker = wait_picker(&mut pila);
+    let (cx, cy) = tile_of(&picker, 2);
+    pila.click_at(cx, cy);
+    pila.wait("every output selected", |s| {
+        s["share_picker"]["selected"] == 2
+    });
+    pila.key("Return");
+    let (response, uri) = asked.join().unwrap();
+    assert_eq!(response, 0, "Screenshot");
+    let png = screenshot_png(&uri.expect("its URI"));
+    for (x, screen) in points.into_iter().zip(screen) {
+        let taken = png_pixel(&png, x, 350);
+        assert!(near(taken, screen, 6), "x {x}: {taken:?}, not {screen:?}");
+    }
+}

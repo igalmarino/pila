@@ -259,7 +259,9 @@ impl Pila {
                 running.as_ref(),
                 rect,
                 scale,
-                &mut |surface, canvas, alpha| blur.element(surface, &name, canvas, alpha),
+                &mut |surface, canvas, alpha, elements| {
+                    elements.extend(blur.element(surface, &name, canvas, alpha));
+                },
                 &mut leaving,
             );
             if !drawn {
