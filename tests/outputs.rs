@@ -177,6 +177,53 @@ fn windows_go_back_to_their_own_monitor_when_two_went() {
     }
 }
 
+/// Those off the screen meanwhile (minimized, on another workspace) go back
+/// too: they come back on the monitor they were on.
+#[test]
+fn windows_off_the_screen_go_back_to_their_own_monitor_when_two_went() {
+    for back in [["A:1280x800", "B:1024x768"], ["B:1024x768", "A:1280x800"]] {
+        let mut pila = two_outputs();
+        let client = pila.client();
+        pila.move_to(300.0, 300.0);
+        client.window("parked").size(400, 300).create();
+        pila.wait_focus("parked");
+        client.window("minimized").size(300, 200).create();
+        let was = pila.wait_focus("minimized");
+        for app in ["parked", "minimized"] {
+            assert_eq!(window_in(&was, app).unwrap()["output"], "A");
+        }
+        pila.combo("Super+n");
+        pila.wait_focus("parked");
+        pila.combo("Super+Shift+2");
+        pila.wait("nothing shown", |s| s["focused"].is_null());
+        for (left, name) in [(1, "A"), (0, "B")] {
+            pila.request(json!({ "cmd": "output_remove", "name": name }));
+            pila.wait("it gone", |s| {
+                s["outputs"].as_array().unwrap().len() == left
+            });
+            pila.settle();
+        }
+        for spec in back {
+            pila.request(json!({ "cmd": "output_add", "spec": spec }));
+            pila.settle();
+        }
+        pila.combo("Super+Tab");
+        let state = pila.wait_focus("minimized");
+        assert_eq!(
+            window_in(&state, "minimized").unwrap()["output"],
+            "A",
+            "minimized: {back:?}"
+        );
+        pila.combo("Super+2");
+        let state = pila.wait_focus("parked");
+        assert_eq!(
+            window_in(&state, "parked").unwrap()["output"],
+            "A",
+            "parked: {back:?}"
+        );
+    }
+}
+
 /// A window on B resized by its edge when A, on its left, is unplugged: the
 /// layout moves left with the window and the pointer, which isn't a drag
 /// (the window took it for one, a screen's width long); the resize ends at

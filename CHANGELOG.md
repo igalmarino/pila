@@ -40,6 +40,8 @@
     snapped, so restoring it didn't bring it back to its size.
   - A window that can't be as small as half the screen, snapped to the right or bottom, went off
     the screen's edge. It now stays on it, over the other half.
+  - With two monitors unplugged one after the other, the minimized windows of the first came back
+    on the second.
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
     with it.
   - A menu opened at the very edge of a monitor could open on the one beside it.

@@ -83,8 +83,8 @@ impl Pila {
     /// mostly on it (more of it there than on any output left: a sliver
     /// elsewhere doesn't keep it where it is), which `fixup_windows` moves
     /// next, and where they were on it. One still where another output that
-    /// went before left it (every monitor powered off, one after the other)
-    /// keeps that note: it goes back to that one.
+    /// went before left it (every monitor powered off, one after the other),
+    /// or off the screen since, keeps that note: it goes back to that one.
     pub(crate) fn note_windows_leaving(&mut self, output: &Output) {
         let Some(gone) = output_rect(output) else {
             return;
@@ -108,6 +108,12 @@ impl Pila {
                 continue;
             }
             let mut note = left(window).0.borrow_mut();
+            // Off the screen, it wasn't put anywhere since: this output only
+            // took the place in the layout of the one it left.
+            let on_space = self.space.element_location(window).is_some();
+            if !on_space && note.as_ref().is_some_and(|n| n.placed.is_none()) {
+                continue;
+            }
             let here = Some((output.name(), loc - gone.loc));
             if let Some(note) = note.as_mut().filter(|n| n.placed == here) {
                 note.placed = None;

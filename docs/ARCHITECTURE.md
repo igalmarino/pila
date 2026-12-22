@@ -472,7 +472,8 @@ Key flows and invariants:
   `Space` too, at the place they come back to) noted to go back when an output of that name comes
   again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`, from
   `refresh_output_heads`), one still where another output that went before left it keeping the note
-  of that one (`note_windows_leaving`: every monitor powered off, one after the other); a window mostly on it is moved whole even with a sliver on another
+  of that one (`note_windows_leaving`: every monitor powered off, one after the other), and so one off
+  the `Space`, which was put nowhere since; a window mostly on it is moved whole even with a sliver on another
   output, `windows_return::just_left`; a window's move or resize ends first
   (`end_move_or_resize`) if the pointer must jump to a remaining output, or an output moved in the
   layout, which the grab would take for a drag; then the pointer's focus refreshed:
