@@ -1631,7 +1631,9 @@ Key flows and invariants:
     offscreen and read back into shm with GL rows flipped. Up to 4 offscreen textures stay cached by
     size and are pruned via `Captures::trim_textures` in `after_frames` once idle. Copies run in
     `after_frames` after output redraws or `capture_due`, immediately for the first frame and
-    damage-gated thereafter; failed copies reset the tracker (`Session::start_over`). Size changes
+    damage-gated thereafter; failed copies, and those of a frame destroyed meanwhile
+    (`CopyError::Unwanted`), reset the tracker (`Session::start_over`). A session destroyed fails the
+    frame it leaves waiting. Size changes
     re-send constraints and fail the frame; gone sources call `stop_captures_of`; session lock
     pauses window captures. Window captures send frame callbacks to hidden surfaces
     (`send_capture_frames`) at the capturer's rate so covered/minimized shares keep updating. Cursor
@@ -1640,9 +1642,9 @@ Key flows and invariants:
     cursor modes: in the area, or over the window while it's on the screen; a minimized window's
     capture has none).
   - *Async fences and copy thread:* On bare metal and nested, `copy_frame` exports a native GPU
-    fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (skipping
+    fence (`Copied::InFlight`) and finishes in `Pila::when_copied` on a calloop source (not into
     buffers whose frame was already destroyed). Shm writes (`capture::Write::OffLoop`) go to a
-    dedicated ordered `copy_thread.rs` (`copies_off_loop` in state; fallback `then_later` on-loop,
+    dedicated ordered `copy_thread.rs` (`copies` in state; fallback `then_later` on-loop,
     also when the thread or its channel can't be made, out of file descriptors)
     to avoid ~9 ms page-fault stalls on first client shm writes; portal screenshots use this thread
     too, while reused portal-share buffers and color-picker pixels stay `Write::OnLoop`. `Pila`'s

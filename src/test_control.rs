@@ -437,6 +437,18 @@ fn handle(state: &mut Pila, request: &Value) -> Result<Value, String> {
             }
             json!({})
         }
+        // The copy thread busy for `ms`: the copies asked meanwhile wait.
+        "delay_copies" => {
+            let ms = request["ms"].as_u64().unwrap_or(500);
+            state.write_off_loop(
+                Box::new(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                    Ok(())
+                }),
+                |_, _| {},
+            );
+            json!({})
+        }
         // After the answer, so the test reads it before Pila is gone.
         "panic" => {
             state

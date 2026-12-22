@@ -135,7 +135,9 @@ fn an_output_capture_has_the_screens_pixels() {
 /// first write into such memory faults its pages in, 9 ms of an 8 MB frame
 /// on bare metal.
 fn copies_off_loop(state: &Value) -> u64 {
-    state["copies_off_loop"].as_u64().expect("copies_off_loop")
+    state["copies"]["off_loop"]
+        .as_u64()
+        .expect("copies off_loop")
 }
 
 #[test]
@@ -549,6 +551,91 @@ fn a_failed_copy_doesnt_lose_the_next_frame() {
     let (_next, file) = capture(&client, &session, size, "next");
     client.wait_logged("next", "Ready");
     assert_eq!(read_pixel(&file, 400, 200, 150), [0, 255, 0]);
+}
+
+/// A frame destroyed while its copy is on its way (a recorder paused, one
+/// making new buffers) delivers nothing: what it carried is in the next,
+/// though nothing changes on the screen since.
+#[test]
+fn a_frame_destroyed_while_copied_doesnt_lose_the_next() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    pila.settle();
+    let source = window_source(&client, "a");
+    let (session, size) = session(&client, &source, "session");
+    pila.request(json!({"cmd": "delay_copies", "ms": 600}));
+    let (dropped, _) = capture(&client, &session, size, "dropped");
+    pila.wait("its copy waiting behind the test's", |s| {
+        s["copies"]["waiting"] == 2
+    });
+    dropped.destroy();
+    // Asked for before the first one's copy ends, and still answered.
+    let (_next, file) = capture(&client, &session, size, "next");
+    client.wait_logged("next", "Ready");
+    assert!(!client.has_logged("dropped", "Ready"));
+    let whole = format!(
+        "Damage {{ x: 0, y: 0, width: {}, height: {} }}",
+        size.0, size.1
+    );
+    assert!(
+        client.has_logged("next", &whole),
+        "{:?}",
+        client.logged("next")
+    );
+    let [_, r, g, b] = RED;
+    assert_eq!(read_pixel(&file, size.0, 200, 150), [r, g, b]);
+}
+
+/// The same for wlr-screencopy's `copy_with_damage`.
+#[test]
+fn a_screencopy_destroyed_while_copied_doesnt_lose_the_next() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    pila.settle();
+    let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+    let output = client.output("HEADLESS-1");
+    pila.request(json!({"cmd": "delay_copies", "ms": 600}));
+    let dropped = client.screencopy_frame(&manager, &output, None, "dropped");
+    let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+    dropped.copy_with_damage(&buffer);
+    pila.wait("its copy waiting behind the test's", |s| {
+        s["copies"]["waiting"] == 2
+    });
+    dropped.destroy();
+    let next = client.screencopy_frame(&manager, &output, None, "next");
+    let (buffer, _) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+    next.copy_with_damage(&buffer);
+    client.flush();
+    client.wait_logged("next", "Ready");
+    assert!(!client.has_logged("dropped", "Ready"));
+    assert!(client.has_logged("next", "width: 1280, height: 800"));
+}
+
+/// A session destroyed with a frame waiting for a change: the frame is told
+/// it failed, or its client would wait for it (and keep its buffer) for good.
+#[test]
+fn destroying_a_session_fails_the_frame_it_left_waiting() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.window("a").size(400, 300).color(RED).create();
+    pila.wait_focus("a");
+    pila.settle();
+    let (session, size) = shared_window(&client, "a");
+    let (first, _) = capture(&client, &session, size, "first");
+    client.wait_logged("first", "Ready");
+    first.destroy();
+    let (_waiting, _) = capture(&client, &session, size, "waiting");
+    client.roundtrip();
+    pila.settle();
+    client.roundtrip();
+    assert!(!client.has_logged("waiting", "Ready"));
+    session.destroy();
+    client.flush();
+    client.wait_logged("waiting", "Stopped");
 }
 
 #[test]

@@ -1622,14 +1622,14 @@ fn a_screenshot_is_asked_for_even_when_the_permission_store_allows_it() {
 #[test]
 fn a_screenshot_is_written_off_the_event_loop() {
     let (mut pila, bus, _pipewire) = start();
-    let before = pila.settle()["copies_off_loop"]
+    let before = pila.settle()["copies"]["off_loop"]
         .as_u64()
-        .expect("copies_off_loop");
+        .expect("copies off_loop");
     let mut portal = Portal::connect(&bus.address);
     let (response, uri) = screenshot_picked(&mut pila, &mut portal);
     assert_eq!(response, 0, "Screenshot");
     assert!(uri.is_some(), "its URI");
-    assert_eq!(pila.state()["copies_off_loop"], before + 1);
+    assert_eq!(pila.state()["copies"]["off_loop"], before + 1);
 }
 
 /// An app that wants to choose, or that its permission store doesn't let

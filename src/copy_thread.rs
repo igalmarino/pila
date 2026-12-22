@@ -42,11 +42,16 @@ pub struct CopyThread {
     /// The continuations of the jobs sent, in their order: the thread
     /// answers in that order.
     waiting: VecDeque<Then>,
-    /// Jobs written on the thread, for the state (`copies_off_loop`).
+    /// Jobs written on the thread, for the state (`copies`).
     pub written: u64,
 }
 
 impl CopyThread {
+    /// Jobs sent and not done yet, for the state.
+    pub(crate) fn waiting(&self) -> usize {
+        self.waiting.len()
+    }
+
     /// Let the thread finish the jobs it has, and wait for it: they read
     /// GL mappings, which must not outlive the renderer. A job after it
     /// starts the thread again.

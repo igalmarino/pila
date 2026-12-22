@@ -49,6 +49,10 @@
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
 
+- **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
+  its buffers) could get no other until something moved on the screen, or miss what had changed;
+  and one that ended a capture with a frame still waiting was never told that none would come.
+
 - **Fixed:** Pila Settings:
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away; setting a display's value back to its default deleted the comment above it.
