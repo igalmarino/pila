@@ -1205,6 +1205,38 @@ fn a_snapped_window_dragged_out_of_fullscreen_floats() {
     assert_eq!(x, 640 - w / 2, "centered under the pointer");
 }
 
+/// Escape in that drag puts it back as it was, the half it had before
+/// fullscreen included: leaving fullscreen then snaps it there again.
+#[test]
+fn escape_while_dragging_a_window_out_of_fullscreen_keeps_its_snapped_side() {
+    let (mut pila, client, window, _) = one_window(Decorations::Server);
+    pila.combo("Super+Left");
+    pila.wait("snapped", |s| {
+        window_in(s, "a").unwrap()["geometry"]["w"] == 640
+    });
+    pila.settle();
+    let snapped = pila.geometry("a");
+    client.request(window, |t| t.set_fullscreen(None));
+    pila.wait("fullscreen", |s| geometry_in(s, "a") == (0, 0, 1280, 800));
+    pila.move_to(640.0, 400.0);
+    pila.key_press("Super");
+    pila.press("left");
+    pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+    pila.move_by(0.0, 100.0);
+    pila.wait("out of fullscreen", |s| {
+        window_in(s, "a").unwrap()["fullscreen"] == false
+    });
+    pila.key("Escape");
+    pila.wait("fullscreen again", |s| {
+        geometry_in(s, "a") == (0, 0, 1280, 800)
+    });
+    pila.release("left");
+    pila.key_release("Super");
+    client.request(window, |t| t.unset_fullscreen());
+    pila.wait("snapped again", |s| geometry_in(s, "a") == snapped);
+    assert_eq!(pila.window("a")["snapped"], "left");
+}
+
 #[test]
 fn resizing_a_snapped_window_forgets_the_snap() {
     let (mut pila, _client, _, _) = one_window(Decorations::Server);

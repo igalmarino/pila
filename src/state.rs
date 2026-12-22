@@ -1318,7 +1318,9 @@ impl Pila {
             fill: fill_state(&window),
             output: self.window_output(&window),
             restore: restore_geometry(&window),
-            snapped: crate::snap::snapped_side(&window).zip(crate::snap::snapped_from(&window)),
+            snapped: crate::snap::snapped_side(&window)
+                .zip(crate::snap::snapped_from(&window))
+                .or_else(|| crate::snap::snap_under_fullscreen(&window)),
         };
         let grab = MoveSurfaceGrab {
             start_data,

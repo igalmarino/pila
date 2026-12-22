@@ -937,7 +937,8 @@ Key flows and invariants:
   `InputState::cancel_drag` and sends a motion where the pointer is
   (`Pila::cancel_drag`: a grab only hears the pointer); the grab then puts the window back
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
-  on the output it filled, `MoveOrigin::output`, unless that's gone; a
+  on the output it filled, `MoveOrigin::output`, unless that's gone, and the side it had before
+  fullscreen, `snap_under_fullscreen`; a
   resize asks for its first size) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and

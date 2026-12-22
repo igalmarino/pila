@@ -271,7 +271,16 @@ pub(crate) fn set_tiled(state: &mut smithay::wayland::shell::xdg::ToplevelState,
 #[derive(Default)]
 struct SnapUnderFullscreen(Cell<Option<(Side, Rectangle<i32, Logical>)>>);
 
-fn set_snap_under_fullscreen(window: &Window, state: Option<(Side, Rectangle<i32, Logical>)>) {
+/// The side `window` had before fullscreen, and where it was before that.
+pub(crate) fn snap_under_fullscreen(window: &Window) -> Option<(Side, Rectangle<i32, Logical>)> {
+    let kept = window.user_data().get::<SnapUnderFullscreen>()?;
+    kept.0.get()
+}
+
+pub(crate) fn set_snap_under_fullscreen(
+    window: &Window,
+    state: Option<(Side, Rectangle<i32, Logical>)>,
+) {
     window
         .user_data()
         .get_or_insert(SnapUnderFullscreen::default)

@@ -53,7 +53,8 @@ pub struct MoveOrigin {
     pub output: Option<Output>,
     /// The size and place a maximize goes back to.
     pub restore: Option<Rectangle<i32, Logical>>,
-    /// The side it was snapped to, and the size and place it had before.
+    /// The side it was snapped to (before fullscreen, if it was fullscreen),
+    /// and the size and place it had before.
     pub snapped: Option<(Side, Rectangle<i32, Logical>)>,
 }
 
@@ -78,6 +79,9 @@ impl MoveSurfaceGrab {
             data.set_fill_state_on(window, maximized, fullscreen, output.as_ref());
             if let Some(restore) = self.origin.restore {
                 set_restore_geometry(window, restore);
+            }
+            if self.origin.snapped.is_some() {
+                crate::snap::set_snap_under_fullscreen(window, self.origin.snapped);
             }
         } else if let Some((side, before)) = self.origin.snapped {
             // Its output, unless that's gone meanwhile: then the one it's on.

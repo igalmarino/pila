@@ -23,6 +23,9 @@
   - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
     bring the windows back.
   - A dialog opened by a minimized window couldn't be minimized.
+  - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped
+    to before.
+
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
     first and last windows were cut. It now shows as many to a row, and as many rows, as fit.
