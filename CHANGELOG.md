@@ -26,6 +26,8 @@
   - `Mod+Tab` given up with Escape while the desktop was shown (`Mod+H`) left `Mod+H` unable to
     bring the windows back.
   - A dialog opened by a minimized window couldn't be minimized.
+  - A window's minimized dialog stayed on its monitor when the window was sent to another. It now
+    goes along, and comes back there.
   - A window on all workspaces (`Mod+P`) sent to the workspace shown (`Mod+Shift+` its number)
     stayed on all of them. It's now on that one alone, as when it's sent to any other.
   - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped

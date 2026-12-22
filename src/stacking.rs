@@ -314,12 +314,13 @@ impl Pila {
             return;
         };
         debug!(to = to.name(), "moving window to output");
+        // Those minimized too: they come back on that output.
         for member in &family {
-            let Some(at) = self.space.element_location(member) else {
+            let Some(at) = self.window_location(member) else {
                 continue;
             };
             let member_from = self
-                .window_output(member)
+                .output_for_window(member)
                 .and_then(|o| self.output_area(&o, true))
                 .unwrap_or(from_area);
             let moved = |rect: Rectangle<i32, Logical>, bar: i32| -> Point<i32, Logical> {
@@ -340,7 +341,7 @@ impl Pila {
                 let rect = Rectangle::new(at, member.geometry().size);
                 let loc = moved(rect, bar);
                 self.animate_geometry(member);
-                self.map_window(member.clone(), loc, false);
+                self.place_window(member, loc, false);
                 self.x11_window_moved(member);
             }
         }

@@ -436,13 +436,7 @@ impl Pila {
         } else if let Some(x11) = window.x11_surface() {
             crate::xwayland::configure_shown(x11, rect);
         }
-        if raise || self.space.element_location(window).is_none() {
-            let focused = self.focused_window().as_ref() == Some(window);
-            self.map_window(window.clone(), rect.loc, focused);
-            self.keep_transients_above(window);
-        } else {
-            self.move_window(window, rect.loc);
-        }
+        self.place_window(window, rect.loc, raise);
         self.x11_window_moved(window);
         self.queue_redraw_window(window);
     }

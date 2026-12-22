@@ -2624,7 +2624,8 @@ Key flows and invariants:
 - **Between outputs** (`stacking.rs`): `move_focused_to_output` keeps the window's place relative
   to the usable area (`fit_in_area`), fills the new output if it was filled, or takes the same
   side (`move_snapped_to`), and translates where it goes back to; the move animates
-  (`animate_geometry`, see "Animations"). `focus_output` moves the pointer
+  (`animate_geometry`, see "Animations"). Its family goes with it, those minimized too, at the place they
+  come back to (`place_window`). `focus_output` moves the pointer
   to the output's middle through `warp_pointer` (not if a client holds it) and focuses the top window
   there that takes input and isn't kept on top above the others (as `lower_family`; one that is if
   only those are there; else none). Outputs go by position, around the end.
