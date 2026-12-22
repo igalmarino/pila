@@ -26,6 +26,10 @@
     included, and couldn't be used or closed.
   - Going to another tab of the share dialog and back quickly could leave the other's text.
 
+- **Fixed:** apps, through the portal:
+  - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
+    is now left for you to set.
+
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
   pointer is on.

@@ -494,15 +494,18 @@ impl Pila {
         self.ask_app_shortcuts(session, app, rows, None);
     }
 
-    /// `rows` with the keys Pila's bindings or another session's shortcuts
-    /// have taken away (left unset).
+    /// `rows` with the keys Pila's bindings, another session's shortcuts or
+    /// a row before have taken away (left unset).
     fn free_keys(&self, mut rows: Vec<Bound>, session: &str) -> Vec<Bound> {
+        let mut given: Vec<KeyCombo> = Vec::new();
         for row in &mut rows {
-            if row
-                .keys
-                .is_some_and(|keys| self.keys_taken(&keys, session).is_some())
-            {
+            let Some(keys) = row.keys else {
+                continue;
+            };
+            if given.contains(&keys) || self.keys_taken(&keys, session).is_some() {
                 row.keys = None;
+            } else {
+                given.push(keys);
             }
         }
         rows
@@ -596,9 +599,11 @@ impl Pila {
 
     /// Save (Enter): the keys are bound, and remembered for the app.
     fn save_app_shortcuts(&mut self) {
-        let Some(panel) = self.take_app_shortcuts_panel() else {
+        let Some(mut panel) = self.take_app_shortcuts_panel() else {
             return;
         };
+        // Those another app bound while it was open are that app's.
+        panel.rows = self.free_keys(panel.rows, &panel.session);
         let Some(session) = self
             .app_shortcuts
             .sessions

@@ -2803,6 +2803,56 @@ fn keys_another_app_has_are_refused_and_keys_move_between_rows() {
     assert_eq!(bound.join().unwrap().0, 1);
 }
 
+/// Two of an app's shortcuts that prefer the same keys: the first gets
+/// them, the second is left for the user to set.
+#[test]
+fn two_shortcuts_preferring_the_same_keys_dont_both_get_them() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    portal.shortcuts_session("s1", "org.example.Rec");
+    let bound = portal.bind_shortcuts(
+        "s1",
+        &[("start", "Start", "CTRL+F12"), ("stop", "Stop", "CTRL+F12")],
+    );
+    let state = wait_shortcuts_panel(&mut pila);
+    let rows = &state["app_shortcuts"]["panel"]["rows"];
+    assert_eq!(rows[0]["keys"], "Ctrl+F12");
+    assert_eq!(rows[1]["keys"], Value::Null, "the first has them");
+    pila.key("Escape");
+    assert_eq!(bound.join().unwrap().0, 1);
+}
+
+/// While an app's panel offers some keys, another app that had them
+/// confirmed before binds them: saved, the panel's row goes without.
+#[test]
+fn keys_bound_while_the_panel_asks_arent_bound_twice() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    let talk = [("talk", "Push to talk", "CTRL+F12")];
+    bind_saved(&mut pila, &mut portal, "talk", "org.example.Talk", &talk);
+    portal.close("talk");
+
+    portal.shortcuts_session("rec", "org.example.Rec");
+    let bound = portal.bind_shortcuts("rec", &[("start", "Start", "CTRL+F12")]);
+    let state = wait_shortcuts_panel(&mut pila);
+    assert_eq!(
+        state["app_shortcuts"]["panel"]["rows"][0]["keys"],
+        "Ctrl+F12"
+    );
+    portal.shortcuts_session("again", "org.example.Talk");
+    let again = portal.bind_shortcuts("again", &talk);
+    assert_eq!(
+        again.join().unwrap(),
+        (0, vec![("talk".to_string(), "Ctrl+F12".to_string())]),
+        "bound as before, with no panel"
+    );
+    pila.key("Return");
+    let (response, _) = bound.join().unwrap();
+    assert_eq!(response, 0, "saved");
+    let keys = portal.list_shortcuts("rec");
+    assert_ne!(keys[0].1, "Ctrl+F12", "Talk has them");
+}
+
 /// With the pointer: a row clicked is selected, Cancel binds nothing, Save
 /// once armed binds; a click elsewhere in or out of the panel does nothing.
 #[test]
