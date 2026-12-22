@@ -879,7 +879,8 @@ managed by Pila itself (`WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`, `XDG_CURRENT
 `XDG_SESSION_TYPE`, `PILA_SOCKET`, `PILA_OUTPUT`, the activation token's `XDG_ACTIVATION_TOKEN` and
 `DESKTOP_STARTUP_ID`, plus `XCURSOR_THEME`/`XCURSOR_SIZE` when set under `[cursor]`) and those it
 removes (other compositors' sockets such as `SWAYSOCK`, the service manager's `NOTIFY_SOCKET` and
-`NOTIFY_FD`) cannot be changed here and trigger a warning if listed. Pila itself doesn't read
+`NOTIFY_FD`) cannot be changed here and trigger a warning if listed. Pila itself reads only the
+language variables ([Language](#language)) and `PATH` (to find the programs it runs) from
 `[environment]`.
 
 By default, `[environment]` nudges Wayland-capable apps onto Wayland (falling back to Xwayland):
