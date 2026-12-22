@@ -917,20 +917,7 @@ impl Pila {
                 // The pointer jumps: a window's move or resize would take the
                 // jump for a drag (a resize hundreds of pixels wide). It ends
                 // where the window is, which goes onto an output below.
-                let window_grab = pointer
-                    .with_grab(|_, grab| {
-                        grab.downcast_ref::<crate::grabs::MoveSurfaceGrab>()
-                            .is_some()
-                            || grab
-                                .downcast_ref::<crate::grabs::ResizeSurfaceGrab>()
-                                .is_some()
-                    })
-                    .unwrap_or(false);
-                if window_grab {
-                    let time = smithay::backend::input::InputTime::now();
-                    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                    pointer.unset_grab(self, serial, time);
-                }
+                self.end_move_or_resize();
                 if let Some(geo) = self.output_geometry_at(pos) {
                     pointer.set_location((geo.loc + geo.size.downscale(2).to_point()).to_f64());
                 }
@@ -1269,6 +1256,19 @@ impl Pila {
                 })
                 .unwrap_or(false)
         })
+    }
+
+    /// End a window's move or resize, if one is under way, where the window
+    /// is: the outputs changed under it, and the pointer's next place would
+    /// be taken for a drag.
+    pub(crate) fn end_move_or_resize(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        if self.moving_or_resizing() {
+            let time = smithay::backend::input::InputTime::now();
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
     }
 
     pub fn begin_move(

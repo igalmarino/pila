@@ -82,7 +82,9 @@ impl Pila {
     /// `output` was taken out of the `Space`: note the windows that were
     /// mostly on it (more of it there than on any output left: a sliver
     /// elsewhere doesn't keep it where it is), which `fixup_windows` moves
-    /// next, and where they were on it.
+    /// next, and where they were on it. One still where another output that
+    /// went before left it (every monitor powered off, one after the other)
+    /// keeps that note: it goes back to that one.
     pub(crate) fn note_windows_leaving(&mut self, output: &Output) {
         let Some(gone) = output_rect(output) else {
             return;
@@ -105,10 +107,16 @@ impl Pila {
             if on_gone == 0 || elsewhere >= on_gone {
                 continue;
             }
+            let mut note = left(window).0.borrow_mut();
+            let here = Some((output.name(), loc - gone.loc));
+            if let Some(note) = note.as_mut().filter(|n| n.placed == here) {
+                note.placed = None;
+                continue;
+            }
             let restore_at = restore_geometry(window)
                 .or_else(|| crate::snap::snapped_from(window))
                 .map(|r| r.loc - gone.loc);
-            *left(window).0.borrow_mut() = Some(Left {
+            *note = Some(Left {
                 output: output.name(),
                 at: loc - gone.loc,
                 restore_at,
@@ -264,7 +272,8 @@ impl Pila {
     /// Windows follow their output: one mostly on an output that moved
     /// since windows were last fit to the outputs (`Outputs::places`) moves
     /// as much, on the `Space` or off it (another workspace, minimized),
-    /// its restored place with it, and so does the pointer. Then each window
+    /// its restored place with it, and so does the pointer; a move or resize
+    /// under way ends. Then each window
     /// on an output that moved or changed size gets its title bar back inside
     /// the usable area if it left it (`bar_inside`): an output that shrank.
     /// First thing in `fixup_windows` (after `start_layout_at_origin`),
@@ -285,6 +294,11 @@ impl Pila {
             .collect();
         if changed.is_empty() {
             return;
+        }
+        // A window moved or resized goes from where it and the pointer were
+        // in the layout: it ends there.
+        if changed.values().any(|delta| *delta != Point::from((0, 0))) {
+            self.end_move_or_resize();
         }
         let delta_for = |rect: Rectangle<i32, Logical>| {
             mostly_on(&before, rect).and_then(|name| changed.get(name).copied())
