@@ -1144,7 +1144,8 @@ Key flows and invariants:
   urgency while switching (`end_switch` clears the pick's), and `end_switch` puts the stacking
   order the switch started from back (`Switch::stacking`) with the pick on top; a minimized
   window shown while picked is minimized again in its place among the minimized
-  (`minimize_again`), so `restore` still brings back the one minimized last. Escape cancels
+  (`show_pick`, `minimize_again`; when the pick closes too), so `restore` still brings back the
+  one minimized last. Escape cancels
   (`cancel_switch`: that order, and the focus back on `Switch::before`); the arrows step, as Tab
   and Shift+Tab. Unmapped windows are dropped with `forget_window`; the last one going ends the
   switch (`forget_in_switch`). Whenever the focus has
@@ -1764,7 +1765,8 @@ Key flows and invariants:
   what's picked is taken (`take_screenshot`: an output, a region, a window alone as screen captures
   draw it, or, with more than one output, every output's layout at once, at the largest output
   scale, `screenshot_geometry`, scaled down to `capture::MAX_SIDE` if the layout is wider, as a
-  window's capture, `capture::fit_max_side`; each output's elements drawn at its place; `Source::AllOutputs`,
+  window's capture, `capture::fit_max_side`; drawn in one pass, `render::layout_elements`, a blurred
+  window across outputs with each one's backdrop; `Source::AllOutputs`,
   a button under the outputs, edges them all in the accent when it's selected). Never while
   locked. No pointer. Drawn offscreen and read back as RGBA (`Captures::read_back`, finished by
   `when_copied`), then encoded as a PNG and written on a thread into
@@ -2012,10 +2014,12 @@ Key flows and invariants:
   overrides and `apply_outputs` sets the outputs up again, which comes back to
   `refresh_output_heads`; a set with nothing saved keeps the overrides as they are. An edited
   `[[output]]` section drops its monitor from every set too (`forget_saved_outputs`, matching
-  disconnected monitors by the description recorded in the set key: `saved_output_changed`). A head's property set twice (a mode and a custom mode
+  disconnected monitors by the description recorded in the set key: `saved_output_changed`; the
+  override of one connected, with an EDID or not, goes by its own section alone). A head's property set twice (a mode and a custom mode
   count as one) is the protocol error `already_set`, as the protocol says. When a head's mode
   list changes, `update_head` finishes the old immutable mode objects and advertises fresh ones;
-  passing a finished or foreign mode to `set_mode` is `invalid_mode` (`current_mode`). A finished head (its
+  passing a finished or foreign mode to `set_mode` is `invalid_mode` (`ModeData`: a mode knows its
+  head and whether it's finished, so a configuration goes on after its manager's `stop`). A finished head (its
   output unplugged) that a client still names configures nothing (`current_head`): its override
   would keep that monitor disabled for when it comes back. Disabling a head
   (`disable_output`) clears its CRTC, removes its global and runs `output_removed`; the
@@ -2679,7 +2683,9 @@ Key flows and invariants:
   and `switch-layout`). `subscribe` registers a `Weak` client in `Pila::ipc_events` and queues
   initial snapshots in `Client::after_answer`; one done sending (its read source gone at EOF) is
   kept alive by an `Interest::EMPTY` hangup watcher (`Client::hangup`, `watch_hangup`) until the
-  peer closes its socket or a write fails, freeing its slot even if no subscribed event fires. `Pila::send_ipc_events` (in
+  peer closes its socket or a write fails, freeing its slot even if no subscribed event fires. A
+  client can be ended (`disconnect`) from inside its own request, by an event that request sends:
+  `answer_some` looks (`Client::gone`) after each. `Pila::send_ipc_events` (in
   `after_frames` after `refresh_toplevels`, or without a frame when `Pila::ipc_events_due` is set by e.g.
   `set_output_power`) diffs and emits full snapshots (windows, workspaces, outputs, and the layer
   surfaces drawn, `ipc_layers`: per output front to back in `layers::push_layer`'s order, those with a buffer, focused when a popup of theirs is), holding `grabbed_window` geometry at

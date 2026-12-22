@@ -241,6 +241,7 @@ impl Pila {
         if outputs_changed {
             // An edited [[output]] section takes over from what a display
             // tool set for that monitor; untouched sections don't.
+            let connected: Vec<String> = self.output_heads().into_iter().map(|h| h.name).collect();
             let (monitors, config) = (&self.outputs.monitors, &self.config);
             let edited_live = |name: &str| {
                 let monitor = monitors.get(name);
@@ -264,9 +265,12 @@ impl Pila {
                         .map(|name| (set_key.clone(), name.clone()))
                 })
                 .collect();
+            // One connected is told by its own section alone (`monitors` lists
+            // only those with an EDID): another monitor's, saved on the same
+            // connector, isn't it.
             self.outputs.overrides.retain(|name, _| {
                 !edited_live(name)
-                    && (monitors.contains_key(name) || !edited_saved.iter().any(|(_, n)| n == name))
+                    && (connected.contains(name) || !edited_saved.iter().any(|(_, n)| n == name))
             });
             self.forget_saved_outputs(|set_key, name| {
                 edited_saved.iter().any(|(k, n)| k == set_key && n == name)

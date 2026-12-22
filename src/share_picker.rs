@@ -1313,7 +1313,7 @@ impl Pila {
                     origin: geo.loc,
                     scale,
                 },
-                &mut |_, _, _| None,
+                &mut |_, _, _, _| {},
                 Some(geo),
             );
             elements.push(crate::panel::keyed_solid(

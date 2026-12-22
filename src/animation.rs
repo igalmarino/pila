@@ -669,8 +669,10 @@ impl Pila {
             &entry,
             surfaces,
             scale,
-            &mut |surface, canvas, alpha| {
-                blur.element(surface, output_name.as_deref()?, canvas, alpha)
+            &mut |surface, canvas, alpha, elements| {
+                if let Some(name) = output_name.as_deref() {
+                    elements.extend(blur.element(surface, name, canvas, alpha));
+                }
             },
         );
         if snapshot.is_none() {

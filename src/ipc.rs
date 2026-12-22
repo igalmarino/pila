@@ -85,6 +85,8 @@ struct Client {
     continuing: bool,
     /// The client reached EOF (`shutdown(SHUT_WR)`) and its read source is gone.
     at_end: bool,
+    /// It was ended (`disconnect`), maybe from inside one of its own requests.
+    gone: bool,
     /// Watches for peer hangup (`EPOLLHUP`) on a half-closed subscriber so
     /// closing its socket frees its slot even if no event fires.
     hangup: Option<RegistrationToken>,
@@ -228,6 +230,7 @@ fn add_client(
         writing: false,
         continuing: false,
         at_end: false,
+        gone: false,
         hangup: None,
         clients: clients.clone(),
     }));
@@ -327,6 +330,11 @@ fn answer_some(state: &mut Pila, client: &Rc<RefCell<Client>>) -> Result<(), ()>
             return Err(());
         }
         let mut text = respond(state, client, &line).to_string();
+        // Its own request found it gone (an event of it couldn't be
+        // written): `pending` is empty by now.
+        if client.borrow().gone {
+            return Err(());
+        }
         text.push('\n');
         {
             let mut client = client.borrow_mut();
@@ -390,7 +398,9 @@ fn watch_hangup(state: &mut Pila, client: &Rc<RefCell<Client>>) {
     if client.borrow().hangup.is_some() {
         return;
     }
-    let source = match client.borrow().stream.try_clone() {
+    // Bound first: `disconnect` borrows the client too.
+    let source = client.borrow().stream.try_clone();
+    let source = match source {
         Ok(source) => source,
         Err(err) => {
             warn!(?err, "IPC: can't watch subscriber hangup");
@@ -423,6 +433,7 @@ fn disconnect(state: &mut Pila, client: &Rc<RefCell<Client>>) -> PostAction {
         state.loop_handle.remove(token);
     }
     let mut client = client.borrow_mut();
+    client.gone = true;
     // Nothing more answered: a queued `continue_later` finds no request.
     client.pending.clear();
     let _ = client.stream.shutdown(Shutdown::Both);
@@ -437,7 +448,9 @@ fn write_the_rest(state: &mut Pila, client: &Rc<RefCell<Client>>) {
             return;
         }
     }
-    let source = match client.borrow().stream.try_clone() {
+    // Bound first: `disconnect` borrows the client too.
+    let source = client.borrow().stream.try_clone();
+    let source = match source {
         Ok(source) => source,
         Err(err) => {
             // Out of fds: what's left would wait forever, and the client
