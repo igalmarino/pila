@@ -2259,7 +2259,8 @@ Key flows and invariants:
   iteration (each re-arms every notification's timer: not a thousand times a second for a
   1000 Hz mouse); Smithay runs the notification timers on `loop_handle`. Idle inhibitors
   only count while their surface is part of a mapped window or layer surface and the
-  session isn't locked; `update_idle_inhibit` re-checks in `after_frames` (after a frame,
+  session isn't locked, and as long as it has one left of those it was given
+  (`IdleInhibitors`); `update_idle_inhibit` re-checks in `after_frames` (after a frame,
   a client dispatch or input). Apps also inhibit over D-Bus (`screensaver.rs`:
   `org.freedesktop.ScreenSaver`'s `Inhibit`/`UnInhibit` at `/org/freedesktop/ScreenSaver` and
   `/ScreenSaver`, served on the portal's connection, so on udev and headless only; the name is

@@ -64,6 +64,34 @@ fn an_idle_inhibitor_on_a_shown_window_stops_idling() {
     client.wait_logged("idle", "Idled");
 }
 
+/// Two inhibitors on one surface (a page's video and its call): one gone,
+/// the other still counts.
+#[test]
+fn a_surfaces_second_idle_inhibitor_outlives_the_first() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("video").create();
+    pila.wait_window("video");
+    let manager: ZwpIdleInhibitManagerV1 = client.bind("zwp_idle_inhibit_manager_v1", 1);
+    let surface = client.surface(window);
+    let first = manager.create_inhibitor(&surface, &client.qh, "first".into());
+    let second = manager.create_inhibitor(&surface, &client.qh, "second".into());
+    first.destroy();
+    client.roundtrip();
+    let notifier: ExtIdleNotifierV1 = client.bind("ext_idle_notifier_v1", 1);
+    let _n = notifier.get_idle_notification(100, &client.seat(), &client.qh, "idle".into());
+    client.flush();
+    std::thread::sleep(Duration::from_millis(400));
+    client.roundtrip();
+    assert!(
+        !client.has_logged("idle", "Idled"),
+        "idled despite the second inhibitor"
+    );
+    second.destroy();
+    client.flush();
+    client.wait_logged("idle", "Idled");
+}
+
 #[test]
 fn an_inhibitor_on_a_minimized_window_doesnt_count() {
     let mut pila = TestPila::start();
