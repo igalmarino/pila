@@ -1294,7 +1294,8 @@ Key flows and invariants:
   drawn by `draw_text` on a thread into one image the size of the panel (`TextKey` says what it
   shows, the keycaps in `key_caps`), shown as one texture by `ContentImage`. Every such panel
   asks for it through `Pila::draw_panel_text` (skipped when drawn or on its way; the panel keeps
-  what's pending and takes the image), except the region guide, which draws one at a time; the
+  what's pending and takes the image; going back to what's drawn forgets what's pending,
+  `panel::to_draw`), except the region guide, which draws one at a time; the
   switcher, the window menu and the overview draw their labels one by one instead
   (`panel::label`, cached per key). A
   draw that finds no fonts yet (`NoText::NoFonts`) is asked again when they come

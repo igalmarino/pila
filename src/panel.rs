@@ -1003,10 +1003,9 @@ impl crate::Pila {
         // Texts its layout didn't find measured: once they are, it's laid
         // out and drawn again.
         self.measure_missing_texts();
-        if drawn.is_some_and(|image| image.key == key) || pending(self).as_ref() == Some(&key) {
+        if !to_draw(&key, drawn.map(|image| &image.key), pending(self)) {
             return;
         }
-        *pending(self) = Some(key.clone());
         let job = key.clone();
         let what = thread.to_string();
         let started = self.off_loop(
@@ -1036,6 +1035,21 @@ impl crate::Pila {
             *pending(self) = None;
         }
     }
+}
+
+/// Whether `key` is to be drawn, neither `drawn` nor `pending` (on its way)
+/// already: then it's what's pending. Something else on its way when `key` is
+/// what's drawn isn't wanted any more: it mustn't replace it once it's back.
+fn to_draw<K: Clone + PartialEq>(key: &K, drawn: Option<&K>, pending: &mut Option<K>) -> bool {
+    if drawn == Some(key) {
+        *pending = None;
+        return false;
+    }
+    if pending.as_ref() == Some(key) {
+        return false;
+    }
+    *pending = Some(key.clone());
+    true
 }
 
 /// `key`'s items drawn into one image. On a thread: shaping and rasterizing
@@ -1178,6 +1192,19 @@ impl ContentImage {
 
 #[cfg(test)]
 mod tests {
+    /// A tab gone to and back from before its text was drawn: what's on its
+    /// way isn't wanted any more, and mustn't replace the first's.
+    #[test]
+    fn going_back_to_whats_drawn_forgets_whats_on_its_way() {
+        let mut pending = None;
+        assert!(super::to_draw(&"b", Some(&"a"), &mut pending));
+        assert_eq!(pending, Some("b"));
+        assert!(!super::to_draw(&"b", Some(&"a"), &mut pending), "asked");
+        assert_eq!(pending, Some("b"));
+        assert!(!super::to_draw(&"a", Some(&"a"), &mut pending), "drawn");
+        assert_eq!(pending, None);
+    }
+
     /// With the default colors, the panels' texts read (WCAG's 4.5:1) and
     /// what's selected stands out from the panel (3:1).
     #[test]

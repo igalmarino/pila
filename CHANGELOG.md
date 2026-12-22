@@ -18,6 +18,7 @@
 - **Fixed:** what Pila draws:
   - The picture that follows the pointer in a drag and drop was missing, or left behind, on the
     next monitor where it reached onto it.
+  - Going to another tab of the share dialog and back quickly could leave the other's text.
 
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
