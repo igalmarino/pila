@@ -313,7 +313,6 @@ impl Change {
                 repeat,
                 allow_when_locked,
             } => {
-                take_out(config, table, combo);
                 let value = if *repeat || *allow_when_locked {
                     let mut inline = InlineTable::new();
                     inline.insert("action", action.as_str().into());
@@ -327,12 +326,15 @@ impl Change {
                 } else {
                     Value::from(action.as_str())
                 };
-                config.set(&[table, combo], value);
+                set_alone(config, table, combo, value);
             }
             Change::Remove { table, combo } => {
-                take_out(config, table, combo);
-                if bound(config, table, combo) {
-                    config.set(&[table, combo], actions::NONE);
+                let mut without = config.clone();
+                take_out(&mut without, table, combo);
+                if bound(&without, table, combo) {
+                    set_alone(config, table, combo, actions::NONE.into());
+                } else {
+                    *config = without;
                 }
             }
             Change::Restore { table, combo } => take_out(config, table, combo),
@@ -349,10 +351,28 @@ fn bound(config: &Config, table: &str, combo: &str) -> bool {
         .any(|b| same_combo(&b.combo, combo, &mod_key))
 }
 
+/// Set `combo` in the config file, on its own line if it has one, and take
+/// out the entries that write its keys another way.
+fn set_alone(config: &mut Config, table: &str, combo: &str, value: Value) {
+    for other in own_entries(config, table, combo) {
+        if other != combo {
+            config.reset(&[table, &other]);
+        }
+    }
+    config.set(&[table, combo], value);
+}
+
 /// Take the config file's entries for `combo`'s keys out, however written.
 fn take_out(config: &mut Config, table: &str, combo: &str) {
+    for own in own_entries(config, table, combo) {
+        config.reset(&[table, &own]);
+    }
+}
+
+/// The config file's entries for `combo`'s keys, as written.
+fn own_entries(config: &Config, table: &str, combo: &str) -> Vec<String> {
     let mod_key = mod_key(config);
-    let own: Vec<String> = config
+    config
         .layers(&[table])
         .into_iter()
         .filter(|(source, _)| *source == Source::File)
@@ -360,10 +380,7 @@ fn take_out(config: &mut Config, table: &str, combo: &str) {
             file.iter().map(|(c, _)| c.to_string()).collect::<Vec<_>>()
         })
         .filter(|c| same_combo(c, combo, &mod_key))
-        .collect();
-    for combo in own {
-        config.reset(&[table, &combo]);
-    }
+        .collect()
 }
 
 #[cfg(test)]
@@ -426,6 +443,38 @@ mod tests {
             set("Mod+Return", "terminal")
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A shortcut changed or turned off keeps its line where it is and the
+    /// comments around it; what wrote its keys another way goes.
+    #[test]
+    fn a_shortcut_changed_stays_on_its_line_with_its_comments() {
+        let text = "[bindings]\n# Terminal\n\"Mod+Return\" = \"spawn foot\" # main\n\
+                    # Browser\n\"Mod+B\" = \"spawn firefox\"\n";
+        let mut c = config(text);
+        set("Mod+Return", "spawn kitty").apply(&mut c);
+        assert_eq!(c.text(), text.replace("spawn foot", "spawn kitty"));
+        Change::Remove {
+            table: "bindings".into(),
+            combo: "Mod+Return".into(),
+        }
+        .apply(&mut c);
+        assert_eq!(c.text(), text.replace("spawn foot", "none"));
+
+        // The last of its table, with nothing after it.
+        let text = "[bindings]\n# Browser\n\"Mod+B\" = \"spawn firefox\"\n";
+        let mut c = config(text);
+        set("Mod+B", "spawn chromium").apply(&mut c);
+        assert_eq!(c.text(), text.replace("firefox", "chromium"));
+
+        let mut c = config(
+            "[bindings]\n\"Mod+B\" = \"spawn firefox\" # web\n\"Super+B\" = \"spawn foot\"\n",
+        );
+        set("Mod+B", "spawn chromium").apply(&mut c);
+        assert_eq!(
+            c.text(),
+            "[bindings]\n\"Mod+B\" = \"spawn chromium\" # web\n"
+        );
     }
 
     /// `mod`'s other spellings Pila takes are its names: `Mod+Q` and

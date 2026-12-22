@@ -33,6 +33,10 @@
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
 
+- **Fixed:** Pila Settings:
+  - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
+    one or away.
+
 - **Fixed:** with two monitors side by side, a window dragged to the edge they share could snap to
   a half of the other monitor, the one most of the window was on. It now snaps on the monitor the
   pointer is on.
