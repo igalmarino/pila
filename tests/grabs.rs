@@ -1548,6 +1548,52 @@ fn escape_puts_a_resized_window_back() {
     assert!(client.keys().is_empty());
 }
 
+/// A click on a snapped window's edge resizes nothing: it stays snapped.
+/// Resized, it isn't, until Escape gives it back its half; snapping that
+/// side again still gives back its size and place from before.
+#[test]
+fn a_snapped_window_stays_so_until_its_resized_and_again_after_escape() {
+    let (mut pila, client, window, floating) = one_window(Decorations::Server);
+    // On the right, so the edge dragged moves the window too.
+    let half = (640, BAR, 640, 800 - BAR);
+    pila.combo("Super+Right");
+    let snapped = |s: &Value| window_in(s, "a").unwrap()["snapped"] == "right";
+    pila.wait("snapped", |s| snapped(s) && geometry_in(s, "a") == half);
+    client.wait_configure(window, "tiled", |c| c.has(states::TILED_RIGHT));
+    pila.move_to(637.0, 400.0);
+    pila.press("left");
+    pila.wait("a resize", |s| s["pointer"]["grab"] == "resize");
+    // Along the edge: no size to change.
+    pila.move_by(0.0, 5.0);
+    pila.release("left");
+    pila.wait("the click over", |s| s["pointer"]["grabbed"] == false);
+    client.roundtrip();
+    let state = pila.settle();
+    assert!(snapped(&state), "a click unsnapped it");
+    assert_eq!(geometry_in(&state, "a"), half);
+    assert!(client.last_configure(window).has(states::TILED_RIGHT));
+
+    pila.press("left");
+    pila.wait("a resize", |s| s["pointer"]["grab"] == "resize");
+    pila.move_by(-60.0, 0.0);
+    pila.wait("resized, no longer snapped", |s| {
+        !snapped(s) && geometry_in(s, "a") == (580, BAR, 700, 800 - BAR)
+    });
+    pila.key("Escape");
+    pila.wait("snapped again", |s| {
+        snapped(s) && geometry_in(s, "a") == half
+    });
+    pila.move_by(-30.0, 0.0);
+    pila.release("left");
+    client.wait_configure(window, "tiled again, the resize over", |c| {
+        !c.has(states::RESIZING) && c.has(states::TILED_RIGHT) && c.size == (640, 800 - BAR as i32)
+    });
+    client.roundtrip();
+    assert_eq!(geometry_in(&pila.settle(), "a"), half);
+    pila.combo("Super+Right");
+    pila.wait("where it was", |s| geometry_in(s, "a") == floating);
+}
+
 /// A snapped window a drag took off its half is snapped again by Escape,
 /// and snapping that side again still gives back its size and place from
 /// before the snap.

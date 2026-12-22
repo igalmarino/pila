@@ -942,7 +942,7 @@ Key flows and invariants:
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
   on the output it filled, `MoveOrigin::output`, unless that's gone, and the side it had before
   fullscreen, `snap_under_fullscreen`; a
-  resize asks for its first size) and ignores the rest of the drag until the release, which ends
+  resize asks for its first size, and snaps a window again that was, `Pila::snap_again`) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
   a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
@@ -2497,8 +2497,10 @@ Key flows and invariants:
   `gaps` refits like a change of the area), gets xdg `Tiled*` states, and keeps its pre-snap rect in `SnapState`.
   Snapping is floating geometry, not a fill state (but a change of the usable area refits it,
   as `fill.rs`'s `refit_to_usable_area` does filled windows): maximizing a snapped window
-  (`set_fill_state_on`) or resizing it (`begin_resize`, keyboard resizes) calls
-  `forget_snap`, and maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
+  (`set_fill_state_on`) or resizing it (keyboard resizes; a drag's once its size changes, so a
+  click on a border leaves it snapped) calls
+  `forget_snap`. A window that can't be as small as its half is snapped at its minimum size, inside
+  the area (`at_least`). Maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
   from snapped stashes the side and that rect apart from `SnapState` (`SnapUnderFullscreen`,
   `keep_snap_under_fullscreen`, so refits leave it alone while `snap::map_snap_restore_geometry`
   still moves the saved pre-snap rect with output changes) and leaving

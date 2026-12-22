@@ -1401,8 +1401,6 @@ impl Pila {
         if is_filled(&window) || self.is_locked() || self.moving_or_resizing() {
             return;
         }
-        // A resized window isn't snapped anymore.
-        self.forget_snap(&window);
         let Some(location) = self.space.element_location(&window) else {
             return;
         };
@@ -1415,10 +1413,9 @@ impl Pila {
             return;
         }
 
-        let size = window.geometry().size;
-
-        let grab =
-            ResizeSurfaceGrab::start(start_data, window, edges, Rectangle::new(location, size));
+        let rect = Rectangle::new(location, window.geometry().size);
+        let snapped = self.snapped(&window);
+        let grab = ResizeSurfaceGrab::start(start_data, window, edges, rect, snapped);
         pointer.set_grab(self, grab, serial, Focus::Clear);
         // After set_grab: clearing the focus resets the cursor to the default.
         self.set_cursor(CursorImageStatus::Named(edges.cursor_icon()));

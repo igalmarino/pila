@@ -36,6 +36,10 @@
     and a lock screen that crashed couldn't be started again by a binding whose command does more
     than run it (`spawn playerctl pause; swaylock`).
   - A binding to a digit of the keypad (`Mod+KP_1`) never ran with Num Lock on.
+  - A click on the border of a snapped window, or a resize given up with Escape, left it no longer
+    snapped, so restoring it didn't bring it back to its size.
+  - A window that can't be as small as half the screen, snapped to the right or bottom, went off
+    the screen's edge. It now stays on it, over the other half.
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
     with it.
   - A menu opened at the very edge of a monitor could open on the one beside it.

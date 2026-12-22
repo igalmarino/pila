@@ -18,7 +18,7 @@ use smithay::{
     },
 };
 
-use crate::sync::Locked;
+use crate::{fill::is_filled, snap::Snapped, sync::Locked};
 use std::cell::RefCell;
 
 bitflags::bitflags! {
@@ -85,6 +85,9 @@ pub struct ResizeSurfaceGrab {
 
     initial_rect: Rectangle<i32, Logical>,
     last_window_size: Size<i32, Logical>,
+    /// How it was snapped as the grab started: it stays so until its size
+    /// changes, and Escape snaps it again.
+    snapped: Option<Snapped>,
     /// Escape gave the window back its size, or it was maximized, fullscreen
     /// or snapped meanwhile: the rest of the drag resizes nothing.
     cancelled: bool,
@@ -99,6 +102,7 @@ impl ResizeSurfaceGrab {
         window: Window,
         edges: ResizeEdge,
         initial_window_rect: Rectangle<i32, Logical>,
+        snapped: Option<Snapped>,
     ) -> Self {
         let initial_rect = initial_window_rect;
 
@@ -120,6 +124,7 @@ impl ResizeSurfaceGrab {
             edges,
             initial_rect,
             last_window_size: initial_rect.size,
+            snapped,
             cancelled: false,
             moved: false,
         }
@@ -187,14 +192,21 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         self.moved = true;
         // Filled or snapped meanwhile (a binding, a taskbar, its app): its
         // size and place are that state's.
-        if crate::snap::is_placed(&self.window) {
+        let snapped = data.snapped(&self.window);
+        if is_filled(&self.window) || (snapped.is_some() && snapped != self.snapped) {
             self.cancelled = true;
         }
-        // Escape: its size and place when the resize started.
+        // Escape: its size and place when the resize started, snapped again
+        // if it was.
         if std::mem::take(&mut data.input.cancel_drag) && !self.cancelled {
             self.cancelled = true;
-            self.last_window_size = self.initial_rect.size;
-            self.apply_size(data);
+            match self.snapped {
+                Some(snapped) => data.snap_again(&self.window, snapped),
+                None => {
+                    self.last_window_size = self.initial_rect.size;
+                    self.apply_size(data);
+                }
+            }
         }
         if self.cancelled {
             return;
@@ -223,10 +235,15 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
 
         // Past the opposite edge the pointer would make it negative: no
         // `Size` is (`resize_size` then brings it to the window's minimum).
-        self.last_window_size = crate::fill::resize_size(
-            &self.window,
-            (new_window_width.max(0), new_window_height.max(0)).into(),
-        );
+        let size = Size::from((new_window_width.max(0), new_window_height.max(0)));
+        if snapped.is_some() {
+            // Not until it's resized: a click on its edge leaves it snapped.
+            if size == self.initial_rect.size {
+                return;
+            }
+            data.forget_snap(&self.window);
+        }
+        self.last_window_size = crate::fill::resize_size(&self.window, size);
         self.apply_size(data);
     }
 

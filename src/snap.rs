@@ -20,7 +20,7 @@ use smithay::{
     desktop::Window,
     output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
-    utils::{Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle, Size},
 };
 
 use crate::{
@@ -215,6 +215,14 @@ fn set_snap_state(window: &Window, state: Option<(Side, Rectangle<i32, Logical>)
         .set(state);
 }
 
+/// A snapped window's side, where it was before and where the snap has it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Snapped {
+    side: Side,
+    before: Rectangle<i32, Logical>,
+    at: Rectangle<i32, Logical>,
+}
+
 /// Whether a window is placed by Pila rather than where it was put:
 /// maximized, fullscreen or snapped.
 pub fn is_placed(window: &Window) -> bool {
@@ -310,19 +318,18 @@ pub(crate) fn map_snap_restore_geometry(
 
 impl Pila {
     /// `side_rect` of `area` for `window`: under its title bar, with the
-    /// configured gaps.
+    /// configured gaps; no smaller than its minimum size, against the edges
+    /// the side touches (from the right, it reaches over the left half, not
+    /// off the output), but its top left corner stays in `area`.
     fn window_side_rect(
         &self,
         window: &Window,
         area: Rectangle<i32, Logical>,
         side: Side,
     ) -> Rectangle<i32, Logical> {
-        side_rect(
-            area,
-            side,
-            decoration::layout_offset(window, false),
-            self.config.gaps,
-        )
+        let bar = decoration::layout_offset(window, false);
+        let rect = side_rect(area, side, bar, self.config.gaps);
+        at_least(rect, crate::fill::min_size(window), area, side, bar)
     }
 }
 
@@ -354,6 +361,27 @@ pub fn side_rect(
         (false, _) => (area.loc.y + top_h + gap, (area.size.h - top_h - gap).max(1)),
     };
     Rectangle::new((x, y + bar).into(), (w, (h - bar).max(1)).into())
+}
+
+/// `rect`, `side_rect`'s of `area`, grown to `min` away from the edges `side`
+/// touches, as far as `area` goes (a `bar` above it) and past it on the
+/// right or below.
+fn at_least(
+    rect: Rectangle<i32, Logical>,
+    min: Size<i32, Logical>,
+    area: Rectangle<i32, Logical>,
+    side: Side,
+    bar: i32,
+) -> Rectangle<i32, Logical> {
+    let size = Size::from((rect.size.w.max(min.w), rect.size.h.max(min.h)));
+    let mut loc = rect.loc;
+    if !side.touches_left() {
+        loc.x = (loc.x - (size.w - rect.size.w)).max(area.loc.x);
+    }
+    if !side.touches_top() {
+        loc.y = (loc.y - (size.h - rect.size.h)).max(area.loc.y + bar);
+    }
+    Rectangle::new(loc, size)
 }
 
 /// Which snap the pointer at `pos` asks for, given the output it's on.
@@ -546,6 +574,20 @@ impl Pila {
             toplevel.with_pending_state(unset_tiled);
         }
         Some(before)
+    }
+
+    /// How `window` is snapped, if it is (`snap_again`).
+    pub(crate) fn snapped(&self, window: &Window) -> Option<Snapped> {
+        let (side, before) = snap_state(window)?;
+        let at = self.window_rect(window)?;
+        Some(Snapped { side, before, at })
+    }
+
+    /// Snap `window` as it was: a drag that unsnapped it was given up.
+    pub(crate) fn snap_again(&mut self, window: &Window, was: Snapped) {
+        set_snap_state(window, Some((was.side, was.before)));
+        self.place_rect(window, was.at, Some(was.side), false);
+        self.keep_transients_above(window);
     }
 
     /// `window`, snapped, goes fullscreen: it stops being snapped but keeps
