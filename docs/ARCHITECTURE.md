@@ -55,7 +55,7 @@ Key flows and invariants:
     `-i ... -m fit -c <background>` (fitting any aspect ratio without cropping the corner mark).
     `Pila::spawn` injects CLI config flags (`tool_configs::with_configs`) into unmodified example
     commands (`config::is_example_command` for `launcher`, `autostart` and `[bindings]` spawns,
-    including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_config` finds no user config (checked at
+    including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_any` finds no user config (each argument on its own: a `style.css` alone keeps `waybar -c`; checked at
     every spawn, for the tools the command names only, so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
     on via reload writes them on the first matching spawn.
   - *Parsing and defaults:* `Config::from_toml` is pure and unit-tested (`PILA_*` env vars override

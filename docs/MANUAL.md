@@ -854,7 +854,8 @@ Because Pila passes these configs via command-line flags (`waybar -c ...`, `mako
 `fuzzel --config=...`, etc.) without touching `~/.config`, your existing configs and other desktop
 sessions remain unaffected. To customize a generated config, copy it into `~/.config` (for example,
 `cp -r $XDG_RUNTIME_DIR/pila-tools/waybar ~/.config/`) and edit it there; Pila automatically defers
-to your config on the next launch. Changing `[colors]` regenerates the files for the next time each
+to your config on the next launch (a `~/.config/waybar/style.css` alone restyles Pila's `waybar`).
+Changing `[colors]` regenerates the files for the next time each
 tool starts. Set `tool-configs = false` to let every tool use its own upstream defaults.
 
 User bindings override defaults for the same keys; `"Key" = "none"` removes a default, and

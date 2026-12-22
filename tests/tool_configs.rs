@@ -191,6 +191,27 @@ fn a_tools_own_configuration_wins() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A style of the user's own for waybar, alone, restyles Pila's bar; a
+/// configuration alone starts it as written, Pila's style being for Pila's
+/// modules (`a_tools_own_configuration_wins`).
+#[test]
+fn a_waybar_style_of_ones_own_restyles_pilas_bar() {
+    for style in ["style.css", "style-dark.css"] {
+        let dir = sandbox(&format!("own-{style}"));
+        let waybar = dir.join("config/waybar");
+        std::fs::create_dir_all(&waybar).unwrap();
+        std::fs::write(waybar.join(style), "").unwrap();
+        let (pila, lines) = run_the_defaults(&dir, "");
+        let t = pila.dir.join("pila-tools");
+        assert_eq!(
+            lines.last().unwrap(),
+            &format!("waybar -c {}/waybar/config.jsonc", t.display()),
+            "{style}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// The lock key's swaylock (`Mod+L`) gets the same look as swayidle's.
 #[test]
 fn the_lock_key_gets_pilas_configuration_too() {
