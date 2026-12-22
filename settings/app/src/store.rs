@@ -425,7 +425,7 @@ fn owned(path: &[&str]) -> Vec<String> {
 
 /// The file's text; a file not there yet is empty.
 fn read(path: &Path) -> std::io::Result<String> {
-    match std::fs::read_to_string(path) {
+    match pila_settings_model::document::read_file(path) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         read => read,
     }
@@ -797,5 +797,11 @@ mod tests {
             );
             std::fs::remove_dir_all(&dir).ok();
         });
+    }
+
+    #[test]
+    fn read_refuses_non_regular_files() {
+        let err = read(Path::new("/dev/null")).unwrap_err();
+        assert!(err.to_string().contains("not a regular file"), "{err}");
     }
 }

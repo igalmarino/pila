@@ -63,10 +63,34 @@ pub fn modifier(part: &str, mod_key: &str) -> Option<String> {
     }
 }
 
-/// Whether `combo` is a modifier tapped alone (`Mod`, `Alt`), which has no
-/// key to repeat.
+/// Canonical tap keysym for a tappable modifier (`super`, `alt`, `ctrl`;
+/// `Shift` cannot be tapped alone).
+fn tap_modifier_sym(modifier: &str) -> Option<&'static str> {
+    match modifier {
+        "super" => Some("super_l"),
+        "alt" => Some("alt_l"),
+        "ctrl" => Some("control_l"),
+        _ => None,
+    }
+}
+
+/// The modifier and canonical tap keysym for a modifier keysym, matching
+/// Pila's `tap_modifier`.
+fn tap_key(key: &str) -> Option<(&'static str, &'static str)> {
+    match key {
+        "super_l" | "super_r" => Some(("super", "super_l")),
+        "alt_l" | "alt_r" | "meta_l" | "meta_r" => Some(("alt", "alt_l")),
+        "control_l" | "control_r" => Some(("ctrl", "control_l")),
+        _ => None,
+    }
+}
+
+/// Whether `combo` is a modifier tapped alone (`Mod`, `Alt`, `Alt+Alt_R`),
+/// which has no key to repeat.
 pub fn is_tap(combo: &str, mod_key: &str) -> bool {
-    !combo.contains('+') && modifier(combo.trim(), mod_key).is_some()
+    same_keys(combo, mod_key).is_some_and(|(mods, key)| {
+        tap_key(&key).is_some_and(|(tapped, _)| mods.as_slice() == [tapped])
+    })
 }
 
 /// What makes two combos the same keys, whatever their spelling: their
@@ -83,29 +107,51 @@ pub fn same_keys(combo: &str, mod_key: &str) -> Option<(Vec<String>, String)> {
         .iter()
         .map(|p| modifier(p))
         .collect::<Option<Vec<_>>>()?;
-    // A modifier alone is a tap of it: its left key, with it held.
-    let key = match (mods.is_empty(), modifier(&key)) {
-        (true, Some(tapped)) => {
-            let key = match tapped.as_str() {
-                "super" => "super_l",
-                "alt" => "alt_l",
-                _ => "control_l",
-            };
-            mods.push(tapped);
-            key.to_string()
-        }
-        _ => key,
-    };
     mods.sort();
     mods.dedup();
+    // A tappable modifier alone is a tap of it: its canonical left key, with
+    // itself held; right-side/Meta spellings with only that modifier held
+    // (`Mod+Super_R`, `Alt+Alt_R`, `Alt+Meta_L`, `Alt+Meta_R`,
+    // `Ctrl+Control_R`) are the same tap (`KeyCombo::parse`).
+    let key = if mods.is_empty() {
+        if let Some((tapped, sym)) =
+            modifier(&key).and_then(|m| tap_modifier_sym(&m).map(|s| (m, s)))
+        {
+            mods.push(tapped);
+            sym.to_string()
+        } else {
+            key
+        }
+    } else if let Some((tapped, sym)) = tap_key(&key) {
+        if mods.as_slice() == [tapped] {
+            sym.to_string()
+        } else {
+            key
+        }
+    } else {
+        key
+    };
     Some((mods, key))
+}
+
+/// Whether `a` and `b` represent the same binding combo: compared by
+/// canonical `same_keys` when both parse, else only by exact string equality
+/// so distinct unparseable combos never collapse onto one another.
+pub fn same_combo(a: &str, b: &str, mod_key: &str) -> bool {
+    match (same_keys(a, mod_key), same_keys(b, mod_key)) {
+        (Some(a), Some(b)) => a == b,
+        _ => a == b,
+    }
 }
 
 /// A binding's value: its action alone, or a table with the rest. An
 /// action by its old name is read by its new one (`renamed_action`), which
 /// a change writes.
 fn read(item: &Item) -> Option<(String, bool, bool)> {
-    let action = |text: &str| renamed_action(text).unwrap_or_else(|| text.to_string());
+    let action = |text: &str| {
+        let text = text.trim();
+        renamed_action(text).unwrap_or_else(|| text.to_string())
+    };
     if let Some(text) = item.as_str() {
         return Some((action(text), false, false));
     }
@@ -167,8 +213,7 @@ pub fn effective(config: &Config, table: &str) -> Effective {
         let Some((action, repeat, allow_when_locked)) = read(&item) else {
             continue;
         };
-        let keys = same_keys(&combo, &mod_key);
-        let same = |b: &Binding| same_keys(&b.combo, &mod_key) == keys;
+        let same = |b: &Binding| same_combo(&b.combo, &combo, &mod_key);
         let replaced: Vec<Binding> = effective
             .bound
             .iter()
@@ -236,9 +281,8 @@ pub fn set_or_restore(config: &Config, change: Change) -> Change {
     let mut tried = config.clone();
     restore.apply(&mut tried);
     let mod_key = mod_key(&tried);
-    let keys = same_keys(combo, &mod_key);
     let gives_it = effective(&tried, table).bound.into_iter().any(|b| {
-        same_keys(&b.combo, &mod_key) == keys
+        same_combo(&b.combo, combo, &mod_key)
             && crate::actions::normal(action) == crate::actions::normal(&b.action)
             && *repeat == b.repeat
             && *allow_when_locked == b.allow_when_locked
@@ -299,17 +343,15 @@ impl Change {
 /// Whether `combo`'s keys run something.
 fn bound(config: &Config, table: &str, combo: &str) -> bool {
     let mod_key = mod_key(config);
-    let keys = same_keys(combo, &mod_key);
     effective(config, table)
         .bound
         .iter()
-        .any(|b| same_keys(&b.combo, &mod_key) == keys)
+        .any(|b| same_combo(&b.combo, combo, &mod_key))
 }
 
 /// Take the config file's entries for `combo`'s keys out, however written.
 fn take_out(config: &mut Config, table: &str, combo: &str) {
     let mod_key = mod_key(config);
-    let keys = same_keys(combo, &mod_key);
     let own: Vec<String> = config
         .layers(&[table])
         .into_iter()
@@ -317,7 +359,7 @@ fn take_out(config: &mut Config, table: &str, combo: &str) {
         .flat_map(|(_, file): (Source, &dyn TableLike)| {
             file.iter().map(|(c, _)| c.to_string()).collect::<Vec<_>>()
         })
-        .filter(|c| same_keys(c, &mod_key) == keys)
+        .filter(|c| same_combo(c, combo, &mod_key))
         .collect();
     for combo in own {
         config.reset(&[table, &combo]);
@@ -419,6 +461,12 @@ mod tests {
         assert_eq!(keys("Mod+Shift+Q"), keys("shift+super+q"));
         assert_eq!(keys("Mod"), keys("Super"));
         assert_eq!(keys("Mod"), keys("Mod+Super_L"));
+        assert_eq!(keys("Mod"), keys("Mod+Super_R"));
+        assert_eq!(keys("Alt"), keys("Alt+Alt_R"));
+        assert_eq!(keys("Alt"), keys("Alt+Meta_L"));
+        assert_eq!(keys("Alt"), keys("Alt+Meta_R"));
+        assert_eq!(keys("Ctrl"), keys("Ctrl+Control_R"));
+        assert_ne!(keys("Shift"), keys("Shift+Control_L"));
         assert_ne!(keys("Mod+Q"), keys("Alt+Q"));
         assert_eq!(same_keys("Mod+Q", "alt"), keys("Alt+Q"));
         assert_eq!(keys("Hyper+Q"), None);
@@ -427,12 +475,52 @@ mod tests {
 
     #[test]
     fn a_modifier_alone_is_a_tap() {
-        for combo in ["Mod", "alt", "Ctrl", " Super "] {
+        for combo in [
+            "Mod",
+            "alt",
+            "Ctrl",
+            " Super ",
+            "Mod+Super_R",
+            "Alt+Alt_R",
+            "Alt+Meta_L",
+            "Alt+Meta_R",
+            "Ctrl+Control_R",
+        ] {
             assert!(is_tap(combo, "super"), "{combo}");
         }
-        for combo in ["Mod+Q", "Q", "Super_L", "Alt+Tab"] {
+        for combo in ["Mod+Q", "Q", "Super_L", "Alt+Tab", "Shift"] {
             assert!(!is_tap(combo, "super"), "{combo}");
         }
+    }
+
+    #[test]
+    fn invalid_combos_dont_collapse_and_padded_none_disables_default() {
+        let mut c = config(
+            "[bindings]\n\"Hyper+A\" = \"close\"\n\"Hyper+B\" = \"minimize\"\n\
+             \"Mod+J\" = \" none \"\n",
+        );
+        let e = effective(&c, BINDINGS);
+        assert!(find(&e, "Hyper+A").is_some(), "Hyper+A was clobbered");
+        assert!(find(&e, "Hyper+B").is_some(), "Hyper+B missing");
+        assert!(
+            find(&e, "Mod+J").is_none(),
+            "padded none didn't disable Mod+J"
+        );
+        assert!(
+            e.off.iter().any(|b| b.combo == "Mod+J"),
+            "Mod+J missing from off"
+        );
+        Change::Remove {
+            table: BINDINGS.into(),
+            combo: "Hyper+A".into(),
+        }
+        .apply(&mut c);
+        let after = effective(&c, BINDINGS);
+        assert!(find(&after, "Hyper+A").is_none());
+        assert!(
+            find(&after, "Hyper+B").is_some(),
+            "removing Hyper+A wiped unrelated Hyper+B"
+        );
     }
 
     #[test]

@@ -113,7 +113,7 @@ pub struct Config {
 /// The text of the file at `path`, as Pila reads a config: opened without
 /// blocking, and refused if it isn't a regular file (a FIFO or a device
 /// would block the app for good, or never end).
-fn read_file(path: &Path) -> io::Result<String> {
+pub fn read_file(path: &Path) -> io::Result<String> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
     let mut file = std::fs::OpenOptions::new()

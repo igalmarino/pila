@@ -51,17 +51,37 @@ fn current_layouts(store: &Store) -> Vec<Layout> {
     )
 }
 
-/// Write `layouts`: none takes `layout` and `variant` out, for the keymap's
+/// Clear a `[keyboard]` list key: remove it from the config file unless an
+/// included file sets a non-empty value, in which case write `""` so the
+/// included value does not return.
+fn clear_keyboard_key(store: &Rc<Store>, path: &[&str]) {
+    let inherited = store.read(|config| {
+        let mut without = config.clone();
+        without.reset(path);
+        without
+            .value(path)
+            .0
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    });
+    if inherited {
+        store.set(path, Value::from(""));
+    } else {
+        store.reset(path);
+    }
+}
+
+/// Write `layouts`: none clears `layout` and `variant`, for the keymap's
 /// default.
 fn write_layouts(store: &Rc<Store>, layouts: &[Layout]) {
     let (layout, variant) = keyboard::join(layouts);
     match layout {
         Some(layout) => store.set(&LAYOUT, Value::from(layout)),
-        None => store.reset(&LAYOUT),
+        None => clear_keyboard_key(store, &LAYOUT),
     }
     match variant {
         Some(variant) => store.set(&VARIANT, Value::from(variant)),
-        None => store.reset(&VARIANT),
+        None => clear_keyboard_key(store, &VARIANT),
     }
 }
 
@@ -303,7 +323,7 @@ pub fn options_group(store: &Rc<Store>) -> adw::PreferencesGroup {
             let options = keyboard::with_option(&current, prefix, choice);
             match keyboard::join_options(&options) {
                 Some(options) => store.set(&OPTIONS, Value::from(options)),
-                None => store.reset(&OPTIONS),
+                None => clear_keyboard_key(&store, &OPTIONS),
             }
         });
         group.add(&row);

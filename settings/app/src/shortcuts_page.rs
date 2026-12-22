@@ -660,18 +660,17 @@ impl Editor {
     /// The binding that has `combo`'s keys now, but the one edited.
     fn taken_by(&self, combo: &str) -> Option<Binding> {
         let mod_key = self.store.read(bindings::mod_key);
-        let keys = bindings::same_keys(combo, &mod_key);
-        let original = self
+        if self
             .original
             .as_ref()
-            .and_then(|o| bindings::same_keys(&o.combo, &mod_key));
-        if keys == original {
+            .is_some_and(|o| bindings::same_combo(combo, &o.combo, &mod_key))
+        {
             return None;
         }
         self.store
             .read(|c| bindings::effective(c, BINDINGS).bound)
             .into_iter()
-            .find(|b| bindings::same_keys(&b.combo, &mod_key) == keys)
+            .find(|b| bindings::same_combo(&b.combo, combo, &mod_key))
     }
 
     /// Start or stop taking keys: while it does, the window has every key,
@@ -773,9 +772,7 @@ impl Editor {
         };
         let mod_key = self.store.read(bindings::mod_key);
         if let Some(original) = &self.original {
-            if bindings::same_keys(&original.combo, &mod_key)
-                != bindings::same_keys(&combo, &mod_key)
-            {
+            if !bindings::same_combo(&original.combo, &combo, &mod_key) {
                 self.store.change_binding(Change::Remove {
                     table: BINDINGS.into(),
                     combo: original.combo.clone(),

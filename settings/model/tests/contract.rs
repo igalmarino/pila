@@ -551,6 +551,11 @@ fn the_app_takes_the_same_combos_for_the_same_keys_as_pila() {
         ("Mod+Page_Down", "Mod+page_down"),
         ("Mod+WheelScrollDown", "super+wheelscrolldown"),
         ("Alt", "Alt+Alt_L"),
+        ("Alt", "Alt+Alt_R"),
+        ("Alt", "Alt+Meta_L"),
+        ("Alt", "Alt+Meta_R"),
+        ("Super", "Super+Super_R"),
+        ("Ctrl", "Ctrl+Control_R"),
         ("Ctrl+Shift+A", "Ctrl+A"),
     ];
     for mod_key in ["super", "alt"] {

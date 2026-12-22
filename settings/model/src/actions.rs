@@ -188,18 +188,30 @@ pub const CHOICES: &[(&str, &str)] = &[
 ];
 
 /// The actions whose argument Pila also takes after a dash
-/// (`workspace-3`, `focus-output-next`: `Action::parse`'s `after`).
-const DASHED: [&str; 4] = [
+/// (`workspace-3`, `focus-output-next`, `snap-toward-left`: `Action::parse`'s
+/// `after`).
+const DASHED: [&str; 5] = [
     "move-to-workspace",
     "workspace",
+    "snap-toward",
     "move-to-output",
     "focus-output",
 ];
 
 /// `action` as `CHOICES` writes it: its words separated by one space, the
-/// argument after a space where Pila also takes a dash.
+/// argument after a space where Pila also takes a dash. `spawn` commands keep
+/// their internal whitespace intact, matching `Action::parse`.
 pub fn normal(action: &str) -> String {
-    let words = action.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = action.trim();
+    if let Some(command) = trimmed.strip_prefix("spawn ") {
+        let command = command.trim();
+        return if command.is_empty() {
+            "spawn".to_string()
+        } else {
+            format!("spawn {command}")
+        };
+    }
+    let words = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
     for name in DASHED {
         if let Some(rest) = words.strip_prefix(name).and_then(|r| r.strip_prefix('-')) {
             return format!("{name} {rest}");
@@ -277,10 +289,20 @@ mod tests {
             ("move-to-workspace-next", "move-to-workspace next"),
             ("focus-output-next", "focus-output next"),
             ("move-to-output-prev", "move-to-output prev"),
+            ("snap-toward-left", "snap-toward left"),
+            ("snap-toward-right", "snap-toward right"),
         ] {
             assert_eq!(normal(dashed), spaced, "{dashed}");
         }
         assert_eq!(normal("spawn workspace-3"), "spawn workspace-3");
+        assert_eq!(normal("spawn  echo \"a  b\"  "), "spawn echo \"a  b\"");
+        assert_eq!(
+            describe("spawn echo \"a  b\""),
+            Some((
+                "Run {command}",
+                vec![("command", "echo \"a  b\"".to_string())]
+            ))
+        );
         assert_eq!(
             describe("spawn grim -g \"$(slurp)\""),
             Some((

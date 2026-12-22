@@ -567,6 +567,42 @@ fn keyboard_layouts() {
     assert!(page.text().starts_with("# Mine.\n"), "{}", page.text());
 }
 
+/// Removing the last layout, variant, or option when an included file sets it
+/// writes `""` in the config file so the included value is overridden rather
+/// than coming back.
+fn keyboard_clears_included_values() {
+    let page = Shown::page_with_files(
+        "input",
+        "include = [\"kb.toml\"]\n",
+        &[(
+            "kb.toml",
+            "[keyboard]\nlayout = \"de\"\nvariant = \"nodeadkeys\"\noptions = \"caps:escape\"\n",
+        )],
+    );
+    let root = page.root();
+    let german = layout_label("de");
+    let german_row = row::<adw::ComboRow>(&root, &german);
+    press(german_row.upcast_ref(), "Take out");
+    page.wait_file("included layout and variant cleared", |d| {
+        says(d, &["keyboard", "layout"], "\"\"") && says(d, &["keyboard", "variant"], "\"\"")
+    });
+    row::<adw::ActionRow>(&root, "None chosen");
+
+    let caps_title = xkb::registry()
+        .unwrap()
+        .option_group("caps")
+        .unwrap()
+        .description
+        .clone();
+    pick(
+        &row::<adw::ComboRow>(&root, &caps_title),
+        "The layout's own",
+    );
+    page.wait_file("included options cleared", |d| {
+        says(d, &["keyboard", "options"], "\"\"")
+    });
+}
+
 /// An option chosen in one group keeps the others' and the file's own;
 /// "The layout's own" takes a group's out.
 /// A layout's variant found by a word inside its description, as a person
@@ -2190,6 +2226,10 @@ const CASES: &[(&str, fn())] = &[
     ("search_every_page", search_every_page),
     ("search_nothing_found", search_nothing_found),
     ("keyboard_layouts", keyboard_layouts),
+    (
+        "keyboard_clears_included_values",
+        keyboard_clears_included_values,
+    ),
     ("keyboard_variant_search", keyboard_variant_search),
     ("keyboard_add_variant", keyboard_add_variant),
     ("keyboard_options", keyboard_options),
