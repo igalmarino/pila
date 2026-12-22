@@ -86,6 +86,9 @@
 - **Fixed:** a `~/.config/waybar/style.css` of your own, with no waybar config beside it, was ignored
   for Pila's; it now restyles Pila's bar.
 
+- **Fixed:** on Debian and Ubuntu (whose awk is mawk), Pila's lines reached the system log late, in
+  blocks, and the last ones before a crash not at all; `pila.log` had them.
+
 - **Fixed:** Pila Settings:
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away; setting a display's value back to its default deleted the comment above it.
