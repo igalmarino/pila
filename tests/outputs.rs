@@ -224,6 +224,41 @@ fn windows_off_the_screen_go_back_to_their_own_monitor_when_two_went() {
     }
 }
 
+/// A window whose monitor went, sent on to a third one with its minimized
+/// dialog: the monitor back, the dialog stays with its window.
+#[test]
+fn a_minimized_dialog_sent_to_another_monitor_stays_with_its_window() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800,C:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    pila.move_to(300.0, 300.0);
+    let main = client.window("main").size(400, 300).create();
+    pila.wait_focus("main");
+    let parent = client.toplevel(main);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+n");
+    pila.wait_focus("main");
+    pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("on B", |s| window_in(s, "main").unwrap()["output"] == "B");
+    pila.combo("Super+Shift+o");
+    pila.wait("on C", |s| window_in(s, "main").unwrap()["output"] == "C");
+    pila.request(json!({ "cmd": "output_add", "spec": "A:1280x800" }));
+    pila.wait("A back", |s| s["outputs"].as_array().unwrap().len() == 3);
+    pila.settle();
+    pila.combo("Super+Tab");
+    let state = pila.wait_focus("dialog");
+    for app in ["main", "dialog"] {
+        assert_eq!(window_in(&state, app).unwrap()["output"], "C", "{app}");
+    }
+}
+
 /// A window on B resized by its edge when A, on its left, is unplugged: the
 /// layout moves left with the window and the pointer, which isn't a drag
 /// (the window took it for one, a screen's width long); the resize ends at

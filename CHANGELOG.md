@@ -52,6 +52,8 @@
     unsnapped as it was dropped. Each now stays as the key left it.
   - The preview of a window that can't be as small as half the screen, dragged to the right or
     bottom edge, wasn't where the window landed.
+  - A minimized dialog whose window was sent to another monitor could go back to a monitor unplugged
+    before, once plugged in again, apart from its window.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
