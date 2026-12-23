@@ -14,7 +14,6 @@
     though the screen left was on.
   - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
     keyboard on that program's keymap.
-
   - Two monitors turned off and on again, or unplugged and plugged in together, could swap windows:
     those of the first to go came back on the second. Each now goes back to its own.
   - A window being resized while another monitor was unplugged, turned off or rearranged could
