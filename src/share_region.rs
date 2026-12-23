@@ -144,12 +144,21 @@ fn arrowed(
     Rectangle::new((x, y).into(), rect.size)
 }
 
-/// `point` kept inside `geo`.
+/// `point` kept inside `geo`, on its right or bottom edge from the last
+/// pixel on: the pointer goes no further, and a rectangle dragged there takes
+/// that pixel.
 fn clamp(point: Point<f64, Logical>, geo: Rectangle<i32, Logical>) -> Point<f64, Logical> {
-    let geo = geo.to_f64();
+    let axis = |at: f64, start: i32, length: i32| {
+        let end = f64::from(start + length);
+        if at >= end - 1.0 {
+            end
+        } else {
+            at.max(f64::from(start))
+        }
+    };
     Point::from((
-        point.x.clamp(geo.loc.x, geo.loc.x + geo.size.w),
-        point.y.clamp(geo.loc.y, geo.loc.y + geo.size.h),
+        axis(point.x, geo.loc.x, geo.size.w),
+        axis(point.y, geo.loc.y, geo.size.h),
     ))
 }
 

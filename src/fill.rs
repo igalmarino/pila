@@ -350,6 +350,11 @@ pub fn resizable(window: &Window) -> bool {
     !(min == max && min.w > 0 && min.h > 0)
 }
 
+/// The window's minimum size (0 where it sets none).
+pub(crate) fn min_size(window: &Window) -> Size<i32, Logical> {
+    size_limits(window).0
+}
+
 /// The window's minimum and maximum size (0 where it sets none), as
 /// `consistent_limits` makes them.
 fn size_limits(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) {
@@ -408,7 +413,7 @@ pub fn within_limits(window: &Window, size: Size<i32, Logical>) -> Size<i32, Log
 /// `size`: `within_limits`, and for an X11 window with resize increments
 /// (`WM_NORMAL_HINTS`: a terminal's cells) a whole number of them past its
 /// base size, rounded down (`on_increments`). Filling and snapping keep
-/// the size they give.
+/// the size they give (snapping, at least `min_size`).
 pub fn resize_size(window: &Window, size: Size<i32, Logical>) -> Size<i32, Logical> {
     let size = within_limits(window, size);
     let Some(x11) = window.x11_surface() else {

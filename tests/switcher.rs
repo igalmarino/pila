@@ -504,6 +504,39 @@ fn mod_tab_shows_a_minimized_window_while_selected_and_keeps_it_when_ending_ther
     assert_eq!(b["mapped"], true);
 }
 
+/// A dialog a minimized window opened, on the screen without it, is left
+/// there by a switch going past that window, or given up on it.
+#[test]
+fn passing_a_minimized_window_leaves_the_dialog_it_opened_since() {
+    let (mut pila, client, windows) = windows(&["other", "main"]);
+    pila.combo("Super+n");
+    pila.wait_focus("other");
+    let parent = client.toplevel(windows[1]);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("dialog");
+    let dialog_shown = |s: &Value| {
+        assert_eq!(window_in(s, "dialog").unwrap()["minimized"], false);
+    };
+    pila.key_press("Super");
+    for _ in 0..4 {
+        pila.key("Tab");
+        dialog_shown(&pila.settle());
+    }
+    while pila.state()["focused"] != "main" {
+        pila.key("Tab");
+        pila.settle();
+    }
+    pila.key("Escape");
+    let state = pila.wait("given up", |s| s["switch"].is_null());
+    pila.key_release("Super");
+    dialog_shown(&state);
+    assert_eq!(window_in(&state, "main").unwrap()["minimized"], true);
+}
+
 #[test]
 fn a_lone_minimized_window_comes_back_with_mod_tab() {
     let (mut pila, _client, _) = windows(&["a"]);

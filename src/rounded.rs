@@ -358,7 +358,7 @@ pub fn clip_surfaces(
                 shape,
             })
         } else {
-            crate::render::PilaRenderElement::Surface(element)
+            crate::render::PilaRenderElement::from(element)
         }
     })
 }
@@ -423,7 +423,7 @@ impl Element for RoundedSurface {
         scale: Scale<f64>,
         commit: Option<CommitCounter>,
     ) -> DamageSet<i32, Physical> {
-        self.inner.damage_since(scale, commit)
+        crate::resampled::damage_since(&self.inner, scale, commit)
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {

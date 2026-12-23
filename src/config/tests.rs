@@ -434,41 +434,71 @@ fn a_modifier_alone_is_a_tap() {
     assert_eq!(config.action_for(Keysym::Super_L, &logo), None);
     assert_eq!(config.action_for(Keysym::Super_R, &logo), None);
     assert_eq!(
-        config.tap_action(Keysym::Super_R, &logo),
+        config
+            .tap_binding(Keysym::Super_R, &logo)
+            .map(|b| b.action.clone()),
         Some(Action::Launcher)
     );
     assert_eq!(
-        config.tap_action(Keysym::Alt_R, &alt),
+        config
+            .tap_binding(Keysym::Alt_R, &alt)
+            .map(|b| b.action.clone()),
         Some(Action::Terminal)
     );
     assert_eq!(
-        config.tap_action(Keysym::Control_L, &ctrl),
+        config
+            .tap_binding(Keysym::Control_L, &ctrl)
+            .map(|b| b.action.clone()),
         Some(Action::ToggleMaximize)
     );
     // With another modifier held, it isn't a tap.
     assert_eq!(
-        config.tap_action(Keysym::Super_L, &mods(false, false, true, true)),
+        config
+            .tap_binding(Keysym::Super_L, &mods(false, false, true, true))
+            .map(|b| b.action.clone()),
         None
     );
-    assert_eq!(config.tap_action(Keysym::d, &logo), None);
+    assert_eq!(
+        config
+            .tap_binding(Keysym::d, &logo)
+            .map(|b| b.action.clone()),
+        None
+    );
 
     // "Mod" follows `mod`; "none" removes it; without a launcher the
     // default does nothing.
     let nested = Config::from_toml(r#"launcher = "fuzzel""#, &no_env).unwrap();
     assert_eq!(nested.mod_key, ModKey::Alt);
     assert_eq!(
-        nested.tap_action(Keysym::Alt_L, &alt),
+        nested
+            .tap_binding(Keysym::Alt_L, &alt)
+            .map(|b| b.action.clone()),
         Some(Action::Launcher)
     );
-    assert_eq!(nested.tap_action(Keysym::Super_L, &logo), None);
+    assert_eq!(
+        nested
+            .tap_binding(Keysym::Super_L, &logo)
+            .map(|b| b.action.clone()),
+        None
+    );
     let unbound = Config::from_toml(
         "launcher = \"fuzzel\"\n[bindings]\n\"Mod\" = \"none\"\n",
         &no_env,
     )
     .unwrap();
-    assert_eq!(unbound.tap_action(Keysym::Alt_L, &alt), None);
+    assert_eq!(
+        unbound
+            .tap_binding(Keysym::Alt_L, &alt)
+            .map(|b| b.action.clone()),
+        None
+    );
     let no_launcher = Config::from_toml(r#"launcher = """#, &no_env).unwrap();
-    assert_eq!(no_launcher.tap_action(Keysym::Alt_L, &alt), None);
+    assert_eq!(
+        no_launcher
+            .tap_binding(Keysym::Alt_L, &alt)
+            .map(|b| b.action.clone()),
+        None
+    );
 
     // Shift isn't a tap, and a modifier as the key of a combo is no key.
     for text in ["Shift", "Mod+Alt", "Mod+Super"] {
@@ -2569,7 +2599,9 @@ fn a_modifier_key_as_a_bindings_key_is_refused() {
     let alt = mods(false, true, false, false);
     let config = Config::from_toml("[bindings]\n\"Alt+Alt_R\" = \"maximize\"\n", &no_env).unwrap();
     assert_eq!(
-        config.tap_action(Keysym::Alt_R, &alt),
+        config
+            .tap_binding(Keysym::Alt_R, &alt)
+            .map(|b| b.action.clone()),
         Some(Action::ToggleMaximize)
     );
     for key in [

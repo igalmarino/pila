@@ -1401,6 +1401,87 @@ fn screencopy_with_damage_starts_over_when_the_scale_changes() {
     );
 }
 
+/// A rotated or flipped output's copy is as the output scans it out, which
+/// clients turn upright by the transform `wl_output` announces (grim,
+/// wf-recorder); a region of it and what's damaged too.
+#[test]
+fn screencopy_of_a_rotated_output_is_as_it_scans_out() {
+    // Where a rectangle of the upright picture, `of` so large, is in the
+    // buffer (what `wl_output.transform` says undone).
+    type Rect = (i32, i32, i32, i32);
+    let scanned = |transform: &str, (x, y, w, h): Rect, of: (i32, i32)| -> Rect {
+        match transform {
+            "90" => (y, of.0 - x - w, h, w),
+            "180" => (of.0 - x - w, of.1 - y - h, w, h),
+            "270" => (of.1 - y - h, x, h, w),
+            _ => (of.0 - x - w, y, w, h),
+        }
+    };
+    for transform in ["90", "180", "270", "flipped"] {
+        let mut pila = TestPila::with_config(&format!(
+            "[[output]]\nname = \"HEADLESS-1\"\ntransform = \"{transform}\"\n"
+        ));
+        let upright = match transform {
+            "90" | "270" => (800, 1280),
+            _ => (1280, 800),
+        };
+        let client = pila.client();
+        let a = client.window("a").size(200, 120).color(RED).create();
+        pila.wait_focus("a");
+        let (x, y, w, h) = pila.geometry("a");
+        let window = (x as i32, y as i32, w as i32, h as i32);
+        pila.settle();
+        let manager: ZwlrScreencopyManagerV1 = client.bind("zwlr_screencopy_manager_v1", 3);
+        let output = client.output("HEADLESS-1");
+
+        let whole = client.screencopy_frame(&manager, &output, None, "whole");
+        assert!(client.has_logged("whole", "width: 1280, height: 800"));
+        let (buffer, file) = client.capture_buffer((1280, 800), Format::Xrgb8888);
+        whole.copy_with_damage(&buffer);
+        client.flush();
+        client.wait_logged("whole", "Ready");
+        // Its corners, and the background just past them.
+        let (bx, by, bw, bh) = scanned(transform, window, upright);
+        for (px, py) in [(bx, by + bh - 1), (bx + bw - 1, by + bh - 1)] {
+            assert_eq!(read_pixel(&file, 1280, px, py), [255, 0, 0], "{transform}");
+        }
+        // The title bar above it, wherever above is.
+        let bar = scanned(transform, (window.0, window.1 - 5, 1, 1), upright);
+        assert_ne!(read_pixel(&file, 1280, bar.0, bar.1), [255, 0, 0]);
+
+        let changed = client.screencopy_frame(&manager, &output, None, "changed");
+        changed.copy_with_damage(&buffer);
+        client.flush();
+        client.draw(a, None);
+        client.wait_logged("changed", "Ready");
+        let damage = format!("Damage {{ x: {bx}, y: {by}, width: {bw}, height: {bh} }}");
+        assert!(
+            client.has_logged("changed", &damage),
+            "{transform}, not {damage}: {:?}",
+            client.logged("changed")
+        );
+
+        // A region past the window's left edge, 60x40.
+        let region = (window.0 - 20, window.1 + 10, 60, 40);
+        let part = client.screencopy_frame(&manager, &output, Some(region), "part");
+        let size = match transform {
+            "90" | "270" => (40, 60),
+            _ => (60, 40),
+        };
+        assert!(client.has_logged("part", &format!("width: {}, height: {}", size.0, size.1)));
+        let (buffer, file) = client.capture_buffer(size, Format::Xrgb8888);
+        part.copy(&buffer);
+        client.flush();
+        client.wait_logged("part", "Ready");
+        let at = |x, y| {
+            let (px, py, ..) = scanned(transform, (x, y, 1, 1), (60, 40));
+            read_pixel(&file, size.0, px, py)
+        };
+        assert_eq!(at(20, 0), [255, 0, 0], "{transform}: the window's edge");
+        assert_eq!(at(19, 39), BACKGROUND, "{transform}: beside it");
+    }
+}
+
 #[test]
 fn screencopy_with_damage_waits_for_a_change() {
     let mut pila = TestPila::start();

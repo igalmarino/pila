@@ -55,7 +55,7 @@ Key flows and invariants:
     `-i ... -m fit -c <background>` (fitting any aspect ratio without cropping the corner mark).
     `Pila::spawn` injects CLI config flags (`tool_configs::with_configs`) into unmodified example
     commands (`config::is_example_command` for `launcher`, `autostart` and `[bindings]` spawns,
-    including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_config` finds no user config (checked at
+    including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_any` finds no user config (each argument on its own: a `style.css` alone keeps `waybar -c`; checked at
     every spawn, for the tools the command names only, so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
     on via reload writes them on the first matching spawn.
   - *Parsing and defaults:* `Config::from_toml` is pure and unit-tested (`PILA_*` env vars override
@@ -158,9 +158,10 @@ Key flows and invariants:
     `value120` accumulates in `InputState::wheel_v120` (reversing resets it) to support hi-res
     wheels, capped at `WHEEL_STEPS_PER_EVENT` notches (a huge value must not spin the loop). Each notch triggers once unless within `wheel-binding-cooldown` on that axis
     (`InputState::wheel_ran`, an `Instant`, not the event's time), suppressing the bound axis from the client and obeying
-    lock/menu/inhibitor filters.
+    lock/menu/inhibitor filters: `Pila::may_run`, one for keys, wheels and taps.
   - *Priority and filters:* The filter runs before any input method's keyboard grab so Pila's keys
-    never reach the IME. Before normal bindings, waking powered-off monitors consumes the key,
+    never reach the IME. A keypad digit is looked up by its own name first (`KP_7`), whatever Num
+    Lock makes of it. Before normal bindings, waking powered-off monitors consumes the key,
     `Ctrl+Alt+F<N>` (`XF86_Switch_VT_<N>`) runs `Action::ChangeVt` (allowed while locked), an open
     modal panel (`Pila::modal_panel_open`) captures all presses (`ModalKey` →
     `Pila::modal_panel_key`; pointer presses through `Pila::modal_panel_press`), an open window
@@ -471,7 +472,8 @@ Key flows and invariants:
   `Space` too, at the place they come back to) noted to go back when an output of that name comes
   again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`, from
   `refresh_output_heads`), one still where another output that went before left it keeping the note
-  of that one (`note_windows_leaving`: every monitor powered off, one after the other); a window mostly on it is moved whole even with a sliver on another
+  of that one (`note_windows_leaving`: every monitor powered off, one after the other), and so one off
+  the `Space`, which was put nowhere since; a window mostly on it is moved whole even with a sliver on another
   output, `windows_return::just_left`; a window's move or resize ends first
   (`end_move_or_resize`) if the pointer must jump to a remaining output, or an output moved in the
   layout, which the grab would take for a drag; then the pointer's focus refreshed:
@@ -941,7 +943,7 @@ Key flows and invariants:
   (`MoveSurfaceGrab::origin`: its place, filled or snapped again with what it goes back to,
   on the output it filled, `MoveOrigin::output`, unless that's gone, and the side it had before
   fullscreen, `snap_under_fullscreen`; a
-  resize asks for its first size) and ignores the rest of the drag until the release, which ends
+  resize asks for its first size, and snaps a window again that was, `Pila::snap_again`) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
   a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
@@ -1178,7 +1180,8 @@ Key flows and invariants:
   below the shown ones in X: "Stacking order").
   `window_for_surface`/`window_for_x11` search it too, and destroyed windows are removed
   (`forget_off_space`). The switch order includes minimized windows: a minimized pick is shown
-  (`show_window`) while selected, hidden again (`hide_window`) when the switch moves on, and stays
+  (`show_window`) while selected, hidden again (`hide_window_but`: not what was on the
+  screen before it, a dialog it opened since it was minimized) when the switch moves on, and stays
   when the switch ends. Taskbars, xdg-activation, `pila msg focus` and an X11 app's NormalState
   request (all `activate_window`: on the window's workspace, nothing while locked), the
   `restore` action with no snap or maximize to undo, but on a fullscreen window
@@ -1248,7 +1251,8 @@ Key flows and invariants:
   the bar drops it), gives the keyboard to the most recent window (`handle_layer_commit`);
   a menu of it still grabbing keeps it until it closes. Popups may
   have a layer-surface root (`unconstrain_popup`, popup `grab`); a window's are kept on the output
-  their anchor point is on (a window may be across two), else the one it's mostly on, clear of
+  their anchor point is on (a window may be across two; one past its anchor rectangle's right or
+  bottom edge counts as on its last pixel, or a menu at an output's edge would be the next one's), else the one it's mostly on, clear of
   exclusive zones unless the window is fullscreen (a layer surface's use the whole output). Smithay resets a layer
   surface's or popup's role in the commit that unmaps it (null buffer); that commit is never
   answered as an initial commit (`state::commit_map_change` says `MapChange::Unmapped`): a
@@ -1326,7 +1330,9 @@ Key flows and invariants:
   bar, no popups) drawn into an `OffscreenWindow` of its own the size of its place, scaled to
   fit as a whole (`RescaleRenderElement`: a surface element scales only its place) and never
   grown: that texture's own damage tracker redraws only what the window changed, and the output
-  sees one texture per tile. Live: while it's shown its windows get frame callbacks from its
+  sees one texture per tile. What's drawn at another size than its texture's is smoothed, so a pixel
+  changed shows past its place: `resampled.rs` grows its damage by that much (a surface's, on an
+  output of another scale than its client draws at, too). Live: while it's shown its windows get frame callbacks from its
   output (`frame::send_frames`), minimized ones and those elsewhere included, and a commit of
   one redraws its tile (`switcher_view_committed`; a window on another output wouldn't redraw
   this one). Titles are rasterized once per text, scale and state (`text::render_title`) and
@@ -1400,7 +1406,8 @@ Key flows and invariants:
     (`[overview] hot-corner-position`). `hot-corner-pressure` accumulates relative motion clamped
     by `clamp_to_outputs` (`pushed`; absolute pointers never push); `hot-corner-delay` waits in the
     corner via a timer cancelled on exit. Disabled during pointer grabs (`is_grabbed`), held
-    buttons, fullscreen windows, lock, color/region pickers, or `hot-corner = false`, and never
+    buttons (a window dragged in the overview takes no grab: its press is in
+    `InputState::suppressed_buttons`), fullscreen windows, lock, color/region pickers, or `hot-corner = false`, and never
     opens behind any modal panel (`Pila::modal_panel`, `ModalPanel`, `SceneModal`). Four-finger
     swipes up/down bind `overview open`/`overview close`. Opening and closing glide via
     `[animations] overview` (`Overview::glide`, `overview_shown`, `Overview::closing`,
@@ -1664,6 +1671,8 @@ Key flows and invariants:
     `Captures::screencopy_presented`) so duplicate timestamps don't break recorders like
     `wf-recorder`.
 - **Screencopy** (`screencopy.rs`, `wlr-screencopy` v3): Legacy capture protocol for older clients.
+  A frame is as the output scans out (grim turns it back): on a rotated one, its size, its picture and
+  its damage are turned (`buffer_size`; the regions stay logical), unlike the other captures', upright.
   Frames name an output and optional logical region; Pila advertises `buffer` (shm Xrgb8888),
   `linux_dmabuf` when supported, and `buffer_done`. `copy` renders via `capture::copy_frame` after the
   next pass that draws its output or is `capture_due` (it asks for its own output's redraw, as one
@@ -1905,7 +1914,7 @@ Key flows and invariants:
   `share_picker_press`, `share_picker_moved`, `share_picker_release`, called from `input.rs`; a press the picker took has its
   release go to it, not dropped). The pointer is a crosshair (`update_decoration_cursor`). A press
   starts a rectangle on the output under it, the motion while held moves its other corner, kept
-  inside that output; letting go with one at least `MIN_SIDE` either way finishes the pick
+  inside that output (`clamp`: the pointer stops on the last pixel, which counts as the edge); letting go with one at least `MIN_SIDE` either way finishes the pick
   (`Pila::finish_share_pick` with a `capture::Target::Region`, local to its output), a click leaves
   none; Enter finishes it too, Escape goes back to the panel. From the keyboard
   (`region_arrow`, not while the mouse drags): the first arrow makes a rectangle, the middle half
@@ -2255,7 +2264,8 @@ Key flows and invariants:
   move/resize grabs are refused, gestures don't run their actions, bindings and `pila msg`
   only those of `runs_while_locked` (bindings also spawns with `allow-when-locked`,
   `Binding::when_locked`, and, once the client holding the lock is gone, the spawn of its
-  program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client;
+  program, `Pila::restarts_dead_locker`, by the executable `lock` has read for its client, any
+  command of a compound one; `Pila::when_locked` says it for keys, wheels and taps;
   `input.rs`'s `run_binding` spawns them itself), nor does
   `run_action` itself, save `runs_while_locked`, a VT switch and `quit`/`confirm-quit` in debug builds, `Action::quits`). `lock` ends grabs before the state changes (ending one sends its focus a motion);
   so does `drop_lock_surface` (an output gone) for a grab on the lock surface it drops (a button
@@ -2491,8 +2501,10 @@ Key flows and invariants:
   `gaps` refits like a change of the area), gets xdg `Tiled*` states, and keeps its pre-snap rect in `SnapState`.
   Snapping is floating geometry, not a fill state (but a change of the usable area refits it,
   as `fill.rs`'s `refit_to_usable_area` does filled windows): maximizing a snapped window
-  (`set_fill_state_on`) or resizing it (`begin_resize`, keyboard resizes) calls
-  `forget_snap`, and maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
+  (`set_fill_state_on`) or resizing it (keyboard resizes; a drag's once its size changes, so a
+  click on a border leaves it snapped) calls
+  `forget_snap`. A window that can't be as small as its half is snapped at its minimum size, inside
+  the area (`at_least`). Maximizing keeps the pre-snap rect as the restore geometry. Fullscreen
   from snapped stashes the side and that rect apart from `SnapState` (`SnapUnderFullscreen`,
   `keep_snap_under_fullscreen`, so refits leave it alone while `snap::map_snap_restore_geometry`
   still moves the saved pre-snap rect with output changes) and leaving
@@ -2627,7 +2639,8 @@ Key flows and invariants:
   active one; `move-to-workspace` removes the mark, to the active one too
   (`move_window_to_workspace`: the window stays, its minimized dialogs come to that workspace). A parked window given the mark (an X11 app's
   `_NET_WM_STATE_STICKY` from another workspace) is mapped back at once
-  (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Neither is saved with a session.
+  (`Pila::unpark_all_workspaces_windows`, from `toggle_all_workspaces`). Taken off, its minimized
+  dialogs get the active workspace too, or they'd stay on all. Neither is saved with a session.
 - **Between outputs** (`stacking.rs`): `move_focused_to_output` keeps the window's place relative
   to the usable area (`fit_in_area`), fills the new output if it was filled, or takes the same
   side (`move_snapped_to`), and translates where it goes back to; the move animates
@@ -2638,7 +2651,8 @@ Key flows and invariants:
   only those are there; else none). Outputs go by position, around the end.
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent on the `Space` (their children go with them), then any left (X11 windows
-  transient for each other, none a root), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
+  transient for each other, none a root; those marked `went_with_parent` where they'd have gone with
+  one, so that they come back with it), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
   order, the focus back on the one that had it if it's still on the space (else the most recent).
   `show_window` and `place_new_window` forget them, so the next press starts over.
 - **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)

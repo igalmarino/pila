@@ -10,7 +10,10 @@
 //! means "the device's or the system's own": its row offers that as a
 //! choice of its own, rather than show a value nobody set.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::{gdk, glib};
@@ -310,7 +313,7 @@ fn switch_editor() -> Editor {
     }
 }
 
-fn number(value: Option<&Value>) -> Option<f64> {
+pub fn number(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Integer(i) => Some(*i.value() as f64),
         Value::Float(f) => Some(*f.value()),
@@ -326,6 +329,34 @@ fn number_value(number: f64, digits: u32) -> Value {
     } else {
         let scale = 10f64.powi(digits as i32);
         Value::from((number * scale).round() / scale)
+    }
+}
+
+/// What a number field says as it's changed, and what the config was last
+/// shown to have there: a field left untouched writes it again with fewer
+/// decimals (GTK reads its own text), which isn't a change.
+#[derive(Clone, Default)]
+struct Written(Rc<Cell<Option<f64>>>);
+
+impl Written {
+    fn show(&self, number: Option<f64>) {
+        self.0.set(number);
+    }
+
+    /// `number` to write, with `digits` decimals; `None` where it's what
+    /// the config has, as the field shows it.
+    fn changed(&self, number: f64, digits: u32) -> Option<Value> {
+        let rounded = |n: f64| self::number(Some(&number_value(n, digits)));
+        if self
+            .0
+            .get()
+            .is_some_and(|had| rounded(had) == rounded(number))
+        {
+            return None;
+        }
+        // What's set from here on is written: the value it had too.
+        self.0.set(None);
+        Some(number_value(number, digits))
     }
 }
 
@@ -352,18 +383,24 @@ impl Range {
 fn spin_editor(range: Range) -> Editor {
     let row = adw::SpinRow::with_range(range.min, range.max, range.step);
     row.set_digits(range.digits);
+    let written = Written::default();
     Editor {
         row: row.clone().upcast(),
         show: Box::new({
-            let row = row.clone();
+            let (row, written) = (row.clone(), written.clone());
             move |value| {
+                written.show(number(value));
                 if let Some(number) = number(value) {
                     row.set_value(number);
                 }
             }
         }),
         connect: Box::new(move |set, _| {
-            row.connect_value_notify(move |row| set(number_value(row.value(), range.digits)));
+            row.connect_value_notify(move |row| {
+                if let Some(value) = written.changed(row.value(), range.digits) {
+                    set(value);
+                }
+            });
         }),
     }
 }
@@ -380,12 +417,14 @@ fn optional_spin_editor(range: Range, neutral: f64) -> Editor {
     switch.set_tooltip_text(Some(&tr("Set a value of your own")));
     row.add_suffix(&spin);
     row.add_suffix(&switch);
+    let written = Written::default();
     Editor {
         row,
         show: Box::new({
-            let (spin, switch) = (spin.clone(), switch.clone());
+            let (spin, switch, written) = (spin.clone(), switch.clone(), written.clone());
             move |value| {
                 let set = number(value);
+                written.show(set);
                 switch.set_active(set.is_some());
                 spin.set_sensitive(set.is_some());
                 spin.set_value(set.unwrap_or(neutral));
@@ -404,7 +443,9 @@ fn optional_spin_editor(range: Range, neutral: f64) -> Editor {
             });
             spin.connect_value_changed(move |spin| {
                 if switch.is_active() {
-                    set(number_value(spin.value(), digits));
+                    if let Some(value) = written.changed(spin.value(), digits) {
+                        set(value);
+                    }
                 }
             });
         }),

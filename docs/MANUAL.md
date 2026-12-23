@@ -691,7 +691,8 @@ can rewrite it as often as it likes. `pila --check-config` checks included files
 - A `spawn` binding with `allow-when-locked = true` also runs on the lock screen, as the default
   volume, brightness and media keys do: `"XF86AudioMute" = { action = "spawn wpctl set-mute
   @DEFAULT_AUDIO_SINK@ toggle", allow-when-locked = true }`. `allow-when-locked` is for `spawn`
-  bindings only (Pila refuses it on others, which would act on what the lock hides);
+  bindings only (Pila refuses it on others, which would act on what the lock hides), a scroll's or
+  a modifier tap's included;
   `switch-layout`, `power-off-monitors` and `power-on-monitors` run while locked without it.
 - Key names use XKB keysyms (`Return`, `Tab`, `q`, `F5`, `XF86AudioMute`), or mouse wheel
   directions (`WheelScrollUp`, `WheelScrollDown`, `WheelScrollLeft`, `WheelScrollRight`, governed
@@ -853,7 +854,8 @@ Because Pila passes these configs via command-line flags (`waybar -c ...`, `mako
 `fuzzel --config=...`, etc.) without touching `~/.config`, your existing configs and other desktop
 sessions remain unaffected. To customize a generated config, copy it into `~/.config` (for example,
 `cp -r $XDG_RUNTIME_DIR/pila-tools/waybar ~/.config/`) and edit it there; Pila automatically defers
-to your config on the next launch. Changing `[colors]` regenerates the files for the next time each
+to your config on the next launch (a `~/.config/waybar/style.css` alone restyles Pila's `waybar`).
+Changing `[colors]` regenerates the files for the next time each
 tool starts. Set `tool-configs = false` to let every tool use its own upstream defaults.
 
 User bindings override defaults for the same keys; `"Key" = "none"` removes a default, and
@@ -877,7 +879,8 @@ managed by Pila itself (`WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`, `XDG_CURRENT
 `XDG_SESSION_TYPE`, `PILA_SOCKET`, `PILA_OUTPUT`, the activation token's `XDG_ACTIVATION_TOKEN` and
 `DESKTOP_STARTUP_ID`, plus `XCURSOR_THEME`/`XCURSOR_SIZE` when set under `[cursor]`) and those it
 removes (other compositors' sockets such as `SWAYSOCK`, the service manager's `NOTIFY_SOCKET` and
-`NOTIFY_FD`) cannot be changed here and trigger a warning if listed. Pila itself doesn't read
+`NOTIFY_FD`) cannot be changed here and trigger a warning if listed. Pila itself reads only the
+language variables ([Language](#language)) and `PATH` (to find the programs it runs) from
 `[environment]`.
 
 By default, `[environment]` nudges Wayland-capable apps onto Wayland (falling back to Xwayland):
@@ -1332,7 +1335,8 @@ with a warning pointing to the equivalent `swayidle` line.
 
 **If the lock screen crashes:** For security, the session remains locked, black. Press the binding
 that starts that locker (`Mod+L` for `swaylock`): a binding whose command runs the program that
-held the lock runs then, and only it, so a new lock screen takes over. Otherwise switch to an
+held the lock runs then, and only it, so a new lock screen takes over (one that runs a script of
+yours isn't recognized: name the program in the binding). Otherwise switch to an
 unused TTY (`Ctrl+Alt+F3`, or another free VT), log in, and launch a new locker on Pila's display, for example:
 `WAYLAND_DISPLAY=wayland-1 swaylock` (check `ls $XDG_RUNTIME_DIR` for the socket name). Unlocking
 it restores your session.

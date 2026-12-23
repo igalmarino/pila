@@ -22,7 +22,7 @@ use smithay::{
 };
 
 use crate::{
-    config::{Action, WheelDirection},
+    config::{Action, Binding, WheelDirection},
     decoration::{Decoration, TitleBarPart},
     fill::fill_state,
     grabs::resize_grab::ResizeEdge,
@@ -417,21 +417,9 @@ impl Pila {
                     state.input.suppressed_keys.insert(keycode);
                     return FilterResult::Intercept(Taken::CancelDrag);
                 }
-                // While locked, everything goes to the locker but what
-                // `pila msg` may run then too (`runs_while_locked`: switching
-                // the layout to type a password) and spawn bindings allowed
-                // there (`allow-when-locked`: volume, brightness; the one
-                // starting a locker that died, `restarts_dead_locker`); debug
-                // builds keep Quit to escape a nested session. A client
-                // inhibiting shortcuts gets them, but never Quit nor the way
-                // out of its inhibitor (`escapes_inhibitor`).
-                let allowed = |state: &Pila, action: &Action, when_locked: bool| {
-                    (!state.is_locked()
-                        || action.runs_while_locked()
-                        || when_locked
-                        || (cfg!(debug_assertions) && action.quits()))
-                        && (!inhibited || action.escapes_inhibitor())
-                };
+                // While locked, everything goes to the locker, and to a
+                // client inhibiting shortcuts while it does, but what
+                // `may_run` lets through.
                 let sym = handle.raw_latin_sym_or_raw_current_sym();
                 match key_state {
                     // A modifier alone may be a tap, run on its release; the
@@ -450,14 +438,18 @@ impl Pila {
                     // Any key can be bound (media keys need no Mod), so
                     // every press is looked up.
                     KeyState::Pressed => {
-                        let binding = sym.and_then(|sym| state.config.binding_for(sym, mods));
+                        // A keypad's key with Num Lock on: first by the digit
+                        // it types.
+                        let digit = Some(handle.modified_sym()).filter(|sym| sym.is_keypad_key());
+                        let syms = [digit, sym];
+                        let binding = syms
+                            .into_iter()
+                            .flatten()
+                            .find_map(|sym| state.config.binding_for(sym, mods))
+                            .filter(|binding| state.may_run(binding, inhibited));
                         let action = binding.map(|b| b.action.clone());
                         let repeat = binding.is_some_and(|b| b.repeat);
-                        let when_locked = binding.is_some_and(|b| b.when_locked)
-                            || action
-                                .as_ref()
-                                .is_some_and(|action| state.restarts_dead_locker(action));
-                        let action = action.filter(|action| allowed(state, action, when_locked));
+                        let when_locked = binding.is_some_and(|b| state.when_locked(b));
                         // The cheatsheet goes with any key but a modifier;
                         // a binding still runs (`show-shortcuts` hides it
                         // itself), any other key goes nowhere else.
@@ -496,9 +488,11 @@ impl Pila {
                         // to the window with the keyboard; Pila's bindings
                         // came first, and an app inhibiting shortcuts keeps
                         // them (`app_shortcuts.rs`).
-                        let shortcut = sym
+                        let shortcut = syms
+                            .into_iter()
+                            .flatten()
                             .filter(|_| !inhibited)
-                            .and_then(|sym| state.app_shortcut_for(sym, mods));
+                            .find_map(|sym| state.app_shortcut_for(sym, mods));
                         if let Some(shortcut) = shortcut {
                             state.input.suppressed_keys.insert(keycode);
                             state.app_shortcut_pressed(keycode.raw(), shortcut);
@@ -519,12 +513,11 @@ impl Pila {
                             .mod_tap
                             .is_some_and(|tap| tap.keycode == keycode) =>
                     {
-                        tap_action = state
-                            .input
-                            .mod_tap
-                            .take()
-                            .and_then(|tap| state.config.tap_action(tap.sym, &tap.mods))
-                            .filter(|action| allowed(state, action, false));
+                        let tap = state.input.mod_tap.take();
+                        tap_action = tap
+                            .and_then(|tap| state.config.tap_binding(tap.sym, &tap.mods))
+                            .filter(|binding| state.may_run(binding, inhibited))
+                            .map(|binding| (binding.action.clone(), state.when_locked(binding)));
                     }
                     _ => {}
                 }
@@ -594,11 +587,11 @@ impl Pila {
                 }
             }
         }
-        if let Some(action) = tap_action {
+        if let Some((action, when_locked)) = tap_action {
             if action != Action::ShowShortcuts {
                 self.hide_shortcuts();
             }
-            self.run_action(action, serial);
+            self.run_binding(action, serial, when_locked);
             acted = true;
         }
         // Mod+Tab ends once Ctrl/Alt/Super are all released.
@@ -723,9 +716,31 @@ impl Pila {
         }
     }
 
-    /// A key binding's action. One allowed on the lock screen
-    /// (`allow-when-locked`, a spawn: `Binding::when_locked`) runs while
-    /// locked too, which `run_action` refuses to anything else.
+    /// Whether `binding` may run now. While locked, only what `pila msg` may
+    /// run then too (`runs_while_locked`: switching the layout to type a
+    /// password) and spawns allowed there (`when_locked`); debug builds keep
+    /// Quit to escape a nested session. While a client has shortcuts
+    /// `inhibited`, only Quit and the way out of its inhibitor
+    /// (`escapes_inhibitor`).
+    fn may_run(&self, binding: &Binding, inhibited: bool) -> bool {
+        let action = &binding.action;
+        (!self.is_locked()
+            || action.runs_while_locked()
+            || self.when_locked(binding)
+            || (cfg!(debug_assertions) && action.quits()))
+            && (!inhibited || action.escapes_inhibitor())
+    }
+
+    /// Whether `binding` runs on the lock screen: `allow-when-locked`
+    /// (volume, brightness), or the one starting a locker that died
+    /// (`restarts_dead_locker`).
+    fn when_locked(&self, binding: &Binding) -> bool {
+        binding.when_locked || self.restarts_dead_locker(&binding.action)
+    }
+
+    /// A binding's action. One that runs on the lock screen (`when_locked`,
+    /// a spawn) runs while locked too, which `run_action` refuses to
+    /// anything else.
     fn run_binding(&mut self, action: Action, serial: Serial, when_locked: bool) {
         match action {
             Action::Spawn(command) if when_locked && self.is_locked() => self.spawn(&command),
@@ -1512,20 +1527,19 @@ impl Pila {
     }
 
     /// A mouse wheel's steps bound with the held modifiers
-    /// (`Config::wheel_action`): each notch (`value120` 120, summed for
+    /// (`Config::wheel_binding`): each notch (`value120` 120, summed for
     /// wheels that send parts of one) runs the action once, unless it comes
     /// within `wheel-binding-cooldown` of the last run on that axis: a quick
     /// turn of the wheel is many notches, and would run through all the
     /// workspaces. Returns which axes (horizontal, vertical) were bound,
     /// which the client doesn't get, dropped notches included.
-    /// The same filters as the keyboard's bindings: not while locked, while
-    /// the window menu is open or shortcuts are inhibited.
+    /// The same filters as the keyboard's bindings: not while the window menu
+    /// is open, and only what `may_run` while locked or shortcuts are
+    /// inhibited.
     fn wheel_bindings<I: InputBackend>(&mut self, event: &I::PointerAxisEvent) -> [bool; 2] {
         let mut bound = [false; 2];
         if !matches!(event.source(), AxisSource::Wheel | AxisSource::WheelTilt)
-            || self.is_locked()
             || self.window_menu.is_some()
-            || self.shortcuts_inhibited()
         {
             self.input.wheel_v120 = [0.0; 2];
             return bound;
@@ -1534,6 +1548,7 @@ impl Pila {
             return bound;
         };
         let mods = keyboard.modifier_state();
+        let inhibited = self.shortcuts_inhibited();
         let axes = [
             (
                 Axis::Horizontal,
@@ -1551,10 +1566,12 @@ impl Pila {
                 continue;
             };
             let direction = if v120 > 0.0 { forward } else { back };
-            let Some(action) = self.config.wheel_action(direction, &mods) else {
+            let binding = self.config.wheel_binding(direction, &mods);
+            let Some(binding) = binding.filter(|b| self.may_run(b, inhibited)) else {
                 self.input.wheel_v120[i] = 0.0;
                 continue;
             };
+            let run = (binding.action.clone(), self.when_locked(binding));
             bound[i] = true;
             let sum = &mut self.input.wheel_v120[i];
             // Turning the other way starts over.
@@ -1575,11 +1592,11 @@ impl Pila {
                     continue;
                 }
                 *ran = Some(now);
-                actions.push(action.clone());
+                actions.push(run.clone());
             }
         }
-        for action in actions {
-            self.run_action(action, SERIAL_COUNTER.next_serial());
+        for (action, when_locked) in actions {
+            self.run_binding(action, SERIAL_COUNTER.next_serial(), when_locked);
         }
         bound
     }

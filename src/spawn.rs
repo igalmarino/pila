@@ -460,7 +460,7 @@ impl Pila {
             command,
             dir,
             &colors,
-            crate::tool_configs::user_has_config,
+            crate::tool_configs::user_has_any,
         );
         if run != command {
             debug!(command = run.as_str(), "with Pila's tool configs");

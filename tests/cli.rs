@@ -1838,6 +1838,32 @@ fn the_session_log_is_written_as_it_happens() {
     assert!(written, "the log is held back in a buffer");
 }
 
+/// The system log gets each line as it's logged, with its level: not held
+/// back in the buffer of whichever awk marks them (mawk's).
+#[test]
+fn the_system_log_gets_the_lines_as_they_happen() {
+    let (mut command, dir) = session_copy(
+        "journal",
+        "echo '2026-01-01T00:00:00Z  WARN pila: careful' >&2\nexec sleep 30",
+    );
+    let root = dir.parent().unwrap().parent().unwrap();
+    let journal = root.join("journal");
+    write_executable(
+        &root.join("bin/systemd-cat"),
+        &format!("#!/bin/sh\nexec cat >'{}'\n", journal.display()),
+    );
+    let mut session = command.spawn().unwrap();
+    let written = session_log_has(
+        &journal,
+        "<4>2026-01-01T00:00:00Z  WARN pila: careful",
+        std::time::Duration::from_secs(5),
+    );
+    session.kill().unwrap();
+    session.wait().unwrap();
+    let _ = std::fs::remove_dir_all(root);
+    assert!(written, "the system log's lines are held back in a buffer");
+}
+
 /// A session that ends below the limit leaves its log as it was written: no
 /// note of a limit reached.
 #[test]

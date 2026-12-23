@@ -6,6 +6,7 @@ mod common;
 use common::client::{states, Decorations};
 use common::protocols::LayerSpec;
 use common::*;
+use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
@@ -564,6 +565,35 @@ fn a_minimized_window_on_all_workspaces_comes_back_where_you_are() {
     let state = pila.wait_focus("pin");
     assert_eq!(state["workspace"], 2);
     assert_eq!(window_in(&state, "pin").unwrap()["mapped"], true);
+}
+
+/// A window taken off all workspaces stays on the one shown with its
+/// minimized dialog, wherever that was minimized.
+#[test]
+fn a_minimized_dialog_stays_with_its_window_taken_off_all_workspaces() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let pin = client.window("pin").size(300, 200).create();
+    pila.wait_focus("pin");
+    pila.combo("Super+p");
+    let parent = client.toplevel(pin);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+n");
+    pila.wait_focus("pin");
+    pila.combo("Super+2");
+    pila.wait("workspace 2", |s| s["workspace"] == 2);
+    pila.combo("Super+p");
+    let state = pila.wait("off all of them", |s| {
+        window_in(s, "pin").unwrap()["all_workspaces"] == false
+    });
+    for app in ["pin", "dialog"] {
+        assert_eq!(window_in(&state, app).unwrap()["workspace"], 2, "{app}");
+    }
 }
 
 #[test]
@@ -1144,6 +1174,44 @@ fn showing_the_desktop_takes_a_window_whose_parent_is_minimized() {
     client.roundtrip();
     pila.combo("Super+h");
     pila.wait("nothing shown", |s| stacking(s).is_empty());
+}
+
+/// A modal dialog of a minimized window, minimized by showing the desktop,
+/// comes back with that window, which could do nothing without it; the
+/// desktop left, it's the dialog alone, as before.
+#[test]
+fn a_modal_dialog_taken_by_the_desktop_comes_back_with_its_window() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let main = client.window("main").size(300, 200).create();
+    pila.wait_focus("main");
+    pila.combo("Super+n");
+    pila.wait("main minimized", |s| s["focused"].is_null());
+    let parent = client.toplevel(main);
+    let manager: XdgWmDialogV1 = client.bind("xdg_wm_dialog_v1", 1);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| {
+            t.set_parent(Some(&parent));
+            manager
+                .get_xdg_dialog(t, &client.qh, "dialog".to_string())
+                .set_modal();
+        })
+        .create();
+    pila.wait_focus("dialog");
+    let minimized = |s: &Value, app: &str| window_in(s, app).unwrap()["minimized"] == true;
+    pila.combo("Super+h");
+    pila.wait("the desktop", |s| minimized(s, "dialog"));
+    pila.combo("Super+h");
+    let state = pila.wait("back", |s| !minimized(s, "dialog"));
+    assert!(minimized(&state, "main"), "as it was");
+    pila.combo("Super+h");
+    pila.wait("the desktop again", |s| minimized(s, "dialog"));
+    pila.combo("Super+Tab");
+    pila.wait("both back", |s| {
+        !minimized(s, "main") && !minimized(s, "dialog")
+    });
 }
 
 #[test]

@@ -351,8 +351,9 @@ pub struct InputState {
     /// The configured keymap as text, kept while a virtual keyboard's is in
     /// place; reset when the keyboard config is applied.
     pub configured_keymap: Option<smithay::input::keyboard::KeymapFile>,
-    /// Pointer buttons whose press only woke the monitors: their release
-    /// isn't forwarded either.
+    /// Pointer buttons held whose press Pila took (it woke the monitors, or
+    /// went to a panel or the overview): their release isn't forwarded
+    /// either.
     pub suppressed_buttons: HashSet<u32>,
     /// A right press that closed the window menu, waiting to be replayed
     /// (`window_menu.rs`): whether its release came meanwhile (a quick
@@ -372,7 +373,7 @@ pub struct InputState {
     /// with its serial after the release (`window_menu::recent_press`).
     pub last_press: Option<crate::window_menu::LastPress>,
     /// A modifier key pressed alone, which runs its tap binding when
-    /// released if nothing else happened before (`Config::tap_action`).
+    /// released if nothing else happened before (`Config::tap_binding`).
     pub mod_tap: Option<ModTap>,
     /// Mouse wheel bindings: the `value120` scrolled toward a notch on each
     /// axis (horizontal, vertical), for wheels that send parts of one.
@@ -1400,8 +1401,6 @@ impl Pila {
         if is_filled(&window) || self.is_locked() || self.moving_or_resizing() {
             return;
         }
-        // A resized window isn't snapped anymore.
-        self.forget_snap(&window);
         let Some(location) = self.space.element_location(&window) else {
             return;
         };
@@ -1414,10 +1413,9 @@ impl Pila {
             return;
         }
 
-        let size = window.geometry().size;
-
-        let grab =
-            ResizeSurfaceGrab::start(start_data, window, edges, Rectangle::new(location, size));
+        let rect = Rectangle::new(location, window.geometry().size);
+        let snapped = self.snapped(&window);
+        let grab = ResizeSurfaceGrab::start(start_data, window, edges, rect, snapped);
         pointer.set_grab(self, grab, serial, Focus::Clear);
         // After set_grab: clearing the focus resets the cursor to the default.
         self.set_cursor(CursorImageStatus::Named(edges.cursor_icon()));

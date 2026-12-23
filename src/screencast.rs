@@ -1055,6 +1055,7 @@ impl Pila {
         let source = Source::Elements {
             elements: &elements,
             clear,
+            transform: smithay::utils::Transform::Normal,
         };
         let dmabuf = match cast.memory.borrow().get(buffer) {
             Some(Memory::Dmabuf(dmabuf)) => Some(dmabuf.clone()),

@@ -178,6 +178,32 @@ fn a_popup_stays_on_the_output_it_opens_on() {
     assert_eq!(px, anchor, "on B, where it fits, and not slid onto A");
 }
 
+/// So is one anchored at the edge the two outputs share (a maximized
+/// window's menu button at its end): the anchor rectangle is on A, though
+/// its right edge is where B starts.
+#[test]
+fn a_popup_anchored_at_the_outputs_edge_stays_on_it() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    let window = client.window("a").maximized().create();
+    pila.wait_focus("a");
+    let (x, _, w, _) = pila.geometry("a");
+    assert_eq!((x, w), (0, 1280), "all of A's width");
+    let placement = Placement {
+        size: (300, 80),
+        anchor_rect: (1240, 0, 40, 30),
+        anchor: Anchor::BottomRight,
+        gravity: Gravity::BottomRight,
+        constraints: ConstraintAdjustment::SlideX,
+    };
+    let (menu, _) = client.popup("menu", Ok(window), &placement, false, BLUE);
+    let (px, ..) = client.wait_surface_configured(menu);
+    assert_eq!(px, 1280 - 300, "slid back onto A, not on B");
+}
+
 /// A popup of a window whose corner is off every output is still kept on
 /// the output.
 #[test]

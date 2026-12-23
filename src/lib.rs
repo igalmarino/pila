@@ -78,6 +78,7 @@ pub mod portal;
 pub mod quit_dialog;
 pub mod redraw;
 pub mod render;
+pub mod resampled;
 pub mod rounded;
 pub mod rules;
 pub mod saved_outputs;

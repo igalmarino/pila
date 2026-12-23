@@ -762,6 +762,40 @@ fn a_window_restored_after_its_minimum_grew_gets_that_minimum() {
     );
 }
 
+/// A window whose minimum is more than half of the screen, snapped, is at
+/// that size against the edges of its side: over the other half, not off
+/// the screen nor onto the next output.
+#[test]
+fn a_window_wider_than_a_half_is_snapped_inside_the_screen() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\nF1 = \"snap-right\"\nF2 = \"snap-bottom-right\"\n\
+                 F3 = \"snap-bottom\"\nF4 = \"snap-left\"\nF5 = \"snap-top-left\"\n"
+            .into(),
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    client
+        .window("a")
+        .size(900, 500)
+        .min_size(900, 500)
+        .create();
+    pila.wait_focus("a");
+    for (key, side, at) in [
+        ("F1", "right", (380, BAR, 900, 800 - BAR)),
+        ("F2", "bottom-right", (380, 300, 900, 500)),
+        ("F3", "bottom", (0, 300, 1280, 500)),
+        ("F4", "left", (0, BAR, 900, 800 - BAR)),
+        ("F5", "top-left", (0, BAR, 900, 500)),
+    ] {
+        pila.key(key);
+        pila.wait(side, |s| {
+            let a = window_in(s, "a").unwrap();
+            a["snapped"] == side && geometry_in(s, "a") == at
+        });
+    }
+}
+
 /// A maximized window that answers every configure with a buffer a little
 /// larger than asked (Chromium does, by a pixel or two): each configure,
 /// one per focus change, still asks for the maximized size, not for what it

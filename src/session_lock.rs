@@ -67,7 +67,8 @@ impl Pila {
 
     /// Whether `action` starts again the program whose lock is left with no
     /// client (a locker that crashed): a spawn binding whose command runs that
-    /// program, by its executable's name (`swaylock -f` for swaylock). Only
+    /// program (`missing_program::programs`), by its executable's name
+    /// (`playerctl pause; swaylock -f` for swaylock). Only
     /// this one runs then, besides `allow-when-locked`; with the locker
     /// alive, it's refused as any other (a second lock would be anyway).
     pub fn restarts_dead_locker(&self, action: &crate::config::Action) -> bool {
@@ -92,11 +93,9 @@ impl Pila {
             return false;
         };
         let program = crate::permissions::program_name(&executable);
-        command
-            .split_whitespace()
-            .next()
-            .and_then(|first| std::path::Path::new(first).file_name())
-            .is_some_and(|name| name == program)
+        crate::missing_program::programs(command)
+            .iter()
+            .any(|run| std::path::Path::new(run).file_name() == Some(program.as_ref()))
     }
 
     /// Locking, but not confirmed yet: the next frame must be drawn in full.

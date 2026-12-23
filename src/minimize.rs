@@ -62,8 +62,10 @@ impl Pila {
             .filter(|shown| shown.workspace == active && !shown.windows.is_empty())
         {
             for window in &shown.windows {
+                // Alone, without the window minimized before that one went
+                // after (`WentWithParent`).
                 if self.workspace_of(window) == active {
-                    self.show_window(window);
+                    self.show_minimized(window);
                 }
             }
             // Not one that went off the space meanwhile (unmapped itself,
@@ -150,7 +152,6 @@ impl Pila {
     pub fn minimize_window(&mut self, window: &Window) {
         let focused = self.focused_window();
         let window = &self.modal_root_where(window, |parent| !self.is_minimized(parent));
-        let goes_after_parent = self.modal_root(window) != *window;
         if !self.hide_window(window) {
             // Not mapped yet: minimized as it maps.
             if self.windows.unmapped.contains(window) {
@@ -159,18 +160,21 @@ impl Pila {
             }
             return;
         }
-        if goes_after_parent {
-            went_with_parent(window).set(true);
-        }
         // It, or a child that went with it.
         if focused.is_some_and(|focused| self.is_minimized(&focused)) {
             self.focus_recent_window();
         }
     }
 
-    /// Take a mapped window off screen, its children with it. Returns false
+    /// Take a mapped window off screen, its children with it; a modal dialog
+    /// of a window minimized already comes back with that one. Returns false
     /// if it wasn't mapped.
-    pub(crate) fn hide_window(&mut self, window: &Window) -> bool {
+    fn hide_window(&mut self, window: &Window) -> bool {
+        self.hide_window_but(window, &[])
+    }
+
+    /// `hide_window`, leaving the children in `staying` on screen.
+    pub(crate) fn hide_window_but(&mut self, window: &Window, staying: &[Window]) -> bool {
         let Some(loc) = self.space.element_location(window) else {
             return false;
         };
@@ -181,8 +185,9 @@ impl Pila {
         deactivate(window);
         self.x11_window_hidden(window);
         self.windows.minimized.push(window.clone());
+        went_with_parent(window).set(self.goes_with_parent(window));
         for child in self.transient_children(window) {
-            if self.hide_window(&child) {
+            if !staying.contains(&child) && self.hide_window_but(&child, staying) {
                 went_with_parent(&child).set(true);
             }
         }

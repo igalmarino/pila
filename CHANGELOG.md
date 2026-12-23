@@ -32,6 +32,22 @@
     stayed on all of them. It's now on that one alone, as when it's sent to any other.
   - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped
     to before.
+  - On the lock screen, a scroll or modifier tap bound with `allow-when-locked = true` did nothing;
+    and a lock screen that crashed couldn't be started again by a binding whose command does more
+    than run it (`spawn playerctl pause; swaylock`).
+  - A binding to a digit of the keypad (`Mod+KP_1`) never ran with Num Lock on.
+  - A click on the border of a snapped window, or a resize given up with Escape, left it no longer
+    snapped, so restoring it didn't bring it back to its size.
+  - A window that can't be as small as half the screen, snapped to the right or bottom, went off
+    the screen's edge. It now stays on it, over the other half.
+  - A dialog minimized with the desktop (`Mod+H`) didn't come back with its window when that one
+    was restored; a dialog opened by a minimized window was hidden as `Mod+Tab` passed over the
+    window; and a window's minimized dialog stayed on all workspaces when the window no longer was.
+  - With two monitors unplugged one after the other, the minimized windows of the first came back
+    on the second.
+  - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
+    with it.
+  - A menu opened at the very edge of a monitor could open on the one beside it.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
@@ -43,6 +59,9 @@
   - The window menu could open over a dialog of Pila's, the question to share the screen
     included, and couldn't be used or closed.
   - Going to another tab of the share dialog and back quickly could leave the other's text.
+  - An app drawing at another scale than its monitor's (one without fractional scaling at 150%, or
+    a preview in the switcher or the overview) could leave faint traces where something had just
+    changed, such as around a terminal's cursor that moved.
 
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an
@@ -50,6 +69,7 @@
     app that asked had given up or closed. They now go with it.
   - Two shortcuts of apps could be given the same keys, and only one of them worked. The second
     is now left for you to set.
+  - A region to share couldn't reach the last row and column of pixels of the screen.
   - The color picker gave the color of a pixel beside the pointer's on a scaled monitor.
   - The color picker's crosshair was invisible with the cursor hidden (`hide-when-typing`,
     `hide-after-inactive`), even when moved with the arrows.
@@ -60,7 +80,23 @@
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.
 
+- **Fixed:** a screenshot or recording of a rotated monitor through wlr-screencopy (an older
+  `grim`, `wf-recorder`) came out turned the wrong way, or stretched.
+
+- **Fixed:** a `~/.config/waybar/style.css` of your own, with no waybar config beside it, was ignored
+  for Pila's; it now restyles Pila's bar.
+
+- **Fixed:** on Debian and Ubuntu (whose awk is mawk), Pila's lines reached the system log late, in
+  blocks, and the last ones before a crash not at all; `pila.log` had them.
+
 - **Fixed:** Pila Settings:
+  - Changing a monitor's scale, resolution or rotation left a gap beside it, or put it over the
+    next one, where they had been arranged. Those beside it now follow.
+  - Two monitors with the same make, model and serial number (some makers don't number them) got
+    each other's settings. They are now told apart by their connectors.
+  - Entering and leaving a number's field rounded a value with more decimals than it shows.
+  - With `config.toml`, or a file it includes, a link to a file kept elsewhere (dotfiles), a change
+    made to it in an editor wasn't noticed, and a rule or display changed next could be another one.
   - Changing a shortcut moved its line to the end of `[bindings]`, and its comments to the next
     one or away; setting a display's value back to its default deleted the comment above it.
   - Window rules and outputs written inline (`window-rule = [{ ... }]`) weren't shown, and a rule

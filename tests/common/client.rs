@@ -835,19 +835,36 @@ impl Client {
     /// pattern of each pixel's place, and `outside` elsewhere, with only
     /// `damage` damaged: what's outside it must stay as it was.
     pub fn draw_damaged(&self, window: Window, damage: &[(i32, i32, i32, i32)], outside: [u8; 3]) {
+        self.commit_damaged(window, damage, |x, y| {
+            let hit = damage
+                .iter()
+                .any(|&(dx, dy, dw, dh)| x >= dx && x < dx + dw && y >= dy && y < dy + dh);
+            let [r, g, b, _] = damaged_pixel(x, y);
+            if hit {
+                [r, g, b]
+            } else {
+                outside
+            }
+        });
+    }
+
+    /// Commit a new buffer of the size last drawn, `pixel` ([r, g, b]) at
+    /// each (x, y), with only `damage` damaged.
+    pub fn commit_damaged(
+        &self,
+        window: Window,
+        damage: &[(i32, i32, i32, i32)],
+        pixel: impl Fn(i32, i32) -> [u8; 3],
+    ) {
         let mut s = self.lock();
         let shm = s.shm.clone().expect("wl_shm");
         let w = &mut s.windows[window.0];
         let (width, height) = w.size;
-        let pixel = |[r, g, b]: [u8; 3]| [b, g, r, 0xff];
         let mut data = Vec::with_capacity((width * height * 4) as usize);
         for y in 0..height {
             for x in 0..width {
-                let hit = damage
-                    .iter()
-                    .any(|&(dx, dy, dw, dh)| x >= dx && x < dx + dw && y >= dy && y < dy + dh);
-                let [r, g, b, _] = damaged_pixel(x, y);
-                data.extend_from_slice(&pixel(if hit { [r, g, b] } else { outside }));
+                let [r, g, b] = pixel(x, y);
+                data.extend_from_slice(&[b, g, r, 0xff]);
             }
         }
         let buffer = shm_buffer(

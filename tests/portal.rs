@@ -3418,6 +3418,25 @@ fn a_region_stays_on_the_output_it_starts_on() {
     consumer.wait_frame("of A's corner", |f| (f.width, f.height) == (40, 80));
 }
 
+/// One dragged to the screen's right and bottom edges reaches them, though
+/// the pointer goes no further than the last pixel; from there too.
+#[test]
+fn a_region_reaches_the_screens_last_pixels() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    for (tag, from, to) in [
+        ("to_edge", (360.0, 280.0), (5000.0, 5000.0)),
+        ("from_edge", (5000.0, 5000.0), (360.0, 280.0)),
+    ] {
+        let started = portal.request(tag, "org.example.Browser", 1);
+        pick_region(&mut pila);
+        drag(&mut pila, from, to);
+        let (response, streams) = started.answer_streams();
+        assert_eq!(response, 0, "Start");
+        assert_eq!(described(&streams[0].1), (1, (280, 200), true), "{tag}");
+    }
+}
+
 /// While a region is shared it's outlined on the screen, outside it, and
 /// not in what's captured; the outline goes with the share.
 #[test]

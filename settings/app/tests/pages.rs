@@ -1358,6 +1358,39 @@ fn displays_dragged_beside() {
     });
 }
 
+/// A monitor made smaller in the layout (a scale) takes the one placed
+/// beside it along, and "Go back" both back; with no places set, Pila
+/// places them, and none is written.
+fn displays_neighbor_follows_a_new_size() {
+    let placed = "[[output]]\nname = \"GSM 27GL850 A1\"\nposition = [0, 0]\n\n\
+                  [[output]]\nname = \"HEADLESS-2\"\nposition = [1280, 0]\n";
+    let page = Shown::page("displays", placed);
+    let root = page.root();
+    pick(&row(&monitor(&root, "27GL850"), "Scale"), "200%");
+    page.wait_file("the laptop beside the desk still", |d| {
+        output_says(d, DESK, "scale", "2.0")
+            && output_says(d, DESK, "position", "[0, 0]")
+            && output_says(d, LAPTOP, "position", "[640, 0]")
+    });
+    pick(&row(&monitor(&root, "27GL850"), "Rotation"), "Turned left");
+    page.wait_file("and once turned", |d| {
+        output_says(d, LAPTOP, "position", "[400, 0]")
+    });
+    answer(&root, false);
+    page.wait_file("all taken back", |d| {
+        output_lacks(d, DESK, "scale") && output_says(d, LAPTOP, "position", "[1280, 0]")
+    });
+    assert_eq!(page.text(), placed);
+    drop(page);
+
+    let page = Shown::page("displays", "");
+    let root = page.root();
+    pick(&row(&monitor(&root, "27GL850"), "Scale"), "200%");
+    page.wait_file("the desk's scale", |d| output_says(d, DESK, "scale", "2.0"));
+    assert!(!page.text().contains("position"), "{}", page.text());
+    answer(&root, false);
+}
+
 /// Variable refresh rate, where the monitor can: on writes it, off takes
 /// it out.
 fn displays_variable_refresh() {
@@ -1491,6 +1524,24 @@ fn rows_optional_number() {
     page.wait_file("the device's own", |d| {
         lacks(d, &["input", "mouse", "accel-speed"])
     });
+}
+
+/// A number with more decimals than its field shows, the field focused and
+/// left (GTK reads its text again): the file keeps it.
+fn rows_number_with_more_decimals_kept() {
+    let (shown, store) = page_and_store("input", "[input.mouse]\naccel-speed = 0.333\n");
+    let root = shown.root();
+    let spin = in_row::<gtk::SpinButton>(&group(&root, "Mouse"), "Pointer speed").remove(0);
+    assert_eq!(spin.text(), "0.33");
+    spin.update();
+    assert_eq!(spin.value(), 0.33, "GTK rounds it to its text");
+    let speed = || store.get(&["input", "mouse", "accel-speed"]).0.unwrap();
+    assert_eq!(speed().as_float(), Some(0.333));
+    // Changed, and changed back: what it says.
+    spin.set_value(0.35);
+    assert_eq!(speed().as_float(), Some(0.35));
+    spin.set_value(0.33);
+    assert_eq!(speed().as_float(), Some(0.33));
 }
 
 /// An animation: off writes `false`, on again its length, which the spin
@@ -2204,9 +2255,17 @@ const CASES: &[(&str, fn())] = &[
     ("rows_set_in_include", rows_set_in_include),
     ("rows_renamed_in_include", rows_renamed_in_include),
     ("rows_optional_number", rows_optional_number),
+    (
+        "rows_number_with_more_decimals_kept",
+        rows_number_with_more_decimals_kept,
+    ),
     ("rows_animation_off", rows_animation_off),
     ("rows_odd_file_values", rows_odd_file_values),
     ("displays_dragged_beside", displays_dragged_beside),
+    (
+        "displays_neighbor_follows_a_new_size",
+        displays_neighbor_follows_a_new_size,
+    ),
     ("displays_variable_refresh", displays_variable_refresh),
     ("window_refused_banner_undo", window_refused_banner_undo),
     ("window_warning_banner", window_warning_banner),

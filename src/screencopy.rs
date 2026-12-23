@@ -32,7 +32,7 @@ use smithay::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
         },
     },
-    utils::{Logical, Physical, Rectangle, Size},
+    utils::{Logical, Physical, Rectangle, Size, Transform},
     wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents},
 };
 use tracing::debug;
@@ -88,7 +88,7 @@ fn frame_output(frame: &ZwlrScreencopyFrameV1) -> Option<Output> {
 /// What distinguishes the damage trackers of `copy_with_damage`: the
 /// manager (each client sees changes since *its* last copy), the output and
 /// the region (as x, y, w, h: `Rectangle` isn't hashable).
-pub type TrackerKey = (ObjectId, String, (i32, i32, i32, i32), u64);
+pub type TrackerKey = (ObjectId, String, (i32, i32, i32, i32), u64, Transform);
 
 /// What a frame's presentation time is kept by, the next frame waiting for a
 /// later refresh: the manager, the output and the region (x, y, w, h).
@@ -122,9 +122,9 @@ pub fn init_global(dh: &DisplayHandle) {
     dh.create_global::<Pila, ZwlrScreencopyManagerV1, ()>(VERSION, ());
 }
 
-/// The region in physical pixels at the output's scale; a whole output is
-/// exactly its mode size (in its orientation), like `capture.rs`.
-fn physical_size(
+/// The region in physical pixels at the output's scale, upright; a whole
+/// output is exactly its mode size (in its orientation), like `capture.rs`.
+fn upright_size(
     output: &Output,
     region: Rectangle<i32, Logical>,
     logical: Size<i32, Logical>,
@@ -139,6 +139,17 @@ fn physical_size(
             .to_physical(output_scale(output))
             .to_i32_round(),
     )
+}
+
+/// A copy's buffer: the region as the output scans it out, turned with it
+/// (`wl_output`'s transform, which clients undo: grim, wf-recorder).
+fn buffer_size(
+    output: &Output,
+    region: Rectangle<i32, Logical>,
+    logical: Size<i32, Logical>,
+) -> Option<Size<i32, Physical>> {
+    let size = upright_size(output, region, logical)?;
+    Some(output.current_transform().invert().transform_size(size))
 }
 
 /// Whether `buffer` is one this frame accepts: the advertised size, and a
@@ -180,7 +191,7 @@ impl Pila {
                 .filter(|r| r.size.w > 0 && r.size.h > 0)?,
             None => full,
         };
-        let size = physical_size(&output, region, geo.size)?;
+        let size = buffer_size(&output, region, geo.size)?;
         Some(FrameState {
             manager: manager.clone(),
             output: output.downgrade(),
@@ -264,8 +275,8 @@ impl Pila {
             frame.failed();
             return true;
         };
-        // The output changed mode or scale since the frame was set up.
-        if physical_size(&output, region, geo.size) != Some(size) {
+        // The output changed mode, scale or rotation since the frame was set up.
+        if buffer_size(&output, region, geo.size) != Some(size) {
             frame.failed();
             return true;
         }
@@ -309,6 +320,8 @@ impl Pila {
         let input = &*input.get_or_insert_with(|| self.capture_input());
         let origin = geo.loc + region.loc;
         let scale = output_scale(&output);
+        let transform = output.current_transform();
+        let upright = transform.transform_size(size);
         let clear = render::clear_color(&input.scene);
         let with_pointer = overlay_cursor
             && self.pointer_shown(
@@ -351,17 +364,25 @@ impl Pila {
             manager.id(),
             output.name(),
             (region.loc.x, region.loc.y, region.size.w, region.size.h),
-            // A tracker keeps its scale, and the size stays for another one.
+            // A tracker keeps its scale, and the size stays for another one;
+            // turned, every pixel is elsewhere in the buffer.
             scale.x.to_bits(),
+            transform,
         );
         if with_damage {
             make_room(&mut capture.screencopy_trackers, &key, |k| &k.0);
             let tracker = capture
                 .screencopy_trackers
                 .entry(key.clone())
-                .or_insert_with(|| capture::CaptureTracker::new(size, scale));
+                .or_insert_with(|| capture::CaptureTracker::new(upright, scale));
             match tracker.damage(&elements, clear, "screencopy") {
-                capture::Damage::Rects(rects) => damage = rects,
+                capture::Damage::Rects(rects) => {
+                    let turned = transform.invert();
+                    damage = rects
+                        .into_iter()
+                        .map(|rect| turned.transform_rect_in(rect, &upright))
+                        .collect();
+                }
                 capture::Damage::Unchanged => return false,
                 capture::Damage::Unknown => {
                     frame.failed();
@@ -373,6 +394,7 @@ impl Pila {
         let source = capture::Source::Elements {
             elements: &elements,
             clear,
+            transform,
         };
         let copied = match capture::copy_frame(renderer, &buffer, capture, size, scale, source) {
             Ok(copied) => copied,
