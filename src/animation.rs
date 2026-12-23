@@ -787,15 +787,15 @@ impl Pila {
             if self.animations_held() {
                 self.drop_animations();
             }
-            if let Some(output) = cursor {
-                self.redraw_after_frames(Some(vec![output]));
+            if !cursor.is_empty() {
+                self.redraw_after_frames(Some(cursor));
             }
             return;
         }
         // Held until now: those that end get their last frame. Skip the
         // clock read and output scan when nothing is running.
         let held = self.animations_held();
-        if !held && cursor.is_none() {
+        if !held && cursor.is_empty() {
             return;
         }
         let now = self.animation_time();
@@ -867,7 +867,7 @@ impl Pila {
         });
         self.end_finished_slide(now);
         self.end_finished_overview(now);
-        if held || cursor.is_some() {
+        if held || !cursor.is_empty() {
             self.redraw_after_frames(outputs);
         }
     }

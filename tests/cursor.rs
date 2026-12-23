@@ -120,6 +120,27 @@ fn a_magnified_named_cursor_is_drawn_bigger_around_its_hotspot() {
     pila.wait_pixel(641.0, 440.0, background);
 }
 
+/// Two outputs in one place (mirrored) both show the pointer: on both the
+/// cursor goes back to its size. The harness checks each change is redrawn.
+#[test]
+fn a_magnified_cursor_shrinks_on_every_output_that_shows_it() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        config: format!(
+            "{ON}{LONG_HOLD}[[output]]\nname = \"A\"\nposition = [0, 0]\n\
+             [[output]]\nname = \"B\"\nposition = [0, 0]\n"
+        ),
+        ..Options::default()
+    });
+    pila.move_to(640.0, 400.0);
+    pila.shake_pointer(640.0, 400.0);
+    pila.wait("magnified", |s| magnification(s) == 3.0);
+    pila.wait("back to its size", |s| magnification(s) == 1.0);
+    pila.stays("nothing left to redraw", Duration::from_millis(300), |s| {
+        magnification(s) == 1.0
+    });
+}
+
 #[test]
 fn a_client_cursor_surface_is_drawn_bigger_too() {
     let mut pila = start(&format!("{ON}{LONG_HOLD}"));

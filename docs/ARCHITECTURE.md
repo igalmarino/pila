@@ -431,7 +431,8 @@ Key flows and invariants:
   shake starts or continues `Phase::Growing` (1 to `shake-magnification` over 500 ms of
   shaking, frozen at the last shake: frames come from the motion, which redraws the cursor);
   a calloop timer `HOLD_MS` after the last shake starts `Phase::Shrinking`, an `Animation`
-  that `step_animations` steps and `animating` counts, on the pointer's output, locked or not.
+  that `step_animations` steps and `animating` counts, on the pointer's outputs (more than one if
+  they're mirrored: `Pila::pointer_outputs`), locked or not.
   `[animations]` `slowness` scales all three, and with animations off growing and shrinking are
   instant. `Pila::cursor_magnification` is the factor (`None` at rest), taken into
   `FrameInput::magnification`: `render::pointer_elements` draws a named cursor from
