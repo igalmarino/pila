@@ -81,6 +81,8 @@
     `hide-after-inactive`), even when moved with the arrows.
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
+  - After xdg-desktop-portal restarted or crashed, a share it had going went on with no one to stop
+    it, a question stayed on the screen, and apps' shortcuts kept their keys from being given again.
 
 - **Fixed:** X11 apps:
   - LibreOffice's menus, context menus and drop-down lists closed as they opened.

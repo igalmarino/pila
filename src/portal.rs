@@ -17,7 +17,7 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use zbus::{
     fdo, message::Header, object_server::SignalEmitter, ObjectPath, ObjectServer, OwnedObjectPath,
     OwnedVariant, Variant,
@@ -197,12 +197,20 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
         .name("pila-portal".into())
         .spawn(move || {
             let send = thread_send;
+            let opened = Opened::default();
             let screencast = ScreenCast {
                 send: send.clone(),
                 sessions: SessionCounts::default(),
+                opened: opened.clone(),
             };
-            let screenshot = Screenshot { send: send.clone() };
-            let shortcuts = GlobalShortcuts { send: send.clone() };
+            let screenshot = Screenshot {
+                send: send.clone(),
+                opened: opened.clone(),
+            };
+            let shortcuts = GlobalShortcuts {
+                send: send.clone(),
+                opened: opened.clone(),
+            };
             // What was confirmed before, read here: off the event loop.
             let _ = send.send(Request::ShortcutsStore(crate::app_shortcuts::read_store()));
             let _ = send.send(Request::ScreenGrants(crate::screen_grants::read_store()));
@@ -220,6 +228,7 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
             if let Ok(connection) = &built {
                 zbus::block_on(crate::screensaver::serve(connection, send.clone()));
             }
+            let bus = built.as_ref().ok().cloned();
             // Kept at once: the portal answers from now on, and what Pila
             // sends apps on the bus (a shortcut's signals) needs it.
             match built {
@@ -236,9 +245,91 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
             // it connects.
             crate::screencast::warm_pipewire();
             let _ = send.send(Request::PipeWireWarm);
+            if let Some(bus) = bus {
+                zbus::block_on(watch_frontend(&bus, &opened));
+            }
         });
     if let Err(err) = spawned {
         let _ = send.send(Request::Failed(err.to_string()));
+    }
+}
+
+/// What xdg-desktop-portal has open with Pila (sessions, requests the user is
+/// asked), by its path on the bus, and what ends it: the frontend closes each
+/// one, but not as it crashes or restarts (`watch_frontend`).
+#[derive(Clone, Default)]
+struct Opened(Arc<Mutex<HashMap<String, End>>>);
+
+/// What ends something open (`Opened`).
+type End = Arc<dyn Fn() + Send + Sync>;
+
+/// An entry of `Opened`, out of it once dropped.
+struct OpenedEntry {
+    opened: Opened,
+    path: String,
+}
+
+impl Opened {
+    /// `None` for a path open already: that one's entry stays.
+    fn add(&self, path: &OwnedObjectPath, end: End) -> Option<OpenedEntry> {
+        let path = path.to_string();
+        let mut opened = self.0.locked();
+        if opened.contains_key(&path) {
+            return None;
+        }
+        opened.insert(path.clone(), end);
+        Some(OpenedEntry {
+            opened: self.clone(),
+            path,
+        })
+    }
+}
+
+impl Drop for OpenedEntry {
+    fn drop(&mut self) {
+        self.opened.0.locked().remove(&self.path);
+    }
+}
+
+/// End all that's `opened` each time xdg-desktop-portal leaves the bus, and
+/// as the bus goes: no one is left to close it, and the apps that asked for it
+/// got a new frontend's sessions or none.
+async fn watch_frontend(connection: &zbus::Connection, opened: &Opened) {
+    let mut changes = match crate::session_bus::name_owner_changes(connection).await {
+        Ok(changes) => changes,
+        Err(err) => {
+            warn!(%err, "portal: can't watch xdg-desktop-portal leave the bus");
+            return;
+        }
+    };
+    loop {
+        let left = match crate::session_bus::next_change(&mut changes).await {
+            Some(change) => change
+                .args()
+                .is_ok_and(|args| args.name() == FRONTEND && args.old_owner().is_some()),
+            None => true,
+        };
+        if left {
+            // Taken out first: ending one takes its own entry out.
+            let open: Vec<(String, End)> = opened.0.locked().drain().collect();
+            if !open.is_empty() {
+                info!(
+                    open = open.len(),
+                    "portal: xdg-desktop-portal left; what it had open ends"
+                );
+            }
+            for (path, end) in open {
+                end();
+                // A request's is taken down by `ask`.
+                let _ = connection
+                    .object_server()
+                    .remove::<Session, _>(path.as_str())
+                    .await;
+            }
+        }
+        if connection.is_closed() {
+            return;
+        }
     }
 }
 
@@ -300,6 +391,7 @@ struct ScreenCast {
     send: crate::channel::Sender<Request>,
     /// The screencast sessions served, by the app id they were created with.
     sessions: SessionCounts,
+    opened: Opened,
 }
 
 /// An app's screencast sessions at once (`SessionCounts`), as of shortcuts
@@ -360,6 +452,7 @@ type Results = HashMap<String, OwnedVariant>;
 /// (`OngoingRequest`): cancelled too, and the event loop told.
 async fn ask<T: Send + 'static>(
     send: &crate::channel::Sender<Request>,
+    opened: &Opened,
     header: &Header<'_>,
     bus: &zbus::Connection,
     handle: &OwnedObjectPath,
@@ -369,6 +462,7 @@ async fn ask<T: Send + 'static>(
     let server = bus.object_server();
     let give_up = answer.give_up();
     // First of all: an app gone as it asked closes it right behind.
+    let _entry = opened.add(handle, give_up.clone());
     let request = OngoingRequest { give_up };
     let served = matches!(server.at(handle.as_ref(), request).await, Ok(None));
     if !served {
@@ -435,16 +529,25 @@ fn response_other() -> (u32, Results) {
 /// already (an app reusing its token) isn't: the session there stays.
 async fn serve_session(
     send: &crate::channel::Sender<Request>,
+    opened: &Opened,
     server: &ObjectServer,
     handle: &OwnedObjectPath,
     selection: Option<Selection>,
     slot: Option<SessionSlot>,
 ) -> bool {
+    let end = {
+        let (send, path) = (send.clone(), handle.to_string());
+        Arc::new(move || {
+            let session = path.clone();
+            let _ = send.send(Request::Close { session });
+        })
+    };
     let session = Session {
         send: send.clone(),
         path: handle.to_string(),
         selection: Mutex::new(selection),
         _slot: slot,
+        _entry: opened.add(handle, end),
     };
     match server.at(handle.as_ref(), session).await {
         Ok(None) => true,
@@ -541,6 +644,7 @@ impl ScreenCast {
         };
         let served = serve_session(
             &self.send,
+            &self.opened,
             server,
             &session_handle,
             Some(selection),
@@ -617,7 +721,7 @@ impl ScreenCast {
             return response_other();
         };
         let session = session_handle.to_string();
-        let asked = ask(&self.send, &header, bus, &handle, |reply| {
+        let asked = ask(&self.send, &self.opened, &header, bus, &handle, |reply| {
             Request::Start(crate::screencast::Share {
                 session,
                 cursor: selection.cursor,
@@ -662,6 +766,7 @@ impl ScreenCast {
 /// `org.freedesktop.impl.portal.GlobalShortcuts`.
 struct GlobalShortcuts {
     send: crate::channel::Sender<Request>,
+    opened: Opened,
 }
 
 /// A shortcut as the portal describes it (`a(sa{sv})`).
@@ -703,7 +808,16 @@ impl GlobalShortcuts {
         }
         let server = bus.object_server();
         let path = session_handle.to_string();
-        if !serve_session(&self.send, server, &session_handle, None, None).await {
+        if !serve_session(
+            &self.send,
+            &self.opened,
+            server,
+            &session_handle,
+            None,
+            None,
+        )
+        .await
+        {
             return response_other();
         }
         let (reply, answer) = reply_channel();
@@ -757,7 +871,7 @@ impl GlobalShortcuts {
                 preferred: text(properties, "preferred_trigger"),
             })
             .collect();
-        let bound = ask(&self.send, &header, bus, &handle, |reply| {
+        let bound = ask(&self.send, &self.opened, &header, bus, &handle, |reply| {
             Request::BindShortcuts {
                 session: session_handle.to_string(),
                 parent: parent_handle(&parent_window),
@@ -898,6 +1012,7 @@ pub fn shortcuts_changed(
 /// `org.freedesktop.impl.portal.Screenshot`.
 struct Screenshot {
     send: crate::channel::Sender<Request>,
+    opened: Opened,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Screenshot")]
@@ -915,7 +1030,7 @@ impl Screenshot {
         // say: an app's own word, or a store that let it through once, takes
         // nothing of the screen unless the user picks it.
         debug!(app_id, "portal: screenshot");
-        let taken = self::ask(&self.send, &header, bus, &handle, |reply| {
+        let taken = self::ask(&self.send, &self.opened, &header, bus, &handle, |reply| {
             Request::Screenshot {
                 shot: crate::screenshot::Shot {
                     app: app_name(&app_id, &data_dirs()),
@@ -941,7 +1056,7 @@ impl Screenshot {
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> (u32, Results) {
         debug!(app_id, "portal: pick a color");
-        match ask(&self.send, &header, bus, &handle, |reply| {
+        match ask(&self.send, &self.opened, &header, bus, &handle, |reply| {
             Request::PickColor { reply }
         })
         .await
@@ -1089,6 +1204,7 @@ struct Session {
     selection: Mutex<Option<Selection>>,
     /// A screencast session's place in its app's count.
     _slot: Option<SessionSlot>,
+    _entry: Option<OpenedEntry>,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Session")]
@@ -1123,7 +1239,7 @@ impl Session {
 /// gives up on it, or goes.
 struct OngoingRequest {
     /// `Answer::give_up` of its answer.
-    give_up: Box<dyn Fn() + Send + Sync>,
+    give_up: End,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
@@ -1181,9 +1297,9 @@ impl<T> Reply<T> {
 
 impl<T: Send + 'static> Answer<T> {
     /// What ends the wait for the answer, with `None`, unless it came.
-    fn give_up(&self) -> Box<dyn Fn() + Send + Sync> {
+    fn give_up(&self) -> End {
         let slot = self.0.clone();
-        Box::new(move || {
+        Arc::new(move || {
             let mut slot = slot.locked();
             slot.given_up = true;
             if let Some(waker) = slot.waker.take() {

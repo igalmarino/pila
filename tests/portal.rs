@@ -971,6 +971,45 @@ fn the_app_closing_its_session_takes_the_picker_away() {
     assert_eq!(answered_with(started), 2, "failed: nobody picked");
 }
 
+/// xdg-desktop-portal restarted or crashed: what it had open is over, as no
+/// one is left to close it. A share stops, a picker goes, and an app's
+/// shortcut can be bound again by the app, not held for ever by a session
+/// nobody has.
+#[test]
+fn what_the_portal_frontend_had_open_ends_as_it_goes() {
+    let (mut pila, bus, _pipewire) = start();
+    let mut portal = Portal::connect(&bus.address);
+    share(&mut pila, &mut portal, "shared");
+    let bind = |pila: &mut TestPila, portal: &mut Portal| {
+        portal.shortcuts_session("keys", "org.example.Talk");
+        let bound = portal.bind_shortcuts("keys", &[("talk", "Push to talk", "CTRL+F12")]);
+        if wait_shortcuts_panel(pila)["armed"] != true {
+            pila.wait("armed", |s| s["app_shortcuts"]["panel"]["armed"] == true);
+        }
+        pila.key("Return");
+        bound.join().unwrap()
+    };
+    let bound = bind(&mut pila, &mut portal);
+    assert_eq!(bound.0, 0);
+    assert_ne!(bound.1[0].1, "", "no keys: {bound:?}");
+    let asked = portal.request("asked", "org.example.Other", 1);
+    wait_picker(&mut pila);
+
+    portal.leave();
+    let state = pila.wait("all of it over", |s| {
+        s["share_picker"]["shown"] == false && s["screencast"]["casts"] == 0
+    });
+    assert_eq!(state["app_shortcuts"]["sessions"], serde_json::json!([]));
+    drop(asked);
+
+    // The new one's sessions, by the same names, are new.
+    let mut portal = Portal::connect(&bus.address);
+    share(&mut pila, &mut portal, "shared");
+    portal.shortcuts_session("keys", "org.example.Talk");
+    let again = portal.bind_shortcuts("keys", &[("talk", "Push to talk", "CTRL+F12")]);
+    assert_eq!(again.join().unwrap(), bound, "bound as before");
+}
+
 #[test]
 fn locking_cancels_the_picker() {
     let (mut pila, bus, _pipewire) = start();

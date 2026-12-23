@@ -1797,7 +1797,10 @@ Key flows and invariants:
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
     renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
-    errors end the cast and notify the app (`portal::end_session` → `Closed`).
+    errors end the cast and notify the app (`portal::end_session` → `Closed`). xdg-desktop-portal
+    leaving the bus (restarted, crashed) closes nothing itself: Pila watches it
+    (`portal::watch_frontend`) and ends what it had open (`portal::Opened`: each session, with its
+    casts and shortcuts, and each request the user is being asked), as the bus going does.
 - **Portal screenshots** (`screenshot.rs`, the portal's Screenshot interface beside ScreenCast,
   `portal::Request::Screenshot`): never taken unasked, whatever `interactive` and
   `permission_store_checked` say (an app's own word, or a store that let it through once):
