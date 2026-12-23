@@ -222,31 +222,30 @@ pub fn serve(address: String, send: crate::channel::Sender<Request>) {
                     .serve_at(PATH, shortcuts)
                     .build(),
             );
-            // Apps' requests to keep the screen on, on the same connection
-            // under a name of their own (one someone else has only costs
-            // this).
-            if let Ok(connection) = &built {
-                zbus::block_on(crate::screensaver::serve(connection, send.clone()));
-            }
-            let bus = built.as_ref().ok().cloned();
-            // Kept at once: the portal answers from now on, and what Pila
-            // sends apps on the bus (a shortcut's signals) needs it.
-            match built {
-                Ok(connection) => {
-                    let _ = send.send(Request::Serving(connection));
-                }
+            let connection = match built {
+                Ok(connection) => connection,
                 Err(err) => {
                     let _ = send.send(Request::Failed(err.to_string()));
                     return;
                 }
-            }
+            };
+            // Apps' requests to keep the screen on, on the same connection
+            // under a name of their own (one someone else has only costs
+            // this).
+            zbus::block_on(crate::screensaver::serve(&connection, send.clone()));
+            // From before the first session, not once PipeWire is warm.
+            let frontend = zbus::block_on(frontend_changes(&connection));
+            // Kept at once: the portal answers from now on, and what Pila
+            // sends apps on the bus (a shortcut's signals) needs it.
+            let _ = send.send(Request::Serving(connection.clone()));
             // Off the event loop, what its connection to PipeWire would
             // otherwise load from a cold disk (10 ms on bare metal), before
             // it connects.
             crate::screencast::warm_pipewire();
             let _ = send.send(Request::PipeWireWarm);
-            if let Some(bus) = bus {
-                zbus::block_on(watch_frontend(&bus, &opened));
+            match frontend {
+                Ok(changes) => zbus::block_on(watch_frontend(&connection, changes, &opened)),
+                Err(err) => warn!(%err, "portal: can't watch xdg-desktop-portal leave the bus"),
             }
         });
     if let Err(err) = spawned {
@@ -291,22 +290,28 @@ impl Drop for OpenedEntry {
     }
 }
 
+/// The bus's word of each time xdg-desktop-portal takes its name or loses it,
+/// from now on, kept until read.
+async fn frontend_changes(
+    connection: &zbus::Connection,
+) -> zbus::Result<fdo::NameOwnerChangedStream> {
+    fdo::DBusProxy::new(connection)
+        .await?
+        .receive_name_owner_changed_with_args(&[(0, FRONTEND)])
+        .await
+}
+
 /// End all that's `opened` each time xdg-desktop-portal leaves the bus, and
 /// as the bus goes: no one is left to close it, and the apps that asked for it
 /// got a new frontend's sessions or none.
-async fn watch_frontend(connection: &zbus::Connection, opened: &Opened) {
-    let mut changes = match crate::session_bus::name_owner_changes(connection).await {
-        Ok(changes) => changes,
-        Err(err) => {
-            warn!(%err, "portal: can't watch xdg-desktop-portal leave the bus");
-            return;
-        }
-    };
+async fn watch_frontend(
+    connection: &zbus::Connection,
+    mut changes: fdo::NameOwnerChangedStream,
+    opened: &Opened,
+) {
     loop {
         let left = match crate::session_bus::next_change(&mut changes).await {
-            Some(change) => change
-                .args()
-                .is_ok_and(|args| args.name() == FRONTEND && args.old_owner().is_some()),
+            Some(change) => change.args().is_ok_and(|args| args.old_owner().is_some()),
             None => true,
         };
         if left {
