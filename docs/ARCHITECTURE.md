@@ -2257,7 +2257,8 @@ Key flows and invariants:
   `PointerTarget`/`DndFocus for PointerFocus` (enter, motion, buttons, scrolls, gestures, drags)
   and `set_keyboard_focus`, through `refused_while_locked`, which logs the attempt once per lock
   with a backtrace and panics in debug builds (the tests' builds): any path that gets there is
-  a bug. Every input reaches clients through those types, whatever sent it (Pila or a Smithay
+  a bug, but for a surface already dead (a subsurface of a locker that died, with the pointer still
+  on it), refused without a word. Every input reaches clients through those types, whatever sent it (Pila or a Smithay
   grab), but for an input method's keyboard grab, which sends keys to the input method's own
   object: while locked, keys bypass it, and a lock surface never gets the text input (see
   "Input methods"); leaving is always allowed. Programs' keyboards (virtual keyboards, an input

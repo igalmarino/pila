@@ -82,6 +82,8 @@
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
 
+- **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
+
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.
