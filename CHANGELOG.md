@@ -125,6 +125,8 @@
     next one, where they had been arranged. Those beside it now follow.
   - Two monitors with the same make, model and serial number (some makers don't number them) got
     each other's settings. They are now told apart by their connectors.
+  - Changing one of two monitors that share a section (two of the same model, named by it) changed
+    the other too.
   - Entering and leaving a number's field rounded a value with more decimals than it shows.
   - With `config.toml`, or a file it includes, a link to a file kept elsewhere (dotfiles), a change
     made to it in an editor wasn't noticed, and a rule or display changed next could be another one.
