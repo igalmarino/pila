@@ -835,6 +835,13 @@ impl Pila {
         ];
         for (target, mime_types) in selections {
             if let Some(mime_types) = mime_types {
+                // Taken already by the app Xwayland starts for (`xclip`):
+                // the newer one, which `new_selection` is about to bring.
+                match wm.x11_client_owns_selection(target) {
+                    Ok(false) => {}
+                    Ok(true) => continue,
+                    Err(err) => warn!(%err, ?target, "failed to ask who owns the X selection"),
+                }
                 if let Err(err) = wm.new_selection(target, Some(mime_types)) {
                     warn!(?err, ?target, "failed to offer the selection to X11 apps");
                 }
@@ -1611,6 +1618,44 @@ impl XwmHandler for Pila {
             );
             self.set_urgent(&window, true);
         }
+    }
+
+    /// X's focus set by an app itself (`XSetInputFocus`: Java, Tk, SDL), where
+    /// the keys Xwayland gets go: Pila's follows it to another window of the
+    /// app that has the keyboard, and it's put back otherwise.
+    fn focus_taken(&mut self, _xwm: XwmId, surface: Option<X11Surface>) {
+        if let Some(surface) = &surface {
+            if self.x11_app_focused(surface) {
+                // Its menu, taking its own keys.
+                if surface.is_override_redirect() {
+                    return;
+                }
+                if let Some(window) = self.window_for_x11(surface) {
+                    self.activate_window(&window);
+                }
+            }
+        }
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let given = match &focus {
+            Some(KeyboardFocus::X11(focused)) => Some(focused),
+            _ => None,
+        };
+        if surface.is_some() && surface.as_ref() == given {
+            return;
+        }
+        debug!(
+            to = surface.map(|s| s.class()),
+            "X's focus set by an X11 app: put back"
+        );
+        if let Some(wm) = &self.xwayland.wm {
+            if let Err(err) = wm.restore_focus() {
+                warn!(%err, "failed to put X's focus back");
+            }
+        }
+    }
+
+    fn skip_taskbar_changed(&mut self, _xwm: XwmId, _surface: X11Surface) {
+        self.refresh_toplevels();
     }
 
     fn minimize_request(&mut self, _xwm: XwmId, surface: X11Surface) {

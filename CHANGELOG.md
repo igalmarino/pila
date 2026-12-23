@@ -100,7 +100,18 @@
   - A window its app (or `wmctrl`) made extremely large closed every X11 app.
   - A maximized or snapped window whose app dropped or asked for the title bar left a gap or went
     past the screen's edge.
-  - An app changing its window's opacity didn't show until something else did.
+  - An app changing its window's opacity didn't show until something else did, and one going back
+    to opaque stayed see-through.
+  - Pasting a large text or image copied in an X11 app into a Wayland one cut it short, or hung.
+  - What `xclip` or another X11 program copied as it started Xwayland was lost, and
+    `wl-copy --clear` didn't clear what an X11 app had copied for the other X11 apps.
+  - An app setting the focus itself (Java's, among others) got the keys while another window showed
+    as focused, and clicking that one didn't bring them back.
+  - A window an app turned from a menu into a plain one before showing it (Wine), or the other way
+    round, opened with the wrong size or place.
+  - Titles with a dash or other characters past Latin-1 were blank in LibreOffice and older apps.
+  - An open window asking to stay off taskbars didn't leave them, and one asking to be on top and on
+    all workspaces at once was only on top.
 
 - **Fixed:** the config was no longer reloaded as it changed once its directory was replaced (a
   backup put back, a dotfiles link pointed elsewhere).

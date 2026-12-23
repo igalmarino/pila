@@ -153,6 +153,19 @@ impl X11 {
         id
     }
 
+    /// Whether the window manager says it supports `name` (`_NET_SUPPORTED`).
+    pub fn supports(&self, name: &str) -> bool {
+        let (supported, name) = (self.atom("_NET_SUPPORTED"), self.atom(name));
+        let reply = self
+            .conn
+            .get_property(false, self.root, supported, AtomEnum::ATOM, 0, 1024)
+            .unwrap()
+            .reply()
+            .unwrap();
+        let named = reply.value32().into_iter().flatten().any(|a| a == name);
+        named
+    }
+
     /// An override-redirect window (a menu) at (x, y), typed as toolkits
     /// type their menus (`_NET_WM_WINDOW_TYPE_POPUP_MENU`).
     pub fn menu(&self, at: (i16, i16), size: (u16, u16)) -> u32 {
