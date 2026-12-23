@@ -34,7 +34,8 @@ use smithay::{
             compositor::FrameFlags,
             exporter::gbm::GbmFramebufferExporter,
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
-            DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode, NodeType,
+            DrmDevice, DrmDeviceFd, DrmError, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode,
+            NodeType,
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::InputEvent,
@@ -94,7 +95,7 @@ use crate::{
     backend::Backend,
     config::{AccelProfile, ClickMethod, InputConfig, OutputConfig, PointerConfig, ScrollMethod},
     frame,
-    output_management::{HeadInfo, ModeInfo},
+    output_management::{placing_order, HeadInfo, ModeInfo},
     render::{self, PilaRenderElement},
     Pila,
 };
@@ -236,6 +237,19 @@ pub(super) struct GpuDevice {
     activation: Recovery,
 }
 
+impl GpuDevice {
+    /// Activate it, the session back, with everything on it reset. One that
+    /// fails is inactive again: Smithay counts it active before the reset, and
+    /// a retry would leave the reset out.
+    fn resume(&mut self) -> Result<(), DrmError> {
+        let resumed = self.drm.lock().activate(true);
+        if resumed.is_err() {
+            self.drm.pause();
+        }
+        resumed
+    }
+}
+
 /// The renderer an output is set up or drawn with: on the primary GPU its
 /// own `GlesRenderer` (`as_mut`), with Pila's elements as they are; on
 /// another, a `MultiRenderer` with them wrapped (`secondary::PrimaryGpuElement`).
@@ -247,8 +261,8 @@ pub(super) enum OutputRenderer<'a> {
 /// Give the device's outputs back the modifiers (compression) a fallback
 /// took away when a mode didn't fit the link's bandwidth, now that an output
 /// went off, away or out of use and freed some. Only after such a fallback
-/// does it commit anything: an empty frame on each output, drawn over at
-/// its next frame.
+/// does it commit anything: an empty frame on each output, so the caller asks
+/// for a redraw of them all.
 pub(super) fn restore_modifiers(
     gpus: &mut GpuManager<GpuApi>,
     primary: &DrmNode,
@@ -824,7 +838,7 @@ impl UdevData {
         let Some(device) = self.devices.get_mut(&node) else {
             return false;
         };
-        if let Err(err) = device.drm.lock().activate(true) {
+        if let Err(err) = device.resume() {
             debug!(?err, gpu = %node, "the DRM device still can't be resumed");
             return false;
         }
@@ -1063,6 +1077,7 @@ impl UdevData {
         }) = devices.get_mut(&node)
         {
             restore_modifiers(gpus, primary, render_node, drm, after);
+            self.queue_redraw();
         }
     }
 
@@ -1123,6 +1138,7 @@ impl UdevData {
             // Off goes ahead without a renderer; only this needs one.
             restore_modifiers(gpus, primary, render_node, drm, "powering off");
             info!(name, "output powered off");
+            self.queue_redraw();
             return true;
         }
         // Another monitor may have taken the bandwidth meanwhile: then
@@ -1131,6 +1147,8 @@ impl UdevData {
             outputs::initialize_on(drm, gpus, primary, render_node, id.crtc, surface)
         else {
             warn!(name, "failed to power the output on");
+            // Trying, it drew empty frames on the device's others.
+            self.queue_redraw();
             return false;
         };
         outputs::crtc_came_up(
@@ -1230,7 +1248,7 @@ fn session_activated(state: &mut Pila) {
             if !device.activation.blocks_render() {
                 device.activation = Recovery::default();
             }
-            if let Err(err) = device.drm.lock().activate(true) {
+            if let Err(err) = device.resume() {
                 error!(
                     ?err,
                     gpu = %node,

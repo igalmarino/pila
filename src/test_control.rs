@@ -26,6 +26,7 @@
 //! - `output_add` `spec` (`NAME:WxH[@HZ][=MAKE/MODEL[/SERIAL]]`),
 //!   `output_remove` `name`.
 //! - `output_fail_next`: the next time outputs are applied, the backend fails.
+//! - `power_fail_next`: the next output powered on fails.
 //! - `lid` `closed`: a laptop's lid switch, as libinput reports it.
 //! - `fonts_release`: put fonts held by `PILA_HEADLESS_HOLD_FONTS=1` in place
 //!   (`text::release_held`).
@@ -346,6 +347,13 @@ fn handle(state: &mut Pila, request: &Value) -> Result<Value, String> {
                 return Err("not headless".into());
             };
             data.fail_next_apply = true;
+            json!({})
+        }
+        "power_fail_next" => {
+            let Some(Backend::Headless(data)) = &mut state.backend else {
+                return Err("not headless".into());
+            };
+            data.fail_next_power_on = true;
             json!({})
         }
         "spawn" => {

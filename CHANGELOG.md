@@ -84,6 +84,16 @@
   - After xdg-desktop-portal restarted or crashed, a share it had going went on with no one to stop
     it, a question stayed on the screen, and apps' shortcuts kept their keys from being given again.
 
+- **Fixed:** monitors:
+  - A display tool (`wdisplays`, `kanshi`) that applied the monitors with the laptop's lid closed
+    left its screen off once the lid was opened.
+  - Opening the lid could swap the screen and the monitor beside it, now and then.
+  - With the monitors turned off by idling, one that failed to come on at the first key or move of
+    the pointer stayed dark: the next press now tries again.
+  - Turning a monitor off, or one failing to come on, could leave the others black until something
+    changed on them, where the bandwidth was short; and a graphics card that failed to resume after
+    a switch of virtual terminal was tried again without the reset it needs.
+
 - **Fixed:** X11 apps:
   - LibreOffice's menus, context menus and drop-down lists closed as they opened.
   - A window its app (or `wmctrl`) made extremely large closed every X11 app.

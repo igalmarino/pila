@@ -2023,7 +2023,9 @@ Key flows and invariants:
   `power-off-monitors` remembers what it turned off (`Outputs::off_until_input`), by name: an
   output that drops off and comes back meanwhile (DisplayPort monitors do, once off) is turned
   off again as it connects (`keep_off_until_input`, from each backend's connect); any input then
-  turns those back on (`wake_monitors`, from `process_input_event`), and a key or click that does
+  turns those back on (`wake_monitors`, from `process_input_event`; if none came on, the next
+  press tries again, not each step of the pointer, as a modeset that fails takes long:
+  `Outputs::wake_failed`), and a key or click that does
   (not if they're all gone: nothing was woken)
   is kept from apps (`suppressed_keys`, `InputState::suppressed_buttons`). Outputs a client turned
   off aren't woken: that client says when.
@@ -2045,7 +2047,11 @@ Key flows and invariants:
   ±`config::MAX_OUTPUT_POSITION`, the bound `[[output]]` is parsed with, so the backends'
   layout math can't overflow) and applied as `[[output]]`-style overrides
   in `Pila::outputs.overrides`, which `Pila::effective_output_config` layers over the file
-  for `connector_connected` and `apply_output_config`. If the backend can't do it
+  for `connector_connected` and `apply_output_config`. A head the client leaves off that the lid
+  keeps off (`Pila::lid_rule`) gets no override: the client repeats what it was told, and the lid
+  opened must bring the screen back. `apply_output_config` places the outputs left to right as they
+  are (`placing_order`; of two in the same place, one with a place of its own first, then one
+  that's off: the screen the lid turned off gets back the place the monitor took). If the backend can't do it
   (`apply_outputs` returns false: a failed modeset) the overrides go back to what they were
   and the client gets `failed`. While it's applied (`OutputManagement::applying`) the heads
   aren't told about each step nor a rollback: once `succeeded` or `failed` is sent,

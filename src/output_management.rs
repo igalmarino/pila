@@ -211,6 +211,9 @@ pub struct Outputs {
     /// monitor, seconds after it's off) comes back off
     /// (`Pila::keep_off_until_input`).
     pub off_until_input: Vec<String>,
+    /// None came on with the input that should have woken them: a press tries
+    /// again, not each step of the pointer (`Pila::wake_monitors`).
+    pub wake_failed: bool,
     /// A laptop's lid is closed (libinput's lid switch): with a monitor
     /// on, the built-in screen is off (`Pila::effective_output_config`).
     pub lid_closed: bool,
@@ -240,6 +243,15 @@ pub fn output_to_keep(
         .map(|(i, _)| i)
 }
 
+/// Where an output goes among the others as the outputs are placed, one right
+/// of the other (sorted by it): left to right as they are now, `x`. Of those
+/// in the same place, first one the config places (`positioned`), which the
+/// others go right of; then one that's off, as it gave its place to the one
+/// that moved there.
+pub fn placing_order(x: i32, positioned: bool, on: bool) -> (i32, bool, bool) {
+    (x, !positioned, on)
+}
+
 impl Pila {
     /// The lid was closed or opened: with it closed and a monitor on, the
     /// built-in screen goes off, its windows onto the monitor; opened, it
@@ -267,10 +279,15 @@ impl Pila {
             .any(|name| !is_internal(name) && self.configured_output_config(name).enabled())
     }
 
-    /// The lid's rule on `config`, `name`'s: off while the lid is closed if
-    /// it's built in and a monitor is on.
+    /// Whether the lid keeps the output `name` off: closed, with it built in
+    /// and a monitor on.
+    fn lid_keeps_off(&self, name: &str) -> bool {
+        self.outputs.lid_closed && is_internal(name) && self.a_monitor_is_on()
+    }
+
+    /// The lid's rule on `config`, `name`'s (`lid_keeps_off`).
     pub(crate) fn lid_rule(&self, name: &str, config: &mut crate::config::OutputConfig) {
-        if self.outputs.lid_closed && is_internal(name) && self.a_monitor_is_on() {
+        if self.lid_keeps_off(name) {
             config.enabled = Some(false);
         }
     }
@@ -626,8 +643,11 @@ impl Pila {
 
     /// Apply a checked configuration: it becomes the outputs' runtime
     /// settings, over the config file's. If the backend can't do it they go
-    /// back to what they were: `false`.
-    fn apply_output_configuration(&mut self, heads: HashMap<String, HeadConfig>) -> bool {
+    /// back to what they were: `false`. A head said to be off that the lid
+    /// keeps off stays as it was set: the client only repeats what it's
+    /// shown, and the lid opened must bring it back.
+    fn apply_output_configuration(&mut self, mut heads: HashMap<String, HeadConfig>) -> bool {
+        heads.retain(|name, config| config.enabled || !self.lid_keeps_off(name));
         let previous = self.outputs.overrides.clone();
         for (name, config) in heads {
             let info = self
@@ -994,7 +1014,19 @@ impl Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData> for Pila {
 
 #[cfg(test)]
 mod tests {
-    use super::output_to_keep;
+    use super::{output_to_keep, placing_order};
+
+    /// The lid opened: the built-in screen, off, and the monitor that took its
+    /// place are in the same one. The screen gets it back, unless the
+    /// monitor's was set.
+    #[test]
+    fn an_output_back_on_gets_the_place_it_gave() {
+        let lid = placing_order(0, false, false);
+        let monitor = placing_order(0, false, true);
+        assert!(lid < monitor);
+        assert!(placing_order(0, true, true) < lid);
+        assert!(monitor < placing_order(9, true, false));
+    }
 
     #[test]
     fn the_output_kept_is_the_built_in_one_else_the_leftmost() {

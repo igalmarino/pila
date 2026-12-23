@@ -426,6 +426,38 @@ fn closing_the_lid_with_a_monitor_turns_the_built_in_screen_off() {
     });
 }
 
+/// A display tool (wdisplays, kanshi) that applies what it's shown while the
+/// lid keeps the built-in screen off says that screen is off: that's the
+/// lid's, not what was asked for it, so opening the lid brings it back, beside
+/// the monitor.
+#[test]
+fn a_tool_applying_the_outputs_with_the_lid_closed_leaves_the_built_in_screen_to_it() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("eDP-1:1280x800,DP-1:1920x1080".into()),
+        ..Options::default()
+    });
+    lid(&mut pila, true);
+    pila.wait("eDP-1 off", |s| !enabled(s, "eDP-1"));
+    let (client, manager) = manager(&pila);
+    let config = configuration(&client, &manager);
+    config.enable_head(&head(&client, "DP-1"), &client.qh, "config_head".into());
+    config.disable_head(&head(&client, "eDP-1"));
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    lid(&mut pila, false);
+    let state = pila.wait("eDP-1 on", |s| enabled(s, "eDP-1") && enabled(s, "DP-1"));
+    let place = |name: &str| {
+        let output = state["outputs"].as_array().unwrap().iter();
+        rect(&output.clone().find(|o| o["name"] == name).unwrap()["geometry"])
+    };
+    let (builtin, monitor) = (place("eDP-1"), place("DP-1"));
+    assert!(
+        builtin.0 >= monitor.0 + monitor.2 || monitor.0 >= builtin.0 + builtin.2,
+        "one over the other: {builtin:?} {monitor:?}"
+    );
+}
+
 /// Undocked, the lid leaves the built-in screen alone (the system suspends
 /// or not, as it's set up); a monitor plugged in while it's closed turns the
 /// screen off, and unplugged, back on.
@@ -2150,6 +2182,25 @@ fn a_key_with_no_monitor_left_to_wake_reaches_the_app() {
     app.wait("the key", |s| {
         s.events.iter().any(|e| matches!(e, Ev::Key { .. }))
     });
+}
+
+/// Every monitor dark as they didn't come on with the input that should have
+/// woken them: the next key tries again, or nothing would light them.
+#[test]
+fn monitors_that_didnt_wake_are_tried_again_by_the_next_key() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+x\" = \"power-off-monitors\"\n".into(),
+        ..Options::default()
+    });
+    pila.combo("Super+x");
+    pila.wait("the monitor off", |s| powered(s) == [false]);
+    pila.request(json!({ "cmd": "power_fail_next" }));
+    pila.key("a");
+    pila.stays("the monitor off", Duration::from_millis(100), |s| {
+        powered(s) == [false]
+    });
+    pila.key("a");
+    pila.wait("the monitor on", |s| powered(s) == [true]);
 }
 
 #[test]
