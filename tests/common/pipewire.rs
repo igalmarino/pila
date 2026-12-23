@@ -829,6 +829,12 @@ impl Portal {
         }
     }
 
+    /// Leave the bus with all it has open, as a frontend that crashes or is
+    /// restarted: a request waiting (on a thread of its own) fails.
+    pub fn leave(self) {
+        zbus::block_on(self.bus.close()).unwrap();
+    }
+
     fn call(
         &self,
         method: &str,

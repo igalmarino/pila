@@ -26,11 +26,12 @@
 use smithay::{desktop::Window, xwayland::xwm::WmWindowType, xwayland::X11Surface};
 use tracing::{debug, warn};
 use x11rb::{
+    connection::Connection,
     protocol::xproto::{Atom, AtomEnum, ConnectionExt as _},
     rust_connection::RustConnection,
 };
 
-use crate::state::Pila;
+use crate::{focus::KeyboardFocus, state::Pila};
 
 /// Pila's own connection to X, to read the user times of windows.
 pub struct UserTimes {
@@ -80,6 +81,13 @@ impl UserTimes {
                 Self::answer(holder, asked)
             })
             .or(own)
+    }
+
+    /// Whether the same X client made both windows: it takes their ids from
+    /// a range of its own.
+    fn same_client(&self, a: u32, b: u32) -> bool {
+        let client = !self.conn.setup().resource_id_mask;
+        a & client == b & client
     }
 
     /// Ask X for the first 32-bit value of `property` on `window`.
@@ -149,6 +157,18 @@ impl Pila {
                 warn!(%err, "can't read X11 user times: X11 windows take the focus as they open")
             }
         }
+    }
+
+    /// Whether the X11 app (X client) that made `surface` has the keyboard
+    /// in a window Pila manages: X gives it the keys, its grabs included.
+    pub(crate) fn x11_app_focused(&self, surface: &X11Surface) -> bool {
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        let (Some(KeyboardFocus::X11(focused)), Some(times)) = (focus, &self.xwayland.user_times)
+        else {
+            return false;
+        };
+        !focused.is_override_redirect()
+            && times.same_client(focused.window_id(), surface.window_id())
     }
 
     /// How the X11 window `window` (of `surface`) about to be placed takes

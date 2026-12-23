@@ -4,8 +4,9 @@
 //! replace the file instead of writing it, which a watch on the file itself
 //! would lose) and reloads shortly after a change to the file, so a burst of
 //! writes is one reload. A symlinked config's target is watched in its own
-//! directory, followed when the link is pointed elsewhere; a queue that
-//! overflowed reloads too, as the config's change may be among the events
+//! directory, followed when the link is pointed elsewhere, and so is the
+//! config's directory replaced by another (`ConfigWatch::follow_dir`); a queue
+//! that overflowed reloads too, as the config's change may be among the events
 //! lost. An invalid file is reported (log and a desktop notification) and
 //! the running config stays.
 //!
@@ -28,7 +29,7 @@ use std::{
         fd::{AsFd, BorrowedFd, OwnedFd},
         unix::ffi::OsStrExt,
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -66,11 +67,7 @@ impl Pila {
         let Some(file) = path.file_name() else {
             return;
         };
-        // `--config foo.toml` has an empty parent: the current directory.
-        let dir = path
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .unwrap_or(std::path::Path::new("."));
+        let dir = directory(&path);
         let fd = match inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK)
         {
             Ok(fd) => fd,
@@ -100,9 +97,11 @@ impl Pila {
             path: path.clone(),
             file: file.to_owned(),
             dir_wd,
+            parent: None,
             target: None,
             includes: Vec::new(),
         };
+        watch.watch_parent();
         watch.follow_target();
         watch.watch_includes();
         let source = Generic::new(fd, Interest::READ, Mode::Level);
@@ -465,12 +464,23 @@ pub(crate) struct ConfigWatch {
     /// The config's file name, in the directory watched as `dir_wd`.
     file: OsString,
     dir_wd: i32,
+    /// The directory that one is in and its name there (it may be a link), to
+    /// watch what takes its place: `None` where it has none (`.`).
+    parent: Option<(i32, OsString)>,
     /// A symlinked config's target: its directory, that one's watch and the
     /// target's file name.
     target: Option<(PathBuf, i32, OsString)>,
     /// The included files: each one's directory's watch and its file name
     /// (inotify gives a directory watched twice the same watch).
     includes: Vec<(i32, OsString)>,
+}
+
+/// The directory `path` is in: the current one for a bare name (`--config
+/// foo.toml`).
+fn directory(path: &Path) -> &Path {
+    path.parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 /// The changes that can touch the config: written, moved or linked in
@@ -483,6 +493,34 @@ fn watch_flags() -> inotify::WatchFlags {
 }
 
 impl ConfigWatch {
+    /// Watch the directory the config's one is in, for another taking its
+    /// place (`follow_dir`).
+    fn watch_parent(&mut self) {
+        let dir = directory(&self.path);
+        let Some(name) = dir.file_name() else {
+            return;
+        };
+        match inotify::add_watch(self.fd.as_fd(), directory(dir), watch_flags()) {
+            Ok(wd) => self.parent = Some((wd, name.to_owned())),
+            Err(err) => info!(dir = %dir.display(), ?err, "not watching for it to be replaced"),
+        }
+    }
+
+    /// Watch the config's directory again, another now by its name (deleted
+    /// and made again, or a link pointed elsewhere). None there: the watch on
+    /// its parent says when one is.
+    fn follow_dir(&mut self) {
+        let dir = directory(&self.path);
+        let Ok(wd) = inotify::add_watch(self.fd.as_fd(), dir, watch_flags()) else {
+            return;
+        };
+        let old = std::mem::replace(&mut self.dir_wd, wd);
+        if old != wd {
+            info!(dir = %dir.display(), "watching the config's new directory");
+            self.unwatch_unused(old);
+        }
+    }
+
     /// Watch the directory of the file a symlinked config points to now
     /// (dotfiles managers keep it elsewhere, and point the link elsewhere
     /// again on each change: stow, home-manager), and stop watching the one
@@ -560,6 +598,10 @@ impl ConfigWatch {
     fn unwatch_unused(&self, wd: i32) {
         let used = wd == self.dir_wd
             || self
+                .parent
+                .as_ref()
+                .is_some_and(|(parent, _)| *parent == wd)
+            || self
                 .target
                 .as_ref()
                 .is_some_and(|(_, target, _)| *target == wd)
@@ -608,13 +650,15 @@ struct Events {
 }
 
 /// Read the inotify events waiting on `fd`: whether one touches the config,
-/// following a symlinked config to its new target when the link changes.
+/// following it to what takes its directory's place and, a symlink, to its new
+/// target as the link changes.
 fn read_events(fd: BorrowedFd<'_>, watch: &mut ConfigWatch) -> Events {
     let mut buf = [MaybeUninit::<u8>::uninit(); 4096];
     let mut reader = inotify::Reader::new(fd, &mut buf);
     let mut changed = false;
     let mut included = false;
     let mut link_changed = false;
+    let mut dir_changed = false;
     let mut failed = None;
     loop {
         match reader.next() {
@@ -630,6 +674,14 @@ fn read_events(fd: BorrowedFd<'_>, watch: &mut ConfigWatch) -> Events {
                     continue;
                 };
                 let name = name.to_bytes();
+                if (watch.parent.as_ref())
+                    .is_some_and(|(wd, dir)| event.wd() == *wd && name == dir.as_bytes())
+                {
+                    changed = true;
+                    link_changed = true;
+                    dir_changed = true;
+                    continue;
+                }
                 if event.wd() == watch.dir_wd && name == watch.file.as_bytes() {
                     changed = true;
                     link_changed = true;
@@ -653,6 +705,9 @@ fn read_events(fd: BorrowedFd<'_>, watch: &mut ConfigWatch) -> Events {
                 break;
             }
         }
+    }
+    if dir_changed && failed.is_none() {
+        watch.follow_dir();
     }
     if link_changed && failed.is_none() {
         watch.follow_target();
@@ -708,6 +763,7 @@ mod tests {
             path: "/nonexistent/config.toml".into(),
             file: "config.toml".into(),
             dir_wd: 1,
+            parent: None,
             target: None,
             includes: Vec::new(),
         };

@@ -147,7 +147,7 @@ impl Pila {
         let pointer_from = self.pointer_location();
         // After `power-off-monitors` any input brings them back; a key or a
         // click that does is kept from apps (`on_keyboard`, `pointer_button`).
-        if matches!(
+        let wakes = matches!(
             event,
             InputEvent::PointerMotion { .. }
                 | InputEvent::PointerMotionAbsolute { .. }
@@ -155,7 +155,8 @@ impl Pila {
                 | InputEvent::GestureSwipeBegin { .. }
                 | InputEvent::GesturePinchBegin { .. }
                 | InputEvent::GestureHoldBegin { .. }
-        ) {
+        );
+        if wakes && !self.outputs.wake_failed {
             self.wake_monitors();
         }
         // A tap of Mod is Mod alone: a click (Mod+drag), a scroll or a

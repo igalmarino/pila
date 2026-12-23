@@ -1300,6 +1300,10 @@ impl XwmHandler for Pila {
         let takes_keyboard = override_redirect_takes_keyboard(&surface, || {
             times.and_then(|times| times.of(surface.window_id()))
         });
+        // A menu of the app that has the keyboard already (LibreOffice types
+        // its menus nothing, and closes one as its window loses the
+        // keyboard): not a launcher, whatever it looks like.
+        let takes_keyboard = takes_keyboard && !self.x11_app_focused(&surface);
         let window = Window::new_x11_window(surface.clone());
         // Its looks, and whether it's blocked out of captures with its app.
         self.resolve_window_rules(&window);
@@ -1399,11 +1403,14 @@ impl XwmHandler for Pila {
             let _ = surface.configure(geo);
             return;
         }
+        // Within what Pila draws: past it (`wmctrl -e` with a negative size
+        // reads as 65535) its buffers wouldn't show.
+        let extent = |asked: u32| asked.clamp(1, crate::surface_limits::MAX_EXTENT as u32) as i32;
         if let Some(w) = w {
-            geo.size.w = w as i32;
+            geo.size.w = extent(w);
         }
         if let Some(h) = h {
-            geo.size.h = h as i32;
+            geo.size.h = extent(h);
         }
         let start = Point::from((x.unwrap_or(geo.loc.x), y.unwrap_or(geo.loc.y)));
         match window {
@@ -1469,6 +1476,13 @@ impl XwmHandler for Pila {
                 self.x11_frame_extents_changed(&window);
             }
         }
+        // Its app fades it: drawn with it from now on.
+        if property == WmWindowProperty::Opacity {
+            if let Some(window) = self.window_for_x11(&surface) {
+                self.queue_redraw_window(&window);
+                self.overview_committed(&window);
+            }
+        }
         if property == WmWindowProperty::TransientFor {
             if let Some(window) = self.window_for_x11(&surface) {
                 self.transient_parent_changed(&window);
@@ -1496,6 +1510,7 @@ impl XwmHandler for Pila {
                             (window.geometry().size.w, height).into(),
                         ));
                     }
+                    self.x11_title_bar_changed(&window, &surface);
                 } else {
                     self.rules_maybe_changed(&window);
                 }
@@ -1869,6 +1884,23 @@ impl Pila {
             shown.loc.x,
             shown.loc.y.max(output.loc.y + bar),
         )))
+    }
+
+    /// An X11 window may have dropped its title bar or taken one
+    /// (`_MOTIF_WM_HINTS`): filled or snapped, it fills its place again,
+    /// with or without it; floating, its new bar stays on the output.
+    fn x11_title_bar_changed(&mut self, window: &Window, surface: &X11Surface) {
+        if !crate::snap::is_placed(window) {
+            let at = self.space.element_location(window);
+            let asked = surface.last_configure();
+            if let Some(loc) = at
+                .and_then(|_| self.x11_place_asked(window, surface, asked.loc, asked.size))
+                .filter(|loc| Some(*loc) != at)
+            {
+                self.move_window(window, loc);
+            }
+        }
+        self.x11_frame_extents_changed(window);
     }
 
     /// An X11 app asking for its window to be always on top, or not.

@@ -14,7 +14,6 @@
     though the screen left was on.
   - A keyboard layout with a typo, saved while an on-screen keyboard was in use, left the real
     keyboard on that program's keymap.
-
   - Two monitors turned off and on again, or unplugged and plugged in together, could swap windows:
     those of the first to go came back on the second. Each now goes back to its own.
   - A window being resized while another monitor was unplugged, turned off or rearranged could
@@ -48,6 +47,13 @@
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
     with it.
   - A menu opened at the very edge of a monitor could open on the one beside it.
+  - A window unsnapped by a key while its border was held went back to the snapped size as the
+    button was let go, and one snapped by a key while it was dragged at the screen's edge was
+    unsnapped as it was dropped. Each now stays as the key left it.
+  - The preview of a window that can't be as small as half the screen, dragged to the right or
+    bottom edge, wasn't where the window landed.
+  - A minimized dialog whose window was sent to another monitor could go back to a monitor unplugged
+    before, once plugged in again, apart from its window.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
@@ -62,6 +68,7 @@
   - An app drawing at another scale than its monitor's (one without fractional scaling at 150%, or
     a preview in the switcher or the overview) could leave faint traces where something had just
     changed, such as around a terminal's cursor that moved.
+  - With two monitors showing the same, the cursor made bigger by shaking it stayed big on one.
 
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an
@@ -75,6 +82,30 @@
     `hide-after-inactive`), even when moved with the arrows.
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
+  - After xdg-desktop-portal restarted or crashed, a share it had going went on with no one to stop
+    it, a question stayed on the screen, and apps' shortcuts kept their keys from being given again.
+
+- **Fixed:** monitors:
+  - A display tool (`wdisplays`, `kanshi`) that applied the monitors with the laptop's lid closed
+    left its screen off once the lid was opened.
+  - Opening the lid could swap the screen and the monitor beside it, now and then.
+  - With the monitors turned off by idling, one that failed to come on at the first key or move of
+    the pointer stayed dark: the next press now tries again.
+  - Turning a monitor off, or one failing to come on, could leave the others black until something
+    changed on them, where the bandwidth was short; and a graphics card that failed to resume after
+    a switch of virtual terminal was tried again without the reset it needs.
+
+- **Fixed:** X11 apps:
+  - LibreOffice's menus, context menus and drop-down lists closed as they opened.
+  - A window its app (or `wmctrl`) made extremely large closed every X11 app.
+  - A maximized or snapped window whose app dropped or asked for the title bar left a gap or went
+    past the screen's edge.
+  - An app changing its window's opacity didn't show until something else did.
+
+- **Fixed:** the config was no longer reloaded as it changed once its directory was replaced (a
+  backup put back, a dotfiles link pointed elsewhere).
+
+- **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
   its buffers) could get no other until something moved on the screen, or miss what had changed;
@@ -94,6 +125,8 @@
     next one, where they had been arranged. Those beside it now follow.
   - Two monitors with the same make, model and serial number (some makers don't number them) got
     each other's settings. They are now told apart by their connectors.
+  - Changing one of two monitors that share a section (two of the same model, named by it) changed
+    the other too.
   - Entering and leaving a number's field rounded a value with more decimals than it shows.
   - With `config.toml`, or a file it includes, a link to a file kept elsewhere (dotfiles), a change
     made to it in an editor wasn't noticed, and a rule or display changed next could be another one.

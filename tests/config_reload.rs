@@ -99,6 +99,50 @@ fn a_symlinked_config_follows_its_new_target() {
     pila.wait_file("ran");
 }
 
+/// The config's directory replaced (a backup put back, a dotfiles manager's
+/// link to one pointed elsewhere): that reloads, and so does each edit after
+/// it.
+#[test]
+fn a_replaced_config_directory_is_still_watched() {
+    for linked in [false, true] {
+        let mut pila = TestPila::start();
+        pila.wait_log("watching the config for changes");
+        let dir = pila.dir.join("config");
+        let text = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        let wait_workspaces = |pila: &mut TestPila, n: u64| {
+            pila.wait("the config applied", |s| s["workspaces"] == n);
+        };
+        let edit = |n: u64| {
+            std::fs::write(dir.join("config.toml"), format!("workspaces = {n}\n{text}")).unwrap()
+        };
+        if linked {
+            for (name, n) in [("first", 5), ("second", 6)] {
+                let to = pila.dir.join(name);
+                std::fs::create_dir(&to).unwrap();
+                std::fs::write(to.join("config.toml"), format!("workspaces = {n}\n{text}"))
+                    .unwrap();
+                let link = pila.dir.join("link");
+                std::os::unix::fs::symlink(&to, &link).unwrap();
+                if n == 5 {
+                    std::fs::rename(&dir, pila.dir.join("old")).unwrap();
+                }
+                std::fs::rename(&link, &dir).unwrap();
+                wait_workspaces(&mut pila, n);
+            }
+        } else {
+            std::fs::remove_dir_all(&dir).unwrap();
+            pila.settle();
+            std::fs::create_dir(&dir).unwrap();
+            edit(5);
+            wait_workspaces(&mut pila, 5);
+        }
+        for n in [3, 2] {
+            edit(n);
+            wait_workspaces(&mut pila, n);
+        }
+    }
+}
+
 /// More changes in the config's directory than inotify keeps while Pila
 /// isn't reading: the queue overflows, the config's own change is lost
 /// with the rest, and Pila reloads anyway.

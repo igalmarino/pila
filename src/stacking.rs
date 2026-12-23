@@ -325,6 +325,7 @@ impl Pila {
             let Some(at) = self.window_location(member) else {
                 continue;
             };
+            crate::windows_return::sent_elsewhere(member);
             let member_from = self
                 .output_for_window(member)
                 .and_then(|o| self.output_area(&o, true))

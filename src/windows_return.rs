@@ -64,6 +64,13 @@ pub(crate) fn on_an_output(space: &Space<Window>, rect: Rectangle<i32, Logical>)
         .any(|geo| geo.overlaps(rect))
 }
 
+/// `window` was sent to another output: it doesn't go back to the one it
+/// left. One off the screen (a minimized dialog, with its window) isn't seen
+/// to have moved otherwise (`bring_windows_back`).
+pub(crate) fn sent_elsewhere(window: &Window) {
+    left(window).0.borrow_mut().take();
+}
+
 /// Whether `window` was just noted as leaving an output and not put
 /// anywhere yet: `fixup_windows` moves it, even with a sliver of it on
 /// another output.
@@ -209,8 +216,9 @@ impl Pila {
                 continue;
             };
             left(&window).0.borrow_mut().take();
-            // One off the screen since it left wasn't put anywhere (nothing
-            // moves it): it goes back as long as nothing did since.
+            // One off the screen since it left wasn't put anywhere (one sent
+            // to another output has no note left: `sent_elsewhere`): it goes
+            // back as long as nothing did since.
             let stayed = match note.placed {
                 Some(_) => self.place_on_output(&window) == note.placed,
                 None => !on_space,

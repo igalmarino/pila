@@ -96,7 +96,9 @@ Key flows and invariants:
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
     with a 250 ms settle timer before calling `Config::read`; invalid edits keep the active config
     and notify. Symlink targets' parent directories are watched too (`ConfigWatch::follow_target`,
-    updated when the symlink changes for `stow`/`home-manager`), `IN_Q_OVERFLOW` triggers a reload,
+    updated when the symlink changes for `stow`/`home-manager`), as is the directory the config's
+    own is in, so that another put in its place (deleted and made again, a link pointed elsewhere)
+    is watched instead (`ConfigWatch::follow_dir`), `IN_Q_OVERFLOW` triggers a reload,
     and permanent read errors stop the watch once (`on_ready`) so the level-triggered fd cannot
     spin. Included files' directories are watched too (`ConfigWatch::watch_includes`, from
     `Config::include_paths`, which reads `include` even from an otherwise invalid file), and
@@ -429,7 +431,8 @@ Key flows and invariants:
   shake starts or continues `Phase::Growing` (1 to `shake-magnification` over 500 ms of
   shaking, frozen at the last shake: frames come from the motion, which redraws the cursor);
   a calloop timer `HOLD_MS` after the last shake starts `Phase::Shrinking`, an `Animation`
-  that `step_animations` steps and `animating` counts, on the pointer's output, locked or not.
+  that `step_animations` steps and `animating` counts, on the pointer's outputs (more than one if
+  they're mirrored: `Pila::pointer_outputs`), locked or not.
   `[animations]` `slowness` scales all three, and with animations off growing and shrinking are
   instant. `Pila::cursor_magnification` is the factor (`None` at rest), taken into
   `FrameInput::magnification`: `render::pointer_elements` draws a named cursor from
@@ -473,7 +476,8 @@ Key flows and invariants:
   again, if not moved meanwhile, where they are in the stack (`Pila::bring_windows_back`, from
   `refresh_output_heads`), one still where another output that went before left it keeping the note
   of that one (`note_windows_leaving`: every monitor powered off, one after the other), and so one off
-  the `Space`, which was put nowhere since; a window mostly on it is moved whole even with a sliver on another
+  the `Space`, which was put nowhere since (one sent to another output, a minimized dialog going
+  with its window, loses the note: `windows_return::sent_elsewhere`); a window mostly on it is moved whole even with a sliver on another
   output, `windows_return::just_left`; a window's move or resize ends first
   (`end_move_or_resize`) if the pointer must jump to a remaining output, or an output moved in the
   layout, which the grab would take for a drag; then the pointer's focus refreshed:
@@ -946,7 +950,9 @@ Key flows and invariants:
   resize asks for its first size, and snaps a window again that was, `Pila::snap_again`) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
-  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
+  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it
+  (`resize_grab::Drag`), nor of one unsnapped (`resize_grab::placed_otherwise`, told by
+  `place_rect`). Dropped at an edge, a window filled or snapped meanwhile isn't snapped again. A left press on a title bar button (minimize, maximize, close) holds it
   with `TitleButtonGrab` (`grabs/button_grab.rs`, `InputState::held_title_button`): the
   button acts on the release only if the pointer is still on it (`Pila::title_button_at`),
   from an idle callback (minimizing moves the pointer's focus, which the grab holds), and
@@ -1073,7 +1079,8 @@ Key flows and invariants:
   counting the farther of its applied and pending place: a commit may apply a child's place
   and not its parent's), buffer sizes and offsets, viewport destinations,
   xdg window geometry, layer-shell sizes, margins and exclusive zones. What's past the limit
-  is a `wl_surface` protocol error (`invalid_size`, logged), and is cleared or reset in the
+  is a `wl_surface` protocol error (`invalid_size`, logged; none for Xwayland, which is every X11
+  app's one client: that window isn't drawn and the others go on), and is cleared or reset in the
   pending state, so the commit that still applies before the client is gone is within it;
   xdg min/max sizes are clamped silently (a large maximum can mean "none"). Popup
   positioners apply at `new_popup`/`reposition_request`, not at a commit, and are checked
@@ -1791,7 +1798,10 @@ Key flows and invariants:
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
     renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
-    errors end the cast and notify the app (`portal::end_session` → `Closed`).
+    errors end the cast and notify the app (`portal::end_session` → `Closed`). xdg-desktop-portal
+    leaving the bus (restarted, crashed) closes nothing itself: Pila watches it
+    (`portal::watch_frontend`) and ends what it had open (`portal::Opened`: each session, with its
+    casts and shortcuts, and each request the user is being asked), as the bus going does.
 - **Portal screenshots** (`screenshot.rs`, the portal's Screenshot interface beside ScreenCast,
   `portal::Request::Screenshot`): never taken unasked, whatever `interactive` and
   `permission_store_checked` say (an app's own word, or a store that let it through once):
@@ -2014,7 +2024,9 @@ Key flows and invariants:
   `power-off-monitors` remembers what it turned off (`Outputs::off_until_input`), by name: an
   output that drops off and comes back meanwhile (DisplayPort monitors do, once off) is turned
   off again as it connects (`keep_off_until_input`, from each backend's connect); any input then
-  turns those back on (`wake_monitors`, from `process_input_event`), and a key or click that does
+  turns those back on (`wake_monitors`, from `process_input_event`; if none came on, the next
+  press tries again, not each step of the pointer, as a modeset that fails takes long:
+  `Outputs::wake_failed`), and a key or click that does
   (not if they're all gone: nothing was woken)
   is kept from apps (`suppressed_keys`, `InputState::suppressed_buttons`). Outputs a client turned
   off aren't woken: that client says when.
@@ -2036,7 +2048,11 @@ Key flows and invariants:
   ±`config::MAX_OUTPUT_POSITION`, the bound `[[output]]` is parsed with, so the backends'
   layout math can't overflow) and applied as `[[output]]`-style overrides
   in `Pila::outputs.overrides`, which `Pila::effective_output_config` layers over the file
-  for `connector_connected` and `apply_output_config`. If the backend can't do it
+  for `connector_connected` and `apply_output_config`. A head the client leaves off that the lid
+  keeps off (`Pila::lid_rule`) gets no override: the client repeats what it was told, and the lid
+  opened must bring the screen back. `apply_output_config` places the outputs left to right as they
+  are (`placing_order`; of two in the same place, one with a place of its own first, then one
+  that's off: the screen the lid turned off gets back the place the monitor took). If the backend can't do it
   (`apply_outputs` returns false: a failed modeset) the overrides go back to what they were
   and the client gets `failed`. While it's applied (`OutputManagement::applying`) the heads
   aren't told about each step nor a rollback: once `succeeded` or `failed` is sent,
@@ -2254,7 +2270,8 @@ Key flows and invariants:
   `PointerTarget`/`DndFocus for PointerFocus` (enter, motion, buttons, scrolls, gestures, drags)
   and `set_keyboard_focus`, through `refused_while_locked`, which logs the attempt once per lock
   with a backtrace and panics in debug builds (the tests' builds): any path that gets there is
-  a bug. Every input reaches clients through those types, whatever sent it (Pila or a Smithay
+  a bug, but for a surface already dead (a subsurface of a locker that died, with the pointer still
+  on it), refused without a word. Every input reaches clients through those types, whatever sent it (Pila or a Smithay
   grab), but for an input method's keyboard grab, which sends keys to the input method's own
   object: while locked, keys bypass it, and a lock surface never gets the text input (see
   "Input methods"); leaving is always allowed. Programs' keyboards (virtual keyboards, an input
@@ -2433,7 +2450,10 @@ Key flows and invariants:
     it lags a `configure`; each side at most 65535, as Pila's fork clamps them, and a shadow
     wider than the window leaves an empty rectangle, not a negative one). Pila places and sizes what a window shows: `xwayland::configure_shown`
     gives X that rect with the shadow around it, and a new shadow (GTK drops it when tiled) refits
-    a filled or snapped window, or tells X where another now starts (`x11_frame_extents_changed`).
+    a filled or snapped window, or tells X where another now starts (`x11_frame_extents_changed`),
+    as does a title bar its app drops or asks for (`_MOTIF_WM_HINTS`, `Pila::x11_title_bar_changed`:
+    a floating window's new bar is kept on the output). An app changing
+    `_NET_WM_WINDOW_OPACITY` redraws its window.
     `_NET_WM_STATE` above, sticky and demands-attention requests are always on top, all workspaces
     and urgency (above, like any always-on-top window, stays below an active fullscreen one),
     and those marks go back to X wherever they change (`stacking.rs`'s setters,
@@ -2469,7 +2489,7 @@ Key flows and invariants:
     asks for both of a window's properties before waiting, and an override-redirect window's
     user time is read only when it decides, `override_redirect_takes_keyboard`).
     An app's own `ConfigureWindow`
-    (`configure_request`) sets its size and place (a managed window's only while it's in the `Space`
+    (`configure_request`) sets its size (within `MAX_EXTENT`) and place (a managed window's only while it's in the `Space`
     and not grabbed), never a filled or snapped one's, which X is told again; a window that gives
     a place in `WM_NORMAL_HINTS` (USPosition or PPosition) opens there (`WindowProps::app_position`,
     which a rule's `open-position` wins over); one that maps maximized or fullscreen fills the output
@@ -2484,7 +2504,9 @@ Key flows and invariants:
     the keyboard), else as a closed window does. Wine's menus and tooltips are typed NORMAL or
     DIALOG and take input, so one set on a window (`WM_TRANSIENT_FOR`) or with a
     `_NET_WM_USER_TIME` of 0 (read as the focus stealing check reads it) doesn't take the keyboard:
-    a launcher has neither. One that moves (its ConfigureNotify) is followed where it goes but not
+    a launcher has neither. Nor does one of the X client whose window has the keyboard
+    (`Pila::x11_app_focused`, by the clients' ranges of ids): LibreOffice types its menus nothing
+    and closes one as its window loses the keyboard. One that moves (its ConfigureNotify) is followed where it goes but not
     raised: its place in the stack stays Pila's (`keep_on_top` restacks the menus in X, and raising
     each again on the notify that brings would reorder the others, without end).
     Maximize/fullscreen requests go through `request_fill_state` (`x11_fill_request`, as a Wayland
@@ -2895,5 +2917,5 @@ Key flows and invariants:
   frame at the size before (an app animating) would otherwise take the adjustment, and the last
   size would grow from the top left. A toplevel its app unmapped during the resize gets no
   configure as the grab ends, and its state goes back to `Idle`: mapped again, it isn't placed by
-  that resize. Nor is one filled or snapped before the grab ended (`snap::is_placed`): it keeps
-  the size and place that gave it.
+  that resize. Nor is one filled, snapped or unsnapped before the grab ended (`Drag::Taken`): it
+  keeps the size and place that gave it.

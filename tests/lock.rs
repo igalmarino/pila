@@ -451,6 +451,41 @@ fn popup_grabs_and_moves_are_refused_while_locked() {
     pila.key_release("Super");
 }
 
+/// The locker dies with the pointer on a subsurface of its lock surface
+/// (swaylock's ring), a button held there or not: what the pointer does next
+/// reaches nothing, and no app (it was taken for one, the subsurface no longer
+/// being the lock's).
+#[test]
+fn the_pointer_on_a_dead_lockers_subsurface_reaches_nothing() {
+    for held in [false, true] {
+        let mut pila = TestPila::start();
+        let apps = pila.client();
+        apps.window("a").size(400, 300).create();
+        pila.wait_focus("a");
+        let mut locker = pila.client();
+        let lock = locker.lock_session();
+        let surface = locker.lock_surface(&lock, "HEADLESS-1", LOCK_COLOR);
+        locker.wait_logged("lock", "Locked");
+        let parent = locker.wl_surface_of(surface);
+        locker.subsurface(&parent, "ring", (600, 400), (100, 100), LOCK_COLOR);
+        parent.commit();
+        locker.roundtrip();
+        pila.move_to(650.0, 450.0);
+        pila.settle();
+        if held {
+            pila.press("left");
+        }
+        locker.disconnect();
+        pila.move_by(3.0, 3.0);
+        if held {
+            pila.release("left");
+        }
+        let state = pila.settle();
+        assert_eq!(state["locked"], true);
+        assert!(state["pointer"]["focus"].is_null(), "{}", state["pointer"]);
+    }
+}
+
 /// After unlocking, Qt destroys a lock surface's role object, then commits
 /// the bare surface with no buffer (a Qt locker does it on every unlock):
 /// that must not cost the locker its connection.

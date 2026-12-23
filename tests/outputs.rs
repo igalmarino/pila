@@ -224,6 +224,41 @@ fn windows_off_the_screen_go_back_to_their_own_monitor_when_two_went() {
     }
 }
 
+/// A window whose monitor went, sent on to a third one with its minimized
+/// dialog: the monitor back, the dialog stays with its window.
+#[test]
+fn a_minimized_dialog_sent_to_another_monitor_stays_with_its_window() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800,C:1280x800".into()),
+        ..Options::default()
+    });
+    let client = pila.client();
+    pila.move_to(300.0, 300.0);
+    let main = client.window("main").size(400, 300).create();
+    pila.wait_focus("main");
+    let parent = client.toplevel(main);
+    client
+        .window("dialog")
+        .size(200, 150)
+        .before_commit(|t| t.set_parent(Some(&parent)))
+        .create();
+    pila.wait_focus("dialog");
+    pila.combo("Super+n");
+    pila.wait_focus("main");
+    pila.request(json!({ "cmd": "output_remove", "name": "A" }));
+    pila.wait("on B", |s| window_in(s, "main").unwrap()["output"] == "B");
+    pila.combo("Super+Shift+o");
+    pila.wait("on C", |s| window_in(s, "main").unwrap()["output"] == "C");
+    pila.request(json!({ "cmd": "output_add", "spec": "A:1280x800" }));
+    pila.wait("A back", |s| s["outputs"].as_array().unwrap().len() == 3);
+    pila.settle();
+    pila.combo("Super+Tab");
+    let state = pila.wait_focus("dialog");
+    for app in ["main", "dialog"] {
+        assert_eq!(window_in(&state, app).unwrap()["output"], "C", "{app}");
+    }
+}
+
 /// A window on B resized by its edge when A, on its left, is unplugged: the
 /// layout moves left with the window and the pointer, which isn't a drag
 /// (the window took it for one, a screen's width long); the resize ends at
@@ -389,6 +424,38 @@ fn closing_the_lid_with_a_monitor_turns_the_built_in_screen_off() {
     pila.wait("its window back on it", |s| {
         window_in(s, "a").unwrap()["output"] == "eDP-1"
     });
+}
+
+/// A display tool (wdisplays, kanshi) that applies what it's shown while the
+/// lid keeps the built-in screen off says that screen is off: that's the
+/// lid's, not what was asked for it, so opening the lid brings it back, beside
+/// the monitor.
+#[test]
+fn a_tool_applying_the_outputs_with_the_lid_closed_leaves_the_built_in_screen_to_it() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("eDP-1:1280x800,DP-1:1920x1080".into()),
+        ..Options::default()
+    });
+    lid(&mut pila, true);
+    pila.wait("eDP-1 off", |s| !enabled(s, "eDP-1"));
+    let (client, manager) = manager(&pila);
+    let config = configuration(&client, &manager);
+    config.enable_head(&head(&client, "DP-1"), &client.qh, "config_head".into());
+    config.disable_head(&head(&client, "eDP-1"));
+    config.apply();
+    client.flush();
+    client.wait_logged("config", "Succeeded");
+    lid(&mut pila, false);
+    let state = pila.wait("eDP-1 on", |s| enabled(s, "eDP-1") && enabled(s, "DP-1"));
+    let place = |name: &str| {
+        let output = state["outputs"].as_array().unwrap().iter();
+        rect(&output.clone().find(|o| o["name"] == name).unwrap()["geometry"])
+    };
+    let (builtin, monitor) = (place("eDP-1"), place("DP-1"));
+    assert!(
+        builtin.0 >= monitor.0 + monitor.2 || monitor.0 >= builtin.0 + builtin.2,
+        "one over the other: {builtin:?} {monitor:?}"
+    );
 }
 
 /// Undocked, the lid leaves the built-in screen alone (the system suspends
@@ -2115,6 +2182,25 @@ fn a_key_with_no_monitor_left_to_wake_reaches_the_app() {
     app.wait("the key", |s| {
         s.events.iter().any(|e| matches!(e, Ev::Key { .. }))
     });
+}
+
+/// Every monitor dark as they didn't come on with the input that should have
+/// woken them: the next key tries again, or nothing would light them.
+#[test]
+fn monitors_that_didnt_wake_are_tried_again_by_the_next_key() {
+    let mut pila = TestPila::start_with(Options {
+        config: "[bindings]\n\"Mod+x\" = \"power-off-monitors\"\n".into(),
+        ..Options::default()
+    });
+    pila.combo("Super+x");
+    pila.wait("the monitor off", |s| powered(s) == [false]);
+    pila.request(json!({ "cmd": "power_fail_next" }));
+    pila.key("a");
+    pila.stays("the monitor off", Duration::from_millis(100), |s| {
+        powered(s) == [false]
+    });
+    pila.key("a");
+    pila.wait("the monitor on", |s| powered(s) == [true]);
 }
 
 #[test]

@@ -88,12 +88,25 @@ pub struct ResizeSurfaceGrab {
     /// How it was snapped as the grab started: it stays so until its size
     /// changes, and Escape snaps it again.
     snapped: Option<Snapped>,
-    /// Escape gave the window back its size, or it was maximized, fullscreen
-    /// or snapped meanwhile: the rest of the drag resizes nothing.
-    cancelled: bool,
+    /// How this grab leaves it snapped: `snapped` until its size changes.
+    /// Anything else, something else snapped or unsnapped it.
+    snapped_now: Option<Snapped>,
+    drag: Drag,
     /// The pointer moved since the grab started (`MoveSurfaceGrab::moved`):
     /// only a press of its button after that means its release was lost.
     moved: bool,
+}
+
+/// Whether the pointer still resizes the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Drag {
+    Resizes,
+    /// Escape gave the window back its size.
+    GivenUp,
+    /// It was maximized, fullscreen, snapped, unsnapped or resized meanwhile
+    /// (a binding, a taskbar, its app): its size and place are what that
+    /// gave it, also as the grab ends.
+    Taken,
 }
 
 impl ResizeSurfaceGrab {
@@ -125,7 +138,8 @@ impl ResizeSurfaceGrab {
             initial_rect,
             last_window_size: initial_rect.size,
             snapped,
-            cancelled: false,
+            snapped_now: snapped,
+            drag: Drag::Resizes,
             moved: false,
         }
     }
@@ -135,6 +149,17 @@ impl ResizeSurfaceGrab {
     /// The window being resized.
     pub fn window(&self) -> &Window {
         &self.window
+    }
+
+    /// Note whether something else gave the window its size and place
+    /// (`Drag::Taken`) since the last look.
+    fn note_taken(&mut self, data: &Pila) {
+        let placed = self.window.toplevel().is_some_and(|toplevel| {
+            ResizeSurfaceState::with(toplevel.wl_surface(), |s| *s == ResizeSurfaceState::Idle)
+        });
+        if placed || is_filled(&self.window) || data.snapped(&self.window) != self.snapped_now {
+            self.drag = Drag::Taken;
+        }
     }
 
     /// Ask the window for `last_window_size` (an X11 one is set to it), the
@@ -190,25 +215,23 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             return;
         }
         self.moved = true;
-        // Filled or snapped meanwhile (a binding, a taskbar, its app): its
-        // size and place are that state's.
-        let snapped = data.snapped(&self.window);
-        if is_filled(&self.window) || (snapped.is_some() && snapped != self.snapped) {
-            self.cancelled = true;
-        }
+        self.note_taken(data);
         // Escape: its size and place when the resize started, snapped again
         // if it was.
-        if std::mem::take(&mut data.input.cancel_drag) && !self.cancelled {
-            self.cancelled = true;
+        if std::mem::take(&mut data.input.cancel_drag) && self.drag == Drag::Resizes {
+            self.drag = Drag::GivenUp;
             match self.snapped {
-                Some(snapped) => data.snap_again(&self.window, snapped),
+                Some(snapped) => {
+                    data.snap_again(&self.window, snapped);
+                    self.snapped_now = Some(snapped);
+                }
                 None => {
                     self.last_window_size = self.initial_rect.size;
                     self.apply_size(data);
                 }
             }
         }
-        if self.cancelled {
+        if self.drag != Drag::Resizes {
             return;
         }
 
@@ -236,12 +259,13 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         // Past the opposite edge the pointer would make it negative: no
         // `Size` is (`resize_size` then brings it to the window's minimum).
         let size = Size::from((new_window_width.max(0), new_window_height.max(0)));
-        if snapped.is_some() {
+        if self.snapped_now.is_some() {
             // Not until it's resized: a click on its edge leaves it snapped.
             if size == self.initial_rect.size {
                 return;
             }
             data.forget_snap(&self.window);
+            self.snapped_now = None;
         }
         self.last_window_size = crate::fill::resize_size(&self.window, size);
         self.apply_size(data);
@@ -265,8 +289,8 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
     /// However the grab ends (button released, the session locked, another
     /// grab taking over), the client is told the resize is over; otherwise
     /// it would stay `Resizing`, and every later commit would be placed
-    /// from this resize's start. One filled or snapped meanwhile keeps the
-    /// size that gave it.
+    /// from this resize's start. One filled, snapped or unsnapped meanwhile
+    /// keeps the size that gave it.
     fn unset(&mut self, data: &mut Pila) {
         data.set_cursor(CursorImageStatus::default_named());
 
@@ -275,6 +299,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
         // first, as a new window (`unmap_if_buffer_removed`), and an app
         // answering it would map itself again. Nor is it placed by this
         // resize any more once it maps again.
+        self.note_taken(data);
         let Some(toplevel) = self.window.toplevel().filter(|t| t.alive()) else {
             return;
         };
@@ -285,7 +310,7 @@ impl PointerGrab<Pila> for ResizeSurfaceGrab {
             return;
         }
         let xdg = toplevel;
-        let placed = crate::snap::is_placed(&self.window);
+        let placed = self.drag == Drag::Taken || crate::snap::is_placed(&self.window);
         xdg.with_pending_state(|state| {
             state.states.unset(xdg_toplevel::State::Resizing);
             if !placed {
@@ -354,8 +379,6 @@ impl ResizeSurfaceState {
         })
     }
 
-    /// A commit of the window, now at `loc`: the resize's edges and start if
-    /// it's to be moved for them.
     /// A commit with the window at `loc`, which acked the configure of
     /// `acked`: the edges and initial rect to move it by, if any.
     fn commit(
@@ -394,6 +417,17 @@ impl ResizeSurfaceState {
         if let Self::WaitingForLastCommit { placed_at, .. } = self {
             *placed_at = Some(loc);
         }
+    }
+}
+
+/// `window` was given a size and place by something else than its resize (a
+/// snap, back from one, the keyboard): its commits aren't moved for the resize
+/// any more, and the rest of the drag leaves it alone (`Drag::Taken`).
+pub(crate) fn placed_otherwise(window: &Window) {
+    if let Some(toplevel) = window.toplevel() {
+        ResizeSurfaceState::with(toplevel.wl_surface(), |state| {
+            *state = ResizeSurfaceState::Idle;
+        });
     }
 }
 

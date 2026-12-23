@@ -78,7 +78,7 @@ use crate::{
     backend::Backend,
     config::{ModeSpec, OutputConfig},
     frame,
-    output_management::{HeadInfo, ModeInfo},
+    output_management::{placing_order, HeadInfo, ModeInfo},
     render, Pila,
 };
 
@@ -210,6 +210,9 @@ pub struct HeadlessData {
     loop_handle: LoopHandle<'static, Pila>,
     /// The next `apply_output_config` fails, as a modeset can (`output_fail_next`).
     pub fail_next_apply: bool,
+    /// The next output powered on fails, as a modeset the kernel refuses (the
+    /// control socket's `power_fail_next`).
+    pub fail_next_power_on: bool,
     /// The timer of the next frame, and when it fires, while one is scheduled.
     timer: Option<(RegistrationToken, Instant)>,
     /// `PILA_HEADLESS_CHECK_REDRAWS` is set (see the module docs).
@@ -336,6 +339,9 @@ impl HeadlessData {
     }
 
     pub fn set_output_power(&mut self, output: &Output, on: bool) -> bool {
+        if on && std::mem::take(&mut self.fail_next_power_on) {
+            return false;
+        }
         match self.find_mut(output) {
             Some(o) => {
                 o.set_power(on);
@@ -534,6 +540,7 @@ pub fn init_headless(
         outputs: Vec::new(),
         loop_handle: state.loop_handle.clone(),
         fail_next_apply: false,
+        fail_next_power_on: false,
         timer: None,
         check_redraws: checking,
         feedbacks,
@@ -606,6 +613,8 @@ pub fn add_output(state: &mut Pila, spec: &OutputSpec) -> bool {
                 .unwrap_or_default(),
         },
     );
+    // Right of the others, once `apply_output_config` places them.
+    output.change_current_state(None, None, None, Some((i32::MAX, 0).into()));
     if let Some(monitor) = &spec.monitor {
         state
             .outputs
@@ -762,7 +771,13 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     let mut placed = Vec::new();
     let mut off = Vec::new();
     let mut disabled = Vec::new();
-    for (i, (o, config)) in data.outputs.iter_mut().zip(&configs).enumerate() {
+    let mut order: Vec<_> = data.outputs.iter_mut().zip(&configs).enumerate().collect();
+    // Else as they were plugged in.
+    order.sort_by_key(|(_, (o, config))| {
+        let x = o.output.current_location().x;
+        placing_order(x, config.position.is_some(), o.enabled())
+    });
+    for (i, (o, config)) in order {
         // Never zero outputs: one stays on.
         let enabled = config.enabled() || kept == Some(i);
         let mode = pick_mode(&o.modes, config.mode);

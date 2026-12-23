@@ -25,6 +25,7 @@ use smithay::{
         },
         viewporter::ViewportCachedState,
     },
+    xwayland::XWaylandClientData,
 };
 use tracing::warn;
 
@@ -174,9 +175,17 @@ pub fn check_commit(surface: &wl_surface::WlSurface) {
     }
 }
 
-/// A protocol error for what's past the limit (it ends the client).
+/// A protocol error for what's past the limit (it ends the client). Not for
+/// Xwayland, one client for every X11 app: a window its app makes too large
+/// isn't drawn (what's past the limit was dropped), and the others go on.
 pub fn refuse(surface: &wl_surface::WlSurface, err: String) {
     warn!(surface = surface.id().protocol_id(), "{err}");
+    let xwayland = surface
+        .client()
+        .is_some_and(|client| client.get_data::<XWaylandClientData>().is_some());
+    if xwayland {
+        return;
+    }
     surface.post_error(wl_surface::Error::InvalidSize, err);
 }
 

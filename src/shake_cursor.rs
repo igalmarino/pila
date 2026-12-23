@@ -250,20 +250,20 @@ impl Pila {
         TimeoutAction::Drop
     }
 
-    /// After a frame (`step_animations`): the output whose cursor changes
-    /// on its own and needs another frame, if one does. A cursor done
+    /// After a frame (`step_animations`): the outputs whose cursor changes
+    /// on its own and need another frame, if it does. A cursor done
     /// shrinking is at rest after this frame; it needs one more there (nested,
     /// the host takes its cursor back).
-    pub(crate) fn step_shake_cursor(&mut self) -> Option<Output> {
+    pub(crate) fn step_shake_cursor(&mut self) -> Vec<Output> {
         let Phase::Shrinking(shrink) = &self.shake_cursor.phase else {
-            return None;
+            return Vec::new();
         };
         let now = self.animation_time();
         if shrink.done(now) {
             self.shake_cursor.phase = Phase::Rest;
             self.cursor_magnified_changed();
         }
-        self.output_at(self.pointer_location())
+        self.pointer_outputs(self.pointer_location())
     }
 
     /// Put the cursor back at its own size at once (shake to find turned off).

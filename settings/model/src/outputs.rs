@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, os::unix::net::UnixStream, path::Path};
 
-use toml_edit::{Item, Table, Value};
+use toml_edit::{ArrayOfTables, Item, Table, Value};
 use wayland_client::{
     backend::ObjectId,
     event_created_child,
@@ -65,6 +65,9 @@ pub struct Monitor {
     /// Another one connected has the same make, model and serial (some
     /// makers give every monitor the same).
     pub twin: bool,
+    /// The others connected of the same make and model (without theirs): one
+    /// section may name them all (`own_section`).
+    pub alike: Vec<Monitor>,
 }
 
 impl Monitor {
@@ -289,6 +292,38 @@ pub fn section<'a>(config: &'a Config, monitor: &Monitor) -> (Option<&'a Table>,
     (found, source)
 }
 
+/// `monitor`'s section, to change: the one at `index`, unless it names others
+/// connected too (by the serial they share or by their model). Then it's a
+/// copy of it, by `Monitor::section_name`; where that's the connector, which
+/// Pila looks at last, the others get theirs too and the shared one goes.
+fn own_section(array: &mut ArrayOfTables, monitor: &Monitor, index: usize) -> usize {
+    let sections: Vec<&Table> = array.iter().collect();
+    let shared: Vec<&Monitor> = (monitor.alike.iter())
+        .filter(|other| other.section_in(&sections) == Some(index))
+        .collect();
+    let Some(section) = array.get(index).filter(|_| !shared.is_empty()) else {
+        return index;
+    };
+    // The comment above it stays with the first.
+    let mut copy = section.clone();
+    copy.decor_mut().clear();
+    let named = |name: String| {
+        let mut table = copy.clone();
+        table.insert("name", toml_edit::value(name));
+        table
+    };
+    if monitor.section_name() == monitor.connector {
+        let others: Vec<Table> = (shared.iter().map(|m| named(m.section_name()))).collect();
+        if let Some(section) = array.get_mut(index) {
+            section.insert("name", toml_edit::value(monitor.section_name()));
+        }
+        others.into_iter().for_each(|table| array.push(table));
+        return index;
+    }
+    array.push(named(monitor.section_name()));
+    array.len() - 1
+}
+
 /// Set `key` in `monitor`'s section, made if it has none (named by
 /// `Monitor::section_name`), or take it out with `None`: a section left
 /// with its name alone goes too, unless it has a comment of its own
@@ -311,7 +346,7 @@ pub fn set(config: &mut Config, monitor: &Monitor, key: &str, value: Option<Valu
     };
     let sections: Vec<&Table> = array.iter().collect();
     let index = match (monitor.section_in(&sections), &value) {
-        (Some(index), _) => index,
+        (Some(index), _) => own_section(array, monitor, index),
         (None, None) => return,
         (None, Some(_)) => {
             let mut table = Table::new();
@@ -427,14 +462,14 @@ impl State {
                 Some(head)
             })
             .collect();
-        tell_twins(&mut heads);
+        tell_alike(&mut heads);
         heads
     }
 }
 
 /// Mark the monitors among `heads` that share their make, model and serial
-/// (`Monitor::twin`).
-fn tell_twins(heads: &mut [Head]) {
+/// (`Monitor::twin`), and tell each those of its make and model (`Monitor::alike`).
+fn tell_alike(heads: &mut [Head]) {
     let names: Vec<_> = heads
         .iter()
         .map(|h| {
@@ -448,6 +483,15 @@ fn tell_twins(heads: &mut [Head]) {
                 .iter()
                 .enumerate()
                 .any(|(j, name)| j != i && *name == names[i]);
+    }
+    let monitors: Vec<Monitor> = heads.iter().map(|h| h.monitor.clone()).collect();
+    for (i, head) in heads.iter_mut().enumerate() {
+        head.monitor.alike = monitors
+            .iter()
+            .enumerate()
+            .filter(|(j, m)| *j != i && (&m.make, &m.model) == (&names[i].0, &names[i].1))
+            .map(|(_, m)| m.clone())
+            .collect();
     }
 }
 
@@ -619,7 +663,7 @@ mod tests {
             make: "GSM".into(),
             model: "27GL850".into(),
             serial: serial.map(str::to_string),
-            twin: false,
+            ..Monitor::default()
         }
     }
 
@@ -647,7 +691,7 @@ mod tests {
             head("DP-3", Some("A1")),
             head("DP-4", None),
         ];
-        tell_twins(&mut heads);
+        tell_alike(&mut heads);
         let names: Vec<_> = heads.iter().map(|h| h.monitor.section_name()).collect();
         assert_eq!(names, ["DP-1", "DP-2", "GSM 27GL850 A1", "DP-4"]);
         let mut c = config("");
@@ -657,6 +701,43 @@ mod tests {
         for (head, scale) in heads.iter().zip(["1.5", "2.0"]) {
             let (section, _) = section(&c, &head.monitor);
             assert_eq!(section.unwrap()["scale"].to_string().trim(), scale);
+        }
+    }
+
+    /// A section that names two monitors connected (by the serial they share,
+    /// written while one was alone, or by their model): changing one gives it
+    /// a section of its own, and the other keeps what it had.
+    #[test]
+    fn changing_one_of_two_monitors_that_share_a_section_leaves_the_other_alone() {
+        for (name, serials, own) in [
+            ("GSM 27GL850 0", ["0", "0"], ["DP-1", "DP-2"]),
+            (
+                "GSM 27GL850",
+                ["A1", "B2"],
+                ["GSM 27GL850", "GSM 27GL850 B2"],
+            ),
+            ("GSM 27GL850", ["0", "0"], ["DP-1", "DP-2"]),
+        ] {
+            let head = |connector, serial| Head {
+                monitor: monitor(connector, Some(serial)),
+                ..blank_head()
+            };
+            let mut heads = [head("DP-1", serials[0]), head("DP-2", serials[1])];
+            tell_alike(&mut heads);
+            let [first, second] = &heads;
+            let of = |c: &Config, head: &Head| section(c, &head.monitor).0.unwrap().to_string();
+            let mut c = config(&format!(
+                "# The desk's.\n[[output]]\nname = \"{name}\"\nscale = 1.5\n\n[keyboard]\nlayout = \"us\"\n"
+            ));
+            set(&mut c, &second.monitor, "scale", Some(Value::from(2.0)));
+            let [a, b] = own;
+            assert_eq!(of(&c, first), format!("name = \"{a}\"\nscale = 1.5\n"));
+            assert_eq!(of(&c, second), format!("name = \"{b}\"\nscale = 2.0\n"));
+            assert_eq!(c.text().matches("# The desk's.").count(), 1, "{}", c.text());
+            // Apart by now: edited where it is.
+            set(&mut c, &first.monitor, "scale", Some(Value::from(1.0)));
+            assert_eq!(of(&c, first), format!("name = \"{a}\"\nscale = 1.0\n"));
+            assert_eq!(c.array(ARRAY).0.len(), 2, "{}", c.text());
         }
     }
 

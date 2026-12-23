@@ -296,7 +296,8 @@ pub(super) fn with_retry_after_others<T: Copy, E>(
 }
 
 /// Re-apply `[[output]]` (mode, scale, position) to the connected outputs
-/// after the config changed. Outputs keep their left-to-right order; those
+/// after the config changed. Outputs keep their left-to-right order
+/// (`output_management::placing_order`); those
 /// without a position go right of the ones placed before them. Whether every
 /// output could be set up as asked.
 pub fn apply_output_config(state: &mut Pila) -> bool {
@@ -304,19 +305,18 @@ pub fn apply_output_config(state: &mut Pila) -> bool {
     let Some(Backend::Udev(data)) = &state.backend else {
         return false;
     };
-    let mut order: Vec<(OutputId, i32)> = data
+    let mut configs: Vec<(OutputId, OutputConfig)> = data
         .outputs
         .iter()
-        .map(|(id, s)| (*id, s.output.current_location().x))
+        .map(|(id, s)| (*id, state.effective_output_config(&s.output.name())))
         .collect();
-    order.sort_by_key(|(_, x)| *x);
-    let configs: Vec<(OutputId, OutputConfig)> = order
-        .iter()
-        .map(|(id, _)| {
-            let name = data.outputs[id].output.name();
-            (*id, state.effective_output_config(&name))
-        })
-        .collect();
+    configs.sort_by_cached_key(|(id, config)| {
+        let surface = &data.outputs[id];
+        let x = surface.output.current_location().x;
+        let place = placing_order(x, config.position.is_some(), surface.enabled());
+        // Else by name: the map's own order is another each time.
+        (place, surface.output.name())
+    });
 
     // Enabling and disabling first: they change what the space holds. Never
     // none on: with every output off in the config, one stays on
@@ -1177,6 +1177,8 @@ pub(super) fn enable_output(state: &mut Pila, id: OutputId) -> bool {
         return false;
     }
     let Some(drm_output) = initialize_on(drm, gpus, primary, render_node, id.crtc, surface) else {
+        // Trying, it drew empty frames on the device's others.
+        data.queue_redraw();
         return false;
     };
     crtc_came_up(

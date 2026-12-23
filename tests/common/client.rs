@@ -849,7 +849,9 @@ impl Client {
     }
 
     /// Commit a new buffer of the size last drawn, `pixel` ([r, g, b]) at
-    /// each (x, y), with only `damage` damaged.
+    /// each (x, y), with only `damage` damaged. From then on the window
+    /// isn't drawn at each configure: one on its way (that it has the focus)
+    /// would paint its plain color over this.
     pub fn commit_damaged(
         &self,
         window: Window,
@@ -859,6 +861,7 @@ impl Client {
         let mut s = self.lock();
         let shm = s.shm.clone().expect("wl_shm");
         let w = &mut s.windows[window.0];
+        w.auto_draw = false;
         let (width, height) = w.size;
         let mut data = Vec::with_capacity((width * height * 4) as usize);
         for y in 0..height {

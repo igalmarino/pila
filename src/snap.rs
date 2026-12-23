@@ -461,6 +461,7 @@ impl Pila {
             if toplevel.is_initial_configure_sent() {
                 toplevel.send_pending_configure();
             }
+            crate::grabs::resize_grab::placed_otherwise(window);
         } else if let Some(x11) = window.x11_surface() {
             crate::xwayland::configure_shown(x11, rect);
         }
@@ -749,7 +750,7 @@ impl Pila {
         match target {
             SnapTarget::Side(side) => {
                 // The preview covers the title bar too.
-                let rect = side_rect(area, side, bar, self.config.gaps);
+                let rect = self.window_side_rect(window, area, side);
                 Some(Rectangle::new(
                     (rect.loc.x, rect.loc.y - bar).into(),
                     (rect.size.w, rect.size.h + bar).into(),

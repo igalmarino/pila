@@ -123,6 +123,12 @@ impl Pila {
         if !self.is_locked() || surface.is_some_and(|s| self.is_lock_surface(s)) {
             return false;
         }
+        // Gone with its client (a subsurface of a locker that died, still
+        // the pointer's until the next motion or, held by a button, its
+        // release): nothing reaches it, and it's no app's.
+        if surface.is_some_and(|s| !s.is_alive()) {
+            return true;
+        }
         self.log_refusal(what);
         debug_assert!(
             false,

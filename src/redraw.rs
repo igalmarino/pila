@@ -250,7 +250,7 @@ impl Pila {
     /// The outputs what follows the pointer shows on with it at `pointer`:
     /// the one it's on (its cursor), and those a drag's icon reaches, which
     /// is drawn on them all.
-    fn pointer_outputs(&self, pointer: Point<f64, Logical>) -> Vec<Output> {
+    pub(crate) fn pointer_outputs(&self, pointer: Point<f64, Logical>) -> Vec<Output> {
         let mut outputs: Vec<Output> = self.space.output_under(pointer).cloned().collect();
         if let Some(icon) = &self.dnd_icon {
             let icon = bbox_from_surface_tree(&icon.surface, icon.location(pointer));
