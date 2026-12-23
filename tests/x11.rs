@@ -17,8 +17,8 @@ use x11rb::{
     connection::Connection,
     protocol::{
         xproto::{
-            AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt, EventMask, PropMode,
-            Property,
+            AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt, EventMask, InputFocus,
+            PropMode, Property,
         },
         Event,
     },
@@ -1482,7 +1482,7 @@ fn xwayland_comes_back_after_a_crash() {
     });
     // Gone: its connection closes as it starts exiting, so the process may
     // take a moment more under load.
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     while find_xwayland(&pila).is_some() {
         assert!(started.elapsed() < TIMEOUT, "the killed Xwayland stays");
         std::thread::sleep(Duration::from_millis(10));
@@ -3883,22 +3883,173 @@ fn the_clipboard_of_a_slow_x11_app_reaches_the_window_focused_meanwhile() {
     assert_eq!(text, "from X");
 }
 
+/// A Wayland client reads an X11 app's clipboard larger than a chunk whole
+/// (INCR: Pila deletes the property, the app sets the next). Pila deleted it
+/// twice a chunk, losing the next one, or taking its lack for the end.
+#[test]
+fn a_wayland_client_reads_a_large_x11_clipboard_whole() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let text: String = (0..(3 << 20))
+        .map(|i| char::from(b'a' + (i % 26) as u8))
+        .collect();
+    let answering = X11Selection::own(x, id, "CLIPBOARD", text.clone());
+
+    let reader = pila.client();
+    let _device = reader.data_device("device");
+    reader.window("reader").create();
+    pila.wait_focus("reader");
+    reader.wait("an offer", |s| s.data_offer.is_some());
+    let offer = reader.lock().data_offer.clone().unwrap();
+    let before = open_files(&pila);
+    // One that gives up after the first bytes: nothing of it stays.
+    let (gives_up, theirs) = std::io::pipe().unwrap();
+    offer.receive(
+        "text/plain;charset=utf-8".into(),
+        std::os::fd::AsFd::as_fd(&theirs),
+    );
+    reader.flush();
+    drop(theirs);
+    std::io::Read::read_exact(&mut &gives_up, &mut [0; 10]).unwrap();
+    drop(gives_up);
+    for _ in 0..3 {
+        let read = reader.receive(|fd| offer.receive("text/plain;charset=utf-8".into(), fd));
+        assert_eq!(read.len(), text.len());
+        assert!(read == text, "the text read isn't the one copied");
+    }
+    let started = Instant::now();
+    while open_files(&pila) > before {
+        assert!(started.elapsed() < TIMEOUT, "a transfer never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(answering);
+}
+
+/// The X11 app Xwayland starts for takes a selection at once (`xclip`): it's
+/// what Wayland apps paste, and Pila doesn't put the one copied before back
+/// over it.
+#[test]
+fn a_selection_taken_as_xwayland_starts_is_kept() {
+    for copied_before in [false, true] {
+        let mut pila = TestPila::start();
+        let source_client = pila.client();
+        source_client.window("source").create();
+        pila.wait_focus("source");
+        let device = source_client.data_device("device");
+        let source = source_client.data_source("source", "copied before");
+        source.offer("text/plain;charset=utf-8".into());
+        if copied_before {
+            device.set_selection(Some(&source), source_client.last_serial());
+            source_client.roundtrip();
+        }
+        let Some(x) = X11::connect(&mut pila) else {
+            return;
+        };
+        let id = x.conn.generate_id().unwrap();
+        x.conn
+            .create_window(
+                0,
+                id,
+                x.root,
+                0,
+                0,
+                1,
+                1,
+                0,
+                x11rb::protocol::xproto::WindowClass::INPUT_ONLY,
+                0,
+                &Default::default(),
+            )
+            .unwrap();
+        let answering = X11Selection::own(x, id, "CLIPBOARD", "from X");
+
+        let reader = pila.client();
+        let _device = reader.data_device("device");
+        reader.window("reader").create();
+        pila.wait_focus("reader");
+        let started = Instant::now();
+        let mut read = String::new();
+        while read != "from X" {
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "copied before: {copied_before}; pasted {read:?}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+            reader.roundtrip();
+            let offer = reader.lock().data_offer.clone();
+            if let Some(offer) = offer {
+                read = reader.receive(|fd| offer.receive("text/plain;charset=utf-8".into(), fd));
+            }
+        }
+        drop(answering);
+    }
+}
+
+/// A Wayland app clearing the clipboard (`wl-copy --clear`) clears an X11
+/// app's too, for X11 apps as well.
+#[test]
+fn clearing_the_clipboard_clears_an_x11_apps() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let clipboard = x.atom("CLIPBOARD");
+    let answering = X11Selection::own(x, id, "CLIPBOARD", "from X");
+    let clearer = pila.client();
+    let device = clearer.data_device("device");
+    clearer.window("clearer").create();
+    pila.wait_focus("clearer");
+    clearer.wait("an offer", |s| s.data_offer.is_some());
+    device.set_selection(None, clearer.last_serial());
+    clearer.roundtrip();
+    let other = X11::connect(&mut pila).unwrap();
+    let started = Instant::now();
+    let owner = || {
+        let asked = other.conn.get_selection_owner(clipboard).unwrap();
+        asked.reply().unwrap().owner
+    };
+    while owner() != x11rb::NONE {
+        assert!(started.elapsed() < TIMEOUT, "an X11 app still owns it");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(answering);
+}
+
 /// An X11 app owning `selection` with `text` (UTF8_STRING), answering
-/// requests for it from a thread while a Wayland client reads; until
-/// dropped.
+/// requests for it from a thread while a Wayland client reads, in chunks
+/// (INCR) if it's long; until dropped.
 struct X11Selection {
     done: std::sync::Arc<std::sync::atomic::AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl X11Selection {
-    fn own(x: X11, id: u32, selection: &str, text: &'static str) -> Self {
+    /// The most sent whole, and the size of a chunk past it.
+    const CHUNK: usize = 200_000;
+
+    fn own(x: X11, id: u32, selection: &str, text: impl Into<String>) -> Self {
         Self::own_slow(x, id, selection, text, Duration::ZERO)
     }
 
     /// `own`, answering each request only after `delay` (a busy app).
-    fn own_slow(x: X11, id: u32, selection: &str, text: &'static str, delay: Duration) -> Self {
-        use x11rb::protocol::xproto::{SelectionNotifyEvent, SELECTION_NOTIFY_EVENT};
+    fn own_slow(
+        x: X11,
+        id: u32,
+        selection: &str,
+        text: impl Into<String>,
+        delay: Duration,
+    ) -> Self {
+        use x11rb::protocol::xproto::{
+            ChangeWindowAttributesAux, SelectionNotifyEvent, SELECTION_NOTIFY_EVENT,
+        };
+        let text: String = text.into();
+        let incr = x.atom("INCR");
         let selection = x.atom(selection);
         let utf8 = x.atom("UTF8_STRING");
         let targets = x.atom("TARGETS");
@@ -3910,8 +4061,28 @@ impl X11Selection {
         let thread = {
             let done = done.clone();
             std::thread::spawn(move || {
+                // What's left to send, by the window and property it goes to.
+                let mut sending = std::collections::HashMap::new();
                 while !done.load(std::sync::atomic::Ordering::Relaxed) {
                     while let Some(event) = x.conn.poll_for_event().unwrap() {
+                        if let Event::PropertyNotify(taken) = &event {
+                            let to = (taken.window, taken.atom);
+                            if taken.state != Property::DELETE || !sending.contains_key(&to) {
+                                continue;
+                            }
+                            let left: &[u8] = sending[&to];
+                            let (chunk, left) = left.split_at(left.len().min(Self::CHUNK));
+                            x.conn
+                                .change_property8(PropMode::REPLACE, to.0, to.1, utf8, chunk)
+                                .unwrap();
+                            x.conn.flush().unwrap();
+                            if chunk.is_empty() {
+                                sending.remove(&to);
+                            } else {
+                                sending.insert(to, left);
+                            }
+                            continue;
+                        }
                         let Event::SelectionRequest(request) = event else {
                             continue;
                         };
@@ -3926,6 +4097,21 @@ impl X11Selection {
                                     &[targets, utf8],
                                 )
                                 .unwrap();
+                        } else if text.len() > Self::CHUNK {
+                            let to = (request.requestor, request.property);
+                            let events = ChangeWindowAttributesAux::new()
+                                .event_mask(EventMask::PROPERTY_CHANGE);
+                            x.conn.change_window_attributes(to.0, &events).unwrap();
+                            x.conn
+                                .change_property32(
+                                    PropMode::REPLACE,
+                                    to.0,
+                                    to.1,
+                                    incr,
+                                    &[text.len() as u32],
+                                )
+                                .unwrap();
+                            sending.insert(to, text.as_bytes());
                         } else {
                             x.conn
                                 .change_property8(
@@ -6364,26 +6550,8 @@ fn net_close_window_asks_an_x11_window_to_close() {
     };
     let id = x.window("XApp", (300, 200), 0xff0000);
     pila.wait_focus("XApp");
-    let close = x.atom("_NET_CLOSE_WINDOW");
-    let supported: Vec<u32> = x
-        .conn
-        .get_property(
-            false,
-            x.root,
-            x.atom("_NET_SUPPORTED"),
-            AtomEnum::ATOM,
-            0,
-            1024,
-        )
-        .unwrap()
-        .reply()
-        .unwrap()
-        .value32()
-        .into_iter()
-        .flatten()
-        .collect();
     assert!(
-        supported.contains(&close),
+        x.supports("_NET_CLOSE_WINDOW"),
         "_NET_SUPPORTED lacks _NET_CLOSE_WINDOW"
     );
     x.root_message(id, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]);
@@ -6526,4 +6694,190 @@ fn an_x11_window_fades_as_its_app_asks() {
         .unwrap();
     x.conn.flush().unwrap();
     pila.wait_pixel_is(at.0, at.1, "see-through", |px| px[0] < 200);
+    // Opaque again as the property goes.
+    x.conn.delete_property(id, opacity).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait_pixel_is(at.0, at.1, "opaque", |px| px == [255, 0, 0, 255]);
+}
+
+/// An X11 app that sets X's focus itself (`XSetInputFocus`: Java, Tk, SDL)
+/// doesn't take the keyboard from another app, nor leaves it nowhere; to
+/// another window of the app that has it, Pila's focus goes along. X's focus
+/// changed behind Pila's back: the keys went to a window Pila didn't show
+/// focused, even after a click on the one it did.
+#[test]
+fn an_x11_app_setting_the_focus_itself_only_moves_it_within_the_app() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let other = x.window("Other", (200, 150), 0x0000ff);
+    x.set_pid_to(other, 1);
+    pila.wait_focus("Other");
+    let app = X11::connect(&mut pila).unwrap();
+    let first = app.window("First", (200, 150), 0xff0000);
+    pila.wait_focus("First");
+    let second = app.window("Second", (200, 150), 0x00ff00);
+    pila.wait_focus("Second");
+    let focus = || {
+        x.conn
+            .get_input_focus()
+            .unwrap()
+            .reply()
+            .expect("X's focus")
+            .focus
+    };
+    let set = |x: &X11, window: u32| {
+        x.conn
+            .set_input_focus(InputFocus::NONE, window, x11rb::CURRENT_TIME)
+            .unwrap();
+        x.conn.flush().unwrap();
+        // Handled, and what Pila does about it too.
+        x.conn.get_input_focus().unwrap().reply().unwrap();
+    };
+    let wait_x_focus = |pila: &mut TestPila, window: u32, what: &str| {
+        let started = Instant::now();
+        while focus() != window {
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "{what}: X's focus never came back"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        pila.settle();
+        assert_eq!(focus(), window, "{what}");
+    };
+    wait_x_focus(&mut pila, second, "opened");
+
+    set(&x, other);
+    wait_x_focus(&mut pila, second, "taken by another app");
+    assert_eq!(pila.state()["focused"], "Second");
+    for (nowhere, what) in [
+        (u32::from(InputFocus::NONE), "given to no window"),
+        (u32::from(InputFocus::POINTER_ROOT), "following the pointer"),
+    ] {
+        set(&x, nowhere);
+        wait_x_focus(&mut pila, second, what);
+    }
+
+    set(&app, first);
+    pila.wait_focus("First");
+    wait_x_focus(&mut pila, first, "moved by the app itself");
+
+    // Nor from a Wayland window.
+    let wayland = pila.client();
+    wayland.window("wayland").create();
+    pila.wait_focus("wayland");
+    set(&app, second);
+    wait_x_focus(&mut pila, x11rb::NONE, "taken from a Wayland window");
+    assert_eq!(pila.state()["focused"], "wayland");
+}
+
+/// A window made override-redirect, or no longer, after it was created and
+/// before it maps (Tk, Wine) opens at the size and place it was given since.
+#[test]
+fn an_x11_window_changing_its_mind_about_being_managed_opens_where_it_says() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("HEADLESS-1:1280x800".into()),
+        ..Options::default()
+    });
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let set = |window: u32, override_redirect: u32, (px, py, w, h): (i32, i32, u32, u32)| {
+        // Pila knows it as it was created.
+        x.conn.get_input_focus().unwrap().reply().unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        x.conn
+            .change_window_attributes(
+                window,
+                &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                    .override_redirect(override_redirect),
+            )
+            .unwrap();
+        x.conn
+            .configure_window(
+                window,
+                &ConfigureWindowAux::new().x(px).y(py).width(w).height(h),
+            )
+            .unwrap();
+        x.conn.map_window(window).unwrap();
+        x.conn.flush().unwrap();
+    };
+    let was_a_menu = x.unmapped_override_redirect((0, 0), (120, 60), None, None, None);
+    x.conn
+        .change_property8(
+            PropMode::REPLACE,
+            was_a_menu,
+            AtomEnum::WM_CLASS,
+            AtomEnum::STRING,
+            b"managed\0Managed\0",
+        )
+        .unwrap();
+    set(was_a_menu, 0, (50, 60, 600, 400));
+    let state = pila.wait_focus("Managed");
+    let (_, _, w, h) = rect(&x11_window(&state, "Managed").unwrap()["geometry"]);
+    assert_eq!((w, h), (600, 400));
+
+    let was_managed = x.unmapped_window("Menu", (120, 60), 0xff00ff, false);
+    x.set_window_type(was_managed, "_NET_WM_WINDOW_TYPE_POPUP_MENU");
+    set(was_managed, 1, (700, 500, 200, 100));
+    pila.wait("the menu where it says", |s| {
+        x11_window(s, "Menu").is_some_and(|w| rect(&w["geometry"]) == (700, 500, 200, 100))
+    });
+}
+
+/// A title in COMPOUND_TEXT (Motif, LibreOffice without `_NET_WM_NAME`) is
+/// shown, and `_NET_SUPPORTED` names `_NET_WM_NAME`, whose lack made
+/// LibreOffice write no other.
+#[test]
+fn an_x11_title_in_compound_text_is_read() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let compound = x.atom("COMPOUND_TEXT");
+    x.conn
+        .change_property8(
+            PropMode::REPLACE,
+            id,
+            AtomEnum::WM_NAME,
+            compound,
+            "Untitled 1 \x1b%G\u{2013}\x1b%@ Writer".as_bytes(),
+        )
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("the title", |s| {
+        x11_window(s, "XApp").is_some_and(|w| w["title"] == "Untitled 1 \u{2013} Writer")
+    });
+    assert!(x.supports("_NET_WM_NAME"));
+}
+
+/// `_NET_WM_STATE` messages: both states of one count (always on top and
+/// on all workspaces), and a window asking to stay off taskbars leaves them.
+#[test]
+fn x11_states_asked_once_open_are_all_taken() {
+    use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.net_wm_state(id, true, &["_NET_WM_STATE_ABOVE", "_NET_WM_STATE_STICKY"]);
+    pila.wait("both taken", |s| {
+        x11_window(s, "XApp")
+            .is_some_and(|w| w["always_on_top"] == true && w["all_workspaces"] == true)
+    });
+    let taskbar = pila.client();
+    let _manager: ZwlrForeignToplevelManagerV1 =
+        taskbar.bind("zwlr_foreign_toplevel_manager_v1", 3);
+    taskbar.wait_logged("wlr_toplevel", "AppId { app_id: \"XApp\" }");
+    x.net_wm_state(id, true, &["_NET_WM_STATE_SKIP_TASKBAR"]);
+    taskbar.wait_logged("wlr_toplevel", "Closed");
+    taskbar.lock().log.clear();
+    x.net_wm_state(id, false, &["_NET_WM_STATE_SKIP_TASKBAR"]);
+    taskbar.wait_logged("wlr_toplevel", "AppId { app_id: \"XApp\" }");
 }

@@ -2386,7 +2386,8 @@ Key flows and invariants:
     with `-auth`, the signals Pila blocks unblocked around the spawn (`with_signals_unblocked`: a
     blocked mask survives exec, and the idle shutdown's `SIGTERM` must reach it), its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
     (`xwayland_stderr`: why it failed, xkbcomp's warnings). When ready, `X11Wm` attaches and syncs buffered Wayland selections
-    (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`). Startup failures
+    (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`), but one the app it
+    starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer. Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
     (`may_restart`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
@@ -2443,7 +2444,8 @@ Key flows and invariants:
     No window that takes no input is in Mod+Tab (`switch_order`) or the focus history
     (`touch_focus_history`), and `focus_recent_window` skips one there too: focusing it can't
     take the keyboard from a window minimized, parked or closed. A splash screen and a window with
-    `_NET_WM_STATE_SKIP_TASKBAR` are off taskbars (`xwayland::skips_taskbar`, "Toplevel
+    `_NET_WM_STATE_SKIP_TASKBAR` (set before mapping or asked for once open:
+    `XwmHandler::skip_taskbar_changed`) are off taskbars (`xwayland::skips_taskbar`, "Toplevel
     management"), though not off ext-foreign-toplevel-list, which captures name windows by. Moving a
     managed X11 window must call `x11_window_moved`; `X11Surface::last_configure()` holds X's
     configured rect while `geometry()` excludes `_GTK_FRAME_EXTENTS` (and follows X's answer, so
@@ -2464,7 +2466,11 @@ Key flows and invariants:
     acts only as it turns on or off (`Pila::x11_urgency_hint`), so hints rewritten for another
     field leave urgency from elsewhere alone; `_NET_ACTIVE_WINDOW` activates (`Pila::activate_window`, xdg-activation's) only
     while the focused window is the same app's (X has no tokens) and the request's time isn't older
-    than that window's last input, else marks the window urgent. `_NET_WM_DESKTOP` for all
+    than that window's last input, else marks the window urgent. X's focus is where the keys
+    Xwayland gets go, and an app can move it (`XSetInputFocus`: Java, Tk, SDL): to another managed
+    window of the X client that has the keyboard, Pila's focus follows; to a menu of its own it's
+    left there; anything else is put back (`XwmHandler::focus_taken`, `X11Wm::restore_focus`), or
+    keys would go to a window that isn't shown focused. `_NET_WM_DESKTOP` for all
     desktops, set before mapping or asked once mapped (`space_assignment_request`), is all
     workspaces, as sticky is. One desktop isn't taken: Pila publishes no `_NET_CURRENT_DESKTOP`
     nor `_NET_NUMBER_OF_DESKTOPS` (pagers follow ext-workspace), so an app meaning the one shown
