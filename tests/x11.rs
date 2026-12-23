@@ -6393,3 +6393,137 @@ fn net_close_window_asks_an_x11_window_to_close() {
         |e| matches!(e, Event::ClientMessage(m) if m.data.as_data32()[0] == delete),
     );
 }
+
+/// An X11 window made as large as X allows (`wmctrl -e` with a negative
+/// height, a menu 60000 px tall): kept within the size Pila draws, or not
+/// drawn. Its buffer past the limit disconnected Xwayland, and with it
+/// every X11 app.
+#[test]
+fn an_x11_window_of_an_extreme_size_doesnt_take_the_others_down() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("Other", (200, 200), 0x00ff00);
+    pila.wait_focus("Other");
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.conn
+        .configure_window(id, &ConfigureWindowAux::new().width(1).height(65535))
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("as tall as may be", |s| {
+        let (_, _, w, h) = rect(&x11_window(s, "XApp").unwrap()["geometry"]);
+        (w, h) == (1, 32768)
+    });
+    let menu = x.menu((0, 0), (1, 60000));
+    pila.wait("the menu", |s| s["windows"].as_array().unwrap().len() == 3);
+    pila.settle();
+    x.conn.destroy_window(menu).unwrap();
+    x.conn
+        .configure_window(id, &ConfigureWindowAux::new().width(300).height(200))
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("its size again, and all there", |s| {
+        let size = |class| x11_window(s, class).map(|w| rect(&w["geometry"]).2);
+        size("XApp") == Some(300) && size("Other") == Some(200)
+    });
+}
+
+/// A menu an X11 app opens as an override-redirect window with no type and
+/// set on nothing (LibreOffice's own, old toolkits'): it looks like a
+/// launcher, but its app has the keyboard already. It leaves it with the
+/// app's window: LibreOffice closes a menu as that loses it.
+#[test]
+fn an_untyped_menu_of_the_focused_x11_app_leaves_the_keyboard_with_its_window() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.override_redirect((100, 100), (150, 200), None);
+    pila.wait("the menu", |s| s["windows"].as_array().unwrap().len() == 2);
+    assert_eq!(pila.settle()["keyboard_focus"], "XApp");
+    // Another app's, a launcher, takes it.
+    let other = X11::connect(&mut pila).unwrap();
+    other.override_redirect((0, 0), (400, 30), None);
+    pila.wait("the launcher has the keyboard", |s| {
+        s["keyboard_focus"] == ""
+    });
+}
+
+/// An X11 window that drops its title bar or takes one (`_MOTIF_WM_HINTS`)
+/// while maximized or snapped fills its place again; a floating one at the
+/// top of the output that takes one moves down, its bar in reach.
+#[test]
+fn an_x11_window_fits_its_place_again_as_its_title_bar_comes_and_goes() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let motif = x.atom("_MOTIF_WM_HINTS");
+    let decorated = |on: u32| {
+        x.conn
+            .change_property32(PropMode::REPLACE, id, motif, motif, &[2, 0, on, 0, 0])
+            .unwrap();
+        x.conn.flush().unwrap();
+    };
+    let wait_at = |pila: &mut TestPila, what: &str, at: (i64, i64, i64, i64)| {
+        pila.wait(what, |s| {
+            x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]) == at)
+        });
+    };
+    for (key, w) in [("Super+m", 1280), ("Super+Left", 640)] {
+        pila.combo(key);
+        wait_at(&mut pila, key, (0, BAR, w, 800 - BAR));
+        decorated(0);
+        wait_at(&mut pila, "no bar", (0, 0, w, 800));
+        decorated(1);
+        wait_at(&mut pila, "a bar again", (0, BAR, w, 800 - BAR));
+        pila.combo(key);
+        pila.wait("floating", |s| {
+            x11_window(s, "XApp").is_some_and(|x| rect(&x["geometry"]).2 == 300)
+        });
+    }
+    decorated(0);
+    x.conn
+        .configure_window(id, &ConfigureWindowAux::new().x(0).y(0))
+        .unwrap();
+    x.conn.flush().unwrap();
+    wait_at(&mut pila, "at the corner", (0, 0, 300, 200));
+    decorated(1);
+    wait_at(&mut pila, "under its bar", (0, BAR, 300, 200));
+    wait_x11_at(&x, id, (0, BAR));
+}
+
+/// `_NET_WM_WINDOW_OPACITY` set on a window shown: it's drawn with it at
+/// once, not at the next change.
+#[test]
+fn an_x11_window_fades_as_its_app_asks() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    let state = pila.wait_focus("XApp");
+    let (wx, wy, ..) = rect(&x11_window(&state, "XApp").unwrap()["geometry"]);
+    let at = ((wx + 100) as f64, (wy + 100) as f64);
+    pila.move_to(1.0, 1.0);
+    pila.wait_pixel_is(at.0, at.1, "red", |px| px == [255, 0, 0, 255]);
+    pila.settle();
+    let opacity = x.atom("_NET_WM_WINDOW_OPACITY");
+    x.conn
+        .change_property32(
+            PropMode::REPLACE,
+            id,
+            opacity,
+            AtomEnum::CARDINAL,
+            &[u32::MAX / 4],
+        )
+        .unwrap();
+    x.conn.flush().unwrap();
+    pila.wait_pixel_is(at.0, at.1, "see-through", |px| px[0] < 200);
+}

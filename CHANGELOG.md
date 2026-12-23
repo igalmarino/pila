@@ -82,6 +82,13 @@
   - An app sharing the screen that connected again to a share showed no pointer until it changed
     shape.
 
+- **Fixed:** X11 apps:
+  - LibreOffice's menus, context menus and drop-down lists closed as they opened.
+  - A window its app (or `wmctrl`) made extremely large closed every X11 app.
+  - A maximized or snapped window whose app dropped or asked for the title bar left a gap or went
+    past the screen's edge.
+  - An app changing its window's opacity didn't show until something else did.
+
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing

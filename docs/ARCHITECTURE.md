@@ -1076,7 +1076,8 @@ Key flows and invariants:
   counting the farther of its applied and pending place: a commit may apply a child's place
   and not its parent's), buffer sizes and offsets, viewport destinations,
   xdg window geometry, layer-shell sizes, margins and exclusive zones. What's past the limit
-  is a `wl_surface` protocol error (`invalid_size`, logged), and is cleared or reset in the
+  is a `wl_surface` protocol error (`invalid_size`, logged; none for Xwayland, which is every X11
+  app's one client: that window isn't drawn and the others go on), and is cleared or reset in the
   pending state, so the commit that still applies before the client is gone is within it;
   xdg min/max sizes are clamped silently (a large maximum can mean "none"). Popup
   positioners apply at `new_popup`/`reposition_request`, not at a commit, and are checked
@@ -2437,7 +2438,10 @@ Key flows and invariants:
     it lags a `configure`; each side at most 65535, as Pila's fork clamps them, and a shadow
     wider than the window leaves an empty rectangle, not a negative one). Pila places and sizes what a window shows: `xwayland::configure_shown`
     gives X that rect with the shadow around it, and a new shadow (GTK drops it when tiled) refits
-    a filled or snapped window, or tells X where another now starts (`x11_frame_extents_changed`).
+    a filled or snapped window, or tells X where another now starts (`x11_frame_extents_changed`),
+    as does a title bar its app drops or asks for (`_MOTIF_WM_HINTS`, `Pila::x11_title_bar_changed`:
+    a floating window's new bar is kept on the output). An app changing
+    `_NET_WM_WINDOW_OPACITY` redraws its window.
     `_NET_WM_STATE` above, sticky and demands-attention requests are always on top, all workspaces
     and urgency (above, like any always-on-top window, stays below an active fullscreen one),
     and those marks go back to X wherever they change (`stacking.rs`'s setters,
@@ -2473,7 +2477,7 @@ Key flows and invariants:
     asks for both of a window's properties before waiting, and an override-redirect window's
     user time is read only when it decides, `override_redirect_takes_keyboard`).
     An app's own `ConfigureWindow`
-    (`configure_request`) sets its size and place (a managed window's only while it's in the `Space`
+    (`configure_request`) sets its size (within `MAX_EXTENT`) and place (a managed window's only while it's in the `Space`
     and not grabbed), never a filled or snapped one's, which X is told again; a window that gives
     a place in `WM_NORMAL_HINTS` (USPosition or PPosition) opens there (`WindowProps::app_position`,
     which a rule's `open-position` wins over); one that maps maximized or fullscreen fills the output
@@ -2488,7 +2492,9 @@ Key flows and invariants:
     the keyboard), else as a closed window does. Wine's menus and tooltips are typed NORMAL or
     DIALOG and take input, so one set on a window (`WM_TRANSIENT_FOR`) or with a
     `_NET_WM_USER_TIME` of 0 (read as the focus stealing check reads it) doesn't take the keyboard:
-    a launcher has neither. One that moves (its ConfigureNotify) is followed where it goes but not
+    a launcher has neither. Nor does one of the X client whose window has the keyboard
+    (`Pila::x11_app_focused`, by the clients' ranges of ids): LibreOffice types its menus nothing
+    and closes one as its window loses the keyboard. One that moves (its ConfigureNotify) is followed where it goes but not
     raised: its place in the stack stays Pila's (`keep_on_top` restacks the menus in X, and raising
     each again on the notify that brings would reorder the others, without end).
     Maximize/fullscreen requests go through `request_fill_state` (`x11_fill_request`, as a Wayland
