@@ -256,9 +256,13 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             // No more buttons are pressed, release the grab (snapping the
             // window if it was dropped at an output edge).
             // Not a window minimized, parked or closed meanwhile: dropped
-            // where it isn't shown, it isn't snapped or maximized there.
-            let shown = self.window.alive() && data.space.element_location(&self.window).is_some();
-            if let Some((target, output)) = self.snap.take().filter(|_| shown) {
+            // where it isn't shown, it isn't snapped or maximized there. Nor
+            // one filled or snapped meanwhile, which stays so (snapped to the
+            // same side again, it would go back).
+            let dragged = self.window.alive()
+                && data.space.element_location(&self.window).is_some()
+                && !crate::snap::is_placed(&self.window);
+            if let Some((target, output)) = self.snap.take().filter(|_| dragged) {
                 data.apply_snap_target(&self.window, target, &output);
             }
             handle.unset_grab(self, data, event.serial, event.time, true);

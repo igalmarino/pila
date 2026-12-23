@@ -946,7 +946,9 @@ Key flows and invariants:
   resize asks for its first size, and snaps a window again that was, `Pila::snap_again`) and ignores the rest of the drag until the release, which ends
   it as usual. A window filled or snapped meanwhile (a binding, a taskbar, its app; `snap::is_placed`)
   is moved from then on as one that was from the start (`MoveSurfaceGrab::restore_on_drag`), and
-  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it. A left press on a title bar button (minimize, maximize, close) holds it
+  a resize leaves it alone: nothing more of the drag, nor its end, sizes or places it
+  (`resize_grab::Drag`), nor of one unsnapped (`resize_grab::placed_otherwise`, told by
+  `place_rect`). Dropped at an edge, a window filled or snapped meanwhile isn't snapped again. A left press on a title bar button (minimize, maximize, close) holds it
   with `TitleButtonGrab` (`grabs/button_grab.rs`, `InputState::held_title_button`): the
   button acts on the release only if the pointer is still on it (`Pila::title_button_at`),
   from an idle callback (minimizing moves the pointer's focus, which the grab holds), and
@@ -2895,5 +2897,5 @@ Key flows and invariants:
   frame at the size before (an app animating) would otherwise take the adjustment, and the last
   size would grow from the top left. A toplevel its app unmapped during the resize gets no
   configure as the grab ends, and its state goes back to `Idle`: mapped again, it isn't placed by
-  that resize. Nor is one filled or snapped before the grab ended (`snap::is_placed`): it keeps
-  the size and place that gave it.
+  that resize. Nor is one filled, snapped or unsnapped before the grab ended (`Drag::Taken`): it
+  keeps the size and place that gave it.

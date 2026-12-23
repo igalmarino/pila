@@ -1594,6 +1594,67 @@ fn a_snapped_window_stays_so_until_its_resized_and_again_after_escape() {
     pila.wait("where it was", |s| geometry_in(s, "a") == floating);
 }
 
+/// A snapped window whose edge is held, taken off its half by its key: the
+/// size and place it had before the snap, whatever the pointer does next.
+/// Dragged and given up with Escape first, the same.
+#[test]
+fn a_window_unsnapped_while_its_edge_is_held_keeps_the_size_it_goes_back_to() {
+    for (what, moves, dragged_first) in [
+        ("released still", false, false),
+        ("moved", true, false),
+        ("after escape", false, true),
+    ] {
+        let (mut pila, client, window, floating) = one_window(Decorations::Server);
+        pila.combo("Super+Right");
+        let snapped = |s: &Value| window_in(s, "a").unwrap()["snapped"] == "right";
+        pila.wait("snapped", snapped);
+        client.wait_configure(window, "tiled", |c| c.has(states::TILED_RIGHT));
+        client.roundtrip();
+        // The left edge, which moves the window as it resizes.
+        pila.move_to(637.0, 400.0);
+        pila.press("left");
+        pila.wait("a resize", |s| s["pointer"]["grab"] == "resize");
+        if dragged_first {
+            pila.move_by(-60.0, 0.0);
+            pila.wait("no longer snapped", |s| !snapped(s));
+            pila.key("Escape");
+            pila.wait("snapped again", snapped);
+        }
+        pila.combo("Super+Right");
+        pila.wait("where it was", |s| {
+            !snapped(s) && geometry_in(s, "a") == floating
+        });
+        client.roundtrip();
+        if moves {
+            pila.move_by(-3.0, 0.0);
+        }
+        pila.release("left");
+        pila.wait("the grab over", |s| s["pointer"]["grabbed"] == false);
+        client.wait_configure(window, "no resize", |c| !c.has(states::RESIZING));
+        client.roundtrip();
+        assert_eq!(geometry_in(&pila.settle(), "a"), floating, "{what}");
+    }
+}
+
+/// A window dragged to the left edge and snapped there by its key: the
+/// release doesn't take it off its half (it snapped it "again", which does).
+#[test]
+fn a_window_snapped_by_key_at_the_edge_stays_snapped_as_its_dropped() {
+    let (mut pila, _client, _window, (x, y, ..)) = one_window(Decorations::Server);
+    pila.move_to((x + 50) as f64, (y - BAR / 2) as f64);
+    pila.press("left");
+    pila.move_to(0.0, 400.0);
+    pila.wait("a preview", |s| !s["snap_preview"].is_null());
+    pila.combo("Super+Left");
+    let snapped = |s: &Value| window_in(s, "a").unwrap()["snapped"] == "left";
+    pila.wait("snapped", snapped);
+    pila.release("left");
+    pila.wait("dropped", |s| s["pointer"]["grabbed"] == false);
+    let state = pila.settle();
+    assert!(snapped(&state), "the drop unsnapped it");
+    assert_eq!(geometry_in(&state, "a"), (0, BAR, 640, 800 - BAR));
+}
+
 /// A snapped window a drag took off its half is snapped again by Escape,
 /// and snapping that side again still gives back its size and place from
 /// before the snap.

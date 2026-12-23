@@ -796,6 +796,29 @@ fn a_window_wider_than_a_half_is_snapped_inside_the_screen() {
     }
 }
 
+/// The preview at the right edge of a window wider than a half shows where
+/// it lands, not the half.
+#[test]
+fn the_snap_preview_of_a_window_wider_than_a_half_is_where_it_lands() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client
+        .window("a")
+        .size(900, 300)
+        .min_size(900, 200)
+        .create();
+    let (x, y, ..) = geometry_in(&pila.wait_focus("a"), "a");
+    pila.move_to((x + 50) as f64, (y - BAR / 2) as f64);
+    pila.press("left");
+    pila.move_to(1279.0, 400.0);
+    let state = pila.wait("a preview", |s| !s["snap_preview"].is_null());
+    assert_eq!(rect(&state["snap_preview"]), (380, 0, 900, 800));
+    pila.release("left");
+    pila.wait("snapped", |s| {
+        geometry_in(s, "a") == (380, BAR, 900, 800 - BAR)
+    });
+}
+
 /// A maximized window that answers every configure with a buffer a little
 /// larger than asked (Chromium does, by a pixel or two): each configure,
 /// one per focus change, still asks for the maximized size, not for what it

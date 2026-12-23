@@ -47,6 +47,11 @@
   - Dragging a window in the overview to the hot corner's corner closed the overview, and the drag
     with it.
   - A menu opened at the very edge of a monitor could open on the one beside it.
+  - A window unsnapped by a key while its border was held went back to the snapped size as the
+    button was let go, and one snapped by a key while it was dragged at the screen's edge was
+    unsnapped as it was dropped. Each now stays as the key left it.
+  - The preview of a window that can't be as small as half the screen, dragged to the right or
+    bottom edge, wasn't where the window landed.
 
 - **Fixed:** what Pila draws:
   - The window switcher didn't fit a screen less than 1040 pixels wide (1080p at scale 2): its
