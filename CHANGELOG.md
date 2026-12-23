@@ -89,6 +89,9 @@
     past the screen's edge.
   - An app changing its window's opacity didn't show until something else did.
 
+- **Fixed:** the config was no longer reloaded as it changed once its directory was replaced (a
+  backup put back, a dotfiles link pointed elsewhere).
+
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing

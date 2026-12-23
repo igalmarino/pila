@@ -96,7 +96,9 @@ Key flows and invariants:
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
     with a 250 ms settle timer before calling `Config::read`; invalid edits keep the active config
     and notify. Symlink targets' parent directories are watched too (`ConfigWatch::follow_target`,
-    updated when the symlink changes for `stow`/`home-manager`), `IN_Q_OVERFLOW` triggers a reload,
+    updated when the symlink changes for `stow`/`home-manager`), as is the directory the config's
+    own is in, so that another put in its place (deleted and made again, a link pointed elsewhere)
+    is watched instead (`ConfigWatch::follow_dir`), `IN_Q_OVERFLOW` triggers a reload,
     and permanent read errors stop the watch once (`on_ready`) so the level-triggered fd cannot
     spin. Included files' directories are watched too (`ConfigWatch::watch_includes`, from
     `Config::include_paths`, which reads `include` even from an otherwise invalid file), and
