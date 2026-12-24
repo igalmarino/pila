@@ -187,6 +187,12 @@
   as in `captures`, no longer in `shares`; the IPC `protocol` is now 3. A script reading
   `.shares` reads `.target` instead.
 
+- **Changed:** GTK apps without a header bar of their own (Thunar, Xarchiver, ...) now get Pila's
+  title bar on Wayland, with its minimize and maximize buttons, instead of drawing one that
+  `title-bar = false` couldn't hide (#87). Apps with buttons in their header bar keep it. A GTK
+  window that asked for no title bar at all (a splash screen, a launcher) gets Pila's too, as Pila
+  can't tell them apart: a `title-bar = false` rule takes it off.
+
 - **Changed:** a three-finger swipe up (`swipe-3-up`) now runs `snap-toward up`, as `Mod+Up` does,
   rather than `maximize`: it maximizes a floating window, but a second swipe no longer restores it,
   and on a window snapped to a half it snaps to the top quarter. To keep the old swipe, set

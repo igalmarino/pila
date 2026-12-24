@@ -155,7 +155,7 @@ such as some dialogs: those can't be maximized or snapped either). Drag the titl
 middle-click it to send the window behind the others (the focus goes to the window below,
 not to an always-on-top one), and drag any edge or corner to resize. Press
 Escape during a move or resize to cancel and put the window back where it was. Apps that draw their
-own title bars (GTK apps, browsers) keep their native behavior. `Mod` + left drag moves any window
+own title bars (most GNOME apps, browsers) keep their native behavior. `Mod` + left drag moves any window
 from anywhere inside it, and `Mod` + right drag resizes from the nearest corner. Right-clicking any
 title bar (Pila's or an app's own), or pressing `Alt+space`, opens the window menu (minimize,
 maximize, always on top, all workspaces, force close, close); navigate it with Up/Down/Enter and
@@ -1479,7 +1479,10 @@ block-out-from = "capture"
 
 `title-bar = false` hides Pila's title bar; `title-bar = true` puts it on a window that draws its
 own decorations, for an app whose window can't be resized or maximized with the mouse otherwise
-(its own header then sits below Pila's bar).
+(its own header then sits below Pila's bar). A header bar with an app's own buttons in it (most
+GNOME apps) is part of the app, and stays with `title-bar = false`. A GTK app that wants a window
+with no title bar at all (a splash screen, a launcher) can't tell Pila so on Wayland, and gets one:
+`title-bar = false` takes it off.
 
 ```toml
 [[window-rule]]

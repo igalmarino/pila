@@ -39,6 +39,7 @@ use wayland_protocols::{
 
 const PUBLIC: &[&str] = &[
     "ext_background_effect_manager_v1",
+    "org_kde_kwin_server_decoration_manager",
     "wp_alpha_modifier_v1",
     "wl_compositor",
     "wl_data_device_manager",

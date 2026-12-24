@@ -523,7 +523,7 @@ tray = true
 #
 # [[window-rule]]
 # app-id = "kitty"
-# title-bar = false                # hide server-side title bar (no client-side bar either);
+# title-bar = false                # hide Pila's title bar (an app's own header bar stays);
 #                                  #   true: Pila's bar even on an app that draws its own
 # corner-radius = 12               # override global corner-radius
 # opacity = 0.95                   # 0.1 to 1.0, including title bar

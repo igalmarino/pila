@@ -11,7 +11,8 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   English.
 - **Standard protocols first:** Prefer Wayland core and official `wayland-protocols`. wlroots
   protocols are accepted only when no standard equivalent exists yet and a desktop tool needs them;
-  other vendor protocols (KDE, GNOME, Hyprland, etc.) are not added. See the protocol policy in
+  other vendor protocols (KDE, GNOME, Hyprland, etc.) are not added, except KDE's server-side
+  decorations, the only ones GTK knows. See the protocol policy in
   [`CLAUDE.md`](CLAUDE.md).
 - **No distro assumptions:** Code and host-side scripts must work on any Linux distribution,
   without assuming systemd (elogind and seatd are supported), and with configurable install paths.

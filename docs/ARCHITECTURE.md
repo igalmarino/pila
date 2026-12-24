@@ -1010,7 +1010,8 @@ Key flows and invariants:
   it had (`ChosenDecoration`) goes out again with that configure, since a decoration object
   outlives the unmap and its client doesn't ask again. A destroyed decoration object
   (`XdgDecorationHandler::decoration_destroyed`, called by Smithay on the commit that applies
-  it, the mode already dropped) forgets it: the client draws its own from then on.
+  it, the mode already dropped) forgets it: the client draws its own from then on. One asked for
+  through KDE's protocol before the surface was a toplevel waits there too (see "Decorations").
   `handle_xdg_commit` sends the initial configure, then on the first commit with a
   buffer moves it into `space` via `place_new_window` (`placement.rs`; centered on the pointer's output;
   a window with a transient parent placed (a dialog) centered over the parent's frame on the
@@ -2848,8 +2849,16 @@ Key flows and invariants:
   client surface gets the pointer. Such a window doesn't tear (`Scene::tears` wants its frame
   over the whole output).
 - **Decorations** (`decoration.rs`): Pila prefers server-side and honors client requests
-  (`handlers/xdg_shell.rs`); clients that don't bind xdg-decoration (GTK, weston) draw
-  their own, and get Pila's bar too only by a `title-bar = true` rule. A decorated window's
+  (`handlers/xdg_shell.rs`), asked through xdg-decoration or KDE's
+  `org_kde_kwin_server_decoration`, the only protocol GTK knows (its default mode, server-side,
+  is what makes a GTK window without a header bar of its own draw none). Both keep one mode per
+  window (`Pila::decoration_requested`); KDE's object is for a surface, which GTK 4 makes before the
+  toplevel: the mode then waits in `ChosenDecoration` for the initial configure
+  (`Pila::kde_decoration_mode`), and releasing the object forgets it. It's answered with the mode
+  asked for even when a rule overrides it: GTK 3 asks again on any other answer, without end. A GTK
+  window that wants no decorations at all (`gtk_window_set_decorated`) asks for server-side like
+  any other, so it gets the bar, as on KDE's own compositor; a rule takes it off. Clients that bind
+  neither (weston's) draw their own, and get Pila's bar too only by a `title-bar = true` rule. A decorated window's
   `Space` location is still its geometry origin; the title bar (`TITLE_BAR_HEIGHT`) sits
   above it and an invisible resize border surrounds both. Such a window (by the pending mode,
   `layout_offset`) is resized no narrower than the bar's buttons and the title's padding, nor

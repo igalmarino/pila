@@ -14,15 +14,21 @@ use smithay::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
             shell::server::xdg_toplevel,
         },
+        wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{
+            Mode as KdeMode, OrgKdeKwinServerDecoration,
+        },
         wayland_server::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
-            Resource,
+            Resource, WEnum,
         },
     },
     utils::{Logical, Point, Serial},
-    wayland::shell::xdg::{
-        decoration::XdgDecorationHandler, Configure, PopupSurface, PositionerState,
-        ToplevelSurface, XdgShellHandler, XdgShellState,
+    wayland::shell::{
+        kde::decoration::{KdeDecorationHandler, KdeDecorationState},
+        xdg::{
+            decoration::XdgDecorationHandler, Configure, PopupSurface, PositionerState,
+            ToplevelSurface, XdgShellHandler, XdgShellState,
+        },
     },
 };
 use tracing::{debug, warn};
@@ -368,9 +374,9 @@ impl XdgShellHandler for Pila {
 //
 // pila draws title bars (see `decoration.rs`), so it prefers server-side
 // decorations but honors a client that asks to draw its own, unless a rule
-// puts pila's title bar on it (`title-bar = true`). Clients that never bind
-// xdg-decoration (e.g. GTK) draw their own, and get pila's above it only by
-// that rule.
+// puts pila's title bar on it (`title-bar = true`). Clients that bind neither
+// it nor KDE's (below) draw their own, and get pila's above it only by that
+// rule.
 
 impl XdgDecorationHandler for Pila {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
@@ -379,7 +385,72 @@ impl XdgDecorationHandler for Pila {
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
-        set_requested_mode(&toplevel, Some(mode));
+        self.decoration_requested(&toplevel, mode);
+    }
+
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        set_requested_mode(toplevel.wl_surface(), None);
+        set_decoration_mode(&toplevel, DecorationMode::ServerSide);
+    }
+
+    /// The client destroyed its decoration object: it draws its own from this
+    /// commit (Smithay has dropped the mode), and when it maps again too.
+    fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
+        set_chosen_mode(toplevel.wl_surface(), None);
+    }
+}
+
+// org_kde_kwin_server_decoration_manager
+//
+// All that GTK knows: with it, a GTK window without a header bar of its own
+// leaves the title bar to pila, as xdg-decoration's clients do. It's the same
+// negotiation, so a window keeps one mode, whichever protocol it came by.
+//
+// A client is always answered with the mode it asked for, even one that a
+// rule overrides (`title-bar = true`): GTK 3 asks again on any other answer,
+// without end.
+
+impl KdeDecorationHandler for Pila {
+    fn kde_decoration_state(&self) -> &KdeDecorationState {
+        &self.protocols.kde_decoration
+    }
+
+    fn new_decoration(&mut self, surface: &WlSurface, decoration: &OrgKdeKwinServerDecoration) {
+        self.kde_decoration_mode(surface, DecorationMode::ServerSide);
+        decoration.mode(KdeMode::Server);
+    }
+
+    fn request_mode(
+        &mut self,
+        surface: &WlSurface,
+        decoration: &OrgKdeKwinServerDecoration,
+        mode: WEnum<KdeMode>,
+    ) {
+        let WEnum::Value(mode) = mode else {
+            return;
+        };
+        self.kde_decoration_mode(
+            surface,
+            match mode {
+                KdeMode::Server => DecorationMode::ServerSide,
+                // Neither Client nor None wants a title bar of pila's.
+                _ => DecorationMode::ClientSide,
+            },
+        );
+        decoration.mode(mode);
+    }
+
+    /// GTK 3 releases it as it hides a window: one still shown keeps its mode.
+    fn release(&mut self, _decoration: &OrgKdeKwinServerDecoration, surface: &WlSurface) {
+        set_chosen_mode(surface, None);
+    }
+}
+
+impl Pila {
+    /// A client asked for `mode`: it gets it, unless a rule puts pila's title
+    /// bar on the window.
+    fn decoration_requested(&mut self, toplevel: &ToplevelSurface, mode: DecorationMode) {
+        set_requested_mode(toplevel.wl_surface(), Some(mode));
         let forced = self
             .window_for_surface(toplevel.wl_surface())
             .is_some_and(|window| crate::decoration::bar_forced(&window));
@@ -388,22 +459,20 @@ impl XdgDecorationHandler for Pila {
         } else {
             mode
         };
-        set_decoration_mode(&toplevel, mode);
+        set_decoration_mode(toplevel, mode);
     }
 
-    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        set_requested_mode(&toplevel, None);
-        set_decoration_mode(&toplevel, DecorationMode::ServerSide);
-    }
-
-    /// The client destroyed its decoration object: it draws its own from this
-    /// commit (Smithay has dropped the mode), and when it maps again too.
-    fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
-        smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
-            if let Some(chosen) = states.data_map.get::<ChosenDecoration>() {
-                *chosen.0.locked() = None;
-            }
-        });
+    /// As `decoration_requested`, for a surface that may not be a toplevel yet
+    /// (GTK 4 asks before it is): then the mode waits for its initial
+    /// configure (`restore_decoration_mode`).
+    fn kde_decoration_mode(&mut self, surface: &WlSurface, mode: DecorationMode) {
+        let window = self.window_for_surface(surface);
+        if let Some(toplevel) = window.as_ref().and_then(|window| window.toplevel()) {
+            self.decoration_requested(toplevel, mode);
+        } else {
+            set_requested_mode(surface, Some(mode));
+            set_chosen_mode(surface, Some(mode));
+        }
     }
 }
 
@@ -414,7 +483,27 @@ impl XdgDecorationHandler for Pila {
 /// once the object is destroyed.
 struct ChosenDecoration(std::sync::Mutex<Option<DecorationMode>>);
 
+fn set_chosen_mode(surface: &WlSurface, mode: Option<DecorationMode>) {
+    smithay::wayland::compositor::with_states(surface, |states| {
+        *states
+            .data_map
+            .get_or_insert_threadsafe(|| ChosenDecoration(std::sync::Mutex::new(None)))
+            .0
+            .locked() = mode;
+    });
+}
+
 fn set_decoration_mode(toplevel: &ToplevelSurface, mode: DecorationMode) {
+    set_pending_decoration(toplevel, mode);
+    set_chosen_mode(toplevel.wl_surface(), Some(mode));
+    // The protocol requires a configure in response, even if the mode is unchanged.
+    if toplevel.is_initial_configure_sent() {
+        toplevel.send_configure();
+    }
+}
+
+/// Put `mode` in the state the next configure tells.
+fn set_pending_decoration(toplevel: &ToplevelSurface, mode: DecorationMode) {
     // With Pila's title bar, the room under it.
     let usable = smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
         states.data_map.get::<UsableBounds>().map(|b| b.0)
@@ -429,30 +518,19 @@ fn set_decoration_mode(toplevel: &ToplevelSurface, mode: DecorationMode) {
             state.bounds = Some((usable.w, (usable.h - bar).max(1)).into());
         }
     });
-    smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
-        *states
-            .data_map
-            .get_or_insert_threadsafe(|| ChosenDecoration(std::sync::Mutex::new(Some(mode))))
-            .0
-            .locked() = Some(mode);
-    });
-    // The protocol requires a configure in response, even if the mode is unchanged.
-    if toplevel.is_initial_configure_sent() {
-        toplevel.send_configure();
-    }
 }
 
 /// The usable area a toplevel was told it has when it was created (its
 /// configure's bounds), less Pila's title bar once it draws one
-/// (`set_decoration_mode`).
+/// (`set_pending_decoration`).
 struct UsableBounds(smithay::utils::Size<i32, smithay::utils::Logical>);
 
 /// The mode a client last asked for (`request_mode`; None once it unsets it),
 /// to go back to when a rule that overrode it (`title-bar = true`) goes.
 struct RequestedDecoration(std::sync::Mutex<Option<DecorationMode>>);
 
-fn set_requested_mode(toplevel: &ToplevelSurface, mode: Option<DecorationMode>) {
-    smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
+fn set_requested_mode(surface: &WlSurface, mode: Option<DecorationMode>) {
+    smithay::wayland::compositor::with_states(surface, |states| {
         *states
             .data_map
             .get_or_insert_threadsafe(|| RequestedDecoration(std::sync::Mutex::new(None)))
@@ -462,7 +540,7 @@ fn set_requested_mode(toplevel: &ToplevelSurface, mode: Option<DecorationMode>) 
 }
 
 impl Pila {
-    /// Tell a window that binds xdg-decoration the mode its rules want: a
+    /// Give a window that negotiates its decorations the mode its rules want: a
     /// rule's title bar (`title-bar = true`) is server-side whatever it asked
     /// for; without one, what it asked for (server-side if nothing). Before
     /// its initial configure (`apply_initial_rules`: a request comes before
@@ -493,7 +571,8 @@ impl Pila {
 }
 
 /// Before an initial configure: a toplevel mapping again gets the decoration
-/// mode it had (`ChosenDecoration`); a new one has none yet.
+/// mode it had (`ChosenDecoration`), and a new one what it asked for before it
+/// was a toplevel (`Pila::kde_decoration_mode`).
 fn restore_decoration_mode(toplevel: &ToplevelSurface) {
     let chosen = smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
         states
@@ -501,10 +580,9 @@ fn restore_decoration_mode(toplevel: &ToplevelSurface) {
             .get::<ChosenDecoration>()
             .and_then(|chosen| *chosen.0.locked())
     });
-    if let Some(mode) = chosen {
-        toplevel.with_pending_state(|state| {
-            state.decoration_mode.get_or_insert(mode);
-        });
+    let settled = toplevel.with_pending_state(|state| state.decoration_mode.is_some());
+    if let Some(mode) = chosen.filter(|_| !settled) {
+        set_pending_decoration(toplevel, mode);
     }
 }
 

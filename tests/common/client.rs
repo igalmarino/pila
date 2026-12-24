@@ -45,6 +45,14 @@ use wayland_protocols::xdg::{
         xdg_wm_base::{self, XdgWmBase},
     },
 };
+pub use wayland_protocols_misc::server_decoration::client::{
+    org_kde_kwin_server_decoration::Mode as KdeMode,
+    org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode,
+};
+use wayland_protocols_misc::server_decoration::client::{
+    org_kde_kwin_server_decoration::{self, OrgKdeKwinServerDecoration},
+    org_kde_kwin_server_decoration_manager::{self, OrgKdeKwinServerDecorationManager},
+};
 
 use super::TIMEOUT;
 
@@ -115,13 +123,16 @@ pub enum Ev {
 }
 
 /// Server-side decorations (asked through xdg-decoration) or the client's
-/// own (no xdg-decoration at all, like GTK).
+/// own (no protocol for them at all, like weston's).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Decorations {
     Server,
     Client,
     /// Binds xdg-decoration and asks for client-side.
     AskClient,
+    /// Asks for this mode through KDE's protocol, before the surface is a
+    /// toplevel, like GTK 4.
+    Kde(KdeMode),
 }
 
 pub struct WindowData {
@@ -130,6 +141,9 @@ pub struct WindowData {
     pub xdg_surface: XdgSurface,
     pub toplevel: Option<XdgToplevel>,
     pub decoration: Option<ZxdgToplevelDecorationV1>,
+    pub kde_decoration: Option<OrgKdeKwinServerDecoration>,
+    /// What KDE's protocol answered, one by one.
+    pub kde_modes: Vec<KdeMode>,
     /// The mode xdg-decoration settled on (true: server side).
     pub server_side: Option<bool>,
     /// ARGB.
@@ -185,6 +199,9 @@ pub struct Shared {
     pub wm_base: Option<XdgWmBase>,
     pub seat: Option<WlSeat>,
     pub decoration_manager: Option<ZxdgDecorationManagerV1>,
+    pub kde_decoration_manager: Option<OrgKdeKwinServerDecorationManager>,
+    /// The mode KDE's protocol announces for everyone.
+    pub kde_default_mode: Option<KdeDefaultMode>,
     pub keyboard: Option<WlKeyboard>,
     pub pointer: Option<WlPointer>,
     pub windows: Vec<WindowData>,
@@ -464,6 +481,17 @@ impl<'a> WindowBuilder<'a> {
             .as_ref()
             .expect("wl_compositor")
             .create_surface(&c.qh, ());
+        let kde_decoration = if let Decorations::Kde(mode) = self.decorations {
+            let manager = shared
+                .kde_decoration_manager
+                .as_ref()
+                .expect("org_kde_kwin_server_decoration_manager");
+            let decoration = manager.create(&surface, &c.qh, index);
+            decoration.request_mode(mode);
+            Some(decoration)
+        } else {
+            None
+        };
         let xdg_surface = shared
             .wm_base
             .as_ref()
@@ -487,7 +515,7 @@ impl<'a> WindowBuilder<'a> {
             toplevel.set_fullscreen(None);
         }
         let decoration = match self.decorations {
-            Decorations::Client => None,
+            Decorations::Client | Decorations::Kde(_) => None,
             mode => {
                 let manager = shared
                     .decoration_manager
@@ -515,6 +543,8 @@ impl<'a> WindowBuilder<'a> {
             xdg_surface,
             toplevel: Some(toplevel),
             decoration,
+            kde_decoration,
+            kde_modes: Vec::new(),
             server_side: None,
             color: self.color,
             default_size: self.size,
@@ -565,6 +595,9 @@ impl Client {
                     "wl_seat" => s.seat = Some(registry.bind(name, version.min(9), &qh, ())),
                     "zxdg_decoration_manager_v1" => {
                         s.decoration_manager = Some(registry.bind(name, 1, &qh, ()))
+                    }
+                    "org_kde_kwin_server_decoration_manager" => {
+                        s.kde_decoration_manager = Some(registry.bind(name, 1, &qh, ()))
                     }
                     "wl_output" => {
                         let output: WlOutput = registry.bind(name, version.min(4), &qh, ());
@@ -1413,6 +1446,39 @@ impl Dispatch<ZxdgToplevelDecorationV1, usize> for Handler {
         if let zxdg_toplevel_decoration_v1::Event::Configure { mode } = event {
             state.lock().windows[*index].server_side =
                 Some(mode == WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ServerSide));
+        }
+    }
+}
+
+impl Dispatch<OrgKdeKwinServerDecorationManager, ()> for Handler {
+    fn event(
+        state: &mut Self,
+        _: &OrgKdeKwinServerDecorationManager,
+        event: org_kde_kwin_server_decoration_manager::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let org_kde_kwin_server_decoration_manager::Event::DefaultMode { mode } = event {
+            state.lock().kde_default_mode = mode.into_result().ok();
+        }
+    }
+}
+
+impl Dispatch<OrgKdeKwinServerDecoration, usize> for Handler {
+    fn event(
+        state: &mut Self,
+        _: &OrgKdeKwinServerDecoration,
+        event: org_kde_kwin_server_decoration::Event,
+        index: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let org_kde_kwin_server_decoration::Event::Mode {
+            mode: WEnum::Value(mode),
+        } = event
+        {
+            state.lock().windows[*index].kde_modes.push(mode);
         }
     }
 }

@@ -368,8 +368,10 @@ class Workload:
         if how == "clipboard":
             # A context menu in the text field: it opens, Escape closes it,
             # and typing goes on.
-            x, y, w, _ = self.geometry()
-            self.move(x + w // 2, y + 100)
+            # From the bottom: the field's place in the window, whoever draws
+            # the title bar.
+            x, y, w, h = self.geometry()
+            self.move(x + w // 2, y + h - 35)
             time.sleep(0.3)
             self.ctl(cmd="button", button="right", state="click")
             opened = self.wait(lambda s: s["popups"], 3)

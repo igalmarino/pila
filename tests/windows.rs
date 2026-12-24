@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::client::{states, Decorations, Ev, Window};
+use common::client::{states, Decorations, Ev, KdeDefaultMode, KdeMode, Window};
 use common::*;
 use wayland_protocols::xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -81,6 +81,116 @@ fn unsetting_the_decoration_mode_gets_server_side() {
     pila.wait("Pila's title bar", |s| {
         window_in(s, "a").is_some_and(|w| w["title_bar"] == true && w["ssd"] == true)
     });
+}
+
+/// GTK knows no other protocol than KDE's, and asks before its surface is a
+/// toplevel (GTK 4). It draws no title bar once told server-side is the
+/// default, so the one that asks for it gets Pila's.
+#[test]
+fn a_window_asking_through_kdes_protocol_gets_what_it_asks() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let bar = |s: &Value, app_id: &str, bar: bool| {
+        window_in(s, app_id).is_some_and(|w| w["title_bar"] == bar && w["ssd"] == bar)
+    };
+    client
+        .window("own")
+        .decorations(Decorations::Kde(KdeMode::Client))
+        .create();
+    pila.wait("no title bar", |s| bar(s, "own", false));
+    client
+        .window("none")
+        .decorations(Decorations::Kde(KdeMode::None))
+        .create();
+    pila.wait("no title bar", |s| bar(s, "none", false));
+    let a = client
+        .window("a")
+        .decorations(Decorations::Kde(KdeMode::Server))
+        .create();
+    pila.wait("Pila's title bar", |s| bar(s, "a", true));
+    assert_eq!(
+        client.lock().kde_default_mode,
+        Some(KdeDefaultMode::Server),
+        "GTK reads the default before its first window"
+    );
+    // The room it's told it has is the room under the bar.
+    let room = client.with_window(a, |w| w.bounds);
+    assert_eq!(
+        room.map(|(w, h)| (w, i64::from(h))),
+        Some((1280, 800 - BAR))
+    );
+
+    // Asking again on a window open (GTK 3, once its toplevel exists).
+    let ask = |mode| {
+        client.with_window(a, |w| {
+            let decoration = w.kde_decoration.as_ref().expect("KDE's decoration object");
+            decoration.request_mode(mode);
+        });
+        client.flush();
+    };
+    ask(KdeMode::Client);
+    pila.wait("no title bar any more", |s| bar(s, "a", false));
+    ask(KdeMode::Server);
+    pila.wait("Pila's title bar again", |s| bar(s, "a", true));
+    // The base mode, then each one asked for.
+    let answered = [
+        KdeMode::Server,
+        KdeMode::Server,
+        KdeMode::Client,
+        KdeMode::Server,
+    ];
+    client.wait("an answer to each", |s| {
+        s.windows[a.0].kde_modes == answered
+    });
+}
+
+/// The mode asked for through KDE's protocol outlives an unmap, as its object
+/// does; once that is released, the window that maps again draws its own.
+#[test]
+fn kdes_decoration_mode_lasts_as_long_as_its_object() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client
+        .window("a")
+        .decorations(Decorations::Kde(KdeMode::Server))
+        .create();
+    let mapped = |s: &Value, bar: bool| window_in(s, "a").is_some_and(|w| w["title_bar"] == bar);
+    pila.wait("Pila's title bar", |s| mapped(s, true));
+    client.set_auto_draw(a, false);
+    client.unmap(a);
+    pila.wait("a gone", |s| window_in(s, "a").is_none());
+    client.remap(a);
+    pila.wait("Pila's title bar again", |s| mapped(s, true));
+
+    let decoration = client.with_window(a, |w| w.kde_decoration.take());
+    decoration.expect("KDE's decoration object").release();
+    client.flush();
+    client.unmap(a);
+    pila.wait("a gone", |s| window_in(s, "a").is_none());
+    client.remap(a);
+    pila.wait("its own title bar", |s| mapped(s, false));
+}
+
+/// An app may ask of, or release, KDE's decoration object after the surface
+/// it was for is gone (GTK 4 never releases it).
+#[test]
+fn kdes_decoration_object_may_outlive_its_surface() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client
+        .window("a")
+        .decorations(Decorations::Kde(KdeMode::Server))
+        .create();
+    pila.wait_window("a");
+    client.destroy(a);
+    pila.wait("a gone", |s| window_in(s, "a").is_none());
+    let decoration = client.with_window(a, |w| w.kde_decoration.take());
+    let decoration = decoration.expect("KDE's decoration object");
+    decoration.request_mode(KdeMode::Client);
+    decoration.release();
+    client.flush();
+    client.window("b").create();
+    pila.wait_window("b");
 }
 
 #[test]
@@ -628,7 +738,7 @@ fn a_middle_click_on_the_title_bar_lowers_the_window() {
     }
     let state = pila.wait("c focused", |s| s["focused"] == "c");
     assert_eq!(stacking(&state), ["a", "b", "c"]);
-    let bar = |state: &serde_json::Value, app: &str| {
+    let bar = |state: &Value, app: &str| {
         let (x, y, _, _) = geometry_in(state, app);
         // The left end, which the windows cascaded over it leave clear.
         ((x + 10) as f64, (y - BAR / 2) as f64)
@@ -1408,7 +1518,7 @@ fn lowering_the_focused_window_skips_always_on_top_ones() {
     }
     let state = pila.wait("c focused", |s| s["focused"] == "c");
     assert_eq!(stacking(&state), ["a", "c", "pip"]);
-    let bar = |state: &serde_json::Value, app: &str| {
+    let bar = |state: &Value, app: &str| {
         let (x, y, _, _) = geometry_in(state, app);
         ((x + 10) as f64, (y - BAR / 2) as f64)
     };

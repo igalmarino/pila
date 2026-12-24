@@ -219,7 +219,7 @@ protocols are included only when desktop shells or input methods require them an
 replacement exists (`layer-shell`, `screencopy`, `foreign-toplevel-management`, `gamma-control`,
 `output-management`, `output-power-management`, `virtual-keyboard`, and `input-method-v2`), and
 will be replaced as standard equivalents land. Vendor protocols (KDE, GNOME, Hyprland) are not
-added.
+added, with one exception: KDE's server-side decorations, the only ones GTK knows.
 
 Beyond the basics, supported protocols include `xdg-session-management`, `ext-background-effect`,
 `ext-workspace`, `ext-image-copy-capture`, `ext-data-control`, `xdg-dialog`, `xdg-toplevel-tag`,

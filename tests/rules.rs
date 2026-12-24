@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::client::{states, Decorations};
+use common::client::{states, Decorations, KdeMode};
 use common::*;
 use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols_wlr::output_power_management::v1::client::{
@@ -161,6 +161,54 @@ fn title_bar_true_overrides_a_request_for_client_side() {
     assert_eq!(w["title_bar"], true);
     client.wait("decoration mode", |s| s.windows[a.0].server_side.is_some());
     assert_eq!(client.with_window(a, |w| w.server_side), Some(true));
+}
+
+/// The same through KDE's protocol (GTK's), but answered with the mode it asked
+/// for: GTK 3 asks again on any other, and would without end.
+#[test]
+fn title_bar_true_overrides_kdes_protocol_but_answers_what_was_asked() {
+    let mut pila = TestPila::with_config("[[window-rule]]\napp-id = \"ask\"\ntitle-bar = true\n");
+    let client = pila.client();
+    let a = client
+        .window("ask")
+        .size(400, 300)
+        .decorations(Decorations::Kde(KdeMode::Client))
+        .create();
+    let w = pila.wait_window("ask");
+    assert_eq!(w["title_bar"], true);
+    // As GTK 3 does, once the window is there.
+    client.with_window(a, |w| {
+        let decoration = w.kde_decoration.as_ref().expect("KDE's decoration object");
+        decoration.request_mode(KdeMode::Client);
+    });
+    client.flush();
+    // The base mode, then what was asked, twice.
+    let answered = [KdeMode::Server, KdeMode::Client, KdeMode::Client];
+    client.wait("an answer to each", |s| {
+        s.windows[a.0].kde_modes == answered
+    });
+    let w = pila.wait_window("ask");
+    assert_eq!(w["title_bar"], true, "the rule still holds");
+    pila.write_config("");
+    pila.wait("no title bar", |s| {
+        window_in(s, "ask").is_some_and(|w| w["title_bar"] == false && w["ssd"] == false)
+    });
+}
+
+/// `title-bar = false` on a GTK window that leaves the bar to Pila (Thunar,
+/// Xarchiver: issue #87): none at all.
+#[test]
+fn title_bar_false_hides_the_bar_asked_for_through_kdes_protocol() {
+    let mut pila = TestPila::with_config("[[window-rule]]\napp-id = \"gtk\"\ntitle-bar = false\n");
+    let client = pila.client();
+    client
+        .window("gtk")
+        .size(400, 300)
+        .decorations(Decorations::Kde(KdeMode::Server))
+        .create();
+    let w = pila.wait_window("gtk");
+    assert_eq!(w["ssd"], true, "told not to draw its own");
+    assert_eq!(w["title_bar"], false);
 }
 
 /// `title-bar = true` added by a reload decorates a window already open that
