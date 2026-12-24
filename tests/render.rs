@@ -220,6 +220,46 @@ fn the_bell_flash_lightens_the_window() {
     assert_eq!(pila.pixel((x + 200) as f64, (y + 150) as f64), base);
 }
 
+/// A flash whose time is up shows until Pila draws without it, and is said
+/// to be on until then.
+#[test]
+fn a_bell_flash_is_said_to_be_over_once_its_off_the_screen() {
+    use wayland_protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let a = client
+        .window("a")
+        .size(400, 300)
+        .color([255, 40, 40, 40])
+        .create();
+    pila.wait_focus("a");
+    let (x, y, ..) = pila.geometry("a");
+    let (x, y) = ((x + 200) as f64, (y + 150) as f64);
+    pila.settle();
+    let base = pila.pixel(x, y);
+    let bell: XdgSystemBellV1 = client.bind("xdg_system_bell_v1", 1);
+    bell.ring(Some(&client.surface(a)));
+    client.flush();
+    pila.wait("the flash drawn", |s| {
+        window_in(s, "a").unwrap()["flashing"] == true && s["redraw_pending"] == false
+    });
+    let [state, pixel] = pila.requests_after_a_stop(
+        Duration::from_millis(300),
+        [
+            json!({ "cmd": "state" }),
+            json!({ "cmd": "pixels", "x": x, "y": y, "w": 1, "h": 1 }),
+        ],
+    );
+    let drawn = pixel["rgba"][0] != base[0];
+    let said = window_in(&state, "a").unwrap()["flashing"] == true;
+    assert_eq!(said, drawn, "said to be flashing, drawn flashing");
+    pila.wait("the flash over", |s| {
+        window_in(s, "a").unwrap()["flashing"] == false
+    });
+    pila.settle();
+    assert_eq!(pila.pixel(x, y), base);
+}
+
 #[test]
 fn the_snap_preview_is_drawn_while_dragging_to_an_edge() {
     let mut pila = TestPila::start();
