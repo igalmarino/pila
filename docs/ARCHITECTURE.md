@@ -2390,7 +2390,7 @@ Key flows and invariants:
     starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer. Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
-    (`may_restart`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
+    (`may_again`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
     a startup failure has no windows yet and only `kill_xwayland`s)
     `forget_xwayland` unmaps the X11 windows and moves the pointer focus off them (a Wayland drag
     over one leaves it) before the window manager goes: Smithay's `xwm_state` has nothing to
@@ -2470,7 +2470,10 @@ Key flows and invariants:
     Xwayland gets go, and an app can move it (`XSetInputFocus`: Java, Tk, SDL): to another managed
     window of the X client that has the keyboard, Pila's focus follows; to a menu of its own it's
     left there; anything else is put back (`XwmHandler::focus_taken`, `X11Wm::restore_focus`), or
-    keys would go to a window that isn't shown focused. `_NET_WM_DESKTOP` for all
+    keys would go to a window that isn't shown focused. At most `MAX_FOCUS_RESTORES` times within
+    `FOCUS_WINDOW`, whichever the apps: one that takes it again each time it loses it would go round
+    with Pila forever, so it's left with it until Pila focuses another X11 window, or none.
+    `_NET_WM_DESKTOP` for all
     desktops, set before mapping or asked once mapped (`space_assignment_request`), is all
     workspaces, as sticky is. One desktop isn't taken: Pila publishes no `_NET_CURRENT_DESKTOP`
     nor `_NET_NUMBER_OF_DESKTOPS` (pagers follow ext-workspace), so an app meaning the one shown

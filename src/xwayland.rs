@@ -143,14 +143,20 @@ fn ensure_x11_socket_dir() -> bool {
 const MAX_RESTARTS: usize = 3;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 
-/// Whether Xwayland may be started again after failing `now`, given when it
-/// failed lately.
-fn may_restart(failures: &mut Vec<Instant>, now: Instant) -> bool {
-    failures.retain(|at| now.duration_since(*at) < RESTART_WINDOW);
-    if failures.len() >= MAX_RESTARTS {
+/// How many times X's focus is put back within `FOCUS_WINDOW` after apps set
+/// it themselves (`XwmHandler::focus_taken`): one that takes it again each time
+/// it loses it would keep Pila and itself busy forever.
+const MAX_FOCUS_RESTORES: usize = 10;
+const FOCUS_WINDOW: Duration = Duration::from_secs(1);
+
+/// Whether what was done at `times` lately may be done again `now` (then
+/// noted), at most `most` times within `window`.
+fn may_again(times: &mut Vec<Instant>, now: Instant, most: usize, window: Duration) -> bool {
+    times.retain(|at| now.duration_since(*at) < window);
+    if times.len() >= most {
         return false;
     }
-    failures.push(now);
+    times.push(now);
     true
 }
 
@@ -276,8 +282,10 @@ pub struct XwaylandState {
     pub wm: Option<X11Wm>,
     pub shell_state: XWaylandShellState,
     pub process: Process,
-    /// When it failed lately (`may_restart`).
+    /// When it failed lately (`MAX_RESTARTS`).
     pub failures: Vec<Instant>,
+    /// When X's focus was put back lately (`MAX_FOCUS_RESTORES`).
+    pub focus_restores: Vec<Instant>,
     /// The Wayland clipboard's and primary selection's MIME types, offered to
     /// a window manager that starts after they were set.
     pub clipboard: Option<Vec<String>>,
@@ -305,6 +313,7 @@ impl XwaylandState {
             shell_state,
             process: Process::None,
             failures: Vec::new(),
+            focus_restores: Vec::new(),
             clipboard: None,
             primary: None,
             idle_check: None,
@@ -611,10 +620,15 @@ impl Pila {
     }
 
     /// Wait for the next X11 app after Xwayland failed, unless it failed too
-    /// often lately (`may_restart`): then let the display go, so apps get
+    /// often lately (`MAX_RESTARTS`): then let the display go, so apps get
     /// refused rather than start it forever.
     fn listen_again_unless_failing(&mut self) {
-        if may_restart(&mut self.xwayland.failures, Instant::now()) {
+        if may_again(
+            &mut self.xwayland.failures,
+            Instant::now(),
+            MAX_RESTARTS,
+            RESTART_WINDOW,
+        ) {
             self.listen_for_x11();
         } else {
             warn!("Xwayland keeps failing; X11 apps won't run until pila restarts");
@@ -1622,7 +1636,9 @@ impl XwmHandler for Pila {
 
     /// X's focus set by an app itself (`XSetInputFocus`: Java, Tk, SDL), where
     /// the keys Xwayland gets go: Pila's follows it to another window of the
-    /// app that has the keyboard, and it's put back otherwise.
+    /// app that has the keyboard, and it's put back otherwise, but not to an
+    /// app that keeps taking it (`MAX_FOCUS_RESTORES`): it has it until Pila
+    /// focuses another X11 window, or none.
     fn focus_taken(&mut self, _xwm: XwmId, surface: Option<X11Surface>) {
         if let Some(surface) = &surface {
             if self.x11_app_focused(surface) {
@@ -1643,10 +1659,16 @@ impl XwmHandler for Pila {
         if surface.is_some() && surface.as_ref() == given {
             return;
         }
-        debug!(
-            to = surface.map(|s| s.class()),
-            "X's focus set by an X11 app: put back"
-        );
+        let to = surface.map(|s| s.class());
+        let restores = &mut self.xwayland.focus_restores;
+        if !may_again(restores, Instant::now(), MAX_FOCUS_RESTORES, FOCUS_WINDOW) {
+            debug!(to, "X's focus set by an X11 app: left there");
+            return;
+        }
+        if restores.len() == MAX_FOCUS_RESTORES {
+            warn!(to, "X11 apps keep taking X's focus: not put back for now");
+        }
+        debug!(to, "X's focus set by an X11 app: put back");
         if let Some(wm) = &self.xwayland.wm {
             if let Err(err) = wm.restore_focus() {
                 warn!(%err, "failed to put X's focus back");
@@ -2030,11 +2052,12 @@ mod tests {
     fn xwayland_stops_restarting_if_it_keeps_dying() {
         let start = Instant::now();
         let mut failures = Vec::new();
+        let mut may_restart = |now| may_again(&mut failures, now, MAX_RESTARTS, RESTART_WINDOW);
         for _ in 0..MAX_RESTARTS {
-            assert!(may_restart(&mut failures, start));
+            assert!(may_restart(start));
         }
-        assert!(!may_restart(&mut failures, start + Duration::from_secs(1)));
-        assert!(may_restart(&mut failures, start + RESTART_WINDOW));
+        assert!(!may_restart(start + Duration::from_secs(1)));
+        assert!(may_restart(start + RESTART_WINDOW));
     }
 
     #[test]

@@ -6773,6 +6773,68 @@ fn an_x11_app_setting_the_focus_itself_only_moves_it_within_the_app() {
     assert_eq!(pila.state()["focused"], "wayland");
 }
 
+/// An app that takes X's focus again each time it's put back doesn't keep Pila
+/// going round with it: it's left with it, and Pila's focus stays.
+#[test]
+fn an_x11_app_that_keeps_taking_the_focus_is_left_with_it() {
+    let mut pila = TestPila::start();
+    let Some(app) = X11::connect(&mut pila) else {
+        return;
+    };
+    let greedy = app.window("Greedy", (200, 150), 0xff0000);
+    pila.wait_focus("Greedy");
+    let wayland = pila.client();
+    wayland.window("wayland").create();
+    pila.wait_focus("wayland");
+    let focus = || {
+        let asked = app.conn.get_input_focus().unwrap();
+        asked.reply().expect("X's focus").focus
+    };
+    let started = Instant::now();
+    while focus() != x11rb::NONE {
+        assert!(started.elapsed() < TIMEOUT, "X's focus never left it");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // That loss isn't one it answers.
+    while app.conn.poll_for_event().unwrap().is_some() {}
+
+    let take = || {
+        app.conn
+            .set_input_focus(InputFocus::NONE, greedy, x11rb::CURRENT_TIME)
+            .unwrap();
+        app.conn.flush().unwrap();
+    };
+    take();
+    let (started, mut last, mut lost) = (Instant::now(), Instant::now(), 0);
+    while last.elapsed() < Duration::from_millis(500) {
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "still put back, {lost} times by now"
+        );
+        match app.conn.poll_for_event().unwrap() {
+            Some(Event::FocusOut(_)) => {
+                lost += 1;
+                last = Instant::now();
+                take();
+            }
+            Some(_) => {}
+            None => std::thread::sleep(Duration::from_millis(1)),
+        }
+    }
+    assert!(lost > 0, "never put back");
+    assert_eq!(focus(), greedy);
+    assert_eq!(pila.state()["focused"], "wayland");
+
+    // Another X11 window focused by Pila has it.
+    let other = app.window("Other", (200, 150), 0x0000ff);
+    pila.wait_focus("Other");
+    let started = Instant::now();
+    while focus() != other {
+        assert!(started.elapsed() < TIMEOUT, "X's focus never came");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// A window made override-redirect, or no longer, after it was created and
 /// before it maps (Tk, Wine) opens at the size and place it was given since.
 #[test]
