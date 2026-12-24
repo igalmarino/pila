@@ -160,7 +160,7 @@ for a change.
   `swayosd`, `swaybg`, `swayidle`, `grim`, `slurp`) handle those well. Pila only draws what belongs
   in the compositor, such as title bars, the window switcher, and the overview.
 - **Vendor protocols:** KDE, GNOME, and Hyprland protocols won't be added even if Smithay supports
-  them (wlroots protocols are accepted only under the policy in
+  them, except KDE's server-side decorations, the only ones GTK knows (wlroots protocols are accepted only under the policy in
   [CONTRIBUTING.md](https://github.com/igalmarino/pila/blob/main/CONTRIBUTING.md)). Features
   without a standard protocol go through Pila's config and `pila msg`. GNOME's private D-Bus
   interfaces (Mutter's `ScreenCast` and `DisplayConfig`, GNOME Shell's `Screenshot`) are also out

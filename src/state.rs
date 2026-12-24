@@ -23,6 +23,7 @@ use smithay::{
             self, generic::Generic, EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction,
         },
         wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode,
         wayland_server::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
             Display, DisplayHandle, Resource,
@@ -39,6 +40,7 @@ use smithay::{
         selection::{data_device::DataDeviceState, primary_selection::PrimarySelectionState},
         session_lock::SessionLockManagerState,
         shell::{
+            kde::decoration::KdeDecorationState,
             wlr_layer::WlrLayerShellState,
             xdg::{decoration::XdgDecorationState, XdgShellState},
         },
@@ -439,6 +441,7 @@ pub struct Protocols {
     pub data_device: DataDeviceState,
     pub primary_selection: PrimarySelectionState,
     pub xdg_decoration: XdgDecorationState,
+    pub kde_decoration: KdeDecorationState,
     pub xdg_activation: XdgActivationState,
     pub cursor_shape: CursorShapeManagerState,
     /// Its global is created by the backend, which knows the render device
@@ -487,6 +490,7 @@ impl Pila {
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let kde_decoration_state = KdeDecorationState::new::<Self>(&dh, KdeDefaultMode::Server);
         let xdg_activation_state = XdgActivationState::new::<Self>(&dh);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         let dmabuf_state = DmabufState::new();
@@ -624,6 +628,7 @@ impl Pila {
                 data_device: data_device_state,
                 primary_selection: primary_selection_state,
                 xdg_decoration: xdg_decoration_state,
+                kde_decoration: kde_decoration_state,
                 xdg_activation: xdg_activation_state,
                 cursor_shape: cursor_shape_state,
                 dmabuf: dmabuf_state,

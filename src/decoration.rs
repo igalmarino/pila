@@ -212,8 +212,8 @@ fn bar_hidden(window: &Window) -> bool {
 }
 
 /// Whether a window rule puts pila's title bar on a Wayland window
-/// (`title-bar = true`) whatever it asked for: one that binds xdg-decoration
-/// is told server-side (`Pila::apply_title_bar_rule`), one that doesn't
+/// (`title-bar = true`) whatever it asked for: one that negotiates its
+/// decorations is told server-side (`Pila::apply_title_bar_rule`), one that doesn't
 /// draws its own and gets pila's above it.
 pub fn bar_forced(window: &Window) -> bool {
     window.toplevel().is_some()

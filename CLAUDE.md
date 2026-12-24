@@ -206,21 +206,22 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
 
 Pila prefers **standard protocols**: Wayland core and the official `wayland-protocols`
 (stable, staging, and unstable where nothing newer exists). Where both exist, prefer the
-`ext-`/staging protocol over an older unstable or vendor one. A standard protocol that Smithay doesn't implement (e.g.
-`ext-workspace`) is implemented in Pila on the bindings from the
-`wayland-protocols` crate, not swapped for a vendor one. (One temporary exception:
+`ext-`/staging protocol over an older unstable or vendor one. One Smithay lacks (e.g.
+`ext-workspace`) is implemented in Pila on the `wayland-protocols` crate's bindings, not
+swapped for a vendor one. (A temporary exception:
 xdg-session-management's XML is in that crate's release but no module yet, so
 `session_protocol.rs` generates its bindings with `wayland-scanner`; delete it, its
 client copy in `tests/common/` and the XML when a release has them.)
 
 A **wlroots protocol** is accepted when there's no standard equivalent yet and a desktop
 tool the user runs needs it; each is replaced as soon as an `ext-` version lands in
-`wayland-protocols` and Smithay. The accepted ones (all needed by panels and
-shells such as waybar): `wlr-layer-shell`, `wlr-screencopy`, `wlr-foreign-toplevel-management`,
+`wayland-protocols` and Smithay. The accepted ones (for panels such
+as waybar): `wlr-layer-shell`, `wlr-screencopy`, `wlr-foreign-toplevel-management`,
 `wlr-gamma-control`, `wlr-output-management`, `wlr-output-power-management` and
 `virtual-keyboard-unstable-v1`; and `input-method-unstable-v2`, which input methods (fcitx5)
-need, until its successor (`xx-input-method`, experimental) lands. Other vendor protocols (KDE,
-GNOME, Hyprland, …) are not added, even if Smithay implements them. That's for Wayland: on D-Bus,
+need, until its successor (`xx-input-method`, experimental) lands. Other vendor protocols (GNOME,
+Hyprland, …) aren't added, but one of KDE's, `org_kde_kwin_server_decoration`: GTK has no
+other way to leave title bars to Pila. That's for Wayland: on D-Bus,
 Pila serves the desktop's de facto interfaces where no standard exists (`org.freedesktop.ScreenSaver`;
 StatusNotifierItem and dbusmenu for the capture tray icon, `tray.rs`). Features with no protocol
 at all go through Pila's own config/IPC.
