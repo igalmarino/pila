@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "503829b40cdf7527de81a5d314e31a5dc0ddb16f", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "63f336bef7a3b8ce107fab53322db70e5af50188", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -145,8 +145,9 @@ pipewire = "0.10"
 # - a Wayland client reads an X11 app's selection larger than a chunk (INCR)
 #   whole (`x11::a_wayland_client_reads_a_large_x11_clipboard_whole` fails
 #   without: each chunk's property was deleted twice, losing the next);
-# - a selection an X11 app takes as Xwayland starts for it is heard of
-#   (`x11::a_selection_taken_as_xwayland_starts_is_kept`), and one of an X11
+# - a selection an X11 app takes as Xwayland starts for it is heard of, and
+#   not replaced by an older one of Pila's (`X11Wm::offer_selection`;
+#   `x11::a_selection_taken_as_xwayland_starts_is_kept`), and one of an X11
 #   app is cleared by a Wayland one
 #   (`x11::clearing_the_clipboard_clears_an_x11_apps`);
 # - X's focus set by an X11 app itself is told, to be put back
@@ -165,7 +166,7 @@ pipewire = "0.10"
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "503829b40cdf7527de81a5d314e31a5dc0ddb16f"
+rev = "63f336bef7a3b8ce107fab53322db70e5af50188"
 default-features = false
 features = [
     "backend_winit",
