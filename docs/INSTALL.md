@@ -78,7 +78,8 @@ Signed x86_64 repositories are available for the latest release of each: **Ubunt
 **Debian 13**, and **Fedora 45**. Only that release is supported: when a distro ships a new one, the
 next Pila release moves to it, and the previous one stops getting updates (on Ubuntu 24.04 or
 Fedora 44, the last release that installs is 0.15.0, kept while the repositories have it; upgrade
-the distro to get newer ones). Add the repository once and install either `pila-desktop` (Pila, its settings app
+the distro to get newer ones; on Ubuntu 24.04, newer ones also build [from
+source](#building-from-source)). Add the repository once and install either `pila-desktop` (Pila, its settings app
 and the [default session tools](#packages-for-a-full-session)) or `pila` (the compositor only;
 `pila-settings` adds the [settings app](MANUAL.md#the-settings-app)). Updates
 then arrive through normal `apt upgrade` or `dnf upgrade`.

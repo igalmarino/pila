@@ -105,6 +105,24 @@ impl Drop for Daemon {
     }
 }
 
+/// Whether a consumer can hold buffers (`Consumer::hold`) with the
+/// libpipewire linked. With 1.0.5 (Ubuntu 24.04) the producer now and then
+/// gets back a buffer the consumer holds, and what it sends there is lost
+/// with nothing to tell it; from 1.4 (Debian 13), the next supported, it
+/// doesn't. `Err` is the version that can't.
+pub fn consumers_can_hold() -> Result<(), String> {
+    // SAFETY: a static string libpipewire keeps.
+    let version = unsafe { std::ffi::CStr::from_ptr(pw::sys::pw_get_library_version()) }
+        .to_string_lossy()
+        .into_owned();
+    let mut parts = version.split('.').map(|part| part.parse().unwrap_or(0));
+    if (parts.next(), parts.next()) >= (Some(1), Some(4)) {
+        Ok(())
+    } else {
+        Err(version)
+    }
+}
+
 /// A buffer the consumer got: a frame (BGRx, rows `stride` bytes apart),
 /// or none (`data` empty: the pointer alone), and the pointer's metadata if
 /// it had some.
@@ -193,6 +211,22 @@ impl Consumer {
         if let Some(stop) = &self.stop {
             let _ = stop.send(Control::Release);
         }
+    }
+
+    /// Wait until the frames a share starts with are all here, the first
+    /// sent again once per buffer, and drop them: a still screen sends no
+    /// other.
+    #[track_caller]
+    pub fn wait_still(&self, pila: &mut super::TestPila) {
+        pila.wait("no frame to send again", |s| {
+            s["screencast"]["resending"] == false
+        });
+        // The last may still be on its way.
+        while self
+            .frames
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .is_ok()
+        {}
     }
 
     /// Frames that came and weren't taken yet.

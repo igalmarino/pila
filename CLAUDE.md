@@ -143,8 +143,8 @@ systemd and a greetd greeter, but the code and the host-side scripts (`scripts/`
 including without systemd (elogind or seatd, no per-user D-Bus bus, no journal): check for
 optional tools (`systemd-cat`, `logger`, `dbus-run-session`) and degrade, use
 `/usr/bin/env bash`, and keep install paths configurable. Name packages generically in
-messages ("package dbus"). Only each distro's latest release is supported: no workarounds for
-older libraries (`release` skill). `rust-version` (`Cargo.toml`) is the oldest Rust that builds
+messages ("package dbus"). Supported: each distro's latest release, and Ubuntu 24.04 from source
+(`release` skill); no workarounds for older ones. `rust-version` (`Cargo.toml`) is the oldest Rust that builds
 Pila: raise it as needed. The dev container is Arch; its packages are named as Arch's.
 
 ## Performance pillar

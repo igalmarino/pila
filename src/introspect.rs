@@ -324,6 +324,7 @@ impl Pila {
             "capture_permission": self.capture_permission_json(),
             "screencast": {
                 "casts": self.screencast.cast_count(),
+                "resending": self.screencast.resending(),
                 "pipewire": self.screencast.connected(),
             },
             "overview": self.overview_json(),
