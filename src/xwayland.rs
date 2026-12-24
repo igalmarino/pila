@@ -849,14 +849,10 @@ impl Pila {
         ];
         for (target, mime_types) in selections {
             if let Some(mime_types) = mime_types {
-                // Taken already by the app Xwayland starts for (`xclip`):
-                // the newer one, which `new_selection` is about to bring.
-                match wm.x11_client_owns_selection(target) {
-                    Ok(false) => {}
-                    Ok(true) => continue,
-                    Err(err) => warn!(%err, ?target, "failed to ask who owns the X selection"),
-                }
-                if let Err(err) = wm.new_selection(target, Some(mime_types)) {
+                // Not over one the app Xwayland starts for took already
+                // (`xclip`): the newer one, which `new_selection` is about
+                // to bring.
+                if let Err(err) = wm.offer_selection(target, mime_types) {
                     warn!(?err, ?target, "failed to offer the selection to X11 apps");
                 }
             }

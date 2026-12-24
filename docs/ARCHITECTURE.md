@@ -2387,7 +2387,9 @@ Key flows and invariants:
     blocked mask survives exec, and the idle shutdown's `SIGTERM` must reach it), its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
     (`xwayland_stderr`: why it failed, xkbcomp's warnings). When ready, `X11Wm` attaches and syncs buffered Wayland selections
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`), but one the app it
-    starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer. Startup failures
+    starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer; X is asked
+    and told with the server grabbed (`X11Wm::offer_selection`), or one taken in between would be
+    replaced. Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
     (`may_again`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
