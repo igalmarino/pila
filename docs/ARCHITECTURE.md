@@ -2531,7 +2531,10 @@ Key flows and invariants:
     `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read, and none may take a
-    selection while locked: `new_selection` refuses it).
+    selection while locked: `new_selection` refuses it). An app refused may have asked only because
+    the selection changed hands (FreeRDP, which tells the remote computer what was copied), and
+    wouldn't again: once one was (`selection_refused`), the next X11 window to get the keyboard has
+    Pila take X's selections anew (`reoffer_refused_selections`), which tells every app watching.
 - **Snapping and keyboard moves** (`snap.rs`): a snapped window fills half of its output's
   usable area (less `gaps`, from the edges and between halves: `snap::side_rect`; a maximized
   window fills `snap::gapped`, the area less `gaps` all around, through `set_fill_state_on`,

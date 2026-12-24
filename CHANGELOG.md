@@ -266,6 +266,11 @@
   on showing its old size. Ubuntu 24.04 is supported again, built from source: there are still no
   packages for it.
 
+- **Fixed:** text copied in a Wayland app couldn't be pasted in a remote computer through FreeRDP
+  (`xfreerdp3`). An X11 app that asks for the clipboard while no X11 window has the keyboard is
+  still refused, but is now told of it again once one does
+  ([#85](https://github.com/igalmarino/pila/issues/85)).
+
 - **Fixed:** a config file an earlier Pila wrote, whose `autostart` is that version's example list,
   no longer notifies at every login that a program of it isn't installed (such as `pila-bar`, gone
   since 0.8): those are defaults, skipped silently when missing, as the current example's are.
