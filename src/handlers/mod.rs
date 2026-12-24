@@ -94,6 +94,7 @@ impl SeatHandler for Pila {
             }
             KeyboardFocus::X11(x11) => self.window_for_x11(x11),
         });
+        let on_x11 = matches!(focused, Some(KeyboardFocus::X11(_)));
         let focused = focused.and_then(KeyboardFocus::surface);
         self.stop_client_repeat();
         // A pointer constraint only holds while its window has keyboard focus.
@@ -103,6 +104,9 @@ impl SeatHandler for Pila {
         let client = focused.as_ref().and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, client.clone());
         set_primary_focus(dh, seat, client);
+        if on_x11 {
+            self.reoffer_refused_selections();
+        }
         // Title bars and shadows show which window has focus: redraw only the
         // window losing focus and the one gaining it (every output while the
         // overview is open, which shows the focus highlight across outputs).

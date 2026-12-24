@@ -207,6 +207,10 @@ fn a_share_sends_at_most_the_framerate_its_consumer_asks_for() {
 /// screen changes no more.
 #[test]
 fn a_change_made_while_the_consumer_held_every_buffer_goes_when_it_gives_one_back() {
+    if let Err(version) = common::pipewire::consumers_can_hold() {
+        eprintln!("libpipewire {version} gives held buffers back: skipped");
+        return;
+    }
     let (mut pila, bus, pipewire) = start();
     let client = pila.client();
     let window = client.window("shared").size(200, 150).color(BLUE).create();
@@ -452,6 +456,7 @@ fn the_pointer_shows_as_the_app_asks() {
     assert_eq!((w, h), (16, 16));
     let [a, r, g, b] = RED;
     assert_eq!(pixels[..4], [b, g, r, a], "BGRA");
+    consumer.wait_still(&mut pila);
     // Moved: the pointer alone, no new picture, no new image.
     pila.move_to(f64::from(px) + 10.0, f64::from(py) + 5.0);
     let moved = consumer.wait_buffer("the pointer moved", |f| {
@@ -681,8 +686,7 @@ fn a_still_screen_sends_no_more_frames() {
     let node = share(&mut pila, &mut portal, "still");
     let consumer = pipewire.consume(node);
     consumer.wait_frame("the first", |_| true);
-    pila.settle();
-    let _ = consumer.pending();
+    consumer.wait_still(&mut pila);
     pila.stays(
         "no new frame",
         std::time::Duration::from_millis(300),

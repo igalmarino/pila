@@ -115,8 +115,10 @@ Packages build; `nfpm`'s version and checksum live in `.github/actions/nfpm/acti
 package names).
 
 Only the latest release of each distro is supported: Debian's stable (13), Ubuntu's latest LTS
-(26.04; not its interim releases) and Fedora's latest (45). No code, test or package works around
-an older release's libraries. The `.deb` is built on the supported release with the oldest glibc
+(26.04; not its interim releases) and Fedora's latest (45). Ubuntu's LTS before it (24.04) is
+supported built from source alone, with no packages: cloud sessions run on it, and `compat.yml`
+builds Pila and runs its `portal` tests there, on the oldest PipeWire supported (1.0). No code,
+test or package works around older libraries than those. The `.deb` is built on the supported release with the oldest glibc
 (`debian:trixie`, older than Ubuntu 26.04's) and the `.rpm` on `fedora:45`, each requiring its
 build system's `glibc` (`libc6 (>= 2.41)`, `glibc >= 2.44`).
 
@@ -125,7 +127,7 @@ When a distro ships a new release (Fedora 46 around April 2027, Debian 14, Ubunt
 to it at once, the old one dropped:
 - the build image (`packages.yml`'s `build`) if it's the deb's oldest glibc or Fedora;
 - the install tests (`packages.yml`'s `test`, `repos.yml`'s `verify`) and `compat.yml`'s
-  images (its `portal` tests run on the oldest PipeWire supported);
+  images (its `portal` tests run on the oldest PipeWires supported: Ubuntu 24.04's and Debian 13's);
 - the `glibc` dependency in `nfpm.yaml` and `nfpm-settings.yaml`, with their comments;
 - the releases named in `docs/INSTALL.md`, `packaging/repo-index.html`, `settings/CLAUDE.md`
   and `settings/app/Cargo.toml` (the oldest GTK and libadwaita), and the bug report template's

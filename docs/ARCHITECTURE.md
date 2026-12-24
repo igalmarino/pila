@@ -1618,8 +1618,10 @@ Key flows and invariants:
   window for a subsurface or popup; the focused window when the client names none) gets a
   short `BellFlash` in its user data, which `scene()` turns into a solid element drawn just
   in front of that window and its title bar (`SceneWindow::flash`). Ringing redraws that
-  window's outputs (`queue_redraw_window`), and one timer per window (`BellFlash::timer`, put
-  off while it rings again) redraws them when it ends. Ignored while locked.
+  window's outputs (`queue_redraw_window`), and one timer per window (put off while it rings
+  again) ends it and redraws them: a flash is over once that timer fires, not once its time
+  (`BellFlash::until`) is up, or it would be said to be over while still drawn. Ignored while
+  locked.
 - **Output scale** (`scale.rs`): per output from `[[output]]` (`Config::output`; nested
   the output is `winit`, scale only), may be fractional. Every coordinate Pila handles is
   logical; `render.rs` gets the scale per output (`scale::output_scale`). Pila's own
@@ -1777,12 +1779,16 @@ Key flows and invariants:
     back, too soon or with no buffer free (the consumer holds them all), is tried again by a
     one-shot timer that sets `capture_due` (`Pila::retry_cast`, one armed per cast; with no
     buffer free a refresh later, doubling to 16), so the last change goes even if nothing else
-    changes; the damage tracker keeps the changes since the frame sent. Once a change held back
-    goes, the frame is sent again, whole, once per buffer (`Resends`, at the stream's rate): a
-    consumer that held them all may drop the first frames after giving them back (with Debian
-    13's libpipewire 1.4, one that caught up never got the last change without them). Only a
-    change held back owes them: a frame sent again that finds no buffer free doesn't, or a
-    consumer falling behind again and again would get frames of a still screen without end. Cursor modes (`AvailableCursorModes`) support hidden, embedded, or
+    changes; the damage tracker keeps the changes since the frame sent. Two frames are sent again,
+    whole, once per buffer (`Resends`, at the stream's rate), as the consumer may miss them: the
+    first of a stream starting (with PipeWire 1.0 its consumer may not take any yet, and a still
+    screen has no other), and a change held back, once it goes (a consumer that held them all may
+    drop the first frames after giving them back: with Debian 13's libpipewire 1.4, one that caught
+    up never got the last change without them). Only those owe them: a frame sent again that finds
+    no buffer free doesn't, or a consumer falling behind again and again would get frames of a
+    still screen without end. PipeWire 1.0 now and then gives Pila back a buffer the consumer still
+    holds, and what goes there is lost with nothing to tell: there, an app that fell behind can
+    miss the last change of a screen gone still. Cursor modes (`AvailableCursorModes`) support hidden, embedded, or
     `SPA_META_Cursor` metadata (`cursor::NamedCursor::image`, resized to the stream's scale with
     its hotspot, as an app's cursor surface is from its logical size: `CursorPixels::scaled`;
     pointer-only updates send empty
@@ -1797,7 +1803,9 @@ Key flows and invariants:
     size; the `pod_modifiers` fuzz target); modifier sets are
     fixated with a GBM test allocation (`screencast_buffers.rs`'s `Allocator::pick_modifier`), then backed by GBM dmabufs or
     mapped memfds. `Cast::buffers` generations discard stale in-flight copies. Output/window resizes
-    renegotiate via `update_params`; scale changes reset the damage tracker. Target loss or PipeWire
+    renegotiate via `update_params`, holding frames back until buffers of the new size come
+    (`CastEvent::Buffers`), which then ask for one (`capture_due`): PipeWire 1.0 stays streaming
+    through it, with no `Streaming` state to ask; scale changes reset the damage tracker. Target loss or PipeWire
     errors end the cast and notify the app (`portal::end_session` → `Closed`). xdg-desktop-portal
     leaving the bus (restarted, crashed) closes nothing itself: Pila watches it
     (`portal::watch_frontend`) and ends what it had open (`portal::Opened`: each session, with its
@@ -2387,7 +2395,9 @@ Key flows and invariants:
     blocked mask survives exec, and the idle shutdown's `SIGTERM` must reach it), its stderr a pipe a thread logs line by line, `XWAYLAND_LINES_PER_SECOND` at most
     (`xwayland_stderr`: why it failed, xkbcomp's warnings). When ready, `X11Wm` attaches and syncs buffered Wayland selections
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`), but one the app it
-    starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer. Startup failures
+    starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer; X is asked
+    and told with the server grabbed (`X11Wm::offer_selection`), or one taken in between would be
+    replaced. Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
     (`may_again`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
@@ -2523,7 +2533,10 @@ Key flows and invariants:
     `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read, and none may take a
-    selection while locked: `new_selection` refuses it).
+    selection while locked: `new_selection` refuses it). An app refused may have asked only because
+    the selection changed hands (FreeRDP, which tells the remote computer what was copied), and
+    wouldn't again: once one was (`selection_refused`), the next X11 window to get the keyboard has
+    Pila take X's selections anew (`reoffer_refused_selections`), which tells every app watching.
 - **Snapping and keyboard moves** (`snap.rs`): a snapped window fills half of its output's
   usable area (less `gaps`, from the edges and between halves: `snap::side_rect`; a maximized
   window fills `snap::gapped`, the area less `gaps` all around, through `set_fill_state_on`,

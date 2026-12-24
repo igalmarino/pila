@@ -30,14 +30,13 @@ const FLASH: Duration = Duration::from_millis(150);
 const FLASH_COLOR: [f32; 4] = [0.18, 0.18, 0.18, 0.18];
 
 /// A window's flash: its buffer (each window needs its own, element ids
-/// must be unique in a frame) and when it ends.
+/// must be unique in a frame) and, while it flashes, when that's due to end.
+/// A timer ends it, one per window however often it rings, and redraws the
+/// window: not the time alone, which would have it over while still drawn.
 #[derive(Default)]
 struct BellFlash {
     buffer: RefCell<SolidColorBuffer>,
     until: Cell<Option<Instant>>,
-    /// A timer is set to redraw it once it's over: one per window, however
-    /// often it rings.
-    timer: Cell<bool>,
 }
 
 /// The flash to draw over `window` this frame, if it's flashing: a buffer
@@ -47,13 +46,7 @@ pub fn flash(
     location: smithay::utils::Point<i32, Logical>,
 ) -> Option<(SolidColorBuffer, Rectangle<i32, Logical>)> {
     let flash = window.user_data().get::<BellFlash>()?;
-    if flash
-        .until
-        .get()
-        .is_none_or(|until| Instant::now() >= until)
-    {
-        return None;
-    }
+    flash.until.get()?;
     let mut rect = Rectangle::new(location, window.geometry().size);
     if let Some(bar) = decoration::title_bar_rect(window, location) {
         rect = rect.merge(bar);
@@ -71,14 +64,13 @@ pub fn init_global(dh: &smithay::reexports::wayland_server::DisplayHandle) {
 impl Pila {
     fn flash_window(&mut self, window: &Window) {
         let flash = window.user_data().get_or_insert(BellFlash::default);
-        flash.until.set(Some(Instant::now() + FLASH));
+        let flashing = flash.until.replace(Some(Instant::now() + FLASH));
         // Where it shows: its window, title bar included.
         self.queue_redraw_window(window);
-        if flash.timer.replace(true) {
+        if flashing.is_some() {
             return;
         }
-        // Redraw it once it's over, so it disappears: later than set if it
-        // rang again meanwhile.
+        // Later than set if it rings again meanwhile.
         let window = window.clone();
         let inserted =
             self.loop_handle
@@ -90,14 +82,14 @@ impl Pila {
                     match flash.until.get() {
                         Some(until) if until > now => TimeoutAction::ToDuration(until - now),
                         _ => {
-                            flash.timer.set(false);
+                            flash.until.set(None);
                             state.queue_redraw_window(&window);
                             TimeoutAction::Drop
                         }
                     }
                 });
         if inserted.is_err() {
-            flash.timer.set(false);
+            flash.until.set(None);
         }
     }
 }

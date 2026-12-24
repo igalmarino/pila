@@ -261,6 +261,21 @@
 - **Fixed:** screen sharing with PipeWire 1.4 (Debian 13): an app that fell behind, held every
   frame and caught up never got the last change made meanwhile, while the screen stayed still.
 
+- **Fixed:** screen sharing with PipeWire 1.0 (Ubuntu 24.04): now and then an app got no picture at
+  all until something changed on the screen, and a shared window or monitor that changed size went
+  on showing its old size. Ubuntu 24.04 is supported again, built from source: there are still no
+  packages for it.
+
+- **Fixed:** with rounded corners (the default), what Pila draws see-through was much fainter than
+  its color says: the drag-snap overlay (`snap-preview`, about three times stronger now), the
+  bell's flash, which hardly showed on windows with a title bar, and the title bars of windows with
+  an `opacity`. If the overlay is too strong for you, lower the last two digits of `snap-preview`.
+
+- **Fixed:** text copied in a Wayland app couldn't be pasted in a remote computer through FreeRDP
+  (`xfreerdp3`). An X11 app that asks for the clipboard while no X11 window has the keyboard is
+  still refused, but is now told of it again once one does
+  ([#85](https://github.com/igalmarino/pila/issues/85)).
+
 - **Fixed:** a config file an earlier Pila wrote, whose `autostart` is that version's example list,
   no longer notifies at every login that a program of it isn't installed (such as `pila-bar`, gone
   since 0.8): those are defaults, skipped silently when missing, as the current example's are.

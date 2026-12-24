@@ -108,6 +108,11 @@ impl ScreenCasts {
             .map(|cast| (cast.app.as_str(), &cast.target))
     }
 
+    /// Whether a frame is still to be sent again (`Resends`).
+    pub fn resending(&self) -> bool {
+        self.casts.iter().any(|cast| cast.resends.owed())
+    }
+
     /// How many casts there are, for tests (`Pila::state_json`).
     pub fn cast_count(&self) -> usize {
         self.casts.len()
@@ -248,13 +253,18 @@ struct Cast {
     resends: Resends,
 }
 
-/// The frames a cast sends again, whole, after a change held back (no
-/// buffer free: the consumer held them all), once per buffer. Its consumer
-/// may drop the first after giving its buffers back: with Debian 13's
-/// libpipewire 1.4, one that caught up never got the last change without
-/// them (`portal::a_change_made_while_the_consumer_held_every_buffer_goes_when_it_gives_one_back`).
+/// The frames a cast sends again, whole, once per buffer, after one its
+/// consumer may have missed:
+/// - the first, sent as the stream starts: with PipeWire 1.0 (Ubuntu 24.04)
+///   the consumer may not take any yet, and a still screen has no other
+///   (`portal::a_region_dragged_is_shared_at_its_size` waited for it for
+///   good, one time in a hundred or so);
+/// - a change held back (no buffer free: the consumer held them all). It may
+///   drop the first after giving its buffers back: with Debian 13's
+///   libpipewire 1.4, one that caught up never got the last change without
+///   them (`portal::a_change_made_while_the_consumer_held_every_buffer_goes_when_it_gives_one_back`).
 ///
-/// Owed for that alone: a frame sent again that finds no buffer free owes
+/// Owed for those alone: a frame sent again that finds no buffer free owes
 /// no more, or a consumer falling behind again and again would get frames
 /// of a still screen without end.
 #[derive(Debug, Default)]
@@ -270,6 +280,11 @@ impl Resends {
     /// picture, not only a frame sent again.
     fn busy(&mut self, changed: bool) {
         self.held |= changed;
+    }
+
+    /// The stream starts: its consumer may miss the first frame.
+    fn starting(&mut self) {
+        self.held = true;
     }
 
     /// A frame went, into one of the stream's `buffers`: whether another
@@ -697,7 +712,9 @@ impl Pila {
                     cast.tracker = None;
                     // A consumer that just connected has no pointer image.
                     cast.cursor_sent = None;
-                    // The first frame now, whether or not the screen changes.
+                    // The first frame now, whether or not the screen changes,
+                    // and again: its consumer may not take any yet.
+                    cast.resends.starting();
                     self.capture_due = true;
                     self.wake.ping();
                 }
@@ -711,6 +728,14 @@ impl Pila {
                     cast.buffers.set(cast.buffers.get() + 1);
                     cast.tracker = None;
                     cast.cursor_sent = None;
+                    // New buffers while streaming (a renegotiation that stays
+                    // in Streaming, as PipeWire 1.0 does): the frame held
+                    // back for them goes now, whether or not the screen
+                    // changes again.
+                    if cast.streaming {
+                        self.capture_due = true;
+                        self.wake.ping();
+                    }
                 }
                 // Shared memory: the texture frames are read back through,
                 // made now, ahead of the first frame (a one-time cost that
@@ -1868,6 +1893,14 @@ mod tests {
     fn a_change_held_back_is_sent_again_once_per_buffer() {
         let mut resends = super::Resends::default();
         resends.busy(true);
+        assert_eq!(sent_until_none_owed(&mut resends, 4, false), 5);
+        assert!(!resends.owed());
+    }
+
+    #[test]
+    fn the_first_frame_is_sent_again_once_per_buffer() {
+        let mut resends = super::Resends::default();
+        resends.starting();
         assert_eq!(sent_until_none_owed(&mut resends, 4, false), 5);
         assert!(!resends.owed());
     }

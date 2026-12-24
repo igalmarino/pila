@@ -1,8 +1,9 @@
 # What rarely breaks but must not stay broken: pila on other distros with the
 # packages docs/INSTALL.md lists (one of them on musl; fedora:latest moving to a
 # new release is the sign to move the packages to it, the release skill), the
-# screen sharing tests on the oldest PipeWire supported (Debian 13's; CI's Arch
-# is past it), the minimum Rust
+# screen sharing tests on the oldest PipeWires supported (Ubuntu 24.04's, which
+# has no packages of Pila but builds it, and Debian 13's; CI's Arch is past
+# them), the minimum Rust
 # version (the tests too), the Nix package and the RustSec advisories. pila-git and the
 # flake build the latest main, so this
 # doesn't wait for a release: it runs when something it depends on changes,
@@ -106,8 +107,18 @@ jobs:
         include:
           # The package lists from docs/INSTALL.md's build table, plus a C compiler
           # and curl for rustup.
-          # The oldest PipeWire supported: its daemon, a session bus, Mesa's
-          # software rendering and a font too, for the screen sharing tests.
+          # The oldest PipeWires supported (1.0, 1.4): the daemon, a session
+          # bus, Mesa's software rendering and a font too, for the screen
+          # sharing tests.
+          - image: ubuntu:24.04
+            tests: portal
+            install: >-
+              apt-get update && apt-get install -y --no-install-recommends
+              build-essential curl ca-certificates git
+              libseat-dev libinput-dev libudev-dev libgbm-dev libxkbcommon-dev
+              libpipewire-0.3-dev libclang-dev
+              libegl1 xwayland pkg-config
+              pipewire dbus-daemon libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core
           - image: debian:trixie
             tests: portal
             install: >-

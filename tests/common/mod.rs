@@ -336,11 +336,36 @@ impl TestPila {
     }
 
     pub fn try_request(&mut self, request: Value) -> Value {
-        let mut line = request.to_string();
-        line.push('\n');
-        if let Err(err) = self.control.get_mut().write_all(line.as_bytes()) {
+        self.send_requests(std::slice::from_ref(&request));
+        self.read_response(&request)
+    }
+
+    /// Answers to `requests` as Pila is once it was stopped for `time`:
+    /// they're all waiting for it as it goes on, and answered before any
+    /// timer due meanwhile fires.
+    pub fn requests_after_a_stop<const N: usize>(
+        &mut self,
+        time: Duration,
+        requests: [Value; N],
+    ) -> [Value; N] {
+        let pid = self.pid() as i32;
+        // SAFETY: signals to the Pila this test started.
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
+        self.send_requests(&requests);
+        std::thread::sleep(time);
+        // SAFETY: as above.
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
+        requests.map(|request| self.read_response(&request))
+    }
+
+    fn send_requests(&mut self, requests: &[Value]) {
+        let lines: String = requests.iter().map(|r| format!("{r}\n")).collect();
+        if let Err(err) = self.control.get_mut().write_all(lines.as_bytes()) {
             panic!("control socket: {err}\n{}", self.log_tail());
         }
+    }
+
+    fn read_response(&mut self, request: &Value) -> Value {
         let mut response = String::new();
         match self.control.read_line(&mut response) {
             Ok(n) if n > 0 => serde_json::from_str(&response).expect("a JSON response"),

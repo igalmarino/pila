@@ -19,7 +19,7 @@ the lock screen, included config files and the IPC socket kept to their owner, n
 unsafe `/tmp/.X11-unix`); 0.14.0 gave the app a search, and a pass of tests over both; 0.15.0 was mostly
 fixes, to the settings app's saves and the login session's logging among them. The next release
 renames what read ambiguously (config keys, the snapping action, an IPC field: the old names are
-still read, with a warning) and supports the latest release of each distro alone
+still read, with a warning) and has packages for the latest release of each distro alone
 ([CHANGELOG](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md)). Pila Settings
 is still a preview: Pila checks everything it writes, and its pages are tested as a person uses
 them. Its Spanish and Simplified Chinese are first drafts: a native speaker's review of the

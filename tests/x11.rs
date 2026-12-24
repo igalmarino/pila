@@ -4235,6 +4235,87 @@ fn an_unfocused_x11_app_cant_read_the_clipboard() {
     assert_ne!(String::from_utf8_lossy(&reply.value), "secret");
 }
 
+/// An X11 app that asks what was copied only as the selection changes hands
+/// (FreeRDP, to tell the remote computer) is refused then, the app copied
+/// from having the keyboard: it's told again as an X11 window gets the
+/// keyboard, and may read then.
+#[test]
+fn an_x11_app_refused_a_selection_is_told_of_it_again_with_the_keyboard() {
+    use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
+    use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    x.conn.xfixes_query_version(5, 0).unwrap().reply().unwrap();
+    let targets = x.atom("TARGETS");
+    let property = x.atom("PILA_TEST");
+    // Told that `selection` changed hands, ask once what it holds: whether
+    // Pila answers.
+    let told_and_answered = |selection: u32| {
+        x.wait_event(
+            "the selection's owner",
+            |e| matches!(e, Event::XfixesSelectionNotify(n) if n.selection == selection),
+        );
+        x.events.borrow_mut().clear();
+        x.conn
+            .convert_selection(id, selection, targets, property, x11rb::CURRENT_TIME)
+            .unwrap();
+        x.conn.flush().unwrap();
+        x.wait_event("an answer", |e| matches!(e, Event::SelectionNotify(_)));
+        x.events
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, Event::SelectionNotify(n) if n.property != x11rb::NONE))
+    };
+
+    let wayland = pila.client();
+    let manager: ZwpPrimarySelectionDeviceManagerV1 =
+        wayland.bind("zwp_primary_selection_device_manager_v1", 1);
+    let primary_device = manager.get_device(&wayland.seat(), &wayland.qh, "primary".into());
+    let device = wayland.data_device("device");
+    for name in ["CLIPBOARD", "PRIMARY"] {
+        let selection = x.atom(name);
+        x.conn
+            .xfixes_select_selection_input(id, selection, SelectionEventMask::SET_SELECTION_OWNER)
+            .unwrap()
+            .check()
+            .unwrap();
+        wayland.window(name).size(100, 80).create();
+        pila.wait_focus(name);
+        let text = "text/plain;charset=utf-8";
+        if name == "CLIPBOARD" {
+            let source = wayland.data_source("source", "copied");
+            source.offer(text.into());
+            device.set_selection(Some(&source), wayland.last_serial());
+        } else {
+            let source = manager.create_source(
+                &wayland.qh,
+                common::protocols::SourceText {
+                    tag: "primary_source".into(),
+                    text: "copied".into(),
+                },
+            );
+            source.offer(text.into());
+            primary_device.set_selection(Some(&source), wayland.last_serial());
+        }
+        wayland.flush();
+        wayland.roundtrip();
+        assert!(!told_and_answered(selection), "{name} read unfocused");
+        x.events.borrow_mut().clear();
+        // Its corner: the smaller Wayland windows are over the rest.
+        let (left, top, ..) = pila.geometry("XApp");
+        pila.click_at((left + 5) as f64, (top + 5) as f64);
+        pila.wait_focus("XApp");
+        assert!(
+            told_and_answered(selection),
+            "{name} refused with the keyboard"
+        );
+    }
+}
+
 /// An Xwayland that dies before it's ready (a broken install, a crash)
 /// leaves X11 apps out, not the session: the startup command runs, apps
 /// fail rather than hang, and after a few tries pila stops starting it.

@@ -290,6 +290,9 @@ pub struct XwaylandState {
     /// a window manager that starts after they were set.
     pub clipboard: Option<Vec<String>>,
     pub primary: Option<Vec<String>>,
+    /// An X11 app was refused a selection, none having the keyboard: they're
+    /// offered again as one gets it (`reoffer_refused_selections`).
+    pub selection_refused: bool,
     /// The idle check's timer (`[xwayland] idle-timeout`), while one's due.
     pub idle_check: Option<RegistrationToken>,
     /// The output X was last told is primary (`x11_primary.rs`), and the
@@ -316,6 +319,7 @@ impl XwaylandState {
             focus_restores: Vec::new(),
             clipboard: None,
             primary: None,
+            selection_refused: false,
             idle_check: None,
             primary_output: None,
             primary_ask: Default::default(),
@@ -838,7 +842,17 @@ impl Pila {
         }
     }
 
-    /// Offer X the Wayland selections set before its window manager started.
+    /// An X11 window got the keyboard: its app may read the selections now.
+    /// One refused before may ask only as a selection changes hands (FreeRDP,
+    /// to tell the remote computer what was copied), so they're offered anew.
+    pub fn reoffer_refused_selections(&mut self) {
+        if std::mem::take(&mut self.xwayland.selection_refused) {
+            self.offer_selections_to_x11();
+        }
+    }
+
+    /// Offer X the Wayland selections: those set before its window manager
+    /// started, or that an app was refused.
     fn offer_selections_to_x11(&mut self) {
         let Some(wm) = self.xwayland.wm.as_mut() else {
             return;
@@ -849,14 +863,10 @@ impl Pila {
         ];
         for (target, mime_types) in selections {
             if let Some(mime_types) = mime_types {
-                // Taken already by the app Xwayland starts for (`xclip`):
-                // the newer one, which `new_selection` is about to bring.
-                match wm.x11_client_owns_selection(target) {
-                    Ok(false) => {}
-                    Ok(true) => continue,
-                    Err(err) => warn!(%err, ?target, "failed to ask who owns the X selection"),
-                }
-                if let Err(err) = wm.new_selection(target, Some(mime_types)) {
+                // Not over one an X11 app just took (`xclip`, which Xwayland
+                // starts for): the newer one, which `new_selection` is about
+                // to bring.
+                if let Err(err) = wm.offer_selection(target, mime_types) {
                     warn!(?err, ?target, "failed to offer the selection to X11 apps");
                 }
             }
@@ -1738,7 +1748,8 @@ impl XwmHandler for Pila {
 
     // Selections (clipboard, primary) the other way: X11 apps set and read
     // them. Only the X11 app with keyboard focus may read, like Wayland's
-    // data device.
+    // data device; one refused hears of them again when it may
+    // (`reoffer_refused_selections`).
     fn allow_selection_access(&mut self, xwm: XwmId, _selection: SelectionTarget) -> bool {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
         let allowed = matches!(
@@ -1746,6 +1757,7 @@ impl XwmHandler for Pila {
             Some(KeyboardFocus::X11(window)) if window.xwm_id() == Some(xwm)
         );
         debug!(allowed, ?focus, "X11 app asks to read a selection");
+        self.xwayland.selection_refused |= !allowed;
         allowed
     }
 
