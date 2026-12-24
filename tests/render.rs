@@ -260,9 +260,60 @@ fn a_bell_flash_is_said_to_be_over_once_its_off_the_screen() {
     assert_eq!(pila.pixel(x, y), base);
 }
 
+/// `color` at `alpha` over `under`.
+fn blend(color: [u8; 3], alpha: f32, under: [u8; 4]) -> [u8; 4] {
+    let mix = |i: usize| {
+        (f32::from(color[i]) * alpha + f32::from(under[i]) * (1.0 - alpha)).round() as u8
+    };
+    [mix(0), mix(1), mix(2), 255]
+}
+
+/// See-through solids with rounded corners are as strong as their opacity
+/// says: a title bar whose window has one, and the bell's flash over a
+/// window with a title bar.
+#[test]
+fn rounded_solids_keep_their_opacity() {
+    use wayland_protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
+    let mut pila = TestPila::with_config(
+        "corner-radius = 8\n[colors]\nbar = \"#ffffff\"\n[[window-rule]]\napp-id = \"half\"\nopacity = 0.5\n",
+    );
+    let client = pila.client();
+    client
+        .window("half")
+        .size(400, 300)
+        .decorations(Decorations::Server)
+        .create();
+    pila.wait_focus("half");
+    let (x, y, ..) = pila.geometry("half");
+    pila.settle();
+    let px = pila.pixel((x + 8) as f64, (y - BAR / 2) as f64);
+    let expected = blend([255; 3], 0.5, BACKGROUND);
+    assert!(near(px, expected, 2), "the bar: {px:?}, not {expected:?}");
+
+    let rings = client
+        .window("rings")
+        .size(400, 300)
+        .color([255, 40, 40, 40])
+        .decorations(Decorations::Server)
+        .create();
+    pila.wait_focus("rings");
+    let (x, y, ..) = pila.geometry("rings");
+    pila.settle();
+    let bell: XdgSystemBellV1 = client.bind("xdg_system_bell_v1", 1);
+    bell.ring(Some(&client.surface(rings)));
+    client.flush();
+    let expected = blend([255; 3], 0.18, [40, 40, 40, 255]);
+    pila.wait_pixel_is(
+        (x + 200) as f64,
+        (y + 150) as f64,
+        &format!("the flash, {expected:?}"),
+        |px| near(px, expected, 2),
+    );
+}
+
 #[test]
 fn the_snap_preview_is_drawn_while_dragging_to_an_edge() {
-    let mut pila = TestPila::start();
+    let mut pila = TestPila::with_config("corner-radius = 8\n");
     let client = pila.client();
     client.window("a").size(400, 300).create();
     pila.wait_focus("a");
@@ -274,8 +325,10 @@ fn the_snap_preview_is_drawn_while_dragging_to_an_edge() {
     pila.move_to(0.0, 400.0);
     pila.wait("a preview", |s| !s["snap_preview"].is_null());
     pila.settle();
-    let px = pila.pixel(300.0, 700.0);
-    assert_ne!(px, BACKGROUND, "no preview drawn");
+    // `snap-preview`'s color as strong as it says (#6b9be64d).
+    let px = pila.pixel(300.0, 100.0);
+    let expected = blend([107, 155, 230], 77.0 / 255.0, BACKGROUND);
+    assert!(near(px, expected, 2), "{px:?}, not {expected:?}");
     pila.release("left");
     pila.key_release("Super");
 }

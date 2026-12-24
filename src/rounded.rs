@@ -620,7 +620,8 @@ impl RenderElement<GlesRenderer> for RoundedSolid {
             dst,
             size,
             Some(damage),
-            self.inner.alpha(),
+            // In the color already, as its element's `alpha` is.
+            1.0,
             &[
                 Uniform::new("color", color.components()),
                 Uniform::new("radii", self.radii),

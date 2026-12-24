@@ -266,6 +266,11 @@
   on showing its old size. Ubuntu 24.04 is supported again, built from source: there are still no
   packages for it.
 
+- **Fixed:** with rounded corners (the default), what Pila draws see-through was much fainter than
+  its color says: the drag-snap overlay (`snap-preview`, about three times stronger now), the
+  bell's flash, which hardly showed on windows with a title bar, and the title bars of windows with
+  an `opacity`. If the overlay is too strong for you, lower the last two digits of `snap-preview`.
+
 - **Fixed:** text copied in a Wayland app couldn't be pasted in a remote computer through FreeRDP
   (`xfreerdp3`). An X11 app that asks for the clipboard while no X11 window has the keyboard is
   still refused, but is now told of it again once one does
