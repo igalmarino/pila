@@ -36,10 +36,21 @@ impl Daemon {
             std::process::id(),
             super::COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         ));
-        std::fs::create_dir_all(&dir).unwrap();
+        // Without its X11 bell: with no X server to open, that module now and
+        // then deadlocks as it gives up (1.6.9: its thread stopped as it
+        // starts), and the daemon never answers. A drop-in, as 1.0's
+        // `pipewire` takes no `-P`.
+        let drop_ins = dir.join("pipewire/pipewire.conf.d");
+        std::fs::create_dir_all(&drop_ins).unwrap();
+        std::fs::write(
+            drop_ins.join("tests.conf"),
+            "context.properties = { module.x11.bell = false }\n",
+        )
+        .unwrap();
         let daemon = Command::new("pipewire")
             .env("PIPEWIRE_RUNTIME_DIR", &dir)
             .env("XDG_RUNTIME_DIR", &dir)
+            .env("XDG_CONFIG_HOME", &dir)
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
