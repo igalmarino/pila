@@ -43,12 +43,12 @@ const SENSITIVITY: f64 = 4.0;
 const MIN_SPAN: f64 = 60.0;
 
 /// How long shaking takes to grow the cursor all the way (`[animations]
-/// speed` applies; none with animations off).
+/// slowness` applies; none with animations off).
 const GROW_MS: u32 = 500;
 /// How long it takes to shrink back.
 const SHRINK_MS: u32 = 250;
 /// How long the cursor stays big after the last shake (at `[animations]
-/// speed`, even with animations off).
+/// slowness`, even with animations off).
 const HOLD_MS: u32 = 400;
 
 /// The pointer's recent motion, by the turns it took.

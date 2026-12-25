@@ -272,8 +272,6 @@ impl Pila {
         }
     }
 
-    /// Whether the remembered shares are read (when the portal starts
-    /// serving): forgetting waits for it.
     /// Grant `id`, remembered until revoked, kept from now on only while
     /// its app runs: off the disk.
     fn keep_screen_grant_for_the_session(&mut self, id: &str) {
@@ -286,6 +284,8 @@ impl Pila {
         }
     }
 
+    /// Whether the remembered shares are read (when the portal starts
+    /// serving): forgetting waits for it.
     pub(crate) fn screen_grants_read(&self) -> bool {
         self.screencast.grants.store.is_some()
     }

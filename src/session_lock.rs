@@ -3,8 +3,10 @@
 //! While locked, only lock surfaces are drawn (on black) and only they get
 //! input: `surface_under` returns the lock surface of the output under the
 //! pointer, keyboard focus stays on a lock surface, popup and move/resize
-//! grabs are refused, and keybindings don't run (except Quit in debug builds,
-//! so a nested session can always be escaped). If the locker dies, the session
+//! grabs are refused, and keybindings don't run, except the actions that get
+//! past nothing (`Action::runs_while_locked`), spawns with
+//! `allow-when-locked`, and Quit in debug builds, so a nested session can
+//! always be escaped. If the locker dies, the session
 //! stays locked; another locker may then take over the lock, and a spawn
 //! binding of the program that held it may start one (`restarts_dead_locker`).
 //!
