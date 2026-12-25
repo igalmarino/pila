@@ -44,11 +44,11 @@ msgstr "添加布局"
 msgid "Add a program"
 msgstr "添加程序"
 
-msgid "Add a rule for a desktop tool"
-msgstr "为桌面工具添加规则"
-
 msgid "Add a shortcut"
 msgstr "添加快捷键"
+
+msgid "Add a tool rule"
+msgstr "为桌面工具添加规则"
 
 msgid "Add a window rule"
 msgstr "添加窗口规则"

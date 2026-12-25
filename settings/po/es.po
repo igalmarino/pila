@@ -44,14 +44,14 @@ msgstr "Agregar una distribución"
 msgid "Add a program"
 msgstr "Agregar un programa"
 
-msgid "Add a rule for a desktop tool"
-msgstr "Agregar una regla para una herramienta"
-
 msgid "Add a shortcut"
 msgstr "Agregar un atajo"
 
+msgid "Add a tool rule"
+msgstr "Agregar regla de herramienta"
+
 msgid "Add a window rule"
-msgstr "Agregar una regla de ventanas"
+msgstr "Agregar regla de ventanas"
 
 msgid "All"
 msgstr "Todas"
@@ -102,7 +102,7 @@ msgid "Background"
 msgstr "Fondo"
 
 msgid "Bars, launchers and notifications"
-msgstr "Barras, lanzadores y notificaciones"
+msgstr "Barras, lanzadores y avisos"
 
 msgid "Bigger text and windows on a sharp screen"
 msgstr "Texto y ventanas más grandes en una pantalla nítida"
@@ -231,7 +231,7 @@ msgid "Enter"
 msgstr "Enter"
 
 msgid "Every bar, launcher and notification"
-msgstr "Todas las barras, lanzadores y notificaciones"
+msgstr "Todas las barras, lanzadores y avisos"
 
 msgid "Every window"
 msgstr "Todas las ventanas"
@@ -555,7 +555,7 @@ msgid "Pause between wheel shortcuts (ms)"
 msgstr "Pausa entre atajos de la rueda (ms)"
 
 msgid "Pila Settings"
-msgstr "Configuración de Pila"
+msgstr "Ajustes de Pila"
 
 msgid "Pila and the session"
 msgstr "Pila y la sesión"

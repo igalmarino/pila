@@ -57,12 +57,12 @@ msgstr ""
 msgid "Add a program"
 msgstr ""
 
-#: app/src/rules_page.rs
-msgid "Add a rule for a desktop tool"
-msgstr ""
-
 #: app/src/shortcuts_page.rs
 msgid "Add a shortcut"
+msgstr ""
+
+#: app/src/rules_page.rs
+msgid "Add a tool rule"
 msgstr ""
 
 #: app/src/rules_page.rs
