@@ -5,7 +5,11 @@
 //! Only the 128-byte base block is read: it has all of this, so pila needs no
 //! EDID library (`smithay-drm-extras`' would link libdisplay-info). The make
 //! stays the three-letter PNP code (`GSM`): the full name would take a table.
-//! Serials identify a person's hardware: they aren't logged.
+//! Serials identify a person's hardware: they aren't logged (`Monitor`'s
+//! `Debug` leaves it out, and Smithay's `Output`, which logs what it's made
+//! with, isn't told it).
+
+use std::fmt;
 
 /// The EDID's base block.
 const BLOCK: usize = 128;
@@ -19,11 +23,21 @@ const TAG_TEXT: u8 = 0xfe;
 const TAG_NAME: u8 = 0xfc;
 
 /// A monitor, as its EDID (or a test's output spec) describes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Monitor {
     pub make: String,
     pub model: String,
     pub serial: Option<String>,
+}
+
+/// Without the serial, for the log.
+impl fmt::Debug for Monitor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Monitor")
+            .field("make", &self.make)
+            .field("model", &self.model)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Monitor {
@@ -224,5 +238,17 @@ mod tests {
         assert!(!monitor.is_model("GSM 27GL851"));
         assert!(monitor.is_exactly("GSM 27GL850 ABC"));
         assert!(!monitor.is_exactly("GSM 27GL850"));
+    }
+
+    #[test]
+    fn a_monitor_logged_doesnt_show_its_serial() {
+        let monitor = Monitor {
+            make: "GSM".into(),
+            model: "27GL850".into(),
+            serial: Some("ABC123".into()),
+        };
+        let logged = format!("{:?}", Some(monitor));
+        assert!(logged.contains("GSM") && logged.contains("27GL850"));
+        assert!(!logged.contains("ABC123"), "{logged}");
     }
 }

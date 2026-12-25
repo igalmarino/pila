@@ -969,10 +969,6 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
         Some(monitor) => (monitor.make.clone(), monitor.model.clone()),
         None => ("Unknown".to_string(), "Unknown".to_string()),
     };
-    let serial_number = monitor
-        .as_ref()
-        .and_then(|m| m.serial.clone())
-        .unwrap_or_default();
     info!(name, make, model, "monitor");
     match monitor {
         Some(monitor) => state.outputs.monitors.insert(name.clone(), monitor),
@@ -1043,7 +1039,8 @@ pub(super) fn connector_connected(state: &mut Pila, connector: connector::Info, 
             subpixel: connector.subpixel().into(),
             make,
             model,
-            serial_number,
+            // Smithay would log it; clients get it from `Outputs::monitors`.
+            serial_number: String::new(),
         },
     );
     let wl_mode = WlMode::from(drm_mode);

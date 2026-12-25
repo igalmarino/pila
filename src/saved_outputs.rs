@@ -42,7 +42,8 @@ fn read() -> Saved {
             match outputs {
                 Ok(outputs) => Some((set, outputs)),
                 Err(err) => {
-                    warn!(set, err, "saved monitor settings left out");
+                    // Not the set: its key has the monitors' serials (`edid.rs`).
+                    warn!(err, "saved monitor settings left out");
                     None
                 }
             }
@@ -94,7 +95,8 @@ impl Pila {
         };
         let changed = *saved != self.outputs.overrides;
         if changed {
-            info!(monitors = key, "monitor settings saved for these monitors");
+            // Not the key, as in `read`.
+            info!(outputs = ?saved.keys(), "monitor settings saved for these monitors");
             self.outputs.overrides = saved.clone();
         }
         self.outputs.monitor_set = Some(key);

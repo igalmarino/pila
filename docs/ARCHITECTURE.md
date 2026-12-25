@@ -456,14 +456,16 @@ Key flows and invariants:
   `last_pointer_input`.
 - **Monitors** (`edid.rs`, `Pila::outputs.monitors` by output name): on a connector connecting,
   `udev/` reads its `EDID` property and `edid::parse` takes make (the PNP code), model
-  and serial from the base block; a missing or invalid one leaves "Unknown". They go to
-  `wl_output` and `xdg-output` through `PhysicalProperties`, and to wlr-output-management
-  in `output_heads`. An `[[output]]` section may name the monitor instead of the connector
-  (`Config::output`: the monitor, then its model, then the connector); only that one
+  and serial from the base block; a missing or invalid one leaves "Unknown". Make and model go to
+  `wl_output` and `xdg-output` through `PhysicalProperties`, and with the serial to
+  wlr-output-management in `output_heads`. An `[[output]]` section may name the monitor instead of
+  the connector (`Config::output`: the monitor, then its model, then the connector); only that one
   section applies. `Pila::output_section` returns it under the output's name, since
   `Outputs::overrides` and `is_internal` go by the connector. Set before the output's settings
-  are read, removed when it goes. Serials aren't logged. Headless outputs get a monitor from
-  their spec.
+  are read, removed when it goes. Serials aren't logged: `Monitor`'s `Debug` leaves it out, a saved
+  set's key (`monitor_set_key`) isn't written there, and `Output::new` isn't given it, as Smithay
+  logs what it gets (an error in the config still quotes a section's name). Headless outputs get a
+  monitor from their spec.
 - **Windows when outputs change** (`windows_return.rs`; every backend, wlr-output-management's
   changes too): an output removed runs `Pila::output_removed` (`fixup_windows`, which first moves
   windows along with an output that moved since they were last fit to the outputs,

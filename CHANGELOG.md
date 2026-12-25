@@ -94,6 +94,8 @@
   - Turning a monitor off, or one failing to come on, could leave the others black until something
     changed on them, where the bandwidth was short; and a graphics card that failed to resume after
     a switch of virtual terminal was tried again without the reset it needs.
+  - Each monitor's serial number was written to Pila's log, and so to a log attached to a bug
+    report. It no longer is; logs kept from earlier versions still have it.
 
 - **Fixed:** X11 apps:
   - LibreOffice's menus, context menus and drop-down lists closed as they opened.

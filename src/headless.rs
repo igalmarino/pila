@@ -606,11 +606,8 @@ pub fn add_output(state: &mut Pila, spec: &OutputSpec) -> bool {
                 .monitor
                 .as_ref()
                 .map_or("headless".into(), |m| m.model.clone()),
-            serial_number: spec
-                .monitor
-                .as_ref()
-                .and_then(|m| m.serial.clone())
-                .unwrap_or_default(),
+            // Not told, as on bare metal: Smithay would log it.
+            serial_number: String::new(),
         },
     );
     // Right of the others, once `apply_output_config` places them.
