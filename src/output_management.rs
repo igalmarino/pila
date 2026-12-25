@@ -661,7 +661,7 @@ impl Pila {
                 Some(ModeChoice::Custom { size, refresh_mhz }) => Some(ModeSpec {
                     width: size.0,
                     height: size.1,
-                    refresh_hz: (refresh_mhz > 0).then(|| refresh_mhz as f64 / 1000.0),
+                    refresh_hz: (refresh_mhz > 0).then_some(refresh_mhz as f64 / 1000.0),
                 }),
                 None => None,
             };

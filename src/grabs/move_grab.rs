@@ -37,10 +37,25 @@ pub struct MoveSurfaceGrab {
     /// the pointer has moved `CLIENT_MOVE_DISTANCE`; released before, it's
     /// a click (a double click on the title bar works).
     pub keeps_pointer: bool,
+    /// Its title bar is kept where the pointer can grab it again
+    /// (`Pila::reachable_location`): it's moved by it, not with Mod, whose
+    /// next drag takes it from any part left on the screen.
+    pub by_title_bar: bool,
     /// How the window was when the move started, for Escape to put it back.
     pub origin: MoveOrigin,
     /// Escape put the window back: the rest of the drag moves nothing.
     pub cancelled: bool,
+}
+
+/// What started a move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveStart {
+    /// A press on the title bar, Pila's or an X11 app's own.
+    TitleBar,
+    /// Mod and a press anywhere in the window.
+    Mod,
+    /// An xdg client asked for it on a press (`MoveSurfaceGrab::keeps_pointer`).
+    Client,
 }
 
 /// Where a moved window was, and whether it filled its output or was
@@ -116,21 +131,9 @@ impl Pila {
         &self,
         window: &Window,
         pointer: Point<f64, Logical>,
-        location: Point<i32, Logical>,
-    ) -> Point<i32, Logical> {
-        let output = self.space.output_under(pointer).next().cloned();
-        self.reachable_on(window, output.as_ref(), location)
-    }
-
-    /// `location` for `window`, its title bar (or top) kept below the top
-    /// of `output`'s usable area (`reachable_location`, and a move from the
-    /// keyboard: `Pila::move_window_by`).
-    pub(crate) fn reachable_on(
-        &self,
-        window: &Window,
-        output: Option<&Output>,
         mut location: Point<i32, Logical>,
     ) -> Point<i32, Logical> {
+        let output = self.space.output_under(pointer).next();
         let usable_top = output
             .and_then(|output| self.output_area(output, true))
             .map(|area| area.loc.y);
@@ -211,11 +214,10 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
         }
 
         let delta = event.location - self.start_data.location;
-        let new_location = data.reachable_location(
-            &self.window,
-            event.location,
-            (self.initial_window_location.to_f64() + delta).to_i32_round(),
-        );
+        let mut new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        if self.by_title_bar {
+            new_location = data.reachable_location(&self.window, event.location, new_location);
+        }
         let focused = data.focused_window().as_ref() == Some(&self.window);
         data.map_window(self.window.clone(), new_location, focused);
         data.keep_transients_above(&self.window);

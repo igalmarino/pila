@@ -1816,7 +1816,12 @@ impl XwmHandler for Pila {
         else {
             return;
         };
-        self.begin_move(window, start, SERIAL_COUNTER.next_serial());
+        self.begin_move(
+            window,
+            start,
+            SERIAL_COUNTER.next_serial(),
+            crate::grabs::move_grab::MoveStart::TitleBar,
+        );
     }
 }
 

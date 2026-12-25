@@ -939,7 +939,7 @@ Key flows and invariants:
   `check_grab` (`handlers/xdg_shell.rs`), which requires a live implicit grab on that
   client's surface, and not a drag's (`Pila::dnd_serial`: GTK asks to move with the press its
   drag started from, GTK issue 7113). A move an xdg client asks for keeps its pointer focus until
-  the pointer moves (`begin_client_move`, `MoveSurfaceGrab::keeps_pointer`): an app asking on the
+  the pointer moves (`MoveStart::Client`, `MoveSurfaceGrab::keeps_pointer`): an app asking on the
   press (Qt's title bars) still gets the release of a click, and its double click works. No move
   or resize starts while one runs
   (`moving_or_resizing`): an app asking twice for the same one (Steam) would end the first, and
@@ -949,10 +949,12 @@ Key flows and invariants:
   maximizes or restores instead. A middle press on a title bar lowers the window with its family
   (`Pila::lower_family`, ending in `keep_on_top`), focusing nothing first; if it had the focus,
   the regular window now on top takes it, skipping always-on-top ones unless only those are left
-  (a picture-in-picture video shouldn't get the next key), and those that take no input. A move keeps the window's top (its title bar's, if Pila draws
+  (a picture-in-picture video shouldn't get the next key), and those that take no input. A move by the title bar keeps the window's top (its title bar's, if Pila draws
   one) inside the usable area of the output the pointer is on (`output_area`), so a top bar's
   exclusive zone never hides the bar the window is grabbed by; past it the pointer goes on alone,
-  and onto another output the window follows. Escape during a move or resize (the keyboard filter, while
+  and onto another output the window follows. A Mod + drag isn't held back
+  (`MoveSurfaceGrab::by_title_bar`): what holds the window stays under the pointer, on the
+  screen, and the next one takes it from there. Escape during a move or resize (the keyboard filter, while
   `pointer_grab_window` is one: an app's drag leaves Escape to the app) sets
   `InputState::cancel_drag` and sends a motion where the pointer is
   (`Pila::cancel_drag`: a grab only hears the pointer); the grab then puts the window back
@@ -2588,9 +2590,9 @@ Key flows and invariants:
   drag and leaves it as it is); a snapped one also goes down as far as the pointer did since
   the press, which a client's own drag (GTK's, after its own threshold) makes sizable. Keyboard
   move/resize/center go through `apply_rect`, which also configures X11 windows. A keyboard
-  move keeps the window reachable as the pointer's does (`Pila::reachable_on`): its title bar
-  below the top of the usable area of the output it ends up mostly on, and a step that would
-  take it off every output isn't taken. A keyboard resize asks for a size within the window's
+  move goes past any edge, as a Mod + drag does (stopped at the top, a step to the side would pull
+  down a window dragged past it), but a step that would take the window off every output isn't
+  taken. A keyboard resize asks for a size within the window's
   limits, as the pointer's does (`fill::resize_size`: `fill::within_limits`, shared with
   restoring from a fill, and an X11 window's resize increments from its base size,
   `WM_NORMAL_HINTS`, so a terminal is resized by whole cells), and leaves a window of a fixed

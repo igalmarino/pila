@@ -156,7 +156,9 @@ middle-click it to send the window behind the others (the focus goes to the wind
 not to an always-on-top one), and drag any edge or corner to resize. Press
 Escape during a move or resize to cancel and put the window back where it was. Apps that draw their
 own title bars (most GNOME apps, browsers) keep their native behavior. `Mod` + left drag moves any window
-from anywhere inside it, and `Mod` + right drag resizes from the nearest corner. Right-clicking any
+from anywhere inside it, and `Mod` + right drag resizes from the nearest corner. Dragged by its title bar, a
+window stops below the top of the screen (or a top bar), where the title bar can be grabbed again; with
+`Mod` it goes past any edge. Right-clicking any
 title bar (Pila's or an app's own), or pressing `Alt+space`, opens the window menu (minimize,
 maximize, always on top, all workspaces, force close, close); navigate it with Up/Down/Enter and
 close it with Escape or by clicking outside.
@@ -211,7 +213,8 @@ gaps = 12
 ```
 
 **Keyboard movement and resizing.** `Mod+Shift` + arrows moves the focused window, `Mod+Ctrl` +
-arrows resizes it (right/down grow, left/up shrink), and `Mod+C` centers it.
+arrows resizes it (right/down grow, left/up shrink), and `Mod+C` centers it. A window can be moved
+past any edge of the screen, but not off it.
 
 **Switching windows.** A quick `Mod+Tab` toggles between the two most recently used windows. Hold
 `Mod` and tap `Tab` repeatedly to cycle further back; each window raises as you reach it, and

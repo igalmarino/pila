@@ -25,7 +25,7 @@ use crate::{
     config::{Action, Binding, WheelDirection},
     decoration::{Decoration, TitleBarPart},
     fill::fill_state,
-    grabs::resize_grab::ResizeEdge,
+    grabs::{move_grab::MoveStart, resize_grab::ResizeEdge},
     pointer_constraints::Constraint,
     scene::{Hit, Under},
     state::{ModTap, Pila, RepeatFiring},
@@ -1161,7 +1161,7 @@ impl Pila {
                     self.title_button_clicked(&window, TitleBarPart::Maximize);
                 } else {
                     self.input.title_bar_press = Some(press);
-                    self.begin_move(window, start_data, serial);
+                    self.begin_move(window, start_data, serial, MoveStart::TitleBar);
                 }
             }
             // A button acts on the release, if it's still on it.
@@ -1397,7 +1397,7 @@ impl Pila {
                         );
                     } else if mod_drag {
                         match button {
-                            BTN_LEFT => self.begin_move(window, start_data, serial),
+                            BTN_LEFT => self.begin_move(window, start_data, serial, MoveStart::Mod),
                             BTN_RIGHT => {
                                 let edges = self
                                     .space

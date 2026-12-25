@@ -723,8 +723,9 @@ fn an_on_demand_layer_gets_the_keyboard_when_it_maps() {
     pila.wait("the window has it back", |s| s["keyboard_focus"] == "a");
 }
 
-/// A window whose title bar a rule hides (`title-bar = false`) stops at the
-/// top bar's edge itself: no room is kept above it for a bar it doesn't have.
+/// A window whose title bar a rule hides (`title-bar = false`), dragged by its
+/// own header, stops at the top bar's edge itself: no room is kept above it for
+/// a bar it doesn't have.
 #[test]
 fn a_moved_window_without_a_title_bar_stops_at_a_top_bar() {
     let mut pila = TestPila::with_config("[[window-rule]]\napp-id = \"a\"\ntitle-bar = false\n");
@@ -733,21 +734,53 @@ fn a_moved_window_without_a_title_bar_stops_at_a_top_bar() {
     pila.wait("the usable area", |s| {
         rect(&s["outputs"][0]["usable"]).1 == 40
     });
-    client.window("a").size(400, 300).create();
+    client.window("a").size(400, 300).gtk_drag().create();
     let w = pila.wait_window("a");
     let (x, y, _, _) = rect(&w["geometry"]);
-    pila.move_to((x + 100) as f64, (y + 100) as f64);
-    pila.key_press("Super");
+    pila.move_to((x + 100) as f64, (y + 10) as f64);
     pila.press("left");
+    client.wait_pressed();
+    pila.move_to((x + 100) as f64, (y + 30) as f64);
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
     // Up past the bar (short of the top edge, which would maximize).
     pila.move_to((x + 100) as f64, 20.0);
-    pila.wait("stopped at the bar's edge", |s| {
-        geometry_in(s, "a") == (x, 40, 400, 300)
-    });
+    pila.wait("stopped at the bar's edge", |s| geometry_in(s, "a").1 == 40);
     pila.release("left");
-    pila.key_release("Super");
     pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+}
+
+/// Mod + left drag takes a window past the top as past any other edge, its
+/// title bar under a top bar and off the screen: what it's held by stays on
+/// the screen, so it can be taken back the same way (issue 97).
+#[test]
+fn a_mod_drag_takes_a_window_past_the_top() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    client.layer_surface("bar", &top_bar(40), BLUE);
+    pila.wait("the usable area", |s| {
+        rect(&s["outputs"][0]["usable"]).1 == 40
+    });
+    client.window("a").size(400, 300).create();
+    let w = pila.wait_window("a");
+    let (x, y, _, _) = rect(&w["geometry"]);
+    let mut drag = |from: (i64, i64), to: (i64, i64), place: (i64, i64)| {
+        pila.move_to(from.0 as f64, from.1 as f64);
+        pila.key_press("Super");
+        pila.press("left");
+        pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+        pila.move_to(to.0 as f64, to.1 as f64);
+        let place = (place.0, place.1, 400, 300);
+        pila.wait("moved", |s| geometry_in(s, "a") == place);
+        pila.release("left");
+        pila.key_release("Super");
+        let state = pila.wait("the grab to end", |s| s["pointer"]["grabbed"] == false);
+        let a = window_in(&state, "a").unwrap();
+        assert_eq!(rect(&a["geometry"]), place);
+        assert_eq!(a["maximized"], false);
+    };
+    // Held near its bottom: its title bar ends above the output.
+    drag((x + 100, y + 250), (x + 100, 100), (x, -150));
+    drag((x + 100, 100), (x + 100, 350), (x, 100));
 }
 
 /// A focused layer surface that switches to no keyboard interactivity gives
