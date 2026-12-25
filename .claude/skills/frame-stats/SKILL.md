@@ -37,12 +37,13 @@ by `scripts/check`.
 - **`torn` (bare metal):** Asynchronous page flips for fullscreen apps with vsync disabled (such as
   `vkcube`); torn frames never count as missed refreshes.
 - **Late rendering (`render-late`, `udev/render_late.rs`, bare metal):** In steady scenes, Pila
-  holds frames and renders just before vblank. Logs and `scripts/check` report held frame counts (`held`),
-  margins (`margin_avg_ms`, `margin_max_ms`), spare time before vblank (`spare_frames`,
-  `spare_avg_ms`, `spare_min_ms`), and end-to-end latency (`latency_frames`, `latency_avg_ms`,
-  `latency_max_ms`: redraw request to presenting vblank;
-  `scripts/check` leaves out the 5-second intervals that tore, whose frames show at once and
-  would pull the average to near zero). Run `PILA_CHECK_RENDER_LATE=false scripts/check` to compare against immediate rendering.
+  holds frames and renders later in the period (half a period before the vblank at the latest). Logs
+  and `scripts/check` report held frame counts (`held`), margins (`margin_avg_ms`, `margin_max_ms`),
+  spare time before vblank (`spare_frames`, `spare_avg_ms`, `spare_min_ms`), and end-to-end latency
+  (`latency_frames`, `latency_avg_ms`, `latency_max_ms`: redraw request to presenting vblank;
+  `scripts/check` leaves out the 5-second intervals that tore, whose frames show at once and would
+  pull the average to near zero). Run `PILA_CHECK_RENDER_LATE=false scripts/check` to compare
+  against immediate rendering.
 
 ## Separate subsystem lines
 

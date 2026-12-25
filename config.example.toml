@@ -122,8 +122,9 @@ other-gpus = false
 # The GPU that renders (bare metal). "auto" takes the one the firmware booted
 # with, passing over a boot display that can't render (such as simpledrm while
 # a GPU's driver hasn't taken it over), else the first that can. With no boot
-# GPU (a system on a chip), the first card with connectors, which its GPU
-# renders for. Name another by its device: a by-path name stays the same across reboots
+# GPU (a system on a chip), the first card with connectors that can render,
+# else the first with connectors, which its GPU renders for. Name another by
+# its device: a by-path name stays the same across reboots
 # (`ls -l /dev/dri/by-path`). Takes effect at the next start.
 # render-gpu = "/dev/dri/by-path/pci-0000:01:00.0-card"
 render-gpu = "auto"
@@ -169,7 +170,7 @@ default-bindings = true
 # XMODIFIERS = "@im=fcitx"         # e.g.: fcitx5 in X11 apps (XIM)
 # QT_QPA_PLATFORMTHEME = false     # e.g.: remove variable
 QT_QPA_PLATFORM = "wayland;xcb"    # Qt: Wayland, falling back to X11
-ELECTRON_OZONE_PLATFORM_HINT = "auto"  # Electron (VS Code, Discord, ...)
+ELECTRON_OZONE_PLATFORM_HINT = "auto"  # Electron before 38 (VS Code, Discord, ...)
 MOZ_ENABLE_WAYLAND = "1"           # older Firefox and Thunderbird
 _JAVA_AWT_WM_NONREPARENTING = "1"  # fixes blank Java X11 windows
 

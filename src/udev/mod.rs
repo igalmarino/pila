@@ -336,8 +336,9 @@ pub struct UdevData {
     stale_flips: HashSet<OutputId>,
     /// By primary node.
     devices: HashMap<DrmNode, GpuDevice>,
-    /// Every GPU's renderer; only the primary's for now, which renders
-    /// everything (`primary_renderer`).
+    /// Every GPU's renderer: the primary's renders everything
+    /// (`primary_renderer`); another's sets its outputs up and takes the
+    /// copies of their frames.
     gpus: GpuManager<GpuApi>,
     /// The primary GPU's render node: its key in `gpus`.
     primary: DrmNode,

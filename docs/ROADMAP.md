@@ -16,15 +16,15 @@ remains is mostly hardware testing and protocols Pila doesn't implement yet.
 0.13.0 brought **Pila Settings** (`pila-settings`), the [settings app](MANUAL.md#the-settings-app),
 with its packages and `pila-desktop` pulling it in, and a security pass (programs' keys ignored on
 the lock screen, included config files and the IPC socket kept to their owner, no X11 display in an
-unsafe `/tmp/.X11-unix`); 0.14.0 gave the app a search, and a pass of tests over both; 0.15.0 was mostly
-fixes, to the settings app's saves and the login session's logging among them. The next release
-renames what read ambiguously (config keys, the snapping action, an IPC field: the old names are
-still read, with a warning) and has packages for the latest release of each distro alone
-([CHANGELOG](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md)). Pila Settings
-is still a preview: Pila checks everything it writes, and its pages are tested as a person uses
-them. Its Spanish and Simplified Chinese are first drafts: a native speaker's review of the
-Chinese is welcome, as Pila's own had
-([discussion #19](https://github.com/igalmarino/pila/discussions/19)).
+unsafe `/tmp/.X11-unix`); 0.14.0 gave the app a search, and a pass of tests over both; 0.15.0 was
+mostly fixes, to the settings app's saves and the login session's logging among them. The next
+release renames what read ambiguously (config keys and the snapping action, whose old names are
+still read, with a warning, and an IPC field, whose old name is gone) and has packages for the
+latest release of each distro alone
+([CHANGELOG](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md)). Pila Settings is still a
+preview: Pila checks everything it writes, and its pages are tested as a person uses them. Its
+Spanish and Simplified Chinese are first drafts: a native speaker's review of the Chinese is
+welcome, as Pila's own had ([discussion #19](https://github.com/igalmarino/pila/discussions/19)).
 
 There are no small CI-testable items queued right now. What the test suite still doesn't cover
 (`scripts/coverage`: 88.5 % of Pila's lines, 92.7 % of the settings app's with `--settings`) is
@@ -133,7 +133,8 @@ for a change.
 - **Standard replacements for wlroots protocols:** Each accepted wlroots protocol (layer shell,
   screencopy, foreign toplevel management, gamma control, output management and power, virtual
   keyboard, and input method) will be replaced by its `ext-` successor once available in
-  `wayland-protocols` and Smithay.
+  `wayland-protocols` and Smithay (screencopy, whose successor Pila already has, once the tools that
+  use it move to that one).
 - **Upstreaming Smithay fork patches:** Once Smithay merges the fixes Pila currently carries (the
   list is in `Cargo.toml`: among them async page flips, reserving X displays separately from
   Xwayland, striped shared-memory uploads with preallocated pixel unpack buffers, and `xdg-foreign`

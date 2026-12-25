@@ -1,5 +1,5 @@
 //! `org.freedesktop.ScreenSaver`'s `Inhibit` on the session bus: how
-//! desktop apps (Firefox and Chromium for a video or a call, mpv, Electron
+//! desktop apps (Firefox and Chromium for a video or a call, Electron
 //! apps) and, through xdg-desktop-portal-gtk's Inhibit, Flatpaks ask to keep
 //! the screen on. While a cookie is held, idle is inhibited (`idle.rs`) as it
 //! is by a visible Wayland idle inhibitor: swayidle neither locks nor turns

@@ -6,13 +6,14 @@ libadwaita 1.7, the ceiling for newer API)), editing the user's config file in p
 its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the compositor's build:
 
 - `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
-  page shows: kind, range, label, page), `document.rs` (the file as `toml_edit`, with what an
-  `include` and the example set: `Config::get` says where a value comes from; the files an
-  `include` names are found by Pila's own `src/config/paths.rs`, and a key by its old name through its
-  `src/config/renamed.rs`, both included with `#[path]`), `save.rs`,
-  `ipc.rs`, `window_size.rs` (the window's first size and the one kept), `xkb.rs`, `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs`
-  (wlr-output-management, as a client; a `mode` is read and picked by Pila's own `src/config/mode.rs`, included
-  with `#[path]`), `actions.rs`, `bindings.rs`.
+  page shows, and `[keyboard] model`, which has no row: kind, range, label, page), `document.rs`
+  (the file as `toml_edit`, with what an `include` and the example set: `Config::get` says where a
+  value comes from; the files an `include` names are found by Pila's own `src/config/paths.rs`, and
+  a key by its old name through its `src/config/renamed.rs`, both included with `#[path]`),
+  `save.rs`, `ipc.rs`, `window_size.rs` (the window's first size and the one kept), `xkb.rs`,
+  `keyboard.rs` (`[keyboard]`'s lists), `cursors.rs`, `outputs.rs` (wlr-output-management, as a
+  client; a `mode` is read and picked by Pila's own `src/config/mode.rs`, included with `#[path]`),
+  `actions.rs`, `bindings.rs`.
 - `app/` (`pila-settings`): a library (`lib.rs`) the binary (`main.rs`: arguments, the
   application) runs: `store.rs` (the one `Config`, its changes, saving), `rows.rs` (a row per kind
   of key), a module per page (`pages.rs` for Looks and the pointing devices, `keyboard_page.rs`,
@@ -47,7 +48,7 @@ user: screenshots of it on a headless Pila (grim) first, then the user runs it i
   default" takes the key out of the file (`Store::reset`), and a shortcut set back to what the
   default does loses its line (`bindings::Change`).
 - **Pila decides:** every change is written only once `pila --check-config` takes the whole file
-  (`save::check`, a temporary file beside it, then `rename`); what it refuses stays unsaved and
+  (`save::save`, a temporary file beside it, then `rename`); what it refuses stays unsaved and
   shown. Nothing reimplements Pila's validation.
 - **Contract tests** (`model/tests/contract.rs`): every key Pila takes is in `schema.rs` or listed
   as left to the file; every value a row offers is taken and one step past it refused; every

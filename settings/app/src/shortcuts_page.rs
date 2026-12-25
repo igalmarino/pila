@@ -3,7 +3,8 @@
 //! out, and the touchpad's swipes. A binding is edited in a dialog that
 //! takes the keys as they're pressed: while it listens, the window asks
 //! Pila for every key (keyboard-shortcuts-inhibit, which Pila grants), so
-//! that Pila's own shortcuts reach it too.
+//! that Pila's own shortcuts reach it too, but those that quit Pila or take
+//! the keys back (`Action::escapes_inhibitor` there).
 
 use std::{
     cell::{Cell, RefCell},
@@ -673,8 +674,8 @@ impl Editor {
             .find(|b| bindings::same_combo(&b.combo, combo, &mod_key))
     }
 
-    /// Start or stop taking keys: while it does, the window has every key,
-    /// Pila's shortcuts' too.
+    /// Start or stop taking keys: while it does, the window has the keys of
+    /// Pila's shortcuts too (but a few: the module's doc).
     fn listen(&self, on: bool) {
         if self.listening.replace(on) == on {
             return;
