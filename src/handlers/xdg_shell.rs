@@ -190,7 +190,12 @@ impl XdgShellHandler for Pila {
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
         if let Some((window, start_data)) = self.grab_request(&surface, &seat, serial) {
-            self.begin_client_move(window, start_data, serial);
+            self.begin_move(
+                window,
+                start_data,
+                serial,
+                crate::grabs::move_grab::MoveStart::Client,
+            );
         }
     }
 

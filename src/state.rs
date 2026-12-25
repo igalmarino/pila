@@ -58,7 +58,7 @@ use crate::{
     decoration,
     fill::{fill_state, is_filled, map_restore_geometry, restore_geometry},
     focus::KeyboardFocus,
-    grabs::{resize_grab::ResizeEdge, MoveSurfaceGrab, ResizeSurfaceGrab},
+    grabs::{move_grab::MoveStart, resize_grab::ResizeEdge, MoveSurfaceGrab, ResizeSurfaceGrab},
     handlers::protocols::{self, Globals},
     idle::IdleInhibitors,
     placement::{centered_location, CASCADE_STEP},
@@ -1292,27 +1292,7 @@ impl Pila {
         window: Window,
         start_data: PointerGrabStartData<Self>,
         serial: Serial,
-    ) {
-        self.start_move(window, start_data, serial, false);
-    }
-
-    /// A move an xdg client asked for with its press: the window keeps the
-    /// pointer until it moves (`MoveSurfaceGrab::keeps_pointer`).
-    pub fn begin_client_move(
-        &mut self,
-        window: Window,
-        start_data: PointerGrabStartData<Self>,
-        serial: Serial,
-    ) {
-        self.start_move(window, start_data, serial, true);
-    }
-
-    fn start_move(
-        &mut self,
-        window: Window,
-        start_data: PointerGrabStartData<Self>,
-        serial: Serial,
-        keeps_pointer: bool,
+        start: MoveStart,
     ) {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
@@ -1338,6 +1318,7 @@ impl Pila {
                 .zip(crate::snap::snapped_from(&window))
                 .or_else(|| crate::snap::snap_under_fullscreen(&window)),
         };
+        let keeps_pointer = start == MoveStart::Client;
         let grab = MoveSurfaceGrab {
             start_data,
             window,
@@ -1346,6 +1327,7 @@ impl Pila {
             moved: false,
             restore_on_drag,
             keeps_pointer,
+            by_title_bar: start != MoveStart::Mod,
             origin,
             cancelled: false,
         };

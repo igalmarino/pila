@@ -171,6 +171,9 @@
   ones, change or delete those two lines in `[colors]`. With an accent that light text reads
   better on, text on it stays light.
 
+- **Changed:** `Mod` + left drag and the keyboard (`Mod+Shift+Up`) take a window past the top of the
+  screen, or under a top bar, as past the other edges (#97). Dragged by its title bar it still
+  stops there, where it can be grabbed again.
 - **Changed (breaking):** the Debian, Ubuntu and Fedora packages and repositories support the latest
   release of each distro alone: Ubuntu 26.04 LTS, Debian 13 and Fedora 45. On Ubuntu 24.04, apt
   holds the new `pila` back (it needs glibc 2.41), and on Fedora 44 dnf refuses it (glibc 2.44):

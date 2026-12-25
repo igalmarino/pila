@@ -611,25 +611,25 @@ fn mod_shift_arrows_move_by_40() {
     }
 }
 
-/// Keyboard moves stop where a move with the pointer does: the title bar
-/// stays below the top of the usable area, and the window doesn't leave
-/// every output.
+/// Keyboard moves go past any edge, the top too, but don't take the window
+/// off every output; and a step to the side leaves one past the top there.
 #[test]
 fn keyboard_moves_keep_the_window_reachable() {
     let (mut pila, _client, _, (_, _, w, h)) = one_window("");
     for _ in 0..30 {
         pila.combo("Super+Shift+Up");
     }
-    pila.wait("its title bar at the top", |s| {
-        window_in(s, "a").unwrap()["geometry"]["y"] == BAR
-    });
+    pila.settle();
+    let (_, top, ..) = pila.geometry("a");
+    assert!(top < 0, "stopped at the top: y = {top}");
+    assert!(top + h > 0, "above every output: y = {top}, h = {h}");
     for _ in 0..40 {
         pila.combo("Super+Shift+Left");
     }
     pila.settle();
     let (x, y, ..) = pila.geometry("a");
     assert!(x + w > 0, "left every output: x = {x}");
-    assert_eq!(y, BAR);
+    assert_eq!(y, top);
     for _ in 0..40 {
         pila.combo("Super+Shift+Down");
     }
