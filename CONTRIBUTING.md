@@ -32,9 +32,10 @@ too; see [Use of AI](README.md#use-of-ai) for the guidelines.
   (`tests/random_sequences.rs`),
   mutation testing, the unit tests and the screen sharing, capture, X11, surface protocol,
   rendering, config reload and IPC tests under AddressSanitizer, and the DRM/KMS backend on `vkms`
-  (atomic and legacy; also on every change to `src/udev/`); distro/Nix/MSRV builds and
-  `cargo audit` run weekly and whenever dependencies, Nix files, `scripts/install`, or `resources/`
-  change. Each release's `.deb` and `.rpm` packages are installed in clean Ubuntu, Debian, and
+  (atomic and legacy; also on every change to `src/udev/`); distro (64-bit ARM
+  too), Nix and MSRV builds, the screen sharing tests on the oldest PipeWires supported (Ubuntu
+  24.04's and Debian 13's) and `cargo audit` run weekly and whenever dependencies, Nix files,
+  `scripts/install`, `resources/`, or the screen sharing code change. Each release's `.deb` and `.rpm` packages are installed in clean Ubuntu, Debian, and
   Fedora containers before they reach the package repositories.
 - **Testing:** Every new feature needs integration tests (`tests/*.rs` on a headless Pila; add new
   tests to `tests/FEATURES.md`), plus unit tests for pure logic. Visual behavior is checked nested

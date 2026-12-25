@@ -1603,9 +1603,6 @@ impl Pila {
     }
 }
 
-/// `to` kept on the output of `geo`, up to its last pixel; at its corner if
-/// it has no size (a nested window the host collapsed), where `f64::clamp`
-/// would panic.
 /// How far an arrow moves Pila's crosshair or a region selected, in logical
 /// pixels; with Ctrl, one, to place it exactly.
 const ARROW_STEP: i32 = 10;
@@ -1628,6 +1625,9 @@ pub(crate) fn arrow_step(
     Some(Point::from((x * step, y * step)))
 }
 
+/// `to` kept on the output of `geo`, up to its last pixel; at its corner if
+/// it has no size (a nested window the host collapsed), where `f64::clamp`
+/// would panic.
 fn clamp_into(
     to: Point<f64, Logical>,
     geo: smithay::utils::Rectangle<i32, Logical>,

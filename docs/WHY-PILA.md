@@ -260,8 +260,8 @@ crashes, and bridges clipboards in both directions.
   keymap, exiting `0` or `1` (useful in dotfiles CI or pre-commit hooks).
 - **Dynamic rules:** Window rules match on app ID, title, or `xdg-toplevel-tag`, and layer rules
   match on namespace. Rules re-evaluate on title or app ID changes and config reloads.
-- **Unix socket IPC:** Served on the event loop. `pila msg` queries windows, outputs, workspaces,
-  colors, keyboard layouts, and remembered screen shares in plain text or JSON, runs any bindable
+- **Unix socket IPC:** Served on the event loop. `pila msg` queries windows, layer surfaces, outputs,
+  workspaces, colors, keyboard layouts, and remembered screen shares in plain text or JSON, runs any bindable
   action, and streams live changes via `subscribe`. See [IPC.md](IPC.md).
 
 ## Testing and reliability
@@ -287,8 +287,8 @@ crashes, and bridges clipboards in both directions.
 Pila makes no assumptions about distro, init system, or display manager. It supports logind,
 elogind, and seatd, detects optional tools (`systemd-cat`, `logger`, `dbus-run-session`, per-user
 D-Bus) at runtime, and uses configurable install paths. Packages exist for Arch (AUR), Debian,
-Ubuntu, Fedora, and Nix, and CI builds across all of them as well as with the minimum supported
-Rust version (`rust-version`).
+Ubuntu, Fedora, and Nix, and CI builds across all of them, on openSUSE Tumbleweed, Void, Alpine
+(musl) and 64-bit ARM, and with the minimum supported Rust version (`rust-version`).
 
 ## Not there yet
 

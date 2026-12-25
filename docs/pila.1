@@ -76,10 +76,14 @@ Nothing is uploaded automatically.
 .PP
 .B pila\-check
 benchmarks and smoke-tests Pila on your hardware.
-Run from a spare TTY (a graphical session can keep running on its own VT), it drives real programs for roughly a
-minute (windows, workspaces, screen capture, blur, fullscreen), prints PASS or FAIL per check along
+Run from a spare TTY (a graphical session can keep running on its own VT), it drives real programs for about two
+minutes (windows, workspaces, screen capture, blur, fullscreen, memory), prints PASS or FAIL per check along
 with frame times and monitor latency, and writes its log to
-.IR ~/.local/state/pila/pila\-tty.log .
+.I ~/.local/state/pila/pila\-tty.log
+(with
+.BR \-\-nested ,
+.I pila\-check.log
+there).
 Pass
 .B \-\-nested
 to run inside a window on your current desktop, or
@@ -407,8 +411,8 @@ When configured in
 .BR [cursor] ,
 Pila also exports these values to launched apps.
 .TP
-.BR XKB_DEFAULT_LAYOUT ", " XKB_DEFAULT_VARIANT ", " XKB_DEFAULT_OPTIONS
-Fallback XKB keyboard layout settings when
+.BR XKB_DEFAULT_LAYOUT ", " XKB_DEFAULT_VARIANT ", " XKB_DEFAULT_MODEL ", " XKB_DEFAULT_OPTIONS
+Fallback XKB keyboard settings when
 .B [keyboard]
 leaves them unset.
 .TP

@@ -4,8 +4,8 @@
 //! which identifies windows by the identifier of their handle here.
 //!
 //! A window gets its handle when it's mapped (`place_new_window`), stored in
-//! its user data. Commits update the title and app id, and destroying the
-//! toplevel closes the handle.
+//! its user data. The title and app id are sent as the app sets them, and
+//! destroying the toplevel closes the handle.
 
 use smithay::{
     desktop::Window,
