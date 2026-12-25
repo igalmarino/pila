@@ -3,8 +3,8 @@
 # new release is the sign to move the packages to it, the release skill), the
 # screen sharing tests on the oldest PipeWires supported (Ubuntu 24.04's, which
 # has no packages of Pila but builds it, and Debian 13's; CI's Arch is past
-# them), the minimum Rust
-# version (the tests too), the Nix package and the RustSec advisories. pila-git and the
+# them), Debian on 64-bit ARM too, the minimum Rust version (the tests too),
+# the Nix package (on ARM too) and the RustSec advisories. pila-git and the
 # flake build the latest main, so this
 # doesn't wait for a release: it runs when something it depends on changes,
 # every week (distros' images and advisories change without a commit), and by
@@ -57,9 +57,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # rustup-init pinned by checksum (as packages.yml's), for each libc.
+  # rustup-init pinned by checksum (as packages.yml's), for each target.
   RUSTUP_VERSION: 1.29.3
   RUSTUP_SHA256_GNU: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+  RUSTUP_SHA256_GNU_ARM: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
   RUSTUP_SHA256_MUSL: 1552169aba2836777136ccff7a381e95c17233b5d8250cd5e10ae3cb971bfcfc
 
 # Read-only: nothing here writes to the repository.
@@ -98,8 +99,8 @@ jobs:
           cargo +"$msrv" check --locked --all-targets --manifest-path settings/Cargo.toml
 
   distros:
-    name: Build on ${{ matrix.image }}
-    runs-on: ubuntu-latest
+    name: Build on ${{ matrix.image }}${{ matrix.runner && ' (ARM)' || '' }}
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     container: ${{ matrix.image }}
     strategy:
       fail-fast: false
@@ -121,13 +122,19 @@ jobs:
               pipewire dbus-daemon libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core
           - image: debian:trixie
             tests: portal
-            install: >-
+            install: &debian-trixie >-
               apt-get update && apt-get install -y --no-install-recommends
               build-essential curl ca-certificates git
               libseat-dev libinput-dev libudev-dev libgbm-dev libxkbcommon-dev
               libpipewire-0.3-dev libclang-dev
               libegl1 xwayland pkg-config
               pipewire dbus-daemon libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core
+          # 64-bit ARM, which pila-git and the flake offer: the C bindings (where
+          # `c_char` is unsigned) and the software rendering, with the same tests.
+          - image: debian:trixie
+            runner: ubuntu-24.04-arm
+            tests: portal
+            install: *debian-trixie
           - image: ubuntu:26.04
             install: >-
               apt-get update && apt-get install -y --no-install-recommends
@@ -173,11 +180,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Rust (rustup, stable)
         run: |
-          if [ "${{ matrix.libc }}" = musl ]; then
-            target=x86_64-unknown-linux-musl sum="$RUSTUP_SHA256_MUSL"
-          else
-            target=x86_64-unknown-linux-gnu sum="$RUSTUP_SHA256_GNU"
-          fi
+          target="$(uname -m)-unknown-linux-${{ matrix.libc || 'gnu' }}"
+          case "$target" in
+            x86_64-*-gnu) sum="$RUSTUP_SHA256_GNU" ;;
+            x86_64-*-musl) sum="$RUSTUP_SHA256_MUSL" ;;
+            aarch64-*-gnu) sum="$RUSTUP_SHA256_GNU_ARM" ;;
+          esac
           curl --proto '=https' --tlsv1.2 -sSf -o rustup-init \
             "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/$target/rustup-init"
           echo "$sum  rustup-init" | sha256sum -c
@@ -207,8 +215,13 @@ jobs:
           PILA_HEADLESS_DEVICE: software
 
   nix:
-    name: Nix (package, smoke test)
-    runs-on: ubuntu-latest
+    name: Nix (package, smoke test)${{ matrix.runner == 'ubuntu-24.04-arm' && ' (ARM)' || '' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The flake's two systems.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
