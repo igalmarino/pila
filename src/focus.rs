@@ -122,6 +122,7 @@ impl KeyboardTarget<Pila> for KeyboardFocus {
         if data.refused_while_locked(self.surface().as_ref(), "keyboard focus") {
             return;
         }
+        data.keyboard_entered(self.surface().as_ref(), serial);
         match self {
             KeyboardFocus::Surface(surface) => {
                 KeyboardTarget::enter(surface, seat, data, keys, serial)
