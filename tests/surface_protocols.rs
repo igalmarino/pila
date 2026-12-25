@@ -19,7 +19,8 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1,
 };
 
-use common::*;
+use common::{protocols::SourceText, *};
+use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_protocols::{
     ext::data_control::v1::client::ext_data_control_manager_v1::ExtDataControlManagerV1,
     wp::{
@@ -29,7 +30,10 @@ use wayland_protocols::{
         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
         pointer_warp::v1::client::wp_pointer_warp_v1::WpPointerWarpV1,
         presentation_time::client::wp_presentation::WpPresentation,
-        primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+        primary_selection::zv1::client::{
+            zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+            zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
+        },
         security_context::v1::client::wp_security_context_manager_v1::WpSecurityContextManagerV1,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
         viewporter::client::wp_viewporter::WpViewporter,
@@ -316,6 +320,132 @@ fn the_clipboard_goes_from_one_client_to_another() {
     assert_eq!(text, "copied text");
 }
 
+/// A client's clipboard and primary selection, each set with a source of its
+/// own.
+struct Copier {
+    client: Client,
+    clipboard: WlDataDevice,
+    primary: ZwpPrimarySelectionDeviceV1,
+    primary_manager: ZwpPrimarySelectionDeviceManagerV1,
+}
+
+impl Copier {
+    fn new(pila: &TestPila) -> Self {
+        let client = pila.client();
+        let primary_manager: ZwpPrimarySelectionDeviceManagerV1 =
+            client.bind("zwp_primary_selection_device_manager_v1", 1);
+        Self {
+            clipboard: client.data_device("device"),
+            primary: primary_manager.get_device(&client.seat(), &client.qh, "primary".into()),
+            primary_manager,
+            client,
+        }
+    }
+
+    /// Set both selections to `text`, with `serial`. Its sources' events are
+    /// logged as `text`.
+    fn copy(&self, text: &str, serial: u32) {
+        let source = self.client.data_source(text, text);
+        self.clipboard.set_selection(Some(&source), serial);
+        let source = self.primary_manager.create_source(
+            &self.client.qh,
+            SourceText {
+                tag: text.into(),
+                text: text.into(),
+            },
+        );
+        source.offer("text/plain".into());
+        self.primary.set_selection(Some(&source), serial);
+        self.client.roundtrip();
+    }
+
+    /// What it reads of the clipboard and of the primary selection.
+    fn paste(&self) -> [String; 2] {
+        self.client.roundtrip();
+        let (clipboard, primary) = {
+            let state = self.client.lock();
+            (state.data_offer.clone(), state.primary_offer.clone())
+        };
+        let mime = || "text/plain".to_string();
+        [
+            clipboard.map_or(String::new(), |offer| {
+                self.client.receive(|fd| offer.receive(mime(), fd))
+            }),
+            primary.map_or(String::new(), |offer| {
+                self.client.receive(|fd| offer.receive(mime(), fd))
+            }),
+        ]
+    }
+
+    /// How many of `text`'s two sources were cancelled.
+    fn cancelled(&self, text: &str) -> usize {
+        self.client.roundtrip();
+        let state = self.client.lock();
+        let log = state.log.iter();
+        log.filter(|l| l.tag == text && l.event.contains("Cancelled"))
+            .count()
+    }
+}
+
+/// An app copies as it loses the keyboard to a window that opens (`wl-copy`,
+/// run by a terminal as it starts): it asked while it had it.
+#[test]
+fn a_copy_that_comes_as_its_app_loses_the_keyboard_is_kept() {
+    let mut pila = TestPila::start();
+    let app = Copier::new(&pila);
+    app.client.window("app").create();
+    pila.wait_focus("app");
+    app.client.roundtrip();
+    let serial = app.client.last_serial();
+
+    let other = Copier::new(&pila);
+    other.client.window("other").create();
+    pila.wait_focus("other");
+    app.copy("copied", serial);
+    assert_eq!(other.paste(), ["copied", "copied"]);
+    assert_eq!(app.cancelled("copied"), 0);
+}
+
+/// An app without the keyboard sets no selection, and hears it didn't (its
+/// source is cancelled): one that never had it, one that lost it before the
+/// app focused now copied, and one that lost it to the lock screen.
+#[test]
+fn an_unfocused_app_cant_copy_and_is_told() {
+    let mut pila = TestPila::start();
+    let app = Copier::new(&pila);
+    app.client.window("app").create();
+    pila.wait_focus("app");
+    app.client.roundtrip();
+    let serial = app.client.last_serial();
+
+    let other = Copier::new(&pila);
+    other.client.window("other").create();
+    pila.wait_focus("other");
+    let stranger = Copier::new(&pila);
+    stranger.copy("never focused", serial);
+    assert_eq!(stranger.cancelled("never focused"), 2);
+
+    other.client.roundtrip();
+    other.copy("newer", other.client.last_serial());
+    app.copy("older", serial);
+    assert_eq!(app.cancelled("older"), 2);
+    assert_eq!(other.paste(), ["newer", "newer"]);
+
+    let serial = other.client.last_serial();
+    let locker = pila.client();
+    let lock = locker.lock_session();
+    locker.lock_surface(&lock, "HEADLESS-1", [0, 0, 0xff, 0xff]);
+    pila.wait("locked", |s| {
+        s["locked"] == true && s["keyboard_focus"] == "lock"
+    });
+    other.copy("while locked", serial);
+    assert_eq!(other.cancelled("while locked"), 2);
+    lock.unlock_and_destroy();
+    locker.flush();
+    pila.wait_focus("other");
+    assert_eq!(other.paste(), ["newer", "newer"]);
+}
+
 /// A clipboard whose source is destroyed (the app that copied quit, or
 /// cleared it): the focused app hears there's none; an offer it kept, read
 /// then, gives nothing and harms nothing.
@@ -391,7 +521,7 @@ fn data_control_reads_and_sets_the_clipboard() {
     // And sets it (wl-copy): the focused app gets the new offer.
     let new_source = control.create_data_source(
         &manager_client.qh,
-        common::protocols::SourceText {
+        SourceText {
             tag: "control_source".into(),
             text: "from wl-copy".into(),
         },
@@ -419,7 +549,7 @@ fn the_primary_selection_goes_between_clients() {
     let device = manager.get_device(&source_client.seat(), &source_client.qh, "primary".into());
     let source = manager.create_source(
         &source_client.qh,
-        common::protocols::SourceText {
+        SourceText {
             tag: "primary_source".into(),
             text: "selected".into(),
         },

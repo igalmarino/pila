@@ -114,6 +114,9 @@
   - An open window asking to stay off taskbars didn't leave them, and one asking to be on top and on
     all workspaces at once was only on top.
 
+- **Fixed:** what an app copied just as another window opened and took the keyboard was lost, with
+  nothing told to the app (`wl-copy` run by a terminal as it starts, with wl-clipboard 2.2).
+
 - **Fixed:** the config was no longer reloaded as it changed once its directory was replaced (a
   backup put back, a dotfiles link pointed elsewhere).
 

@@ -2534,7 +2534,10 @@ Key flows and invariants:
     `set_fill_state` (`_NET_WM_STATE` + configure); resize grabs
     configure on motion. Clipboards bridge bidirectionally (`SelectionHandler` in
     `handlers/mod.rs` + `XwmHandler`; only focused X11 apps may read, and none may take a
-    selection while locked: `new_selection` refuses it). An app refused may have asked only because
+    selection while locked: `new_selection` refuses it). A Wayland app sets one with the keyboard,
+    or as it loses it: Smithay takes a copy asked for with a serial from before, until another app
+    copies, but not from behind the lock (`allow_selection_after_focus`), and cancels the source of
+    one refused. An X11 app refused may have asked only because
     the selection changed hands (FreeRDP, which tells the remote computer what was copied), and
     wouldn't again: once one was (`selection_refused`), the next X11 window to get the keyboard has
     Pila take X's selections anew (`reoffer_refused_selections`), which tells every app watching.

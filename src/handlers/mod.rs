@@ -182,6 +182,12 @@ impl SelectionHandler for Pila {
         self.wayland_selection_changed(ty, source.map(|s| s.mime_types()));
     }
 
+    // A copy that comes as its app loses the keyboard counts, but for one the
+    // lock took it from: the lock screen's is refused to the apps behind it.
+    fn allow_selection_after_focus(&mut self, _ty: SelectionTarget, _seat: &Seat<Self>) -> bool {
+        !self.is_locked()
+    }
+
     // A Wayland client pastes a selection owned by an X11 app.
     fn send_selection(
         &mut self,

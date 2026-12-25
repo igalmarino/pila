@@ -49,7 +49,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "63f336bef7a3b8ce107fab53322db70e5af50188", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "575b8e3c97c6fad8bb7a7919e1a92d311dad86d3", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -159,14 +159,19 @@ pipewire = "0.10"
 #   (`x11::an_x11_window_fades_as_its_app_asks`), COMPOUND_TEXT titles are
 #   read (`x11::an_x11_title_in_compound_text_is_read`), and each state of a
 #   `_NET_WM_STATE` message counts, off taskbars too
-#   (`x11::x11_states_asked_once_open_are_all_taken`).
+#   (`x11::x11_states_asked_once_open_are_all_taken`);
+# - an app that copies as it loses the keyboard has what it copied kept, but
+#   for one behind the lock (`SelectionHandler::allow_selection_after_focus`;
+#   `surface_protocols::a_copy_that_comes_as_its_app_loses_the_keyboard_is_kept`),
+#   and one refused is told
+#   (`surface_protocols::an_unfocused_app_cant_copy_and_is_told`).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags; 0.15.0's a8bee57b by the branch
 # `claude/smithay-rev-a8bee57b`, untagged), rebase that branch on the new rev,
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "63f336bef7a3b8ce107fab53322db70e5af50188"
+rev = "575b8e3c97c6fad8bb7a7919e1a92d311dad86d3"
 default-features = false
 features = [
     "backend_winit",
