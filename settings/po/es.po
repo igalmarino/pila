@@ -839,8 +839,8 @@ msgstr "La de la distribución"
 msgid "The list of keyboard layouts can't be read"
 msgstr "No se puede leer la lista de distribuciones de teclado"
 
-msgid "The namespace of the tool's surfaces (scripts/layer-namespaces lists them)."
-msgstr "El espacio de nombres de las superficies de la herramienta (scripts/layer-namespaces los lista)."
+msgid "The namespace of the tool's surfaces (pila msg layers lists them)."
+msgstr "El espacio de nombres de las superficies de la herramienta (pila msg layers los lista)."
 
 msgid "The system's"
 msgstr "El del sistema"
