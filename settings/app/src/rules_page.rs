@@ -192,7 +192,7 @@ impl View {
             Some(&if kind.table.name == schema::WINDOW_RULE.name {
                 tr("The app id of the windows it's for: pick an open window, or write it.")
             } else {
-                tr("The namespace of the tool's surfaces (scripts/layer-namespaces lists them).")
+                tr("The namespace of the tool's surfaces (pila msg layers lists them).")
             }),
         );
         let content = gtk::Box::new(gtk::Orientation::Vertical, 12);

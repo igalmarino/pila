@@ -1118,7 +1118,7 @@ msgid "The list of keyboard layouts can't be read"
 msgstr ""
 
 #: app/src/rules_page.rs
-msgid "The namespace of the tool's surfaces (scripts/layer-namespaces lists them)."
+msgid "The namespace of the tool's surfaces (pila msg layers lists them)."
 msgstr ""
 
 #: app/src/rows.rs

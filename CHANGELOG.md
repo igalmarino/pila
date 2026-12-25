@@ -260,6 +260,9 @@
   as it is: in a text with several parts filled in, such words were taken for a later part's
   place and replaced.
 
+- **Fixed:** Pila Settings, adding a rule for a bar, launcher or notifications, says to find its
+  namespace with `pila msg layers`, not with a script the packages don't install.
+
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
 
