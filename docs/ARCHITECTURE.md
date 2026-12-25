@@ -56,8 +56,7 @@ Key flows and invariants:
     `Pila::spawn` injects CLI config flags (`tool_configs::with_configs`) into unmodified example
     commands (`config::is_example_command` for `launcher`, `autostart` and `[bindings]` spawns,
     including `swaylock` inside `swayidle` and the `Mod+L` lock key) whenever `tool_configs::user_has_any` finds no user config (each argument on its own: a `style.css` alone keeps `waybar -c`; checked at
-    every spawn, for the tools the command names only, so copying a config into `~/.config` takes over immediately). Turning `tool-configs`
-    on via reload writes them on the first matching spawn.
+    every spawn, for the tools the command names only, so copying a config into `~/.config` takes over immediately).
   - *Parsing and defaults:* `Config::from_toml` is pure and unit-tested (`PILA_*` env vars override
     it). `Config::load` falls back to the defaults on startup errors (parsed again without the
     `PILA_*` overrides if one of them is what's wrong, with the backend's Mod), notifying once a daemon has had
@@ -82,7 +81,7 @@ Key flows and invariants:
     includes too, so that it reads the same files); a missing one is skipped, but its
     directory watched (`Config::include_paths`; a link's target's too, `watch_includes`, so a
     theme tool's output linked in applies as it's written); an included file with `include` is an error, as
-    is one that isn't a regular file, is another user's than root's, or others may write in
+    is one that isn't a regular file, belongs to a user other than you or root, or others may write in
     (`config::read_include`, opened without blocking and checked by `fstat`: a FIFO would hang the
     reload; `config::trusted_include`; the user's own group may write, for a umask of 002). A top-level entry of an
     included file the config file sets all of (`config::overridden`: the generated config sets
@@ -358,8 +357,8 @@ Key flows and invariants:
   drops it for an output without a CRTC: kept, its last frame never moving on, it would bring
   the timer back at once forever; the pass still runs, and confirms a pending lock with every
   output off. `[[output]]` applies in full (`headless::apply_output_config`, with
-  wlr-output-management's overrides), gamma, power and adaptive sync (every virtual output
-  can do it, reported back on its head as udev does) are kept in memory (power as bare metal
+  wlr-output-management's overrides), gamma, power and adaptive sync (on every virtual output
+  but a `/fixed` one, reported back on its head as udev does) are kept in memory (power as bare metal
   has it: off while disabled, on once enabled again). Mod defaults
   to Super and nothing starts without `-c`/autostart. The control socket
   (`test_control.rs`, `$XDG_RUNTIME_DIR/<WAYLAND_DISPLAY>.control`, the user's alone (0600, as the IPC
@@ -605,7 +604,7 @@ Key flows and invariants:
     connected with no modes or no CRTC (no output was made) gets its output once it lists some or
     a CRTC is freed; on one with an output, another monitor
     (its EDID, `edid::Monitor`) or the current mode gone sets the output up again
-    (`connector_disconnected` then `connector_connected`, as a KVM switch or a dock that keeps the
+    (`disconnect_connector`, without `keep_a_screen_on` in between, then `connector_connected`, as a KVM switch or a dock that keeps the
     connector connected needs), and a changed list that keeps the mode is taken
     (`outputs::rescanned`); a scan that read no modes or no EDID changes nothing, and an output with
     a bad link is left to `retrain_bad_links`. Removed outputs
@@ -655,11 +654,13 @@ Key flows and invariants:
   interleave title bars with windows. Afterwards `frame.rs` (backend-neutral) records each
   drawn surface's primary output from the render states, sends presentation-time feedback
   once the frame is submitted, and sends frame callbacks only to surfaces whose primary
-  output it is (surfaces shown nowhere: once a second, `HIDDEN_FRAME_THROTTLE`, so a
+  output it is and to the windows previewed live on it, hidden ones too (by the switcher, the share
+  picker and the overview's workspace thumbnails; other surfaces shown nowhere: once a second, `HIDDEN_FRAME_THROTTLE`, so a
   covered animating client doesn't spin; `schedule_hidden_frames`, from `after_frames`,
   checks only when `Pila::hidden_frames_dirty` is set — by a hidden surface committing with
   pending callbacks, by `update_primary_outputs` when a surface loses its primary output, by
-  `map_window`, or when the previous timer fires — and asks for a redraw after that second while
+  `map_window`, by a screencopy waiting on an output that's off, or when the previous timer fires —
+  and asks for a redraw after that second while
   such a surface waits, since nothing else may redraw; a surface whose primary output is
   turned off counts as shown nowhere (`output_power::is_off`, `frames_from`: a flag in the
   output's user data, for where no `Pila` is at hand, written by the backend wherever its
@@ -714,7 +715,7 @@ Key flows and invariants:
   (`handle_layer_commit`, `remove_layer`), and a panel of Pila's come over the pointer or gone (a modal one, the
   cheatsheet, the switcher: `panel_covers`, compared every iteration by `panel_over_pointer_changed`, so no
   panel does it itself) set `Pila::pointer_focus_stale`; `after_frames` then
-  queues `refresh_stale_pointer_focus` (`defer_redraws`) once per iteration, which re-picks the focus
+  runs `refresh_stale_pointer_focus` (the redraws it asks for held back: `defer_redraws`) once per iteration, which re-picks the focus
   (`refresh_pointer_focus`, a motion where the pointer is) only if what it entered isn't what's on
   top under it now, and waits while the pointer is grabbed (the grab picks the focus; checked
   again once it ends). What changes the scene without the `Space` (locking, unlocking and a lock
@@ -725,7 +726,8 @@ Key flows and invariants:
   back into the surface first (`pull_into_constraint`), as the next motion would. `pointer.entered` in the tests' state is the focus
   clients were told, beside `pointer.focus`, what's under the pointer; the sweeps
   `windows::the_still_pointer_follows_windows_coming_going_and_rising_under_it`,
-  `windows::the_still_pointer_follows_menus_drags_title_bars_and_outputs_under_it` and
+  `windows::the_still_pointer_follows_menus_drags_title_bars_and_outputs_under_it`,
+  `windows::the_still_pointer_follows_pilas_panels_over_it` and
   `x11::the_still_pointer_follows_x11_windows_coming_and_going_under_it` check every path.
 - **Redraws are on demand, per output** (`redraw.rs`): nothing redraws an output but a
   request for it. `queue_redraw_output` asks one output for something new to show
@@ -823,8 +825,9 @@ Key flows and invariants:
   surface's presentation hint is double-buffered surface state (`TearingHint`, applied on
   commit; destroying the object goes back to vsync on the next commit; a second object for a
   surface is `tearing_control_exists`). `Scene::tears` decides per output: not locked, no
-  workspace slide, window menu, switcher, cheatsheet, overview or modal panel, no shared region's
-  outline or capture light over the output, and the window in front there is fullscreen over all
+  workspace slide, window menu, switcher, cheatsheet, overview, modal panel or drag icon; over the
+  output no layer surface above the windows, snap preview, hot corner ripple, window or layer
+  surface fading out, shared region's outline or capture light; and the window in front there is fullscreen over all
   of it, not animating, and `SceneWindow::tearing` (its main surface asks, and the config allows
   it). `udev/draw.rs::draw` passes `PresentationMode::Async` to `render_frame` then, and Smithay's `DrmCompositor` (Pila's fork:
   Smithay's pull request #1948) flips asynchronously only when nothing but the primary plane
@@ -1178,7 +1181,7 @@ Key flows and invariants:
   though another was focused since (`focus_after_closing`, with `closing_parent` looked up
   before it went: its `transient_parent`, else the one `remember_parent` kept when it last got
   the focus, for a portal's dialog whose xdg-foreign link the portal ends before closing it). Every change to a switch
-  (`cycle_focus`, `end_switch`, `forget_in_switch`) calls `Pila::switch_changed`, and the IPC's
+  (`cycle_focus`, `end_switch`, `cancel_switch`, `forget_in_switch`) calls `Pila::switch_changed`, and the IPC's
   `switch` subscribers get it at the end of that loop iteration (`send_switch_events`, called
   every iteration: a switch can end where it started, with nothing to draw): its windows' ids,
   the pick's and the output the pointer was on when it started (`Switch::output`), for a
@@ -1219,7 +1222,8 @@ Key flows and invariants:
   swaps the windows (the window the pointer holds, `grabbed_window`: Pila's move or resize, or a window an app's
   drag carries, comes along with its transient family; other pointer grabs, a plain DnD or a held
   click, are left alone), focuses the most recent one of its own there
-  (`focus_arriving_window`, never one that takes no input: else none) and refreshes pointer focus. The workspace it leaves becomes
+  (`focus_arriving_window`; without one, what `focus_recent_window` finds, such as one on all
+  workspaces; never one that takes no input: else none) and refreshes pointer focus. The workspace it leaves becomes
   `Workspaces::previous`, which `workspace back` (`WorkspaceTarget::Back`, `workspaces::resolve`)
   goes to, so twice comes back. `move-to-workspace <n> follow` moves the window
   (`move_window_to_workspace`, which focuses the most recent window left) and then switches
@@ -1288,7 +1292,7 @@ Key flows and invariants:
   banners at the top of their output (`panel::banner_rect`, `panel::banner`). One type scale
   (`TITLE`, `WELCOME_TITLE`, `BODY`, `NOTE`, `SECTION`, `KEY`); a panel with a title
   has `PADDING` around its content, its title in the same place (`panel::title`) and a footer at
-  its bottom (`panel::footer`: a note at the right), `FOOTER` under its content, and its
+  its bottom (`panel::footer`: a note at the right; the cheatsheet has none), `FOOTER` under its content, and its
   dimmed lines under the title are `panel::note`s. No panel shows
   key hints: their keys are in the manual. Sizes are designed for English
   and grow for a longer language: `Pila::measure_panel_texts` measures every
@@ -1351,8 +1355,8 @@ Key flows and invariants:
   state dump has it (`switcher_view_json`) for the tests; `scripts/apps switcher` drives it with
   real apps on a headless Pila.
 - **Overview** (`overview.rs`, `overview` action, `Mod+W`): While `Pila::overview` is open, the
-  active workspace's windows (excluding override-redirect windows and modal dialogs with a
-  parent, `goes_with_parent`; including minimized ones) are
+  active workspace's windows (excluding override-redirect windows, managed X11 popups,
+  `xwayland::is_managed_popup`, and modal dialogs with a parent, `goes_with_parent`; including minimized ones) are
   laid out per output (`Pila::overview_slots` places each on `window_output`, or where a minimized
   window restores; a modal dialog is drawn over its `modal_root`'s slot, `overview_riders` and
   `rider_place`, with nothing to pick of its own, and left out while that window is dragged) inside the usable area minus `MARGIN` and the workspace strip (`strip`, pure;
@@ -1393,8 +1397,8 @@ Key flows and invariants:
     `move_window_to_workspace`, carrying its transient family and keeping minimized windows
     minimized (on their output); dropping elsewhere snaps back). Dragged windows
     shrink toward `DRAGGED_MAX` over `SHRINK_DISTANCE` (`dragged_rect`). Keyboard input goes to
-    `overview_key` (Escape, arrows via `step`, Enter), repeated while held as a binding with
-    `repeat = true` is (`input::Repeated`); a selected window that goes away leaves the selection
+    `overview_key` (Escape, arrows via `step`, Enter), repeated while held, all but Escape, as a
+    binding with `repeat = true` is (`input::Repeated`); a selected window that goes away leaves the selection
     on the one whose place was nearest (`overview_laid_out`). What a key types (no Ctrl, Alt or
     Super) goes into `Open::filter`: `overview_slots` keeps only the windows whose title or app id
     contains it, whatever the case (`matches`), the first one selected (`set_overview_filter`);
@@ -1415,7 +1419,8 @@ Key flows and invariants:
     by `clamp_to_outputs` (`pushed`; absolute pointers never push); `hot-corner-delay` waits in the
     corner via a timer cancelled on exit. Disabled during pointer grabs (`is_grabbed`), held
     buttons (a window dragged in the overview takes no grab: its press is in
-    `InputState::suppressed_buttons`), fullscreen windows, lock, color/region pickers, or `hot-corner = false`, and never
+    `InputState::suppressed_buttons`), fullscreen windows (they don't keep it from closing an open
+    overview), lock, color/region pickers, or `hot-corner = false`, and never
     opens behind any modal panel (`Pila::modal_panel`, `ModalPanel`, `SceneModal`). Four-finger
     swipes up/down bind `overview open`/`overview close`. Opening and closing glide via
     `[animations] overview` (`Overview::glide`, `overview_shown`, `Overview::closing`,
@@ -1479,7 +1484,7 @@ Key flows and invariants:
   nothing), `Pila::under` hits nothing, every output is dimmed, and no frame tears. Drawn as
   the capture permission prompt is (`panel.rs`: title, note, two buttons, no key hints; the
   text one image from a thread, the panel shown only once it's there), in front of Pila's
-  other panels but the color picker and the window menu. Locking cancels it. The state dump
+  other panels but the window menu (never up with another modal one: `ask_quit` refuses). Locking cancels it. The state dump
   has it (`quit_dialog_json`).
 - **Translations** (`i18n.rs`, `po/`): Pila's own text (the panels, the window menu, its
   notifications, the tray icon) goes through `i18n::tr` (as it is) or `i18n::tr_with` (with
@@ -1910,7 +1915,8 @@ Key flows and invariants:
   frame and title (no key hints); the selected output edged in the accent (All screens: every
   output, together), the selected button in it as Share is, the others as Cancel, the selected
   row on a veil of it (`ROW_VEIL_ALPHA`) over the list's block; buttons (and tabs, the one shown
-  as Share) rounded as the cheatsheet's keys, the accent's labels in `hover-icon`. Modal: every key goes to it (`input.rs`, before the window
+  as Share) rounded as the cheatsheet's keys, the accent's labels in
+  `panel::on_accent`. Modal: every key goes to it (`input.rs`, before the window
   menu's), every press too (its controls act, the rest does nothing), `Pila::under` hits nothing,
   and every output is dimmed under it (`share_picker::elements`, in front of everything of
   Pila's but the window menu in `render::output_elements`; never while locked). Arrows select (Tab too without tabs), Enter/Share
@@ -2058,7 +2064,7 @@ Key flows and invariants:
   layout math can't overflow) and applied as `[[output]]`-style overrides
   in `Pila::outputs.overrides`, which `Pila::effective_output_config` layers over the file
   for `connector_connected` and `apply_output_config`. A head the client leaves off that the lid
-  keeps off (`Pila::lid_rule`) gets no override: the client repeats what it was told, and the lid
+  keeps off (`Pila::lid_keeps_off`) gets no override: the client repeats what it was told, and the lid
   opened must bring the screen back. `apply_output_config` places the outputs left to right as they
   are (`placing_order`; of two in the same place, one with a place of its own first, then one
   that's off: the screen the lid turned off gets back the place the monitor took). If the backend can't do it
@@ -2579,8 +2585,8 @@ Key flows and invariants:
   size alone (`fill::resizable`): a size below the minimum would stay pending, and the next
   grow show nothing. It starts from the size last asked for (`Pila::window_rect`: the xdg
   pending size, an X11 window's last configure), not the one drawn, so quick presses add up.
-  `Side` also names the top and bottom halves (`snap-top`, `snap-bottom`, from the keyboard
-  only) and the four quarters (`snap-top-left`, ... or a drag near a corner: `edge_target`);
+  `Side` also names the top and bottom halves (`snap-top`, from the keyboard only, and
+  `snap-bottom`, or a drag to the bottom edge) and the four quarters (`snap-top-left`, ... or a drag near a corner: `edge_target`);
   each is tiled on the edges it touches. `snap-toward <direction>` (the default Mod+arrows,
   `Pila::snap_toward`) takes one step from where the window is (floating, maximized,
   fullscreen or snapped: `Placement`) on the grid of halves and quarters, the table being the
@@ -2700,8 +2706,8 @@ Key flows and invariants:
 - **Show desktop** (`Pila::show_desktop`, `minimize.rs`): minimizes the workspace's windows without
   a transient parent on the `Space` (their children go with them), then any left (X11 windows
   transient for each other, none a root; those marked `went_with_parent` where they'd have gone with
-  one, so that they come back with it), and remembers those it took (`Windows::desktop_shown`); again, `show_window` in their
-  order, the focus back on the one that had it if it's still on the space (else the most recent).
+  one, so that they come back with it), and remembers those it took (`Windows::desktop_shown`); again, `show_minimized` in their
+  order (each alone, without the parent `show_window` would bring back), the focus back on the one that had it if it's still on the space (else the most recent).
   `show_window` and `place_new_window` forget them, so the next press starts over.
 - **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)
   gating of direct Wayland capture protocols (`ext-image-copy-capture` at `CreateSession`,
@@ -2794,7 +2800,7 @@ Key flows and invariants:
   `pila-settings`, GTK 4 and libadwaita, edits the config file Pila reads (`pila msg config`'s
   `path`, else `--config`'s) in place, as `toml_edit` (`document.rs`: comments and order kept,
   arrays of tables reached by place, `document::at`). Each change is applied to the one `Config`
-  of `store.rs` and saved `SAVE_AFTER` (0.4 s) after the last, on a thread: `save::check` writes a
+  of `store.rs` and saved `SAVE_AFTER` (0.4 s) after the last, on a thread: `save::save` writes a
   temporary file beside the config (its `include`s resolve the same), runs `pila --check-config`
   on it and renames it over the config only if Pila takes it; Pila's live reload then applies it,
   its notification replacing the one before (`notifications.rs`, `replaces_id`). What Pila

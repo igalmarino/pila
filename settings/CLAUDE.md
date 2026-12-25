@@ -2,7 +2,7 @@
 
 Pila's settings app: GTK 4 and libadwaita (gtk4-rs with `v4_10`, libadwaita-rs with `v1_5`: the
 API the app needs, which every release it's packaged for has (the oldest, Debian 13: GTK 4.18,
-libadwaita 1.7, the ceiling for newer API), editing the user's config file in place. The one desktop program Pila ships of
+libadwaita 1.7, the ceiling for newer API)), editing the user's config file in place. The one desktop program Pila ships of
 its own (CLAUDE.md, "Commands"). A cargo workspace of its own with its own `Cargo.lock` (and `rust-version`), so GTK stays out of the compositor's build:
 
 - `model/` (`pila-settings-model`, no GTK): what the app knows and tests. `schema.rs` (every key a
