@@ -184,7 +184,9 @@ jobs:
           chmod +x rustup-init
           ./rustup-init -y --profile minimal
           rm rustup-init
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          # $PATH too: openSUSE's image declares none, so the runner would leave
+          # the next steps with this directory alone, without even sh.
+          echo "$HOME/.cargo/bin:$PATH" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.image }}
