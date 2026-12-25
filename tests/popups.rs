@@ -348,6 +348,61 @@ fn a_grabbing_popup_takes_the_keyboard_and_a_click_outside_dismisses_it() {
     pila.wait("the grab is gone", |s| s["keyboard_grabbed"] == false);
 }
 
+/// A popover an item of a menu opens, asked for once the menu is gone and Pila
+/// has given the keyboard back to the window: its serial is the click's on
+/// the item, older than the keyboard's return, but of the user's in the same
+/// app all along (Nautilus's Rename, issue 98).
+#[test]
+fn a_popover_opened_from_a_menus_item_after_the_menu_closed_takes_the_grab() {
+    let (mut pila, client, window, (x, y, ..)) = window_at_its_place();
+    let (from_x, from_y) = ((x + 200) as f64, (y + 200) as f64);
+    pila.move_to(from_x, from_y);
+    pila.click("right");
+    client.wait_pressed();
+    let (menu, popup) = client.popup("menu", Ok(window), &Placement::default(), true, BLUE);
+    client.wait_surface_configured(menu);
+    let state = pila.wait("the menu's grab", |s| {
+        s["pointer"]["grab"] == "popup" && mapped_popup(s, "a")
+    });
+    let (mx, my, mw, mh) = rect(&popup_of(&state, "a").unwrap()["geometry"]);
+    client.clear_events();
+    pila.click_at((mx + mw / 2) as f64, (my + mh / 2) as f64);
+    client.wait_pressed();
+    let press = client
+        .events()
+        .iter()
+        .find_map(|e| match e {
+            Ev::Button {
+                pressed: true,
+                serial,
+                ..
+            } => Some(*serial),
+            _ => None,
+        })
+        .unwrap();
+    client.hide_popup_keeping_surface(menu, &popup);
+    pila.wait("the menu's grab is gone", |s| {
+        s["pointer"]["grab"] != "popup" && s["keyboard_focus"] == "a"
+    });
+    client.wait("the window has the keyboard again", |s| {
+        s.keyboard_name.as_deref() == Some("a")
+    });
+    // GTK sends its last press's serial, not its last event's.
+    client.lock().last_serial = press;
+    let (popover, _) = client.popup("popover", Ok(window), &Placement::default(), true, BLUE);
+    client.wait("the popover has the keyboard", |s| {
+        s.keyboard_name.as_deref() == Some("popover")
+    });
+    let state = pila.wait("the popover's grab", |s| {
+        s["pointer"]["grab"] == "popup" && mapped_popup(s, "a")
+    });
+    assert_eq!(state["keyboard_focus"], "popup:a");
+    // It's a grab like any other's: a click outside dismisses it.
+    pila.click_at(5.0, 795.0);
+    client.wait_surface_closed(popover);
+    pila.wait("the grab is gone", |s| s["keyboard_grabbed"] == false);
+}
+
 /// Another app asking for a menu grab while one app's menu holds it gets
 /// its menu dismissed, and stays connected: the topmost-popup rule (a
 /// protocol error) is about an app's own menus (found by

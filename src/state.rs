@@ -374,6 +374,13 @@ pub struct InputState {
     /// The last pointer button press: a client may ask for the window menu
     /// with its serial after the release (`window_menu::recent_press`).
     pub last_press: Option<crate::window_menu::LastPress>,
+    /// The client holding the keyboard, and the serial it got it with from
+    /// another (or from none): moves among its own surfaces, as from its
+    /// menu back to its window, keep it (`Pila::keyboard_entered`).
+    pub keyboard_client: Option<(
+        smithay::reexports::wayland_server::backend::ClientId,
+        Serial,
+    )>,
     /// A modifier key pressed alone, which runs its tap binding when
     /// released if nothing else happened before (`Config::tap_binding`).
     pub mod_tap: Option<ModTap>,

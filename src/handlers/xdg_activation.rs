@@ -218,8 +218,26 @@ impl Pila {
             .is_some_and(|client| self.serial_from_users_input(client, *serial, true))
     }
 
+    /// The keyboard entered `surface` with `serial`: its client has it since
+    /// then, or since before if it came from another surface of its own.
+    pub(crate) fn keyboard_entered(&mut self, surface: Option<&WlSurface>, serial: Serial) {
+        let client = surface
+            .and_then(|surface| self.display_handle.get_client(surface.id()).ok())
+            .map(|client| client.id());
+        let holder = self
+            .input
+            .keyboard_client
+            .as_ref()
+            .map(|(client, _)| client);
+        if holder != client.as_ref() {
+            self.input.keyboard_client = client.map(|client| (client, serial));
+        }
+    }
+
     /// Whether `serial` answers the user's latest say to `client`: anything
-    /// since the keyboard focus entered it, if it holds the keyboard; or a
+    /// since it got the keyboard from another client, if it holds it (its
+    /// menu's click or key still counts once the menu closed and the
+    /// keyboard went back to its window: Nautilus's Rename popover); or a
     /// press on it newer than the keyboard focus's last change (with
     /// `pointer_still_on`, the pointer still on it). For what only the
     /// user's input may ask for: activating a window, a menu's grab.
@@ -235,18 +253,13 @@ impl Pila {
                 .ok()
                 .map(|client| client.id())
         };
-        // A key (or anything after the keyboard focus was entered) of the
-        // client holding the keyboard focus.
-        let keyboard = self.seat.get_keyboard().is_some_and(|keyboard| {
-            keyboard
-                .last_enter()
-                .is_some_and(|enter| serial.is_no_older_than(&enter))
-                && keyboard
-                    .current_focus()
-                    .and_then(|focus| focus.surface().and_then(|s| client_of(&s)))
-                    .as_ref()
-                    == Some(client)
-        });
+        // A key (or anything since it got the keyboard) of the client
+        // holding the keyboard focus.
+        let keyboard = self
+            .input
+            .keyboard_client
+            .as_ref()
+            .is_some_and(|(holder, since)| holder == client && serial.is_no_older_than(since));
         // A click on a surface of the client: a notification or a panel,
         // which take no keyboard. A press, not the pointer's enter: motion
         // isn't the user asking for anything, and an app would take the
