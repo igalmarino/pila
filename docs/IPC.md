@@ -177,7 +177,7 @@ Which file Pila reads and whether it's the one in use, for a bar to show a broke
 depending on a notification daemon, and for a settings app to edit the file in use:
 - `path`: the config file Pila reads (`--config`'s, else the default one), or `null` when Pila has
   no config path (no config directory) or its path isn't UTF-8.
-- `error`: why it isn't, or `null` if it is. A file that couldn't be read at startup leaves Pila on
+- `error`: why the file isn't in use, or `null` if it is. A file that couldn't be read at startup leaves Pila on
   the defaults; one that couldn't be reloaded leaves the running config in use. Both stay until the
   file is read again successfully.
 - `warnings`: array of the in-use config's warnings (mistakes Pila can tell but that don't stop it

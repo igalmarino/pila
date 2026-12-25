@@ -559,7 +559,7 @@ tray = true
 # block-out-from = "capture"       # black in screen shares, screenshots and recordings
 #                                  #   (menus too), shown as usual on the screen
 #
-# # Find layer namespaces with `RUST_LOG=pila=debug` or `scripts/layer-namespaces`.
+# # Find layer namespaces with `pila msg layers`.
 #
 # [[layer-rule]]
 # namespace = "my-shell-*"         # desktop shell that animates its own panels

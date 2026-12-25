@@ -64,7 +64,7 @@ Environment (overrides the config file):
                  nested, only the one grown by shaking it)
   XCURSOR_SIZE   Cursor size when [cursor] sets none (default: 24; nested,
                  likewise)
-  XKB_DEFAULT_LAYOUT, _VARIANT, _OPTIONS
+  XKB_DEFAULT_LAYOUT, _VARIANT, _MODEL, _OPTIONS
                  Keymap when the config's [keyboard] leaves it empty
   RUST_LOG       Log filter (default: info); pila::frames=debug logs frame
                  times and missed refreshes per output

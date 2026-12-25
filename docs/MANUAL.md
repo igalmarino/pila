@@ -58,8 +58,8 @@ At startup, Pila runs the commands in `autostart` (by default: wallpaper, `wayba
 first run, when Pila creates your default config file, it displays a short welcome overlay with
 essential shortcuts (terminal, launcher, window switching, close, and quit). Any key press or click
 dismisses it, and if you press a bound shortcut like `Mod+Return`, the shortcut still runs. Press
-**Mod+Shift+/** (`Mod+?`) at any time to open the full shortcuts cheatsheet, reflecting your
-current bindings.
+**Mod+Shift+/** (`Mod+?`) at any time to open a cheatsheet of the common shortcuts, with
+the keys you have them bound to.
 
 **One program only (a kiosk, a greeter):** `pila -c CMD` runs `CMD` after your config file's
 `autostart` (an idle daemon to turn the monitors off, say); a file that leaves `autostart` out, or
@@ -498,8 +498,8 @@ until `wlopm` turns them back on. `pila msg outputs` tags powered-off monitors w
 
 **Keyboard layout.** Configure XKB `layout`, `variant`, `model`, and `options` under `[keyboard]`
 (on systemd distros, `localectl list-x11-keymap-layouts` lists available layouts). Left empty,
-they come from the `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`, and `XKB_DEFAULT_OPTIONS`
-environment variables, or xkbcommon's defaults. Example with two layouts and a toggle key:
+they come from the `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`, `XKB_DEFAULT_MODEL`, and
+`XKB_DEFAULT_OPTIONS` environment variables, or xkbcommon's defaults. Example with two layouts and a toggle key:
 
 ```toml
 [keyboard]
@@ -572,8 +572,9 @@ also tells X11 apps to draw at 96 DPI (`Xft/DPI`), the scale Xwayland runs at. P
 pointer stays sharp. `[animations] slowness` scales the grow/shrink animation (instant when animations
 are off).
 
-Note: mouse, touchpad, and gesture settings only apply on bare metal (login session or TTY); in
-nested mode, the host desktop handles pointing devices, while `[keyboard]` settings apply in both.
+Note: the pointing devices' libinput options and touchpad gestures only apply on bare metal (login
+session or TTY); in nested mode, the host desktop handles the devices. `scroll-factor`,
+`wheel-binding-cooldown` and the `[keyboard]` settings apply in both.
 
 ## Input methods (Chinese, Japanese, Korean, ...)
 
@@ -641,6 +642,19 @@ at startup, Pila falls back to defaults and notifies you. Valid files with likel
 two `[[output]]` blocks with the same `name`, where only the first applies, or the same keys bound
 twice under different spellings, such as `"Mod+L"` and `"Super+L"` with `mod = "Super"`, where only
 one applies) load with a warning notification.
+
+**Renamed keys:** a config written for an older Pila may use names that have changed since. Pila
+still reads them, with a warning to rename them:
+
+| Old name | New name |
+|---|---|
+| `[animations] speed` | `slowness` |
+| `[cursor] hide-after-inactive-ms` | `hide-after-inactive` |
+| `[[window-rule]] size` | `open-size` |
+| `[[window-rule]] position` | `open-position` |
+| `[[window-rule]] always-on-top` | `open-always-on-top` |
+| `[[window-rule]] all-workspaces` | `open-on-all-workspaces` |
+| the action `snap <left\|right\|up\|down>` | `snap-toward <left\|right\|up\|down>` |
 
 Run `pila --check-config` to validate your config and XKB keymap without launching Pila; it
 shows the line of a mistake with a caret under where it is.
@@ -751,7 +765,7 @@ Windows:
 - `snap-toward <left|right|up|down>`: step through halves, quarters, maximize and restore, as
   `Mod+Arrow` does.
 - `restore`: undo a snap or a maximize; on a window with neither, bring back the window minimized
-  last on the workspace (but not over a focused fullscreen window, such as a game).
+  last on the workspace (but not over a fullscreen window, such as a game).
 - `move-left`, `move-right`, `move-up`, `move-down`: move the window 40 px.
 - `grow-width`, `shrink-width`, `grow-height`, `shrink-height`: resize the window by 40 px.
 - `center`: center the window on its monitor.
@@ -796,11 +810,12 @@ says so; changing it writes your config file's own value, which wins.
 - **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start; "Add
   a layout" lists each variant too, as "English (intl., with AltGr dead keys)", and a layout's
   "Variant" list changes it later), the options to switch between them and for Caps Lock, Compose and the third level (AltGr), key repeat, Num Lock, and the
-  touchpad, mouse and trackpoint (bare metal only, as for the config).
+  touchpad, mouse and trackpoint (bare metal only, but for the scroll factor, as for the config).
 - **Displays:** each monitor connected: resolution and refresh rate, scale, rotation, variable
   refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place.
   The app writes an `[[output]]` section for the monitor (by make, model and serial number, so it
-  follows the monitor to another port; by connector without a serial). A change of resolution,
+  follows the monitor to another port; by connector without a serial, or when another monitor
+  connected has the same one). A change of resolution,
   scale or rotation, or a monitor turned off, goes back after 15 seconds unless you keep it.
   Nested, Pila's window is one monitor whose scale alone applies.
 - **Shortcuts:** every binding in effect (the defaults, an included file's, your own), said in
@@ -886,8 +901,8 @@ language variables ([Language](#language)) and `PATH` (to find the programs it r
 By default, `[environment]` nudges Wayland-capable apps onto Wayland (falling back to Xwayland):
 `QT_QPA_PLATFORM = "wayland;xcb"`, `ELECTRON_OZONE_PLATFORM_HINT = "auto"`,
 `MOZ_ENABLE_WAYLAND = "1"`, and `_JAVA_AWT_WM_NONREPARENTING = "1"`. Override any of these with
-your own value, or set to `false` to drop it (e.g., `QT_QPA_PLATFORM = false` to force Qt onto
-X11). `GDK_BACKEND` and `SDL_VIDEODRIVER` are intentionally left unset: GTK already defaults to
+your own value (e.g., `QT_QPA_PLATFORM = "xcb"` to force Qt onto X11), or set to `false` to drop
+it. `GDK_BACKEND` and `SDL_VIDEODRIVER` are intentionally left unset: GTK already defaults to
 Wayland, and older bundled SDL libraries in some games fail to launch with
 `SDL_VIDEODRIVER = "wayland,x11"`.
 
@@ -930,7 +945,8 @@ comes from Pila's defaults, and your own settings go below it. It:
   crash while locked, `Mod+L` brings its lock screen back), `Mod+Shift+S` and `Mod+Ctrl+S` to its region and
   full-screen screenshots, `Mod+S` to its control center, `Mod+V` to its clipboard history,
   `Mod+,` to its settings, and the volume, microphone, brightness and media keys to `noctalia msg`,
-  for its on-screen display;
+  for its on-screen display (unlike Pila's defaults, these don't work on the lock screen: add
+  `allow-when-locked = true` to each for that);
 - turns Pila's layer animations off for `noctalia-*` (Noctalia animates its own panels);
 - gives Noctalia's settings window (`dev.noctalia.Noctalia`) Pila's title bar with `title-bar =
   true`, for its resize edges and maximize button (it draws a header of its own without them);
@@ -1553,11 +1569,11 @@ warning` lists only the warnings and errors. For verbose logging, start with `RU
 config validation result, and the tail of the log (redacting your username, hostname, and home
 directory). Nothing is uploaded automatically; inspect the file before attaching it to a bug report.
 
-**`pila-check`:** Runs a ~1-minute hardware smoke and frame-time benchmark on a spare TTY
-(`Ctrl+Alt+F3`) without disturbing your running session. It launches Pila with your monitors and
-input config, runs real programs through windows, workspaces, captures, blur, and fullscreen, exits
-automatically, and prints `PASS`/`FAIL` along with CPU/GPU frame times and display latency. Logs go
-to `~/.local/state/pila/pila-tty.log`. It ends with the link to a test report, which is worth
+**`pila-check`:** Runs a hardware smoke test and frame-time benchmark of about two minutes on
+a spare TTY (`Ctrl+Alt+F3`) without disturbing your running session. It launches Pila with your monitors and
+input config, runs real programs through windows, workspaces, captures, blur, and fullscreen,
+checks that Pila's open files and GPU memory don't keep growing, exits automatically, and prints `PASS`/`FAIL` along with CPU/GPU frame times and display latency. Logs go
+to `~/.local/state/pila/pila-tty.log` (with `--nested`, `pila-check.log` there). It ends with the link to a test report, which is worth
 sending even when everything passed. Run `pila-check --nested` to test inside a window,
 `PILA_CHECK_RENDER_LATE=false pila-check` to compare with late rendering disabled, or
 `pila-check --help` for all options. If Pila refuses your config, `pila-check` says why and stops,
