@@ -1915,6 +1915,45 @@ fn clients_get_the_monitors_make_model_and_serial() {
     client.wait_logged("head", "Make { make: \"pila\" }");
 }
 
+/// A serial identifies a person's hardware, and logs get shared: clients are
+/// told it, the log isn't, neither as the monitor connects nor with the
+/// settings saved for it, taken or left out.
+#[test]
+fn a_monitors_serial_isnt_logged() {
+    const SERIAL: &str = "SECRET42";
+    let state_home = std::env::temp_dir().join(format!("pila-serial-{}", std::process::id()));
+    std::fs::create_dir_all(state_home.join("pila")).unwrap();
+    let saved = json!({ "monitor-sets": {
+        format!("B GSM 27GL850 {SERIAL}"): { "B": { "name": "B", "scale": 1.5 } },
+        format!("C GSM 27GL850 {SERIAL}"): { "C": { "name": "C", "scale": 99.0 } },
+    }});
+    std::fs::write(state_home.join("pila/outputs.json"), saved.to_string()).unwrap();
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some(format!("B:1024x768=GSM/27GL850/{SERIAL}")),
+        env: vec![("XDG_STATE_HOME".into(), state_home.display().to_string())],
+        ..Options::default()
+    });
+    pila.wait("B at 1.5", |s| scale_of(s, "B") == 1.5);
+    let (client, _manager) = manager(&pila);
+    client.wait_logged(
+        "head",
+        &format!("SerialNumber {{ serial_number: \"{SERIAL}\" }}"),
+    );
+    let log = pila.log();
+    // What would have it, there to be checked.
+    for message in [
+        "Creating new Output",
+        "monitor settings saved for these monitors",
+        "saved monitor settings left out",
+    ] {
+        assert!(log.contains(message), "{message:?} isn't in the log: {log}");
+    }
+    let lines: Vec<&str> = log.lines().filter(|l| l.contains(SERIAL)).collect();
+    assert!(lines.is_empty(), "the serial is logged: {lines:#?}");
+    drop(pila);
+    let _ = std::fs::remove_dir_all(&state_home);
+}
+
 // --- Power and gamma -------------------------------------------------------------
 
 #[test]
