@@ -24,7 +24,7 @@ use std::{
 use adw::prelude::*;
 use gtk::glib;
 use pila_settings::{pages::PAGES, store::Store, window};
-use pila_settings_model::{keyboard, xkb};
+use pila_settings_model::{keyboard, window_size, xkb};
 
 /// The model's tests' headless Pila, for where `pila` is and how long to wait.
 #[path = "../../model/tests/common/mod.rs"]
@@ -798,7 +798,7 @@ fn rules_layer_rule() {
     let page = Shown::page("rules", "");
     let root = page.root();
     let layers = group(&root, "Bars, launchers and notifications");
-    press(&layers, "Add a rule for a desktop tool");
+    press(&layers, "Add a tool rule");
     let ask: adw::AlertDialog = dialog(&root);
     type_in(ask.upcast_ref(), "Namespace", "waybar");
     press(ask.upcast_ref(), "Add");
@@ -935,6 +935,72 @@ fn window_size_kept() {
     assert_eq!(window.default_size(), (1280 - 64, 800 - 96));
     window.destroy();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The language the cases run in, as a locale's name: English, but in the
+/// run of its own that `window_titles_whole` starts for each other language
+/// (a process has one).
+const LANGUAGE: &str = "PAGES_LANGUAGE";
+
+/// At the size the window first opens at, no title is cut short on any page:
+/// the window's, the pages' and their groups', beside their buttons; in
+/// every language there's a catalog of.
+fn window_titles_whole() {
+    if std::env::var_os(LANGUAGE).is_none() {
+        for catalog in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../po"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|e| e == "po"))
+        {
+            let language = catalog.file_stem().unwrap().to_str().unwrap();
+            let run = Command::new(std::env::current_exe().unwrap())
+                .arg("window_titles_whole")
+                .env(LANGUAGE, format!("{language}.UTF-8"))
+                .output()
+                .unwrap();
+            assert!(
+                run.status.success(),
+                "in {language}:\n{}{}",
+                String::from_utf8_lossy(&run.stdout),
+                String::from_utf8_lossy(&run.stderr)
+            );
+        }
+    }
+    let shown = Shown::window("");
+    let size = window_size::DEFAULT;
+    shown.window.set_default_size(size.width, size.height);
+    until("the first size", || {
+        (shown.window.width(), shown.window.height()) == (size.width, size.height)
+    });
+    let root = shown.root();
+    let pages: gtk::ListBox = all::<gtk::ListBox>(&root)
+        .into_iter()
+        .find(|list| list.has_css_class("navigation-sidebar") && list.is_mapped())
+        .unwrap();
+    let mut cut = Vec::new();
+    for (index, page) in PAGES.iter().enumerate() {
+        pages.select_row(pages.row_at_index(index as i32).as_ref());
+        let stack: gtk::Stack = all::<gtk::Stack>(&root)
+            .into_iter()
+            .find(|stack| stack.child_by_name(page.id).is_some())
+            .unwrap();
+        until("the page alone", || {
+            stack.visible_child_name().as_deref() == Some(page.id) && !stack.is_transition_running()
+        });
+        // A row's texts are left out: a long value is shortened there.
+        let titles: Vec<gtk::Label> = all::<gtk::Label>(&root)
+            .into_iter()
+            .filter(|l| l.is_mapped() && l.ancestor(adw::PreferencesRow::static_type()).is_none())
+            .collect();
+        assert!(titles.len() > PAGES.len(), "the titles of {}", page.id);
+        cut.extend(
+            titles
+                .iter()
+                .filter(|l| l.layout().is_ellipsized())
+                .map(|l| (page.id, l.text().to_string())),
+        );
+    }
+    assert!(cut.is_empty(), "titles cut short: {cut:?}");
 }
 
 // The displays page: two monitors, one known by make, model and serial,
@@ -2298,6 +2364,7 @@ const CASES: &[(&str, fn())] = &[
     ("rules_screen_shares", rules_screen_shares),
     ("search_remembered_share", search_remembered_share),
     ("window_size_kept", window_size_kept),
+    ("window_titles_whole", window_titles_whole),
     ("displays_kept", displays_kept),
     ("displays_gone_back", displays_gone_back),
     ("displays_unanswered", displays_unanswered),
@@ -2322,7 +2389,8 @@ fn main() -> ExitCode {
     }
     let pila = Headless::start("HEADLESS-1:1280x800@60=GSM/27GL850/A1,HEADLESS-2:1920x1080@60");
     // Before GTK starts, and before any thread does: the window on Pila,
-    // in English, with nothing of the session's.
+    // in English (or `LANGUAGE`), with nothing of the session's.
+    let language = std::env::var(LANGUAGE).unwrap_or_else(|_| "C.UTF-8".into());
     for (name, value) in [
         ("WAYLAND_DISPLAY", pila.display.as_str()),
         ("XDG_RUNTIME_DIR", pila.dir.to_str().unwrap()),
@@ -2331,8 +2399,8 @@ fn main() -> ExitCode {
         ("GTK_A11Y", "none"),
         ("NO_AT_BRIDGE", "1"),
         ("GSETTINGS_BACKEND", "memory"),
-        ("LANG", "C.UTF-8"),
-        ("LC_ALL", "C.UTF-8"),
+        ("LANG", language.as_str()),
+        ("LC_ALL", language.as_str()),
     ] {
         std::env::set_var(name, value);
     }

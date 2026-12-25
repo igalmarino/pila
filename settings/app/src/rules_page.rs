@@ -55,7 +55,7 @@ const LAYERS: Kind = Kind {
     matchers: &["namespace"],
     title: tr_later("Bars, launchers and notifications"),
     description: tr_later("Rules for the surfaces of desktop tools, matched by namespace."),
-    add: tr_later("Add a rule for a desktop tool"),
+    add: tr_later("Add a tool rule"),
     everything: tr_later("Every bar, launcher and notification"),
 };
 

@@ -263,6 +263,9 @@
 - **Fixed:** Pila Settings, adding a rule for a bar, launcher or notifications, says to find its
   namespace with `pila msg layers`, not with a script the packages don't install.
 
+- **Fixed:** Pila Settings, at the size it first opens at, cut short its own name and a title of the
+  Rules page in Spanish. It's now called "Ajustes de Pila" there.
+
 - **Added:** `opacity` in `[[layer-rule]]`, as in `[[window-rule]]`: a bar, dock or panel (its menus
   too) drawn see-through, its blur behind it left as it is. Pila Settings has it on its Rules page.
 
