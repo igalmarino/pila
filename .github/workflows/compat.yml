@@ -142,6 +142,23 @@ jobs:
               libxkbcommon-devel pipewire-devel clang-devel
               mesa-libEGL xorg-x11-server-Xwayland
               pkgconf-pkg-config
+          # No packages of Pila for these two: only docs/INSTALL.md's lists are
+          # checked. Both are rolling, so their names can change any week.
+          - image: opensuse/tumbleweed:latest
+            install: >-
+              zypper --non-interactive install --no-recommends
+              gcc curl git
+              seatd-devel libinput-devel libudev-devel libgbm-devel
+              libxkbcommon-devel pipewire-devel clang-devel
+              Mesa-libEGL1 xwayland pkg-config
+          # xbps first: an older one refuses to install anything else.
+          - image: ghcr.io/void-linux/void-glibc-full:latest
+            install: >-
+              xbps-install -Syu xbps && xbps-install -yu && xbps-install -y
+              gcc curl git
+              libseat-devel libinput-devel eudev-libudev-devel libgbm-devel
+              libxkbcommon-devel pipewire-devel clang
+              mesa xorg-server-xwayland pkg-config
           # musl: the libc calls (rlimits, signal masks, dlopen) built
           # against another libc than glibc.
           - image: alpine:latest
@@ -167,7 +184,9 @@ jobs:
           chmod +x rustup-init
           ./rustup-init -y --profile minimal
           rm rustup-init
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          # $PATH too: openSUSE's image declares none, so the runner would leave
+          # the next steps with this directory alone, without even sh.
+          echo "$HOME/.cargo/bin:$PATH" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.image }}
