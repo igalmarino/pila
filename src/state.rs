@@ -1127,8 +1127,7 @@ impl Pila {
     }
 
     /// If a menu holds a popup grab, dismiss its popups and release the
-    /// keyboard grab. The pointer grab ends itself once the client destroys
-    /// the dismissed popups. A menu opened while an input method held the
+    /// keyboard's and the pointer's grabs. A menu opened while an input method held the
     /// keyboard has the pointer only (`handlers/xdg_shell.rs`).
     pub fn dismiss_popup_grab(&mut self) {
         let Some(keyboard) = self.seat.get_keyboard() else {

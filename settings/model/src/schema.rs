@@ -1,5 +1,5 @@
-//! Every key of Pila's config that pila-settings shows: where it is, what it
-//! takes and its label. Defaults aren't here: they're
+//! Every key of Pila's config that pila-settings shows (and `[keyboard]
+//! model`, which has no row): where it is, what it takes and its label. Defaults aren't here: they're
 //! `config.example.toml`'s (`crate::example`), as in Pila.
 //!
 //! `tests/contract.rs` holds this to Pila: each table's keys are the ones

@@ -20,7 +20,7 @@ toml_edit = "0.25"
 pangocairo = "0.22"
 # The monitors as Pila tells of them, from their thread to the window.
 async-channel = "2"
-# The translations of the app's text, `po/pila-settings/*.po`, embedded as
+# The translations of the app's text, `settings/po/*.po`, embedded as
 # Pila embeds its own (`src/i18n.rs` there).
 polib = "0.3"
 
