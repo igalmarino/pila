@@ -148,7 +148,7 @@ jobs:
             install: >-
               zypper --non-interactive install --no-recommends
               gcc curl git
-              libseat-devel libinput-devel libudev-devel libgbm-devel
+              seatd-devel libinput-devel libudev-devel libgbm-devel
               libxkbcommon-devel pipewire-devel clang-devel
               Mesa-libEGL1 xwayland pkg-config
           # xbps first: an older one refuses to install anything else.
