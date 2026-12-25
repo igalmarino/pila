@@ -35,7 +35,7 @@ launcher = "noctalia msg panel-toggle launcher"
 # Noctalia alone: running mako, waybar or swaybg too would show a second bar
 # or wallpaper, and two notification daemons can't both serve notifications.
 # Its idle lock and screen-off are off until turned on in its settings
-# (Mod+comma); the manual has the screen-off command for Pila.
+# (Mod+comma); before Noctalia 5.7.0, screen-off needs the manual's command.
 autostart = [
     "noctalia",
 ]

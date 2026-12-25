@@ -35,12 +35,13 @@ the monitors connected, as Pila reports them (wlr-output-management): resolution
 scale, rotation, variable refresh rate and the main monitor for X11 apps, written as an
 .B [[output]]
 section by make, model and serial number (by connector without a serial, or when another monitor connected has the same one), and an arrangement to
-drag them into place. A change of resolution, scale, rotation or a monitor turned off asks to
-be kept, and goes back after 15 seconds otherwise.
+drag them into place. A change of resolution, refresh rate, scale or
+rotation, or a monitor turned on or off, asks to be kept, and goes back after 15 seconds otherwise.
 .TP
 .B Shortcuts
 every key binding in effect (the defaults, an included file's, the config's own), each to change,
-turn off or turn back on; a new one's keys are taken as they're pressed, Pila's own shortcuts too;
+turn off or turn back on; a new one's keys are taken as they're pressed, Pila's own
+shortcuts too (but those that quit Pila or give it its keys back);
 the touchpad's swipes.
 .TP
 .B Rules

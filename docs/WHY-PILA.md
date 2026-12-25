@@ -140,22 +140,21 @@ Pila doesn't redraw.
 - **Late rendering:** On the DRM backend, when the scene is steady, Pila holds each frame and draws
   it as close to the vblank as recent frame timings safely allow (using the worst CPU + GPU time
   from the last 128 frames, plus other outputs and safety slack, never less than half a refresh
-  period).
-  This lets commits and pointer motion that arrive mid-frame hit the upcoming refresh instead of
-  waiting for the next one. Late rendering pauses during animations, for 300 ms after windows or
-  layers open or resize, and during tearing or adaptive sync. If the scene becomes busy, a held
-  frame is submitted immediately; if a frame still arrives late, late rendering backs off on that
-  output for two seconds. On the development laptop, when it came in 0.6.1, it cut redraw-to-vblank
-  latency from 25.8 ms to 21.3 ms on the internal panel and from 28.5 ms to 21.7 ms on the external
-  monitor with zero dropped refreshes (both plugged in with two monitors and on battery with one).
-  On 0.10.1 (2026-12-01, laptop screen, on AC power) it's 22.8 ms with it against 27.5 ms
-  without. Disable with `render-late = false`.
+  period). This lets commits and pointer motion that arrive mid-frame hit the upcoming refresh
+  instead of waiting for the next one. Late rendering pauses during animations, for 300 ms after a
+  window or layer opens or a window resizes, and during tearing or adaptive sync. If the scene
+  becomes busy, a held frame is submitted immediately; if a frame still arrives late, late rendering
+  backs off on that output for two seconds. On the development laptop, when it came in 0.6.1, it cut
+  redraw-to-vblank latency from 25.8 ms to 21.3 ms on the internal panel and from 28.5 ms to 21.7 ms
+  on the external monitor with zero dropped refreshes (both plugged in with two monitors and on
+  battery with one). On 0.10.1 (2026-12-01, laptop screen, on AC power) it's 22.8 ms with it against
+  27.5 ms without. Disable with `render-late = false`.
 - **Measured continuously:** `RUST_LOG=pila::frames=debug` logs per-output stats every 5 seconds:
   frame count, mean and worst CPU time, kernel-timestamped GPU time (via native fences without
   blocking), missed refreshes, idle redraws, and direct-scanout counts. On bare metal, missed
   refreshes are measured directly from DRM vblank sequences, with late frames categorized by cause
-  (idle wait, late draw, or late presentation) alongside latency and late-render margins. Captures
-  and event-loop housekeeping are logged separately. `scripts/check` runs real apps on a TTY and
+  (held back, drawn late, or presented late) alongside latency and late-render margins. Captures and
+  event-loop housekeeping are logged separately. `scripts/check` runs real apps on a TTY and
   validates these metrics before rendering, input, or event-loop changes are committed.
 
 ## Client pacing and buffers
@@ -198,9 +197,9 @@ Pila doesn't redraw.
   falling back to a lighter listed mode if the link can no longer carry the previous one.
 - **Safe hotplug:** Removing an output disables its `wl_output` global first and destroys it later,
   preventing protocol errors from clients binding it mid-removal.
-- **Scanout-confirmed screen lock:** `ext-session-lock` is confirmed only after every enabled
-  output has scanned out a locked frame at vblank, guaranteeing no unlocked frame can appear after
-  the locker is notified.
+- **Scanout-confirmed screen lock:** `ext-session-lock` is confirmed only after every output that's
+  powered on has scanned out a locked frame at vblank, guaranteeing no unlocked frame can appear
+  after the locker is notified.
 - **Multi-GPU (experimental):** With `other-gpus = true`, outputs on secondary GPUs are rendered on
   the primary GPU via Smithay's `MultiRenderer` and copied across via dmabuf import or system
   memory. Software renderers (`llvmpipe` on KMS) are detected and kept off the dmabuf path. See

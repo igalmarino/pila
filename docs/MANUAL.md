@@ -391,9 +391,10 @@ certain terminals, shell panels, and `fcitx5`'s candidate window) get blurred au
 including behind their popups and menus. In window or layer rules:
 - `blur = true` forces blur behind a window (including its title bar) or panel that doesn't request
   it; `blur = false` blocks blur requests for that window and its popups.
-- `popup-blur = true` forces blur behind menus and popups that don't request it (such as GTK
-  menus), matching the menu's rounded corners and popover arrows when provided. Otherwise, set
-  `popup-corner-radius` to match its rounding. `popup-blur = false` blocks popup blur requests.
+- `popup-blur = true` (window rules only, as `popup-corner-radius`) forces blur behind menus and
+  popups that don't request it (such as GTK menus), matching the menu's rounded corners and popover
+  arrows when provided. Otherwise, set `popup-corner-radius` to match its rounding.
+  `popup-blur = false` blocks popup blur requests.
 - Panel blur applies to panels drawn above windows (`top` and `overlay` layers).
 - `opacity` (`0.1` to `1.0`) makes an entire window and its menus translucent.
 
@@ -475,24 +476,26 @@ secondary GPU for scanout. Toggling this takes effect immediately on save, and `
 which GPUs and outputs are active. Test reports on multi-GPU setups are very welcome.
 
 **Which GPU renders.** With `render-gpu = "auto"` (the default), Pila renders on the GPU the
-firmware booted with, passing over a boot display that can't render (such as `simpledrm` while
-the GPU's driver hasn't taken over), else on the first GPU that can. With no boot GPU, as on a
-system on a chip, it uses the first card with connectors, which the GPU renders for. The log's
-`using GPU` line says which and why. To render on another one, such as a laptop's discrete GPU, name its device,
-preferably by its stable path from `ls -l /dev/dri/by-path`:
+firmware booted with, passing over a boot display that can't render (such as `simpledrm` while the
+GPU's driver hasn't taken over), else on the first GPU that can. With no boot GPU, as on a system on
+a chip, it uses a card with connectors: the first that can also render, else the first that only
+drives displays, which the GPU renders for (not a firmware framebuffer such as `simpledrm`, if a GPU
+can render). The log's `using GPU` line says which and why. To render on another one, such as a
+laptop's discrete GPU, name its device, preferably by its stable path from `ls -l /dev/dri/by-path`:
 `render-gpu = "/dev/dri/by-path/pci-0000:01:00.0-card"`. It takes effect at the next start.
 
 **Switching monitors:** `Mod+O` moves pointer and focus to the next monitor; `Mod+Shift+O` moves
 the focused window there, preserving its relative placement, maximized state, or snapped side.
 
 **Monitor power:** By default, `swayidle` turns monitors off after 20 minutes of inactivity (see
-[Locking the screen and idling](#locking-the-screen-and-idling)). To turn monitors off manually,
-run `pila msg action power-off-monitors` (or bind it to a key). Any key press, click, or pointer
+[Locking the screen and idling](#locking-the-screen-and-idling)). To turn monitors off manually, run
+`pila msg action power-off-monitors` (or bind it to a key). Any key press, click, or pointer
 movement wakes them, and that waking key or click is consumed so it won't accidentally trigger
-anything. `power-off-monitors` also works while the screen is locked, from `pila msg` or a
-binding. `pila msg action power-on-monitors` wakes monitors from a script.
-`wlopm --off '*'` and `wlopm --on '*'` work too, though monitors powered off via `wlopm` stay off
-until `wlopm` turns them back on. `pila msg outputs` tags powered-off monitors with `[off]`.
+anything. `power-off-monitors` also works while the screen is locked, from `pila msg` or a binding.
+`pila msg action power-on-monitors` wakes monitors from a script. `wlopm --off '*'` and
+`wlopm --on '*'` work too, though input doesn't wake monitors powered off via `wlopm`: they stay off
+until `wlopm` or `power-on-monitors` turns them back on. `pila msg outputs` tags powered-off
+monitors with `[off]`.
 
 ## Keyboard, mouse, and touchpad
 
@@ -589,7 +592,8 @@ Native Wayland apps (GTK 3/4, Qt 6.7+, `foot`, `kitty`) talk to it automatically
 `text-input-v3` with no extra setup. Do **not** set `GTK_IM_MODULE` or `QT_IM_MODULE`, as those tell
 toolkits to bypass Pila and talk directly to `fcitx5` over D-Bus.
 
-- **Chromium and Electron apps:** pass `--enable-wayland-ime --wayland-text-input-version=3`.
+- **Chromium and Electron apps:** nothing to do since Chromium 136 (Electron 36); pass
+  `--enable-wayland-ime --wayland-text-input-version=3` to older ones.
 - **X11 apps (via Xwayland):** use XIM by adding `XMODIFIERS = "@im=fcitx"` under `[environment]`
   (see [Building your desktop](#building-your-desktop)) or in your login environment.
 
@@ -806,22 +810,24 @@ file, so the default applies again and follows future defaults. A value an inclu
 says so; changing it writes your config file's own value, which wins.
 
 - **Looks:** colors, corners, gaps, title bar buttons, workspaces, shadows, animations, the pointer
-  and the overview's hot corner.
-- **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start; "Add
-  a layout" lists each variant too, as "English (intl., with AltGr dead keys)", and a layout's
-  "Variant" list changes it later), the options to switch between them and for Caps Lock, Compose and the third level (AltGr), key repeat, Num Lock, and the
-  touchpad, mouse and trackpoint (bare metal only, but for the scroll factor, as for the config).
+  and the overview (its hot corner and close button).
+- **Keyboard and mouse:** keyboard layouts with their variants (the first is used at start; "Add a
+  layout" lists each variant too, as "English (intl., with AltGr dead keys)", and a layout's
+  "Variant" list changes it later), the options to switch between them and for Caps Lock, Compose
+  and the third level (AltGr), key repeat, Num Lock, and the touchpad, mouse and trackpoint (bare
+  metal only, but for the scroll speed and the pause between wheel shortcuts, as for the config).
 - **Displays:** each monitor connected: resolution and refresh rate, scale, rotation, variable
-  refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place.
-  The app writes an `[[output]]` section for the monitor (by make, model and serial number, so it
+  refresh rate, the main monitor for X11 apps, and an arrangement to drag monitors into place. The
+  app writes an `[[output]]` section for the monitor (by make, model and serial number, so it
   follows the monitor to another port; by connector without a serial, or when another monitor
-  connected has the same one). A change of resolution,
-  scale or rotation, or a monitor turned off, goes back after 15 seconds unless you keep it.
-  Nested, Pila's window is one monitor whose scale alone applies.
+  connected has the same one). A change of resolution, refresh rate, scale or rotation, or a monitor
+  turned on or off, goes back after 15 seconds unless you keep it. Nested, Pila's window is one
+  monitor whose scale alone applies.
 - **Shortcuts:** every binding in effect (the defaults, an included file's, your own), said in
-  words. Change one's keys by pressing them (Pila's own shortcuts too, while the dialog listens),
-  its action, or the command it runs; remove one, turn a default back on, or add one. A default
-  removed is written as `"none"`. The touchpad's swipes are at the end.
+  words. Change one's keys by pressing them (Pila's own shortcuts too, while the dialog listens, but
+  for those that quit Pila or give it its keys back: `Mod+Shift+E` and `Mod+Escape` by default), its
+  action, or the command it runs; remove one, turn a default back on, or add one. A default removed
+  is written as `"none"`. The touchpad's swipes are at the end.
 - **Rules:** [window rules](#window-and-layer-rules) (a new one starts from the app id of an open
   window), rules for bars, launchers and notifications, which programs may capture the screen
   (`[permissions]`, `[[permission]]`), and the [screen shares apps remembered](#screenshots-and-screen-sharing),
@@ -900,10 +906,11 @@ language variables ([Language](#language)) and `PATH` (to find the programs it r
 
 By default, `[environment]` nudges Wayland-capable apps onto Wayland (falling back to Xwayland):
 `QT_QPA_PLATFORM = "wayland;xcb"`, `ELECTRON_OZONE_PLATFORM_HINT = "auto"`,
-`MOZ_ENABLE_WAYLAND = "1"`, and `_JAVA_AWT_WM_NONREPARENTING = "1"`. Override any of these with
-your own value (e.g., `QT_QPA_PLATFORM = "xcb"` to force Qt onto X11), or set to `false` to drop
-it. `GDK_BACKEND` and `SDL_VIDEODRIVER` are intentionally left unset: GTK already defaults to
-Wayland, and older bundled SDL libraries in some games fail to launch with
+`MOZ_ENABLE_WAYLAND = "1"`, and `_JAVA_AWT_WM_NONREPARENTING = "1"`. Override any of these with your
+own value (e.g., `QT_QPA_PLATFORM = "xcb"` to force Qt onto X11), or set to `false` to drop it.
+Electron 38 and newer no longer read theirs: they use Wayland by themselves, and
+`--ozone-platform=x11` forces X11. `GDK_BACKEND` and `SDL_VIDEODRIVER` are intentionally left unset:
+GTK already defaults to Wayland, and older bundled SDL libraries in some games fail to launch with
 `SDL_VIDEODRIVER = "wayland,x11"`.
 
 **Using a full desktop shell.** If you prefer an all-in-one layer-shell desktop (bar, launcher,
@@ -986,10 +993,10 @@ left = "exec pila msg action switch-layout next"
 There must be layouts to switch between: more than one in `[keyboard]` (`layout = "us,es"`, say;
 `pila msg keyboard` lists them).
 
-Noctalia's idle lock and screen-off are off until you turn them on in its settings. Its own
-`screen_off` action runs `wlr-randr --off` with no monitor name, which fails; use a command behavior
-in Noctalia's config instead (any input wakes the monitors; `power-on-monitors` covers resuming
-without input):
+Noctalia's idle lock and screen-off are off until you turn them on in its settings. Before Noctalia
+5.7.0, its own `screen_off` action runs `wlr-randr --off` with no monitor name, which fails; there,
+use a command behavior in Noctalia's config instead (any input wakes the monitors;
+`power-on-monitors` covers resuming without input):
 
 ```toml
 [idle.behavior.screen-off]
@@ -1027,7 +1034,7 @@ switchers can also follow switcher state via `pila msg subscribe switch`.
 - **Expected to work (untested):** standard `ext-data-control` clipboard managers and `screencopy`
   recorders like `wf-recorder`.
 - **Partial support:** `ironbar` shows windows and the clock, but its `workspaces` module targets
-  specific compositors (sway, Hyprland) and its `clipboard` module requires legacy
+  specific compositors (sway, Hyprland, niri) and its `clipboard` module requires legacy
   `wlr-data-control`. `nwg-panel` shows its clock and controls without taskbar/workspaces.
 - **Not supported:** Tools tied to another compositor's private IPC (`dwlb`, `HyprPanel`, waybar's
   `sway/*` and `hyprland/*` modules) and X11 bars (`polybar`). If a tool using standard Wayland
@@ -1127,26 +1134,27 @@ app with live previews across two tabs, the panel the same size whatever it offe
   ends the share.
 
 Switch tabs with `Tab` or a click (each tab remembers its selection), pick with arrows, clicks or
-the mouse wheel, and confirm with **Share** (Enter) or **Cancel** (Escape). **Share** (and **Take**, and
-**Remember** below) only become active half a second after the picker appears, and look dimmed until
-then, so keys typed into an app as it pops up can't share the screen. Nothing streams until you confirm,
-locking the screen cancels an open picker and pauses updates to active window shares, and the
-cursor is included according to the app's request. An app with a picker already waiting (for a
-share or a screenshot) can't queue another, and at most 8 wait in all: past that, its requests fail.
-Requires `xdg-desktop-portal`, `pipewire`, and a
-session D-Bus bus (set up by your login manager or `pila-session`; not available in nested mode).
+the mouse wheel, and confirm with **Share** (Enter) or **Cancel** (Escape). **Share** (and **Take**,
+and **Remember** below) only become active half a second after the picker appears, and look dimmed
+until then, so keys typed into an app as it pops up can't share the screen. Nothing streams until
+you confirm, locking the screen cancels an open picker and pauses updates to active window shares,
+and the cursor is included according to the app's request. A sandboxed app with a picker already
+waiting (for a share or a screenshot) can't queue another, and at most 8 wait in all: past that, its
+requests fail. Requires `xdg-desktop-portal`, `pipewire`, and a session D-Bus bus (set up by your
+login manager or `pila-session`; not available in nested mode).
 
 **Remembering a share:** When an app asks the portal to remember its share (recorders such as Kooha
-and OBS do), the picker shows a **Remember** toggle below the monitors or windows, off by default (press `R` or
-click it). When enabled, future share requests from that app automatically reuse the same monitor,
-region, or window (matched by app ID and title) without showing the picker again. If the remembered
-target is no longer available (for example, a monitor was unplugged or the window was closed), the
-picker reopens with **Remember** enabled; turning it off forgets the saved grant. Remembered shares
-never start while the screen is locked. An app shares at most 4 things at a time (16 for all apps
-together); a share past that fails, until one of its others ends. Persistent grants are saved in
-`~/.local/state/pila/screen-shares.json`, while per-run grants stay in memory. List saved grants
-with `pila msg screen-shares`, and revoke them with `pila msg forget-screen-share <id>` (or `all`),
-or on the Rules page of [the settings app](#the-settings-app).
+and OBS do), the picker shows a **Remember** toggle below the monitors or windows, off by default
+(press `R` or click it). When enabled, future share requests from that app automatically reuse the
+same monitor, region, or window (matched by app ID and title) without showing the picker again. If
+the remembered target is no longer available (for example, a monitor was unplugged or the window was
+closed), the picker reopens with **Remember** enabled; turning it off forgets the saved grant.
+Remembered shares never start while the screen is locked. An app shares at most 4 things at a time
+(apps outside a sandbox count as one; 16 for all apps together); a share past that fails, until one
+of its others ends. Persistent grants are saved in `~/.local/state/pila/screen-shares.json`, while
+per-run grants stay in memory. List saved grants with `pila msg screen-shares`, and revoke them with
+`pila msg forget-screen-share <id>` (or `all`), or on the Rules page of [the settings
+app](#the-settings-app).
 
 **Direct screen capture permissions:** Unsandboxed Wayland tools such as `grim`, `wf-recorder`, and
 screen lockers that blur a screenshot capture the screen directly via `wlr-screencopy` or
@@ -1211,8 +1219,8 @@ enabled—Pila makes it visible in three ways:
 - **Screen indicator:** A small accent-colored square appears at the top-center edge of each
   captured monitor (for a captured window, the monitor it is on). It is rendered only on screen and
   never appears in the capture itself. One-shot screenshots light the indicator for about a second.
-  Disable it with `indicator = false` under `[permissions]`. Note that an active indicator also
-  prevents fullscreen games from tearing while being recorded.
+  Disable it with `indicator = false` under `[permissions]`. Note that while it shows, a fullscreen
+  game or video on that monitor is composited: no direct scanout, no tearing.
 - **System tray icon:** An accent-colored square appears in the system tray (waybar's `tray` module
   or any bar hosting `StatusNotifierItem`s) only while a capture is active. Hover to see which
   program is capturing what, and open its menu to **Stop** any capture. Stopping a portal share
@@ -1316,15 +1324,15 @@ Idle timeouts are handled by `swayidle`, which the default `autostart` runs to l
 20 minutes. Any input wakes the monitors (consuming that first key or click).
 
 Apps can keep the session awake in two ways:
-- **Wayland (`idle-inhibit`):** keeps the session awake while the app's window is visible (on the
-  current workspace and not minimized).
-- **D-Bus (`org.freedesktop.ScreenSaver`):** used by Firefox, Chromium, `mpv`, video-call apps, and
-  Flatpaks via the portal; keeps the session awake regardless of where the window is. Apps calling
+- **Wayland (`idle-inhibit`):** used by `mpv` and other video players; keeps the session awake while
+  the app's window is visible (on the current workspace and not minimized).
+- **D-Bus (`org.freedesktop.ScreenSaver`):** used by Firefox, Chromium, video-call apps, and Flatpaks
+  via the portal; keeps the session awake regardless of where the window is. Apps calling
   `SimulateUserActivity` over D-Bus also reset the idle timer just like real input, while the screen
   is unlocked (it doesn't keep a locked screen awake).
 
 Run `pila msg idle-inhibitors` to see which apps are currently keeping the screen awake (handy for
-spotting a forgotten browser tab playing video); Pila also logs each inhibitor request (`an app
+spotting a forgotten browser tab playing video); Pila also logs each request made over D-Bus (`an app
 inhibits idling`). Note that inhibiting is up to the app—a web page rendering video on its own may
 not request it.
 
@@ -1449,18 +1457,18 @@ compositing, saving GPU work and battery. If a fullscreen app flickers or shows 
 `direct-scanout = false` (applies immediately on save).
 
 **Screen tearing:** Games with vsync disabled (or Vulkan immediate present mode) can present frames
-immediately instead of waiting for vblank, trading lower latency for tearing. Pila allows tearing on
-a TTY while the game is fullscreen and nothing else on that monitor changes (moving the pointer
-over it reverts to vsync). Games with vsync enabled never tear. Set `tearing = false` to disable
-tearing globally.
+immediately instead of waiting for vblank: lower latency, at the price of tearing. Pila allows
+tearing on a TTY while the game is fullscreen and nothing else on that monitor changes (moving the
+pointer over it reverts to vsync). Games with vsync enabled never tear. Set `tearing = false` to
+disable tearing globally.
 
-**Late rendering:** On a TTY, Pila delays compositing each frame until just before the upcoming
-monitor refresh, rather than drawing right after the previous one, so recent app frames and pointer
-motion make it onto the screen one refresh sooner. The safety margin adapts dynamically to recent
-CPU and GPU frame times; if a frame misses anyway, Pila temporarily falls back to immediate drawing
-on that monitor for two seconds. Late rendering pauses automatically during animations, briefly
-after windows or layers open or resize, and during tearing or adaptive sync. Set
-`render-late = false` to disable it.
+**Late rendering:** On a TTY, Pila delays compositing each frame until later in the refresh period
+(at the latest, half a period before the next refresh), rather than drawing right after the previous
+one, so recent app frames and pointer motion make it onto the screen one refresh sooner. The safety
+margin adapts dynamically to recent CPU and GPU frame times; if a frame misses anyway, Pila
+temporarily falls back to immediate drawing on that monitor for two seconds. Late rendering pauses
+automatically during animations, briefly after a window or layer opens or a window resizes, and
+during tearing or adaptive sync. Set `render-late = false` to disable it.
 
 ## Window and layer rules
 
