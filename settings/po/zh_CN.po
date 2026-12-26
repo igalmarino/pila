@@ -296,6 +296,9 @@ msgstr "热角位置"
 msgid "Hot corner pressure"
 msgstr "热角压力"
 
+msgid "Icon theme"
+msgstr "图标主题"
+
 msgid "Its full path, such as /usr/bin/grim."
 msgstr "其完整路径，例如 /usr/bin/grim。"
 
@@ -331,6 +334,9 @@ msgstr "左侧：关闭、最大化、最小化"
 
 msgid "Left: close, minimize, maximize"
 msgstr "左侧：关闭、最小化、最大化"
+
+msgid "Left: icon; right: minimize, maximize, close"
+msgstr "左侧：图标；右侧：最小化、最大化、关闭"
 
 msgid "Looking for the monitors…"
 msgstr "正在查找显示器…"

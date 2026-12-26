@@ -393,6 +393,10 @@ msgstr ""
 msgid "Hot corner pressure"
 msgstr ""
 
+#: model/src/schema.rs
+msgid "Icon theme"
+msgstr ""
+
 #: app/src/rules_page.rs
 msgid "Its full path, such as /usr/bin/grim."
 msgstr ""
@@ -439,6 +443,10 @@ msgstr ""
 
 #: app/src/rows.rs
 msgid "Left: close, minimize, maximize"
+msgstr ""
+
+#: app/src/rows.rs
+msgid "Left: icon; right: minimize, maximize, close"
 msgstr ""
 
 #: app/src/displays_page.rs

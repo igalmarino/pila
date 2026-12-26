@@ -218,6 +218,11 @@
   half in between is as easy to hit. Dragging it to the bottom edge snaps it to the bottom half, so
   a window dropped low never ends up under a bottom bar, out of reach.
 
+- **Added:** apps' icons in title bars: `icon` in `button-layout`, at either end, as in
+  `"icon:minimize,maximize,close"` (discussion #95). It's the one the app sets for its window
+  (xdg-toplevel-icon), else its desktop entry's, from the theme `icon-theme` names. The default
+  layout has none; one copied from GNOME that already had `icon`, which Pila left out, now shows it.
+
 - **Added:** the color picker and a region to share or take work from the keyboard alone. In the
   color picker the arrows move the pointer 10 pixels (one with Ctrl) and Enter or Space picks the
   color under it. Selecting a region, the first arrow puts a rectangle in the middle of the

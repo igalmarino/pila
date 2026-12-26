@@ -6,6 +6,7 @@ use smithay::{
     reexports::{
         calloop::LoopHandle,
         wayland_protocols::ext::idle_notify::v1::server::ext_idle_notifier_v1::ExtIdleNotifierV1,
+        wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel,
         wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::server::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
         wayland_server::{
             protocol::wl_surface::WlSurface, DisplayHandle,
@@ -90,7 +91,7 @@ pub fn init_globals(
     smithay::wayland::xwayland_keyboard_grab::XWaylandKeyboardGrabState::new::<Pila>(dh);
     // Its handler is in `pointer_warp.rs`.
     smithay::wayland::pointer_warp::PointerWarpManager::new::<Pila>(dh);
-    XdgToplevelIconManager::new::<Pila>(dh);
+    XdgToplevelIconManager::new::<Pila>(dh).replace_icon_sizes(crate::app_icons::CLIENT_SIZES);
     // Its handler is in `transients.rs`.
     XdgDialogState::new::<Pila>(dh);
     XdgToplevelTagManager::new::<Pila>(dh);
@@ -150,9 +151,12 @@ pub fn init_globals(
 // (gestures from libinput via `gestures.rs`); the nested backend gets
 // neither from the host.
 
-// xdg_toplevel_icon_v1: the icon is kept in the surface's cached state; pila
-// doesn't draw it (yet).
-impl XdgToplevelIconHandler for Pila {}
+// xdg_toplevel_icon_v1: drawn in the title bar (`app_icons.rs`).
+impl XdgToplevelIconHandler for Pila {
+    fn set_icon(&mut self, _toplevel: XdgToplevel, surface: WlSurface) {
+        crate::app_icons::client_icon_set(&surface);
+    }
+}
 
 // xdg_toplevel_tag_v1: Smithay keeps the tag in the surface's data, for
 // window rules (`rules.rs`); the description isn't used.

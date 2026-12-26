@@ -10,7 +10,7 @@
 //! which pila decides; drawing and hit testing use the *committed* state, so a
 //! bar only appears once the client has agreed to stop drawing its own.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, sync::Arc};
 
 use smithay::{
     backend::{
@@ -34,6 +34,7 @@ use smithay::{
 use tracing::warn;
 
 use crate::{
+    app_icons::AppIcon,
     config::Colors,
     grabs::resize_grab::ResizeEdge,
     render::PilaRenderElement,
@@ -46,6 +47,13 @@ pub const TITLE_BAR_HEIGHT: i32 = 28;
 const BUTTON_WIDTH: i32 = 36;
 /// The most buttons a bar has: minimize, maximize and close.
 const BUTTONS: i32 = 3;
+/// The app's icon, centered in a square cell: as far from the bar's end as
+/// from its top, as elsewhere (KDE, Openbox).
+const ICON_SIZE: i32 = 16;
+const ICON_CELL_WIDTH: i32 = TITLE_BAR_HEIGHT;
+/// Narrower than this (its buttons, the icon and the title's padding), a bar
+/// has no icon: a window can be made as narrow as its buttons (`min_size`).
+const MIN_WIDTH_WITH_ICON: i32 = BUTTONS * BUTTON_WIDTH + ICON_CELL_WIDTH + 2 * TITLE_PADDING;
 /// Space between the bar's left end and the title, and between the title and
 /// the buttons.
 const TITLE_PADDING: i32 = 10;
@@ -68,13 +76,21 @@ pub enum TitleBarPart {
     Close,
 }
 
-/// Which buttons a title bar has at each end, in order from left to right
+/// What a cell at an end of a title bar holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    /// The app's icon (`app_icons.rs`): only shown, the bar is dragged by it.
+    Icon,
+    Button(TitleBarPart),
+}
+
+/// What a title bar has at each end, in order from left to right
 /// (`button-layout`, in GNOME's `button-layout` format: the left end's
 /// names, a colon, the right end's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ButtonLayout {
-    /// The buttons, the left end's first; `Drag` past `len`.
-    parts: [TitleBarPart; BUTTONS as usize],
+    /// The cells, the left end's first; `Icon` past `len`.
+    cells: [Cell; BUTTONS as usize + 1],
     /// How many there are.
     len: u8,
     /// How many of them are at the left end.
@@ -83,42 +99,43 @@ pub struct ButtonLayout {
 
 /// GNOME's names for what Pila's bar has no button for, which a layout
 /// copied from GNOME may hold: left out.
-const GNOME_ONLY_BUTTONS: [&str; 4] = ["appmenu", "icon", "menu", "spacer"];
+const GNOME_ONLY_BUTTONS: [&str; 3] = ["appmenu", "menu", "spacer"];
 
 impl ButtonLayout {
     /// `button-layout` as written: names separated by commas, the left
     /// end's before the colon and the right end's after it (no colon: all
-    /// at the left end, as in GNOME). `minimize`, `maximize` and `close`,
-    /// each once at most; GNOME's names for buttons Pila doesn't draw are
+    /// at the left end, as in GNOME). `minimize`, `maximize`, `close`
+    /// and `icon`, each once at most; GNOME's names for buttons Pila doesn't draw are
     /// left out.
     pub fn parse(value: &str) -> Result<Self, String> {
         let (left, right) = value.split_once(':').unwrap_or((value, ""));
         let mut layout = ButtonLayout {
-            parts: [TitleBarPart::Drag; BUTTONS as usize],
+            cells: [Cell::Icon; BUTTONS as usize + 1],
             len: 0,
             left: 0,
         };
         for (end, names) in [(0, left), (1, right)] {
             for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                let part = match name {
-                    "minimize" => TitleBarPart::Minimize,
-                    "maximize" => TitleBarPart::Maximize,
-                    "close" => TitleBarPart::Close,
+                let cell = match name {
+                    "icon" => Cell::Icon,
+                    "minimize" => Cell::Button(TitleBarPart::Minimize),
+                    "maximize" => Cell::Button(TitleBarPart::Maximize),
+                    "close" => Cell::Button(TitleBarPart::Close),
                     _ if GNOME_ONLY_BUTTONS.contains(&name) => continue,
                     _ => {
                         return Err(format!(
                             "button-layout = {value:?}: {name:?} isn't a button; \
-                             the buttons are \"minimize\", \"maximize\" and \"close\", \
-                             like \":minimize,maximize,close\""
+                             the buttons are \"minimize\", \"maximize\" and \"close\", and \
+                             \"icon\" the app's icon, like \":minimize,maximize,close\""
                         ))
                     }
                 };
-                if layout.all().contains(&part) {
+                if layout.all().contains(&cell) {
                     return Err(format!(
                         "button-layout = {value:?}: {name:?} is there twice"
                     ));
                 }
-                layout.parts[usize::from(layout.len)] = part;
+                layout.cells[usize::from(layout.len)] = cell;
                 layout.len += 1;
                 if end == 0 {
                     layout.left += 1;
@@ -128,58 +145,76 @@ impl ButtonLayout {
         Ok(layout)
     }
 
-    fn all(&self) -> &[TitleBarPart] {
-        &self.parts[..usize::from(self.len)]
+    /// Whether it shows the app's icon.
+    pub fn has_icon(&self) -> bool {
+        self.all().contains(&Cell::Icon)
     }
 
-    /// The buttons at the left end, from left to right.
-    fn left(&self) -> &[TitleBarPart] {
-        &self.parts[..usize::from(self.left)]
+    fn all(&self) -> &[Cell] {
+        &self.cells[..usize::from(self.len)]
     }
 
-    /// The buttons at the right end, from left to right.
-    fn right(&self) -> &[TitleBarPart] {
-        &self.parts[usize::from(self.left)..usize::from(self.len)]
+    /// The cells at the left end, from left to right.
+    fn left(&self) -> &[Cell] {
+        &self.cells[..usize::from(self.left)]
+    }
+
+    /// The cells at the right end, from left to right.
+    fn right(&self) -> &[Cell] {
+        &self.cells[usize::from(self.left)..usize::from(self.len)]
     }
 }
 
-/// A bar's buttons, each with its x from the bar's left end, for a bar
-/// `width` wide; without maximize for a window that can't change size
-/// (`fill::resizable`), the others at that end closing up.
-fn button_slots(
+/// Whether a bar `width` wide has this cell: no maximize for a window that
+/// can't change size (`fill::resizable`), no icon in a bar too narrow for it.
+fn has_cell(cell: Cell, width: i32, maximize: bool) -> bool {
+    match cell {
+        Cell::Icon => width >= MIN_WIDTH_WITH_ICON,
+        Cell::Button(part) => maximize || part != TitleBarPart::Maximize,
+    }
+}
+
+fn cell_width(cell: Cell) -> i32 {
+    match cell {
+        Cell::Icon => ICON_CELL_WIDTH,
+        Cell::Button(_) => BUTTON_WIDTH,
+    }
+}
+
+/// A bar's cells, each with its x from the bar's left end, for a bar `width`
+/// wide; without those it doesn't have (`has_cell`), the others at that end
+/// closing up.
+fn cells(
     layout: &ButtonLayout,
     width: i32,
     maximize: bool,
-) -> impl Iterator<Item = (TitleBarPart, i32)> + '_ {
+) -> impl Iterator<Item = (Cell, i32)> + '_ {
     // Nothing allocated: a hit test runs on every pointer motion.
-    fn at(
-        parts: &[TitleBarPart],
-        start: i32,
-        maximize: bool,
-    ) -> impl Iterator<Item = (TitleBarPart, i32)> + '_ {
-        parts
-            .iter()
-            .copied()
-            .filter(move |part| maximize || *part != TitleBarPart::Maximize)
-            .enumerate()
-            .map(move |(i, part)| (part, start + i as i32 * BUTTON_WIDTH))
-    }
-    let (_, right_width) = button_widths(layout, maximize);
-    at(layout.left(), 0, maximize).chain(at(layout.right(), width - right_width, maximize))
+    let (_, right_width) = cell_widths(layout, width, maximize);
+    [(layout.left(), 0), (layout.right(), width - right_width)]
+        .into_iter()
+        .flat_map(move |(end, start)| {
+            let mut next = start;
+            end.iter()
+                .copied()
+                .filter(move |cell| has_cell(*cell, width, maximize))
+                .map(move |cell| {
+                    let x = next;
+                    next += cell_width(cell);
+                    (cell, x)
+                })
+        })
 }
 
-/// How wide the buttons at each end of a bar are: left, right.
-fn button_widths(layout: &ButtonLayout, maximize: bool) -> (i32, i32) {
-    let count = |parts: &[TitleBarPart]| {
-        parts
-            .iter()
-            .filter(|part| maximize || **part != TitleBarPart::Maximize)
-            .count() as i32
+/// How wide the cells at each end of a bar `width` wide are: left, right.
+fn cell_widths(layout: &ButtonLayout, width: i32, maximize: bool) -> (i32, i32) {
+    let cells_width = |end: &[Cell]| {
+        end.iter()
+            .filter(|cell| has_cell(**cell, width, maximize))
+            .map(|cell| cell_width(*cell))
+            .sum()
     };
-    (
-        count(layout.left()) * BUTTON_WIDTH,
-        count(layout.right()) * BUTTON_WIDTH,
-    )
+    (cells_width(layout.left()), cells_width(layout.right()))
 }
 
 /// A pila-drawn (or pila-handled) part of a window, as opposed to a client surface.
@@ -280,7 +315,7 @@ pub fn title_bar_rect(
 /// Which part of a title bar `pos` is on. `pos` must be inside `bar`. The
 /// buttons are where `layout` puts them; without a `maximize` button (a
 /// window that can't change size, `fill::resizable`), the others at its end
-/// close up (`button_slots`).
+/// close up (`cells`).
 pub fn title_bar_part(
     bar: Rectangle<i32, Logical>,
     pos: Point<f64, Logical>,
@@ -288,9 +323,13 @@ pub fn title_bar_part(
     layout: &ButtonLayout,
 ) -> TitleBarPart {
     let x = pos.x - f64::from(bar.loc.x);
-    button_slots(layout, bar.size.w, maximize)
-        .find(|(_, start)| (f64::from(*start)..f64::from(start + BUTTON_WIDTH)).contains(&x))
-        .map_or(TitleBarPart::Drag, |(part, _)| part)
+    let on = |start: i32| (f64::from(start)..f64::from(start + BUTTON_WIDTH)).contains(&x);
+    cells(layout, bar.size.w, maximize)
+        .find_map(|(cell, start)| match cell {
+            Cell::Button(part) if on(start) => Some(part),
+            _ => None,
+        })
+        .unwrap_or(TitleBarPart::Drag)
 }
 
 /// The resize edge(s) for `pos` if it's on the invisible border around a
@@ -394,6 +433,8 @@ struct ScaledParts {
     maximize: Vec<ButtonTexture>,
     close: Vec<ButtonTexture>,
     title: Vec<TitleTexture>,
+    /// The app's icon, and the picture it was drawn from.
+    icon: Option<(Arc<AppIcon>, MemoryRenderBuffer)>,
 }
 
 /// How many looks of a button a window keeps (`variant`): focused,
@@ -452,8 +493,8 @@ impl TitleTexture {
 }
 
 /// Where a title `text_width` wide starts in a bar at `bar_x`, `bar_width`
-/// wide with buttons `buttons` wide at its left and right ends
-/// (`button_widths`): centered on the bar, but slid as needed to clear the
+/// wide with cells `left` and `right` wide at its ends
+/// (`cell_widths`): centered on the bar, but slid as needed to clear the
 /// buttons and their padding, and never left of the left end's.
 fn title_x(bar_x: i32, bar_width: i32, text_width: i32, (left, right): (i32, i32)) -> i32 {
     let centered = bar_x + (bar_width - text_width) / 2;
@@ -490,7 +531,7 @@ fn is_maximized(window: &Window) -> bool {
 /// them for each.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the title bar's state: focus, hover, press, colors and layout"
+    reason = "the title bar's state: focus, hover, press, colors, layout and icon"
 )]
 pub fn title_bar_elements(
     renderer: &mut GlesRenderer,
@@ -501,6 +542,7 @@ pub fn title_bar_elements(
     pressed: bool,
     colors: &Colors,
     layout: &ButtonLayout,
+    app_icon: Option<&Arc<AppIcon>>,
     radius: Option<f64>,
     alpha: f32,
     scale: Scale<f64>,
@@ -527,6 +569,7 @@ pub fn title_bar_elements(
         maximize,
         close,
         title,
+        icon: icon_texture,
     } = &mut parts;
     let (bar_color, icon_color) =
         title_bar_colors(colors, focused, crate::urgency::is_urgent(window));
@@ -539,7 +582,7 @@ pub fn title_bar_elements(
     // No maximize button for a window that can't change size: the others
     // at its end close up (`title_bar_part`).
     let has_maximize = crate::fill::resizable(window);
-    let buttons = button_widths(layout, has_maximize);
+    let ends = cell_widths(layout, rect.size.w, has_maximize);
     let maximize_icon = if maximized {
         Icon::Restore
     } else {
@@ -565,8 +608,7 @@ pub fn title_bar_elements(
 
     // The title: at most the space between the left padding and the buttons,
     // centered on the bar where it fits (see `title_x`).
-    let title_width =
-        (rect.size.w - buttons.0 - buttons.1 - 2 * TITLE_PADDING).min(MAX_TITLE_WIDTH);
+    let title_width = (rect.size.w - ends.0 - ends.1 - 2 * TITLE_PADDING).min(MAX_TITLE_WIDTH);
     let text = crate::not_responding::title(window, crate::foreign_toplevel::title(window));
     if title_width >= MIN_TITLE_WIDTH && !text.is_empty() {
         let key = (text, icon_color, buffer_scale);
@@ -597,7 +639,7 @@ pub fn title_bar_elements(
             title.iter().rev().find(|t| t.width <= title_width)
         };
         if let Some(texture) = shown {
-            let x = title_x(rect.loc.x, rect.size.w, texture.width, buttons);
+            let x = title_x(rect.loc.x, rect.size.w, texture.width, ends);
             let loc = Point::from((x, rect.loc.y));
             elements.extend(upload(renderer, &texture.buffer, loc).map(Into::into));
         }
@@ -605,7 +647,26 @@ pub fn title_bar_elements(
         title.clear();
     }
 
-    for (part, x) in button_slots(layout, rect.size.w, has_maximize) {
+    for (cell, x) in cells(layout, rect.size.w, has_maximize) {
+        let part = match cell {
+            Cell::Button(part) => part,
+            Cell::Icon => {
+                // None until it's found: its cell stays empty.
+                let Some(app_icon) = app_icon else { continue };
+                if icon_texture.as_ref().is_none_or(|(of, _)| of != app_icon) {
+                    *icon_texture = Some((app_icon.clone(), icon_buffer(app_icon, buffer_scale)));
+                }
+                let margin = (
+                    (ICON_CELL_WIDTH - ICON_SIZE) / 2,
+                    (TITLE_BAR_HEIGHT - ICON_SIZE) / 2,
+                );
+                let loc = rect.loc + Point::from((x + margin.0, margin.1));
+                if let Some((_, buffer)) = icon_texture {
+                    elements.extend(upload(renderer, buffer, loc).map(Into::into));
+                }
+                continue;
+            }
+        };
         let (slot, icon) = match part {
             TitleBarPart::Close => (&mut *close, Icon::Close),
             TitleBarPart::Maximize => (&mut *maximize, maximize_icon),
@@ -699,6 +760,19 @@ fn button_buffer(
         &pixels,
         Fourcc::Argb8888,
         (BUTTON_WIDTH * scale, TITLE_BAR_HEIGHT * scale),
+        scale,
+        Transform::Normal,
+        None,
+    )
+}
+
+/// The app's icon, `ICON_SIZE` logical pixels at `scale` physical ones each.
+fn icon_buffer(icon: &AppIcon, scale: i32) -> MemoryRenderBuffer {
+    let side = ICON_SIZE * scale;
+    MemoryRenderBuffer::from_slice(
+        &icon.scaled(side.unsigned_abs()),
+        Fourcc::Argb8888,
+        (side, side),
         scale,
         Transform::Normal,
         None,
@@ -990,27 +1064,41 @@ mod tests {
 
     #[test]
     fn a_button_layout_reads_like_gnomes() {
-        use TitleBarPart::*;
+        let [minimize, maximize, close] = [
+            TitleBarPart::Minimize,
+            TitleBarPart::Maximize,
+            TitleBarPart::Close,
+        ]
+        .map(Cell::Button);
         let layout = ButtonLayout::parse("close,minimize:maximize").unwrap();
         assert_eq!(
             (layout.left(), layout.right()),
-            (&[Close, Minimize][..], &[Maximize][..])
+            (&[close, minimize][..], &[maximize][..])
         );
         let layout = right_end();
         assert_eq!(layout.left(), &[]);
-        assert_eq!(layout.right(), &[Minimize, Maximize, Close]);
+        assert_eq!(layout.right(), &[minimize, maximize, close]);
         // No colon: all at the left end; spaces and empty names don't count.
         let layout = ButtonLayout::parse(" close , maximize ").unwrap();
         assert_eq!(
             (layout.left(), layout.right()),
-            (&[Close, Maximize][..], &[][..])
+            (&[close, maximize][..], &[][..])
         );
         // GNOME's names for buttons Pila doesn't draw are left out.
         let layout = ButtonLayout::parse("appmenu:minimize,spacer,close").unwrap();
         assert_eq!(
             (layout.left(), layout.right()),
-            (&[][..], &[Minimize, Close][..])
+            (&[][..], &[minimize, close][..])
         );
+        // The app's icon.
+        let layout = ButtonLayout::parse("icon:minimize,maximize,close").unwrap();
+        assert_eq!(
+            (layout.left(), layout.right()),
+            (&[Cell::Icon][..], &[minimize, maximize, close][..])
+        );
+        assert!(layout.has_icon() && !right_end().has_icon());
+        let err = ButtonLayout::parse("icon:icon").unwrap_err();
+        assert!(err.contains("\"icon\" is there twice"), "{err}");
         // No buttons at all.
         assert_eq!(ButtonLayout::parse(":").unwrap().all(), &[]);
         assert_eq!(ButtonLayout::parse("").unwrap().all(), &[]);
@@ -1036,10 +1124,10 @@ mod tests {
         assert_eq!(part(399.0, false), TitleBarPart::Drag);
         assert_eq!(part(100.0 + w, false), TitleBarPart::Minimize);
         assert_eq!(
-            button_widths(&layout, true),
+            cell_widths(&layout, 300, true),
             (2 * BUTTON_WIDTH, BUTTON_WIDTH)
         );
-        assert_eq!(button_widths(&layout, false), (2 * BUTTON_WIDTH, 0));
+        assert_eq!(cell_widths(&layout, 300, false), (2 * BUTTON_WIDTH, 0));
         // Without maximize between them, the others close up.
         let layout = ButtonLayout::parse("minimize,maximize,close:").unwrap();
         let part = |x: f64| title_bar_part(bar(), (x, y).into(), false, &layout);
@@ -1051,6 +1139,32 @@ mod tests {
             title_bar_part(bar(), (399.0, y).into(), true, &none),
             TitleBarPart::Drag
         );
+    }
+
+    /// The icon takes a cell and is no button; a bar too narrow for it and
+    /// the buttons has none, and what's at its end closes up.
+    #[test]
+    fn the_icon_has_a_cell_the_bar_is_dragged_by() {
+        let y = 50.0 + TITLE_BAR_HEIGHT as f64 / 2.0;
+        let layout = ButtonLayout::parse("icon,close:minimize,maximize").unwrap();
+        let (icon, w) = (ICON_CELL_WIDTH as f64, BUTTON_WIDTH as f64);
+        let part = |x: f64| title_bar_part(bar(), (x, y).into(), true, &layout);
+        assert_eq!(part(100.0 + icon - 0.5), TitleBarPart::Drag);
+        assert_eq!(part(100.0 + icon), TitleBarPart::Close);
+        assert_eq!(part(100.0 + icon + w - 0.5), TitleBarPart::Close);
+        assert_eq!(part(100.0 + icon + w), TitleBarPart::Drag);
+        assert_eq!(
+            cell_widths(&layout, 300, true),
+            (ICON_CELL_WIDTH + BUTTON_WIDTH, 2 * BUTTON_WIDTH)
+        );
+
+        let narrow = Rectangle::new(
+            bar().loc,
+            (MIN_WIDTH_WITH_ICON - 1, TITLE_BAR_HEIGHT).into(),
+        );
+        let part = |x: f64| title_bar_part(narrow, (x, y).into(), true, &layout);
+        assert_eq!(part(100.0 + w / 2.0), TitleBarPart::Close);
+        assert_eq!(part(100.0 + 1.5 * w), TitleBarPart::Drag);
     }
 
     #[test]

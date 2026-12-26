@@ -642,6 +642,13 @@ impl Client {
         self.lock().expecting_error = true;
     }
 
+    /// A buffer of `size` in `color` (ARGB, premultiplied), on no surface.
+    pub fn buffer(&self, size: (i32, i32), [a, r, g, b]: [u8; 4]) -> WlBuffer {
+        let shm = self.lock().shm.clone().expect("wl_shm");
+        let data = [b, g, r, a].repeat((size.0 * size.1) as usize);
+        shm_buffer(&shm, &self.qh, &data, size, wl_shm::Format::Argb8888)
+    }
+
     /// A new window builder; `app_id` is also its title unless set. An
     /// empty one is never set, as by an app that sets none.
     pub fn window(&self, app_id: &str) -> WindowBuilder<'_> {

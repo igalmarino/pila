@@ -2,7 +2,7 @@
 //! `app-shortcuts.json` (`app_shortcuts::parse_store`) and every trigger in
 //! it, a shortcut trigger an app prefers (`app_shortcuts::parse_trigger`,
 //! then `assignable` and `format_trigger`, as a key confirmed is saved), and
-//! an app id named by its desktop entry (`portal::app_name`), which is a file
+//! an app id named by its desktop entry (`desktop_entry::app_name`), which is a file
 //! name and never a path.
 #![no_main]
 
@@ -11,14 +11,14 @@ use std::{path::PathBuf, sync::OnceLock};
 use libfuzzer_sys::fuzz_target;
 use pila::app_shortcuts::{assignable, format_trigger, parse_store, parse_trigger};
 
-/// A data directory's `applications` with one entry, `org.example.App`.
-fn applications() -> &'static PathBuf {
+/// A data directory with one desktop entry, `org.example.App`.
+fn data_dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         let dir = PathBuf::from(format!("/tmp/pila-fuzz-apps-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("applications")).unwrap();
         std::fs::write(
-            dir.join("org.example.App.desktop"),
+            dir.join("applications/org.example.App.desktop"),
             "[Desktop Entry]\nName=Example\nExec=example\n",
         )
         .unwrap();
@@ -53,7 +53,7 @@ fuzz_target!(|input: (&str, &str, &str)| {
     }
     trigger(preferred);
 
-    let name = pila::portal::app_name(app_id, std::slice::from_ref(applications()));
+    let name = pila::desktop_entry::app_name(app_id, std::slice::from_ref(data_dir()));
     let id = app_id.trim();
     if id.is_empty() {
         assert_eq!(name, None);

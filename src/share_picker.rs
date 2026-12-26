@@ -51,6 +51,7 @@ use smithay::{desktop::Window, utils::IsAlive};
 
 use crate::{
     config::Colors,
+    desktop_entry::{app_name, data_dirs},
     panel::{
         Align, ContentImage, FrameBuffers, Item, TextKey, BUTTON_GAP, BUTTON_HEIGHT, LINE_HEIGHT,
     },
@@ -839,7 +840,7 @@ impl Pila {
         let looked_up = app_id.clone();
         self.off_loop(
             "pila-app-name",
-            move || crate::portal::app_name(&looked_up, &crate::portal::data_dirs()),
+            move || app_name(&looked_up, &data_dirs()),
             move |state, name| {
                 let Some(name) = name else {
                     return;

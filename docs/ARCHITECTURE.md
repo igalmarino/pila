@@ -8,7 +8,7 @@ The crate is a library (`src/lib.rs`: every module, `Pila`, `version()`) and the
 command (`src/main.rs`: arguments, `USAGE`, `--check-config`, the panic hook, `main`); the
 library is what the fuzz targets (`fuzz/`, cargo-fuzz, a workspace of its own on nightly; see
 CONTRIBUTING.md) call: `ipc::parse_request`, `Config::from_toml`, `edid::parse`,
-`gamma_control::read_ramp`, `app_shortcuts`' trigger and store parsing (with `portal::app_name`),
+`gamma_control::read_ramp`, `app_shortcuts`' trigger and store parsing (with `desktop_entry::app_name`),
 `session_management::parse_sessions`, `screen_grants::parse_store`, `missing_program::programs`,
 `screencast_buffers::format_modifiers` (a share's SPA pod, under ASan) and `placement::fit_in_area`,
 and a headless Pila for the protocol target.
@@ -2892,7 +2892,7 @@ Key flows and invariants:
   lower than the bar (`decoration::min_size`, in `fill::within_limits`, which every resize goes
   through): the buttons would be drawn left of it, and minimize couldn't be clicked.
   Which buttons a bar has, and at which end, is `button-layout` (`decoration::ButtonLayout`,
-  `Copy`, given to the scene's `SceneTitleBar` and to `title_bar_part`): `button_slots` places
+  `Copy`, given to the scene's `SceneTitleBar` and to `title_bar_part`): `decoration::cells` places
   them for drawing and hit testing alike (a window that can't change size has no maximize, and
   the others at its end close up), the title is centered clear of both ends (`title_x`), and a
   button at either end is cut by the bar's rounded corner there (`Corner`).
@@ -2962,6 +2962,23 @@ Key flows and invariants:
   and snapshots hold it. Its id and commit are in the window's user data, and the commit only
   changes with its look (`ShadowState`): moving is the damage tracker's job, and a frame only
   draws it where something over or under it changed. Never opaque, and out of hit testing.
+- **App icons** (`app_icons.rs`, `icon` in `button-layout`, `icon-theme`): the icon has a cell of
+  the title bar (`Cell::Icon`), square, so that it's as far from the bar's end as from its top;
+  it's no part to hit: `title_bar_part` says
+  `Drag` there. A bar narrower than `MIN_WIDTH_WITH_ICON` has none, so `decoration::min_size` stays
+  the buttons'. `Pila::window_icon`, called as the scene is built and only if the layout has the
+  icon, compares what the window's icon depends on (`Wanted`: the client's name and pixels, the app
+  id, the theme) with the last lookup's, and starts another off the loop (`Pila::off_loop`) if it
+  changed: one at a time per window, the icon before shown until it ends, which asks for a redraw
+  (it then looks up what changed meanwhile). In order: the client's name in the theme, its pixels,
+  its desktop entry's `Icon` (`desktop_entry::app_icon`: by app id, else by the file's name in
+  another case or `StartupWMClass`), an icon named as the app id, `application-x-executable`. A
+  name an app gives is a file's name, never a path (`desktop_entry::is_file_name`). Icons are SVG
+  (`resvg`, reading no other file) or PNG, kept as one square of at most 64 pixels and averaged
+  down to each scale's size (`AppIcon::scaled`), a texture per window and scale as the bar's others.
+  A client's pixels (xdg-toplevel-icon-v1) are copied as it sets them, from the one buffer that
+  suits best and up to 512 pixels a side, since it may destroy them then; `ClientIcon` holds them
+  double-buffered.
 - **Colors** (`config/look.rs`, `[colors]`, `config::Colors`, premultiplied): `Scene::colors` for the clear color,
   `SceneTitleBar::colors` for the bar. Rasterized buttons and titles are keyed by their colors,
   so a reload redraws them. The bar stays opaque, which `SceneWindow::covers` counts on.
