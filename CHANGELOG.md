@@ -5,7 +5,7 @@
 - **Fixed:** windows and input:
   - A popover opened from a menu's item could be refused, when its app asked for it just after the
     menu closed: Rename in Nautilus's context menu did nothing the first time, and left Nautilus
-    not answering clicks (#98).
+    not answering clicks (#98). The same for a popover opened from a panel's menu.
   - A window maximized, made fullscreen or snapped (by a key, a taskbar or its app) while it was
     being dragged went on with the pointer at that size, out of place. It now stays there until
     the pointer moves some way, then comes back at its size under it, as when a maximized window

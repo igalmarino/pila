@@ -221,6 +221,7 @@ impl Pila {
     /// The keyboard entered `surface` with `serial`: its client has it since
     /// then, or since before if it came from another surface of its own.
     pub(crate) fn keyboard_entered(&mut self, surface: Option<&WlSurface>, serial: Serial) {
+        self.input.keyboard_moved = Some(serial);
         let client = surface
             .and_then(|surface| self.display_handle.get_client(surface.id()).ok())
             .map(|client| client.id());
@@ -238,7 +239,8 @@ impl Pila {
     /// since it got the keyboard from another client, if it holds it (its
     /// menu's click or key still counts once the menu closed and the
     /// keyboard went back to its window: Nautilus's Rename popover); or a
-    /// press on it newer than the keyboard focus's last change (with
+    /// press on it newer than the keyboard focus's last change, but for a
+    /// menu's end giving it back (`InputState::keyboard_moved`; with
     /// `pointer_still_on`, the pointer still on it). For what only the
     /// user's input may ask for: activating a window, a menu's grab.
     pub(crate) fn serial_from_users_input(
@@ -267,11 +269,11 @@ impl Pila {
         // user's last say, newer than the keyboard focus's last change: a
         // click on an app and then Alt+Tab away, the pointer left on it,
         // doesn't let it take the focus back.
-        let keyboard_enter = self.seat.get_keyboard().and_then(|k| k.last_enter());
         let pointer = self.input.last_press.as_ref().is_some_and(|press| {
             press.client.as_ref() == Some(client)
                 && serial.is_no_older_than(&press.serial)
-                && keyboard_enter.is_none_or(|enter| press.serial.is_no_older_than(&enter))
+                && (self.input.keyboard_moved)
+                    .is_none_or(|moved| press.serial.is_no_older_than(&moved))
                 && (!pointer_still_on
                     || self.seat.get_pointer().is_some_and(|pointer| {
                         pointer

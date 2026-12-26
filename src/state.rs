@@ -381,6 +381,11 @@ pub struct InputState {
         smithay::reexports::wayland_server::backend::ClientId,
         Serial,
     )>,
+    /// The serial the keyboard last entered a surface with, none if it's on
+    /// nothing: a press older than it isn't the user's last say. But for a
+    /// menu closed, which gives the keyboard back (`end_finished_popup_grab`):
+    /// the user went nowhere.
+    pub keyboard_moved: Option<Serial>,
     /// A modifier key pressed alone, which runs its tap binding when
     /// released if nothing else happened before (`Config::tap_binding`).
     pub mod_tap: Option<ModTap>,
@@ -1193,7 +1198,18 @@ impl Pila {
     /// the pointer grab doesn't move the pointer, so the next click lands
     /// where the menu was. The keyboard goes back to a window if the menu had
     /// it (a dock's menu that minimized the focused window: the next one).
+    /// That isn't the user leaving the menu's app: the click on its item
+    /// still opens a popover of a panel's (`InputState::keyboard_moved`).
     pub fn end_finished_popup_grab(&mut self) {
+        let menu_had_keyboard = self.keyboard_popup_grab();
+        let moved = self.input.keyboard_moved;
+        self.release_finished_popup_grab();
+        if menu_had_keyboard && !self.keyboard_popup_grab() {
+            self.input.keyboard_moved = moved;
+        }
+    }
+
+    fn release_finished_popup_grab(&mut self) {
         if self.is_locked() {
             return;
         }
