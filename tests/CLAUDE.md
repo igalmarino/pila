@@ -72,6 +72,10 @@ unlisted. Known bugs are checked in as `#[ignore = "bug: ..."]` tests and listed
 
 ## Subtle pitfalls
 
+- **Files of a test's own:** `TempDir` (`tests/common/mod.rs`) makes a directory no other test has and
+  removes it, whether the test passes or fails; make it before the `TestPila` that uses it. A name
+  without the process's ID isn't unique: nextest runs each test in a process of its own. Data only read
+  goes in `tests/fixtures/`.
 - **`Client::wait` deadlocks:** `wait` closures run while holding the client's internal lock. Read
   only the `Shared` state passed to the closure; never call methods on `Client` inside it.
 - **Cross-socket ordering races:** Control-socket input (`move_by`, `press`, …) and Wayland client

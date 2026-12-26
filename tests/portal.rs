@@ -17,10 +17,12 @@ const GREEN: [u8; 4] = [255, 40, 200, 60];
 const RED: [u8; 4] = [255, 220, 40, 40];
 /// A held key repeats soon and quickly.
 const REPEAT_QUICKLY: &str = "[keyboard]\nrepeat-delay = 150\nrepeat-rate = 20\n";
+/// The data directory (`XDG_DATA_DIRS`) of these tests, only read: one desktop
+/// entry, `org.example.Browser`, named "Web Browser".
+const DATA_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/portal");
 
 /// Pila on a bus and a PipeWire daemon of the test's own, with `outputs`;
-/// apps find their desktop entries in the test's own data directory (one,
-/// `org.example.Browser`, named "Web Browser").
+/// apps find their desktop entries in `DATA_DIR`.
 fn start_with(outputs: &str) -> (TestPila, notifications::Bus, Daemon) {
     start_with_env(outputs, Vec::new())
 }
@@ -51,23 +53,12 @@ fn start_with_options(
 ) -> (TestPila, notifications::Bus, Daemon) {
     let bus = notifications::Bus::start();
     let pipewire = Daemon::start();
-    let data = std::env::temp_dir().join(format!(
-        "pila-portal-data-{}-{}",
-        std::process::id(),
-        outputs.len() + rand_suffix()
-    ));
-    std::fs::create_dir_all(data.join("applications")).unwrap();
-    std::fs::write(
-        data.join("applications/org.example.Browser.desktop"),
-        "[Desktop Entry]\nName=Web Browser\nExec=browser\n",
-    )
-    .unwrap();
     let pila = TestPila::start_with(Options {
         outputs: Some(outputs.into()),
         env: vec![
             bus.env(),
             pipewire.env(),
-            ("XDG_DATA_DIRS".into(), data.to_string_lossy().into_owned()),
+            ("XDG_DATA_DIRS".into(), DATA_DIR.into()),
         ]
         .into_iter()
         .chain(env)
@@ -77,12 +68,6 @@ fn start_with_options(
         ..Default::default()
     });
     (pila, bus, pipewire)
-}
-
-fn rand_suffix() -> usize {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    NEXT.fetch_add(1, Ordering::SeqCst)
 }
 
 fn start() -> (TestPila, notifications::Bus, Daemon) {
@@ -2715,7 +2700,7 @@ fn a_remembered_key_with_a_nul_in_its_name_isnt_bound() {
 /// `stored` (JSON string contents) remembered for the app's shortcut: not
 /// bound, the app asked again.
 fn a_remembered_key_isnt_bound(stored: &str) {
-    let state = std::env::temp_dir().join(format!("pila-shortcuts-state-{}", rand_suffix()));
+    let state = TempDir::new("shortcuts-state");
     std::fs::create_dir_all(state.join("pila")).unwrap();
     std::fs::write(
         state.join("pila/app-shortcuts.json"),
@@ -2746,7 +2731,6 @@ fn a_remembered_key_isnt_bound(stored: &str) {
     assert_ne!(panel["rows"][0]["keys"], stored);
     pila.key("Escape");
     assert_eq!(bound.join().unwrap().0, 1);
-    let _ = std::fs::remove_dir_all(&state);
 }
 
 /// In the panel: keys Pila binds aren't offered (the row starts unset) nor
@@ -2920,7 +2904,7 @@ fn closing_a_shortcuts_session_takes_its_panel_away() {
 /// bound them yet; one of an app never confirmed lists nothing.
 #[test]
 fn listing_shortcuts_before_binding_gives_the_remembered_keys() {
-    let state = std::env::temp_dir().join(format!("pila-shortcuts-state-{}", rand_suffix()));
+    let state = TempDir::new("shortcuts-state");
     std::fs::create_dir_all(state.join("pila")).unwrap();
     std::fs::write(
         state.join("pila/app-shortcuts.json"),
@@ -2940,7 +2924,6 @@ fn listing_shortcuts_before_binding_gives_the_remembered_keys() {
     );
     portal.shortcuts_session("s2", "org.example.New");
     assert!(portal.list_shortcuts("s2").is_empty());
-    let _ = std::fs::remove_dir_all(&state);
 }
 
 /// Keys another app's session has bound are refused in the panel, naming
@@ -3124,13 +3107,7 @@ fn an_app_without_an_app_id_is_known_by_its_window() {
 /// client config a FIFO no one writes: reading it waits forever).
 #[test]
 fn shortcuts_signal_their_app_while_pipewire_is_slow_to_load() {
-    let config = std::env::temp_dir().join(format!(
-        "pila-pw-config-{}-{}",
-        std::process::id(),
-        rand_suffix()
-    ));
-    let _ = std::fs::remove_dir_all(&config);
-    std::fs::create_dir_all(&config).unwrap();
+    let config = TempDir::new("pw-config");
     let made = std::process::Command::new("mkfifo")
         .arg(config.join("client.conf"))
         .status()
@@ -3152,7 +3129,6 @@ fn shortcuts_signal_their_app_while_pipewire_is_slow_to_load() {
     pila.combo("Ctrl+F12");
     assert_eq!(next_signal(&signals), ("Activated".into(), "talk".into()));
     assert_eq!(next_signal(&signals), ("Deactivated".into(), "talk".into()));
-    let _ = std::fs::remove_dir_all(&config);
 }
 
 /// A bound shortcut does nothing while the screen is locked.
@@ -3901,7 +3877,7 @@ fn forgetting_shares_before_they_are_read_fails() {
 /// region, at its place.
 #[test]
 fn a_share_kept_from_before_is_restored() {
-    let state = std::env::temp_dir().join(format!("pila-grants-state-{}", rand_suffix()));
+    let state = TempDir::new("grants-state");
     std::fs::create_dir_all(state.join("pila")).unwrap();
     std::fs::write(
         state.join("pila/screen-shares.json"),

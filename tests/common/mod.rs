@@ -19,7 +19,7 @@ pub mod x11;
 use std::{
     io::{BufRead, BufReader, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
@@ -88,6 +88,38 @@ pub struct TestPila {
 }
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+/// An empty directory of the test's own, removed when dropped (a failed
+/// test's too). Made before the `TestPila` that uses it, it goes after it.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> Self {
+        // The process too: nextest runs each test in one of its own.
+        let dir = std::env::temp_dir().join(format!(
+            "pila-{name}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create a temporary directory");
+        TempDir(dir)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 /// The config as written: the test's, plus the defaults it doesn't set.
 fn full_config(config: &str) -> String {

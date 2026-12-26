@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use common::*;
 use wayland_protocols::xdg::toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1;
@@ -17,13 +17,11 @@ const BLUE: [u8; 4] = [0, 0, 255, 255];
 const YELLOW: [u8; 4] = [255, 255, 0, 255];
 
 /// A data directory (`XDG_DATA_DIRS`), removed with it.
-struct Data(PathBuf);
+struct Data(TempDir);
 
 impl Data {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("pila-icons-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let data = Data(dir);
+        let data = Data(TempDir::new(&format!("icons-{name}")));
         data.theme("Test", "Inherits=Parent\n");
         data.theme("Parent", "");
         data.theme("hicolor", "");
@@ -75,12 +73,6 @@ impl Data {
             ],
             ..Options::default()
         })
-    }
-}
-
-impl Drop for Data {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

@@ -91,14 +91,11 @@ fn assert_error(client: &Client, code: u32, interface: &str) {
 }
 
 /// A state directory that outlives a pila.
-struct StateDir(std::path::PathBuf);
+struct StateDir(TempDir);
 
 impl StateDir {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("pila-state-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        StateDir(dir)
+        StateDir(TempDir::new(&format!("state-{name}")))
     }
 
     fn start_pila(&self) -> TestPila {
@@ -106,12 +103,6 @@ impl StateDir {
             env: vec![("XDG_STATE_HOME".into(), self.0.display().to_string())],
             ..Options::default()
         })
-    }
-}
-
-impl Drop for StateDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
