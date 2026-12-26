@@ -15,6 +15,7 @@ gaps = 12
 corner-radius = 8
 rounded-corners = "top"
 button-layout = ":minimize,maximize,close"
+icon-theme = "Adwaita"
 other-gpus = false
 render-gpu = "auto"
 direct-scanout = true

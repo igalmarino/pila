@@ -327,10 +327,19 @@ light accent, whichever reads better.
 in the format of GNOME's own `button-layout` setting: the names at the left end, a colon, the names
 at the right end. The default, `":minimize,maximize,close"`, puts all three at the right;
 `"close,minimize,maximize:"` puts them at the left, as on macOS, and `":close"` keeps only close.
-The buttons are `minimize`, `maximize` and `close`, each at most once; GNOME's `appmenu`, `icon`,
+The buttons are `minimize`, `maximize` and `close`, each at most once; GNOME's `appmenu`,
 `menu` and `spacer` are left out, so a value copied from GNOME works. The title stays centered,
 clear of the buttons at either end. This only places Pila's own buttons: apps that draw their own
 title bars (GTK) follow their toolkit's setting.
+
+**App icons in title bars.** Add `icon` to `button-layout` to show each window's app icon, at the end
+you put it: `"icon:minimize,maximize,close"` has it at the left. It isn't a button: the bar is dragged
+by it, and its right click opens the window menu. A window narrower than the buttons and the icon
+together shows none. The icon is the one the app sets for its window (xdg-toplevel-icon), else its
+desktop entry's, else the theme's generic one; X11 apps' own window icons (`_NET_WM_ICON`) aren't
+read. `icon-theme` names the theme they come from, by its directory in `~/.local/share/icons` or
+`/usr/share/icons` (`"Adwaita"` by default); what it lacks comes from the themes it inherits, then
+from the apps' own icons.
 
 **Wallpaper.** Pila delegates wallpaper rendering to `swaybg` (or your desktop shell). By default,
 `autostart` runs bare `swaybg` and Pila passes it a generated minimalist wallpaper matching your

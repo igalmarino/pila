@@ -85,6 +85,7 @@ fn looks(store: &Rc<Store>) -> adw::PreferencesPage {
             "corner-radius",
             "rounded-corners",
             "button-layout",
+            "icon-theme",
         ],
     ));
     page.add(&whole(store, tr_later("Colors"), &schema::COLORS));

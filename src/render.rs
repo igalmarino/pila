@@ -488,6 +488,8 @@ pub struct SceneTitleBar {
     pub colors: Colors,
     /// Which buttons are at which end (`button-layout`).
     pub buttons: decoration::ButtonLayout,
+    /// The app's icon, once it's found (`app_icons.rs`), if the layout has it.
+    pub icon: Option<std::sync::Arc<crate::app_icons::AppIcon>>,
 }
 
 /// Elements for `scene` (front to back), relative to an output whose top-left
@@ -1151,6 +1153,7 @@ fn single_window_elements(
             bar.pressed,
             &bar.colors,
             &bar.buttons,
+            bar.icon.as_ref(),
             rounding.map(|r| r.radius),
             entry.alpha,
             scale,

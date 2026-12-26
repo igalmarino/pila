@@ -335,6 +335,7 @@ struct ConfigFile {
     corner_radius: Option<u32>,
     rounded_corners: Option<crate::rounded::Corners>,
     button_layout: Option<String>,
+    icon_theme: Option<String>,
     gaps: Option<u32>,
     other_gpus: Option<bool>,
     render_gpu: Option<String>,
@@ -702,6 +703,9 @@ pub struct Config {
     pub rounded_corners: crate::rounded::Corners,
     /// Which title bar buttons are at which end (`button-layout`).
     pub button_layout: crate::decoration::ButtonLayout,
+    /// The icon theme of the apps' icons in title bars (`icon-theme`,
+    /// `app_icons.rs`).
+    pub icon_theme: String,
     /// Room around maximized windows, and around and between snapped ones,
     /// in logical pixels (`snap::side_rect`, `snap::gapped`).
     pub gaps: u32,
@@ -1260,6 +1264,13 @@ impl Config {
             file.button_layout.or(example.button_layout),
             "button-layout",
         )?)?;
+        let icon_theme = need(file.icon_theme.or(example.icon_theme), "icon-theme")?;
+        if !crate::desktop_entry::is_file_name(&icon_theme) {
+            return Err(format!(
+                "icon-theme = {icon_theme:?} isn't a theme's name: the name of its directory in \
+                 /usr/share/icons, like \"Adwaita\""
+            ));
+        }
         let flag = |user: Option<bool>, example: Option<bool>, key| need(user.or(example), key);
         let other_gpus = flag(file.other_gpus, example.other_gpus, "other-gpus")?;
         let render_gpu =
@@ -1480,6 +1491,7 @@ impl Config {
             corner_radius,
             rounded_corners,
             button_layout,
+            icon_theme,
             gaps,
             other_gpus,
             render_gpu,

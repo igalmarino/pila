@@ -296,6 +296,9 @@ msgstr "Posición de la esquina activa"
 msgid "Hot corner pressure"
 msgstr "Presión de la esquina activa"
 
+msgid "Icon theme"
+msgstr "Tema de iconos"
+
 msgid "Its full path, such as /usr/bin/grim."
 msgstr "Su ruta completa, como /usr/bin/grim."
 
@@ -331,6 +334,9 @@ msgstr "Izquierda: cerrar, maximizar, minimizar"
 
 msgid "Left: close, minimize, maximize"
 msgstr "Izquierda: cerrar, minimizar, maximizar"
+
+msgid "Left: icon; right: minimize, maximize, close"
+msgstr "Izquierda: icono; derecha: minimizar, maximizar, cerrar"
 
 msgid "Looking for the monitors…"
 msgstr "Buscando los monitores…"

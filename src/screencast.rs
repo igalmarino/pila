@@ -158,7 +158,7 @@ pub struct Share {
     pub cursor: CursorMode,
     /// Who asks, as the portal names it (empty for an app it doesn't), and
     /// as the picker names it: its desktop entry's name, else its app id;
-    /// `None` if the portal didn't say (`portal::app_name`).
+    /// `None` if the portal didn't say (`desktop_entry::app_name`).
     pub app_id: String,
     pub app: Option<String>,
     /// The app's window the request came from (`portal::parent_handle`).

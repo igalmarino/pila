@@ -82,6 +82,7 @@ config default-bindings
 config direct-scanout
 config environment
 config gaps
+config icon-theme
 config idle.monitors-off
 config include
 config input.mouse.accel-profile

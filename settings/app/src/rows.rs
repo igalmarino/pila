@@ -246,7 +246,12 @@ fn editor(store: &Rc<Store>, path: &[&str], key: &'static Key) -> Editor {
         Kind::Animation => {
             animation_editor(Config::default_value(path).and_then(Value::as_integer))
         }
-        Kind::Text if path == ["cursor", "theme"] => cursor_theme_editor(store),
+        Kind::Text if path == ["cursor", "theme"] => {
+            theme_editor(store, path, cursors::themes(), Some(tr("The system's")))
+        }
+        Kind::Text if path == ["icon-theme"] => {
+            theme_editor(store, path, cursors::icon_themes(), None)
+        }
         Kind::Text => text_editor(in_rule(path)),
     }
 }
@@ -497,6 +502,10 @@ fn button_layouts(store: &Store, path: &[&str]) -> Vec<(Value, String)> {
             ":minimize,maximize,close",
             tr_later("Right: minimize, maximize, close"),
         ),
+        (
+            "icon:minimize,maximize,close",
+            tr_later("Left: icon; right: minimize, maximize, close"),
+        ),
         (":maximize,close", tr_later("Right: maximize, close")),
         (":close", tr_later("Right: close")),
         (
@@ -703,15 +712,15 @@ fn animation_editor(default_ms: Option<i64>) -> Editor {
     }
 }
 
-/// The cursor theme: the system's (nothing set) or one installed.
-fn cursor_theme_editor(store: &Store) -> Editor {
-    let mut themes = cursors::themes();
-    if let Some(current) = store
-        .get(&["cursor", "theme"])
-        .0
-        .as_ref()
-        .and_then(Value::as_str)
-    {
+/// A cursor or icon theme: one of `themes`, those installed, the one in use
+/// if it's another, or `unset`'s (nothing set).
+fn theme_editor(
+    store: &Store,
+    path: &[&str],
+    mut themes: Vec<String>,
+    unset: Option<String>,
+) -> Editor {
+    if let Some(current) = store.get(path).0.as_ref().and_then(Value::as_str) {
         if !themes.iter().any(|t| t == current) {
             themes.push(current.to_string());
         }
@@ -721,7 +730,7 @@ fn cursor_theme_editor(store: &Store) -> Editor {
             .into_iter()
             .map(|t| (Value::from(t.as_str()), t))
             .collect(),
-        Some(tr("The system's")),
+        unset,
     )
 }
 

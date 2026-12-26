@@ -516,6 +516,9 @@ impl Pila {
                 .is_some_and(|(w, part)| w == window && hover == Some(*part)),
             colors: self.config.colors,
             buttons: self.config.button_layout,
+            icon: (self.config.button_layout.has_icon())
+                .then(|| self.window_icon(window))
+                .flatten(),
         });
         let render_location = loc - window.geometry().loc;
         let frame = bar_rect.map_or(Rectangle::new(loc, window.geometry().size), |bar| {

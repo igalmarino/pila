@@ -25,6 +25,10 @@ libc = "0.2"
 # Pila's default wallpaper, drawn in `[colors]` and handed to swaybg
 # (`wallpaper.rs`): pure Rust, so no new system library.
 png = "0.18"
+# Apps' icons in title bars (`app_icons.rs`): many apps install theirs only as
+# an SVG. Pure Rust; without text (an icon's are paths) nor pictures other than
+# PNG inside an SVG.
+resvg = { version = "0.51", default-features = false }
 # The translations of Pila's own text, `po/*.po`, embedded and read at
 # startup (`i18n.rs`): pure Rust, so no libintl and nothing to install.
 polib = "0.3"

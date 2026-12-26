@@ -38,7 +38,7 @@ pub enum Kind {
         alpha: bool,
     },
     /// A string; its own widget where the page needs one (a keyboard
-    /// layout, a cursor theme, a glob).
+    /// layout, a cursor or icon theme, a glob).
     Text,
     /// Two integers, each from `min` to `max`.
     Pair {
@@ -50,7 +50,7 @@ pub enum Kind {
     Animation,
     /// A workspace, 1 to the config's `workspaces`.
     Workspace,
-    /// `button-layout`: "left:right" of minimize, maximize and close.
+    /// `button-layout`: "left:right" of icon, minimize, maximize and close.
     ButtonLayout,
 }
 
@@ -148,6 +148,7 @@ pub const TOP: Table = Table {
             "Title bar buttons",
             Looks,
         ),
+        key("icon-theme", TEXT, "Icon theme", Looks),
         key("gaps", Kind::Int { min: 0, max: 128 }, "Gaps", Looks),
     ],
     hidden: &[

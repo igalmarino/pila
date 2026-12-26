@@ -19,6 +19,7 @@
 
 pub mod accept;
 pub mod animation;
+pub mod app_icons;
 pub mod app_shortcuts;
 pub mod backend;
 pub mod bell;
@@ -37,6 +38,7 @@ pub mod cursor;
 pub mod cursor_hide;
 pub mod debug_damage;
 pub mod decoration;
+pub mod desktop_entry;
 pub mod edid;
 pub mod ext_workspace;
 pub mod fill;
