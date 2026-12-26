@@ -5,8 +5,9 @@
 mod common;
 
 use common::client::Ev;
-use common::protocols::{LayerSpec, Placement};
+use common::protocols::{LayerSpec, Placement, Surf};
 use common::*;
+use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
 use wayland_protocols::xdg::shell::client::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity,
 };
@@ -44,6 +45,22 @@ fn press_in(pila: &mut TestPila, client: &Client, x: i64, y: i64) {
     pila.move_to(x as f64, y as f64);
     pila.press("left");
     client.wait_pressed();
+}
+
+/// The serial of the first press since `client`'s events were cleared.
+fn press_serial(client: &Client) -> u32 {
+    client
+        .events()
+        .iter()
+        .find_map(|e| match e {
+            Ev::Button {
+                pressed: true,
+                serial,
+                ..
+            } => Some(*serial),
+            _ => None,
+        })
+        .expect("a press")
 }
 
 #[test]
@@ -368,18 +385,7 @@ fn a_popover_opened_from_a_menus_item_after_the_menu_closed_takes_the_grab() {
     client.clear_events();
     pila.click_at((mx + mw / 2) as f64, (my + mh / 2) as f64);
     client.wait_pressed();
-    let press = client
-        .events()
-        .iter()
-        .find_map(|e| match e {
-            Ev::Button {
-                pressed: true,
-                serial,
-                ..
-            } => Some(*serial),
-            _ => None,
-        })
-        .unwrap();
+    let press = press_serial(&client);
     client.hide_popup_keeping_surface(menu, &popup);
     pila.wait("the menu's grab is gone", |s| {
         s["pointer"]["grab"] != "popup" && s["keyboard_focus"] == "a"
@@ -926,11 +932,9 @@ fn a_click_outside_a_menu_on_another_window_focuses_it() {
     client.wait_surface_closed(menu);
 }
 
-/// The same with a panel's menu (a bar that takes no keyboard): the window
-/// clicked outside it gets the keyboard, not the one focused before.
-#[test]
-fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
-    let (mut pila, _client, other, _) = two_windows_side_by_side();
+/// A panel that takes no keyboard, its app and its menu open by a press on it
+/// (its grab taken).
+fn panel_with_its_menu_open(pila: &mut TestPila) -> (Client, Surf, Surf, XdgPopup) {
     let panels = pila.client();
     let (bar, _) = panels.layer_surface(
         "bar",
@@ -953,17 +957,125 @@ fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
     pila.move_to(640.0, 15.0);
     pila.press("left");
     panels.wait_pressed();
-    let placement = Placement {
-        size: (100, 200),
-        anchor_rect: (0, 30, 1, 1),
-        ..Placement::default()
-    };
-    let (menu, _) = panels.popup("menu", Err(bar), &placement, true, BLUE);
+    let (menu, popup) = panels.popup("menu", Err(bar), &panel_menu_placement(), true, BLUE);
     panels.wait_surface_configured(menu);
     pila.release("left");
     pila.wait("the grab", |s| s["keyboard_grabbed"] == true);
+    (panels, bar, menu, popup)
+}
+
+/// Below the panel, at its left.
+fn panel_menu_placement() -> Placement {
+    Placement {
+        size: (100, 200),
+        anchor_rect: (0, 30, 1, 1),
+        ..Placement::default()
+    }
+}
+
+/// The same with a panel's menu (a bar that takes no keyboard): the window
+/// clicked outside it gets the keyboard, not the one focused before.
+#[test]
+fn a_click_outside_a_panel_menu_on_a_window_focuses_it() {
+    let (mut pila, _client, other, _) = two_windows_side_by_side();
+    let (panels, _, menu, _) = panel_with_its_menu_open(&mut pila);
     click_in_b_takes_the_focus(&mut pila, &other);
     panels.wait_surface_closed(menu);
+}
+
+/// An item of a panel's menu clicked, the menu closed by its app and the
+/// keyboard back on the window `a`: the panel's app, whose next grab is with
+/// that click's serial, and the panel.
+fn panel_menu_item_clicked(pila: &mut TestPila) -> (Client, Surf) {
+    let (panels, bar, menu, popup) = panel_with_its_menu_open(pila);
+    let state = pila.wait("the menu", |s| mapped_popup(s, "bar"));
+    let (mx, my, mw, mh) = rect(&popup_of(&state, "bar").unwrap()["geometry"]);
+    panels.clear_events();
+    pila.click_at((mx + mw / 2) as f64, (my + mh / 2) as f64);
+    panels.wait_pressed();
+    let press = press_serial(&panels);
+    panels.hide_popup_keeping_surface(menu, &popup);
+    pila.wait("the window has the keyboard again", |s| {
+        s["pointer"]["grab"] != "popup" && s["keyboard_focus"] == "a"
+    });
+    panels.roundtrip();
+    panels.lock().last_serial = press;
+    (panels, bar)
+}
+
+/// The user gone elsewhere since that click, to another window or with a
+/// click outside the panel, it opens no popover any more.
+#[test]
+fn a_panel_menus_click_grabs_nothing_once_the_user_went_elsewhere() {
+    for click in [false, true] {
+        let (mut pila, _client, _other, _) = two_windows_side_by_side();
+        let (panels, bar) = panel_menu_item_clicked(&mut pila);
+        let focused = if click {
+            let (x, y, w, h) = pila.geometry("a");
+            pila.click_at((x + w / 2) as f64, (y + h / 2) as f64);
+            "a"
+        } else {
+            pila.combo("Alt+Tab");
+            "b"
+        };
+        pila.wait_focus(focused);
+        let (popover, _) = panels.popup("popover", Err(bar), &panel_menu_placement(), true, BLUE);
+        panels.wait_surface_closed(popover);
+        pila.settle();
+        let state = pila.state();
+        assert_eq!(state["keyboard_focus"], focused);
+        assert_eq!(state["keyboard_grabbed"], false);
+    }
+}
+
+/// Another app the pointer only passes over after a click on the panel: its
+/// serial (the pointer's enter) is newer than the click, which wasn't its own.
+#[test]
+fn a_click_on_a_panel_lets_no_other_app_grab() {
+    let (mut pila, _client, other, _) = two_windows_side_by_side();
+    let _panel = panel_menu_item_clicked(&mut pila);
+    let (x, y, w, h) = pila.geometry("b");
+    pila.move_to((x + w / 2) as f64, (y + h / 2) as f64);
+    other.wait("the pointer on b", |s| {
+        s.pointer_name.as_deref() == Some("b")
+    });
+    let window = Ok(common::client::Window(0));
+    let (menu, _) = other.popup("b-menu", window, &Placement::default(), true, BLUE);
+    other.wait_surface_closed(menu);
+    pila.settle();
+    assert_eq!(pila.state()["keyboard_focus"], "a");
+}
+
+/// A panel's menu dismissed by a click outside it: its press grabs nothing
+/// more.
+#[test]
+fn a_panel_menu_dismissed_by_a_click_outside_cant_grab_again() {
+    let (mut pila, _client, other, _) = two_windows_side_by_side();
+    let (panels, bar, menu, _) = panel_with_its_menu_open(&mut pila);
+    let press = press_serial(&panels);
+    click_in_b_takes_the_focus(&mut pila, &other);
+    panels.wait_surface_closed(menu);
+    panels.lock().last_serial = press;
+    let (again, _) = panels.popup("again", Err(bar), &panel_menu_placement(), true, BLUE);
+    panels.wait_surface_closed(again);
+    pila.settle();
+    assert_eq!(pila.state()["keyboard_focus"], "b");
+}
+
+/// A popover a panel's menu item opens, asked for once the menu is gone and
+/// the keyboard back on the window: the click on the item is the user's last
+/// say, though the keyboard moved since (Pila's doing, not the user's).
+#[test]
+fn a_popover_opened_from_a_panel_menus_item_after_the_menu_closed_takes_the_grab() {
+    let (mut pila, _client, _other, _) = two_windows_side_by_side();
+    let (panels, bar) = panel_menu_item_clicked(&mut pila);
+    let (popover, _) = panels.popup("popover", Err(bar), &panel_menu_placement(), true, BLUE);
+    panels.wait("the popover has the keyboard", |s| {
+        s.keyboard_name.as_deref() == Some("popover")
+    });
+    pila.click_at(5.0, 795.0);
+    panels.wait_surface_closed(popover);
+    pila.wait("the grab is gone", |s| s["keyboard_grabbed"] == false);
 }
 
 /// An app whose window isn't focused asks for a menu grab with the last

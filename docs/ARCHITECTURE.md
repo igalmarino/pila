@@ -991,7 +991,10 @@ Key flows and invariants:
   (`InputState::keyboard_client`, kept by `Pila::keyboard_entered` as every focus enters: the
   keyboard going from the app's menu back to its window is no news, so the click that picked an
   item still opens a popover once the menu closed, as Nautilus's Rename), or a press on it newer
-  than the keyboard's last move (a panel's menu). Else any app with a window shown could take the keyboard, and the
+  than the keyboard's last move (a panel's menu), `InputState::keyboard_moved`. A menu's end giving
+  the keyboard back isn't such a move (`end_finished_popup_grab` puts the serial back): the click on
+  an item of a panel's menu still opens a popover, until the user clicks elsewhere or changes
+  window. Else any app with a window shown could take the keyboard, and the
   clipboard's offers with it, whenever it liked. Behind a modal panel, the overview or an
   exclusive layer (a launcher) no menu takes a grab. A popup grab ignores focus changes, so `focus_window` dismisses it first
   (`dismiss_popup_grab`, which closes a pointer-only menu through its grab and leaves the

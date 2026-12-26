@@ -98,6 +98,7 @@ impl SeatHandler for Pila {
         let focused = focused.and_then(KeyboardFocus::surface);
         if focused.is_none() {
             self.input.keyboard_client = None;
+            self.input.keyboard_moved = None;
         }
         self.stop_client_repeat();
         // A pointer constraint only holds while its window has keyboard focus.
