@@ -299,6 +299,17 @@ sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-de
 
 For X11 apps, add your distro's Xwayland package (named in the build table above).
 
+**Ubuntu 24.04 (from source):** its `fuzzel` (1.9.2) exits at options it doesn't know, and the config
+Pila generates for it has some, so `Mod+D` opens nothing. With a config of your own, even an empty
+one, Pila leaves its own out (see [`tool-configs`](MANUAL.md#building-your-desktop)) and the launcher
+opens, in `fuzzel`'s own colors:
+
+```bash
+mkdir -p ~/.config/fuzzel && touch ~/.config/fuzzel/fuzzel.ini
+```
+
+`fuzzel` 1.11 and newer only warn about them and need none of this.
+
 For customizing or replacing these tools with your own setup or a full desktop shell, see
 [Building your desktop](MANUAL.md#building-your-desktop) in the user manual.
 
