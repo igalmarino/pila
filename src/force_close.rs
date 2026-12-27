@@ -62,16 +62,14 @@ impl Pila {
         }
         let app_id = crate::foreign_toplevel::app_id(window);
         if let Some(x11) = window.x11_surface() {
-            let Some(reservation) = self.xwayland.reservation.as_ref() else {
+            let Some(own) = self.xwayland.own_client.clone() else {
                 return;
             };
-            let display = reservation.display.display_number();
-            let cookie = reservation.authority.cookie();
             let id = x11.window_id();
             info!(app_id, "force closing an X11 app");
             self.off_loop(
                 "pila-x11-kill",
-                move || kill_x11_client(display, &cookie, id),
+                move || kill_x11_client(&own, id),
                 |_, result| {
                     if let Err(err) = result {
                         info!(%err, "couldn't end the X11 app");
@@ -94,9 +92,9 @@ impl Pila {
 
 /// Have X close the connection of the client that made `window`, and with
 /// it its windows. Blocks: run off the event loop.
-fn kill_x11_client(display: u32, cookie: &[u8], window: u32) -> Result<(), String> {
+fn kill_x11_client(own: &crate::xauth::OwnClient, window: u32) -> Result<(), String> {
     use x11rb::{connection::Connection, protocol::xproto::ConnectionExt as _};
-    let (conn, _) = crate::xauth::connect(display, cookie)?;
+    let conn = own.connect()?;
     conn.kill_client(window)
         .map_err(|err| err.to_string())?
         .check()

@@ -35,6 +35,30 @@ fn is_xwayland_of(pila: &TestPila, pid: u32) -> bool {
     })
 }
 
+/// A directory with `script` as its `Xwayland`, and the environment for a
+/// Pila that runs it in place of the real one.
+fn fake_xwayland(name: &str, script: &str) -> (TempDir, Vec<(String, String)>) {
+    let bin = TempDir::new(name);
+    let xwayland = bin.join("Xwayland");
+    std::fs::write(&xwayland, script).unwrap();
+    std::fs::set_permissions(
+        &xwayland,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let env = vec![("PATH".into(), format!("{}:{path}", bin.display()))];
+    (bin, env)
+}
+
+/// The Xwayland installed.
+fn real_xwayland() -> std::path::PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("Xwayland"))
+        .find(|path| path.is_file())
+        .unwrap()
+}
+
 /// The Xwayland that `pila` started, if one runs.
 fn find_xwayland(pila: &TestPila) -> Option<u32> {
     std::fs::read_dir("/proc")
@@ -1497,6 +1521,68 @@ fn xwayland_comes_back_after_a_crash() {
     assert_ne!(xwayland_pid(&pila), pid);
 }
 
+/// An Xwayland that dies as it starts, before taking the connection Pila
+/// makes on its event loop, doesn't leave Pila waiting for it; nor is that
+/// connection an app's: Xwayland isn't started again for it.
+#[test]
+fn pilas_own_x_connections_end_with_xwayland() {
+    if !xwayland_installed() || !installed("python3") {
+        return;
+    }
+    let real = real_xwayland();
+    // The real one, but listening on a socket nobody knows: once the app's
+    // connection and then Pila's wait on those it was given, it dies.
+    let (bin, env) = fake_xwayland(
+        "xwayland-deaf",
+        &format!(
+            r#"#!/usr/bin/env python3
+import os, select, socket, subprocess, sys
+
+args, here = sys.argv[1:], os.path.dirname(sys.argv[0])
+if os.path.exists(here + "/died"):
+    os.execv({real:?}, ["Xwayland", *args])
+unknown = socket.socket(socket.AF_UNIX)
+unknown.bind(here + "/unknown")
+unknown.listen()
+given = []
+for i, arg in enumerate(args):
+    if arg == "-listenfd":
+        fd = int(args[i + 1])
+        given.append(socket.socket(fileno=os.dup(fd)))
+        os.dup2(unknown.fileno(), fd, inheritable=True)
+xwayland = subprocess.Popen([{real:?}, *args], close_fds=False)
+app = given[0].accept()
+select.select(given, [], [])
+open(here + "/died", "w").close()
+xwayland.kill()
+"#
+        ),
+    );
+    let mut pila = TestPila::start_with(Options {
+        env,
+        ..Options::default()
+    });
+    let display = reserved_display(&mut pila);
+    let number = display[1..].parse().unwrap();
+    let cookie = cookie(&pila.state());
+    let _app = pila::xauth::connect(number, &cookie);
+    let started = Instant::now();
+    while !bin.join("died").exists() {
+        assert!(started.elapsed() < TIMEOUT, "Pila never connected");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    pila.wait_log("Xwayland died");
+    // A new start would come at once.
+    std::thread::sleep(Duration::from_millis(300));
+    let starts = pila.log().matches("starting Xwayland").count();
+    assert_eq!(starts, 1, "started again for no app");
+    let x = X11::connect(&mut pila).unwrap();
+    x.window("after", (200, 200), 0xff0000);
+    pila.wait("a window on the next one", |s| {
+        x11_window(s, "after").is_some()
+    });
+}
+
 /// An Xwayland that dies while its window manager asks it for the primary
 /// output, just changed, ends X11 apps, not Pila; the next app starts it again.
 #[test]
@@ -1504,24 +1590,18 @@ fn xwayland_dying_as_its_primary_output_changes_doesnt_end_pila() {
     if !xwayland_installed() || !installed("python3") {
         return;
     }
-    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-        .map(|dir| dir.join("Xwayland"))
-        .find(|path| path.is_file())
-        .unwrap();
-    let bin = TempDir::new("xwayland-primary");
-    let xwayland = bin.join("Xwayland");
-    let died = bin.join("died");
+    let real = real_xwayland();
     // The real one, but for its window manager's connection going through
     // here: the first time it asks for the outputs (RRGetScreenResourcesCurrent,
     // minor opcode 25 and 8 bytes), which it does only for the primary's name,
     // the server dies instead.
-    std::fs::write(
-        &xwayland,
-        format!(
+    let (bin, env) = fake_xwayland(
+        "xwayland-primary",
+        &format!(
             r#"#!/usr/bin/env python3
 import os, socket, struct, subprocess, sys, threading
 
-args, died = sys.argv[1:], {died:?}
+args, died = sys.argv[1:], os.path.join(os.path.dirname(sys.argv[0]), "died")
 if os.path.exists(died):
     os.execv({real:?}, ["Xwayland", *args])
 wm = args.index("-wm") + 1
@@ -1565,16 +1645,10 @@ while True:
     server.sendall(request)
 "#
         ),
-    )
-    .unwrap();
-    std::fs::set_permissions(
-        &xwayland,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    );
+    let died = bin.join("died");
     let mut pila = TestPila::start_with(Options {
-        env: vec![("PATH".into(), path)],
+        env,
         ..Options::default()
     });
     let display = reserved_display(&mut pila);
@@ -4461,23 +4535,10 @@ fn an_x11_app_refused_a_selection_is_told_of_it_again_with_the_keyboard() {
 /// fail rather than hang, and after a few tries pila stops starting it.
 #[test]
 fn a_broken_xwayland_stops_being_started() {
-    let bin = std::env::temp_dir().join(format!("pila-xwayland-dies-{}", std::process::id()));
-    std::fs::create_dir_all(&bin).unwrap();
-    let xwayland = bin.join("Xwayland");
-    std::fs::write(&xwayland, "#!/bin/sh\nkill -ABRT $$\n").unwrap();
-    std::fs::set_permissions(
-        &xwayland,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let (_bin, env) = fake_xwayland("xwayland-dies", "#!/bin/sh\nkill -ABRT $$\n");
     let mut pila = TestPila::start_with(Options {
         command: Some("echo started > $XDG_RUNTIME_DIR/ran".into()),
-        env: vec![("PATH".into(), path)],
+        env,
         ..Options::default()
     });
     assert_eq!(pila.wait_file("ran"), "started\n");
@@ -4490,7 +4551,6 @@ fn a_broken_xwayland_stops_being_started() {
     }
     pila.wait("no display left", |s| s["xwayland"].is_null());
     assert!(pila.log().contains("Xwayland failed to start"));
-    let _ = std::fs::remove_dir_all(&bin);
 }
 
 /// What Xwayland writes to its stderr (why it failed, a missing GPU
@@ -4498,27 +4558,13 @@ fn a_broken_xwayland_stops_being_started() {
 /// fast.
 #[test]
 fn xwaylands_messages_go_to_the_log() {
-    let bin = std::env::temp_dir().join(format!("pila-xwayland-talks-{}", std::process::id()));
-    std::fs::create_dir_all(&bin).unwrap();
-    let xwayland = bin.join("Xwayland");
-    std::fs::write(
-        &xwayland,
+    let (_bin, env) = fake_xwayland(
+        "xwayland-talks",
         "#!/bin/sh\necho 'no screens found, says Xwayland' >&2\n\
          i=0; while [ $i -lt 500 ]; do echo \"line $i\" >&2; i=$((i+1)); done\nexit 1\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(
-        &xwayland,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
     );
     let mut pila = TestPila::start_with(Options {
-        env: vec![("PATH".into(), path)],
+        env,
         ..Options::default()
     });
     let display = reserved_display(&mut pila);
@@ -4527,7 +4573,6 @@ fn xwaylands_messages_go_to_the_log() {
     pila.wait_log("Xwayland's messages dropped");
     let log = pila.log();
     assert!(!log.contains("line 499"), "every line of a flood logged");
-    let _ = std::fs::remove_dir_all(&bin);
 }
 
 /// Mod+right drag resizes an X11 window too: from the top-left quarter its

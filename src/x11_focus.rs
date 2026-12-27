@@ -41,11 +41,11 @@ pub struct UserTimes {
 }
 
 impl UserTimes {
-    /// Connect to `display` with `cookie`. Waits on X: called when Xwayland
-    /// is ready, as Smithay's window manager starts.
-    pub fn connect(display: u32, cookie: &[u8]) -> Result<Self, String> {
+    /// Connect to Xwayland. Waits on X: called when Xwayland is ready, as
+    /// Smithay's window manager starts.
+    pub fn connect(own: &crate::xauth::OwnClient) -> Result<Self, String> {
         let error = |err: &dyn std::fmt::Display| err.to_string();
-        let (conn, _) = crate::xauth::connect(display, cookie)?;
+        let conn = own.connect()?;
         let atom = |name: &str| -> Result<Atom, String> {
             Ok(conn
                 .intern_atom(false, name.as_bytes())
@@ -147,11 +147,10 @@ impl Pila {
     /// Xwayland is ready: connect the client that reads user times. Without
     /// it, X11 windows are focused as they open, as Wayland ones are.
     pub(crate) fn connect_x11_user_times(&mut self) {
-        let Some(reservation) = &self.xwayland.reservation else {
+        let Some(own) = &self.xwayland.own_client else {
             return;
         };
-        let display = reservation.display.display_number();
-        match UserTimes::connect(display, &reservation.authority.cookie()) {
+        match UserTimes::connect(own) {
             Ok(times) => self.xwayland.user_times = Some(times),
             Err(err) => {
                 warn!(%err, "can't read X11 user times: X11 windows take the focus as they open")

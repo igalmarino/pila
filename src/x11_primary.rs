@@ -40,11 +40,9 @@ impl Pila {
     /// Tell X the primary output, if Xwayland runs and the choice changed
     /// since it was last told.
     pub(crate) fn update_x11_primary(&mut self) {
-        let (Some(_), Some(reservation)) = (&self.xwayland.wm, &self.xwayland.reservation) else {
+        let (Some(_), Some(own)) = (&self.xwayland.wm, self.xwayland.own_client.clone()) else {
             return;
         };
-        let display = reservation.display.display_number();
-        let cookie = reservation.authority.cookie();
         let choice = self.x11_primary_choice();
         if choice == self.xwayland.primary_output {
             return;
@@ -58,7 +56,7 @@ impl Pila {
         debug!(output = name, "telling X11 apps the primary output");
         self.off_loop(
             "pila-x11-primary",
-            move || set_primary(display, &cookie, &name, still_asked).map(|set| (name, set)),
+            move || set_primary(&own, &name, still_asked).map(|set| (name, set)),
             |_, result| match result {
                 Ok((name, true)) => info!(output = name, "primary output for X11 apps"),
                 Ok((_, false)) => {}
@@ -72,13 +70,12 @@ impl Pila {
 /// `false` if `still_asked` turned false first (a newer choice). Blocks: run
 /// off the event loop.
 fn set_primary(
-    display: u32,
-    cookie: &[u8],
+    own: &crate::xauth::OwnClient,
     name: &str,
     still_asked: impl Fn() -> bool,
 ) -> Result<bool, String> {
     let error = |err: &dyn std::fmt::Display| err.to_string();
-    let (conn, root) = crate::xauth::connect_root(display, cookie)?;
+    let (conn, root) = own.connect_root()?;
     // RandR 1.3 for the requests below.
     conn.randr_query_version(1, 3)
         .map_err(|e| error(&e))?

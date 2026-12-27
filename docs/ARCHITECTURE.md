@@ -2420,7 +2420,11 @@ Key flows and invariants:
     (`XwaylandState::clipboard`/`primary` via `wayland_selection_changed`), but one the app it
     starts for has taken already (`xclip`: `offer_selections_to_x11`), which is newer; X is asked
     and told with the server grabbed (`X11Wm::offer_selection`), or one taken in between would be
-    replaced. Startup failures
+    replaced. Pila's own X clients (user times, primary output, work area, idle check, force close)
+    connect with `xauth::OwnClient`, on a socket next to the cookie's file that only Xwayland holds
+    open (`own_sockets` of Pila's Smithay fork), made for each start: on the apps' socket, which Pila
+    holds too, a connection that Xwayland dies without taking would wait forever, freezing Pila if
+    made on the event loop, and count as an app's, starting the next one. Startup failures
     (`XWaylandSource` → `xwayland_failed`) and runtime crashes (`XwmHandler::disconnected` →
     `xwayland_gone`) return to socket-watching up to `MAX_RESTARTS` within `RESTART_WINDOW`
     (`may_again`), after which `stop_xwayland` releases the display. After a crash or an idle stop (`xwayland_gone`;
@@ -2433,7 +2437,7 @@ Key flows and invariants:
     closes (`unmapped_window`), on an `[xwayland]` change, and again after a check that found X
     clients. When
     it fires, a background thread queries XRes (`only_pilas_x11_clients`, authenticating via
-    `xauth::connect`); if no external X11 clients remain, Pila terminates the server
+    `xauth::OwnClient`); if no external X11 clients remain, Pila terminates the server
     (`Process::StoppedIdle` + `SIGTERM`, since a dropped Wayland client is only cleaned up at the next
     dispatch) and lets `xwayland_gone` tear down `X11Wm` cleanly (Pila's Smithay
     fork removes `X11Wm` event sources on drop so restart cycles don't leak); otherwise (a settings
