@@ -11,14 +11,19 @@
 
 use std::{
     io::{self, Read, Write},
-    os::unix::{fs::OpenOptionsExt, net::UnixListener},
+    os::unix::{
+        fs::OpenOptionsExt,
+        net::{UnixListener, UnixStream},
+    },
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use x11rb::{
     connection::Connection as _,
-    protocol::xproto::Window,
+    protocol::xproto::{SetupRequest, Window},
     rust_connection::{DefaultStream, RustConnection},
+    x11_utils::Serialize as _,
 };
 
 /// The only kind of cookie Pila makes.
@@ -119,8 +124,8 @@ pub fn connect(display: u32, cookie: &[u8]) -> Result<(RustConnection, usize), S
 }
 
 fn connect_to(socket: &Path, cookie: &[u8]) -> Result<(RustConnection, usize), String> {
-    let stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|err| format!("{}: {err}", socket.display()))?;
+    let stream =
+        UnixStream::connect(socket).map_err(|err| format!("{}: {err}", socket.display()))?;
     let (stream, _) = DefaultStream::from_unix_stream(stream).map_err(|err| err.to_string())?;
     let name = if cookie.is_empty() {
         Vec::new()
@@ -171,6 +176,29 @@ impl OwnClient {
             .ok_or("X has no such screen")?
             .root;
         Ok((conn, root))
+    }
+
+    /// Whether Xwayland answers a client within `time` (any answer: that it
+    /// takes it, or not). Blocks: run off the event loop.
+    pub fn answers(&self, time: Duration) -> bool {
+        let hello = SetupRequest {
+            byte_order: if cfg!(target_endian = "big") {
+                b'B'
+            } else {
+                b'l'
+            },
+            protocol_major_version: 11,
+            protocol_minor_version: 0,
+            authorization_protocol_name: COOKIE_NAME.to_vec(),
+            authorization_protocol_data: self.cookie.to_vec(),
+        };
+        let ask = || -> io::Result<()> {
+            let mut x = UnixStream::connect(&self.socket)?;
+            x.set_read_timeout(Some(time))?;
+            x.write_all(&hello.serialize())?;
+            x.read_exact(&mut [0])
+        };
+        ask().is_ok()
     }
 
     /// Xwayland is gone: nobody listens anymore.

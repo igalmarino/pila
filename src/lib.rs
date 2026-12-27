@@ -131,6 +131,7 @@ pub mod workspace_slide;
 pub mod workspaces;
 pub mod x11_focus;
 pub mod x11_primary;
+pub mod x11_watchdog;
 pub mod x11_workarea;
 pub mod xauth;
 pub mod xwayland;

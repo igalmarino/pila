@@ -2432,6 +2432,13 @@ Key flows and invariants:
     `forget_xwayland` unmaps the X11 windows and moves the pointer focus off them (a Wayland drag
     over one leaves it) before the window manager goes: Smithay's `xwm_state` has nothing to
     return without one.
+  - *Hangs* (`x11_watchdog.rs`): the window manager's reads (Smithay's, `x11_focus.rs`'s) wait for
+    X on the event loop with no limit, so an Xwayland that hangs without dying in one of them would
+    freeze Pila. From when Xwayland is ready until `kill_xwayland`, a thread watches the loop
+    (`Watchdog`, an event source with no events that calloop tells of each iteration): one that
+    takes `STUCK_FOR` while Xwayland doesn't answer a connection of its own (`OwnClient::answers`)
+    gets Xwayland killed (by pidfd), which ends the wait as a crash does. An Xwayland that answers,
+    or that hangs with nothing waiting for it, is left alone. The thread sleeps while the loop does.
   - *Idle shutdown:* When `[xwayland] idle-timeout` is set, `arm_xwayland_idle_check` arms
     a check (housekeeping timer, not frame pacing) when Xwayland is ready, when the last X11 window
     closes (`unmapped_window`), on an `[xwayland]` change, and again after a check that found X

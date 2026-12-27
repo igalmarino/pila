@@ -1521,6 +1521,74 @@ fn xwayland_comes_back_after_a_crash() {
     assert_ne!(xwayland_pid(&pila), pid);
 }
 
+/// An Xwayland that hangs, not dying, with Pila waiting for its answer (a
+/// window's new title) is ended: Pila goes on, with its Wayland windows, and
+/// the next X11 app starts another.
+#[test]
+fn xwayland_hanging_with_pila_waiting_for_it_is_ended() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let id = x.window("old", (200, 200), 0xff0000);
+    pila.wait("the window", |s| x11_window(s, "old").is_some());
+    let client = pila.client();
+    client.window("wayland").create();
+    pila.settle();
+    let xwayland = xwayland_pid(&pila) as i32;
+    let signal = |pid: i32, signal| {
+        // SAFETY: only signals, to processes of this test's.
+        assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
+    };
+    // Pila hears of the title only once X can't say what it is.
+    let pid = pila.pid() as i32;
+    signal(pid, libc::SIGSTOP);
+    x.conn
+        .change_property8(
+            PropMode::REPLACE,
+            id,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            b"new",
+        )
+        .unwrap();
+    x.conn.get_input_focus().unwrap().reply().unwrap();
+    signal(xwayland, libc::SIGSTOP);
+    signal(pid, libc::SIGCONT);
+    pila.wait("the X11 window gone", |s| x11_window(s, "old").is_none());
+    assert!(pila.log().contains("Xwayland hangs with Pila waiting"));
+    assert!(pila.window("wayland")["mapped"].as_bool().unwrap());
+    let x = X11::connect(&mut pila).unwrap();
+    x.window("after", (200, 200), 0xff0000);
+    pila.wait("a window on the next one", |s| {
+        x11_window(s, "after").is_some()
+    });
+}
+
+/// One that hangs with nothing waiting for it is left alone, with its apps:
+/// it may go on.
+#[test]
+fn xwayland_hanging_with_nothing_waiting_for_it_is_left_alone() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    x.window("app", (200, 200), 0xff0000);
+    pila.wait("the window", |s| x11_window(s, "app").is_some());
+    pila.settle();
+    let pid = xwayland_pid(&pila);
+    // SAFETY: only signals, to a process of this test's.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGSTOP) }, 0);
+    pila.stays("the X11 window there", Duration::from_secs(7), |s| {
+        x11_window(s, "app").is_some()
+    });
+    // SAFETY: as above.
+    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGCONT) }, 0);
+    x.window("another", (200, 200), 0xff0000);
+    pila.wait("its app going on", |s| x11_window(s, "another").is_some());
+    assert_eq!(xwayland_pid(&pila), pid);
+}
+
 /// An Xwayland that dies as it starts, before taking the connection Pila
 /// makes on its event loop, doesn't leave Pila waiting for it; nor is that
 /// connection an app's: Xwayland isn't started again for it.
