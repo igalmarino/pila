@@ -115,6 +115,16 @@ impl std::ops::Deref for TempDir {
     }
 }
 
+/// So `&dir` goes where a path does, or a variable's value.
+impl<T: ?Sized> AsRef<T> for TempDir
+where
+    Path: AsRef<T>,
+{
+    fn as_ref(&self) -> &T {
+        self.0.as_path().as_ref()
+    }
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
