@@ -992,6 +992,38 @@ fn a_window_dropped_on_another_outputs_thumbnail_goes_to_that_output() {
     });
 }
 
+/// A window dragged takes its own title away and leaves another output's as
+/// they are: nothing changes there, so nothing is drawn again (the redraw
+/// check, which the tests run with, ended Pila on the title's background).
+#[test]
+fn dragging_a_window_leaves_the_titles_on_another_output_alone() {
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("A:1280x800,B:1280x800".into()),
+        ..Options::default()
+    });
+    pila.move_to(1920.0, 400.0);
+    let (client, _) = windows(&mut pila, &["on-b"]);
+    pila.move_to(640.0, 400.0);
+    client.window("on-a").create();
+    pila.wait_focus("on-a");
+    let state = open(&mut pila);
+    assert_eq!(window_in(&state, "on-b").unwrap()["output"], "B");
+    let (x, y) = center(slot(&state, "on-a"));
+    pila.move_to(x, y);
+    pila.press("left");
+    // The press draws every output: the drag starts after it.
+    pila.settle();
+    pila.move_to(x + 100.0, y);
+    pila.wait("on-a dragged", |s| s["overview"]["dragging"] == "on-a");
+    // Past the check's grace, the pointer drawing A alone.
+    for step in 0..10 {
+        pila.move_to(x + 100.0 + step as f64, y);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    pila.release("left");
+    pila.wait("dropped", |s| s["overview"]["dragging"].is_null());
+}
+
 #[test]
 fn a_window_dropped_anywhere_else_goes_back_to_its_place() {
     let mut pila = TestPila::start();

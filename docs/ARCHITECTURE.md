@@ -1423,7 +1423,7 @@ Key flows and invariants:
     top to a field showing it (`Pila::overview_field`, `under_field`), drawn in the panels' look
     with `panel::frame` and `panel::label`. Each window's title (`switcher_view::caption`) is
     drawn under its place in the gap before the next row (`caption_rect`, `caption_elements`: a
-    square pill of the panels' look sized to the text, the selected one's on the accent; fading in
+    square pill of the panels' look sized to the text, its buffer kept by window, the selected one's on the accent; fading in
     with the overview; none for a window dragged); a press there is a press on the window
     (`overview_slot_at`), and a title or app id changed redraws it (`overview_committed`, from
     `title_changed`, `app_id_changed` and X11's `property_notify`, as a minimized window has no place on the `Space`). Other bindings close the overview before
