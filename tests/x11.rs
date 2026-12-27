@@ -1812,11 +1812,15 @@ fn x_stacks_x11_windows_as_pila_does() {
         x11_window(s, "B").is_some_and(|w| w["maximized"] == true)
     });
     wait_x_stacking_agrees(&mut pila, &x);
+    // Drawn at each size, which Xwayland does later than Pila gives it: B's
+    // large buffer, come after it was restored, took the click on C (CI).
+    // Within C, away from the pointer.
+    pila.wait_pixel(1100.0, 350.0, [0, 255, 0, 255]);
     x.net_wm_state(b, false, &maximized);
-    // Back at its size too: still covering C, it would take the click (CI).
     pila.wait("B restored", |s| {
         x11_window(s, "B").is_some_and(|w| w["maximized"] == false && w["geometry"]["w"] == 300)
     });
+    pila.wait_pixel(1100.0, 350.0, [0, 0, 255, 255]);
     wait_x_stacking_agrees(&mut pila, &x);
     click(&mut pila, "C", "left");
     pila.wait_focus("C");
