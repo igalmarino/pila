@@ -133,6 +133,10 @@
 - **Fixed:** the config was no longer reloaded as it changed once its directory was replaced (a
   backup put back, a dotfiles link pointed elsewhere).
 
+- **Fixed:** on systems whose session bus is dbus-broker, a program could send Pila a D-Bus message
+  that ended screen sharing, and apps keeping the screen on, until the next login (fixed in zbus
+  6.9).
+
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing

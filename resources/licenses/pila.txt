@@ -15,14 +15,14 @@ appendlist 1.4.0: MIT; Daniel Dulaney <dan@dulaney.xyz>
 arrayref 0.3.9: BSD-2-Clause; David Roundy <roundyd@physics.oregonstate.edu>
 arrayvec 0.7.9: MIT OR Apache-2.0; bluss
 as-raw-xcb-connection 1.0.1: MIT OR Apache-2.0
-async-trait 0.1.92: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
+async-trait 0.1.95: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 bindgen 0.72.1: BSD-3-Clause; Jyun-Yan You <jyyou.tw@gmail.com>, Emilio Cobos Álvarez <emilio@crisal.io>, Nick Fitzgerald <fitzgen@gmail.com>, The Servo project developers
 bitflags 2.13.2: MIT OR Apache-2.0; The Rust Project Developers
 bytemuck 1.25.2: Zlib OR Apache-2.0 OR MIT; Lokathor <zefria@gmail.com>
 bytemuck_derive 1.12.1: Zlib OR Apache-2.0 OR MIT; Lokathor <zefria@gmail.com>
 calloop 0.14.5: MIT; Elinor Berger <elinor@safaradeg.net>
 calloop-wayland-source 0.4.2: MIT; Kirill Chibisov <contact@kchibisov.com>
-cc 1.14.0: MIT OR Apache-2.0
+cc 1.16.0: MIT OR Apache-2.0
 cexpr 0.6.0: Apache-2.0 OR MIT; Jethro Beekman <jethro@jbeekman.nl>
 cfg-expr 0.20.11: MIT OR Apache-2.0; Embark <opensource@embark-studios.com>, Jake Shadle <jake.shadle@embark-studios.com>
 cfg-if 1.0.5: MIT OR Apache-2.0; Alex Crichton <alex@alexcrichton.com>
@@ -75,7 +75,7 @@ gbm-sys 0.4.0: MIT; Drakulix (Victor Brekenfeld)
 gethostname 1.1.0: Apache-2.0; Sebastian Wiesner <sebastian@swsnr.de>
 getrandom 0.4.4: MIT OR Apache-2.0; The Rand Project Developers
 gl_generator 0.14.0: Apache-2.0; Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine
-glam 0.34.3: MIT OR Apache-2.0
+glam 0.34.4: MIT OR Apache-2.0
 glob 0.3.4: MIT OR Apache-2.0; The Rust Project Developers
 harfrust 0.5.2: MIT
 hashbrown 0.17.2: MIT OR Apache-2.0
@@ -92,7 +92,7 @@ keyboard-types 0.8.3: MIT OR Apache-2.0; Pyfisch <pyfisch@posteo.org>
 khronos_api 3.1.0: Apache-2.0; Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine, Pierre Krieger <pierre.krieger1708@gmail.com>
 kurbo 0.13.2: Apache-2.0 OR MIT
 lazy_static 1.5.1: MIT OR Apache-2.0; Marvin Löbel <loebel.marvin@gmail.com>
-libc 0.2.191: MIT OR Apache-2.0
+libc 0.2.192: MIT OR Apache-2.0
 libloading 0.8.9: ISC; Simonas Kazlauskas <libloading@kazlauskas.me>
 libloading 0.9.1: ISC; Simonas Kazlauskas <libloading@kazlauskas.me>
 libm 0.2.16: MIT; Alex Crichton <alex@alexcrichton.com>, Amanieu d'Antras <amanieu@gmail.com>, Jorge Aparicio <japaricious@gmail.com>, Trevor Gross <tg@trevorgross.com>
@@ -119,7 +119,7 @@ nom 7.1.3: MIT; contact@geoffroycouprie.com
 nom 8.0.0: MIT; contact@geoffroycouprie.com
 nu-ansi-term 0.50.3: MIT; ogham@bsago.me, Ryan Scheel (Havvy) <ryan.havvy@gmail.com>, Josh Triplett <josh@joshtriplett.org>, The Nushell Project Developers
 once_cell 1.21.4: MIT OR Apache-2.0; Aleksey Kladov <aleksey.kladov@gmail.com>
-ordered-stream 0.2.0: MIT OR Apache-2.0; Daniel De Graaf <code@danieldg.net>, Zeeshan Ali Khan <zeeshanak@gnome.org>
+ordered-stream 0.2.1: MIT OR Apache-2.0; Daniel De Graaf <code@danieldg.net>, Zeeshan Ali Khan <zeenix@z-gala.xyz>
 percent-encoding 2.3.2: MIT OR Apache-2.0; The rust-url developers
 pico-args 0.5.0: MIT; Yevhenii Reizner <razrfalcon@gmail.com>
 pin-project-lite 0.2.19: Apache-2.0 OR MIT
@@ -131,14 +131,14 @@ polib 0.3.0: MIT; Brett Dong <brett.browning.dong@gmail.com>
 polling 3.12.0: Apache-2.0 OR MIT; Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 polycool 0.4.0: MIT OR Apache-2.0
 portable-atomic 1.15.0: Apache-2.0 OR MIT
-proc-macro2 1.0.107: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
+proc-macro2 1.0.112: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
 profiling 1.0.18: MIT OR Apache-2.0; Philip Degarmo <aclysma@gmail.com>
 profiling-procmacros 1.0.18: MIT OR Apache-2.0; Philip Degarmo <aclysma@gmail.com>
 quick-xml 0.41.0: MIT
 quote 1.0.47: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 rand 0.10.5: MIT OR Apache-2.0; The Rand Project Developers, The Rust Project Developers
 rand_core 0.10.1: MIT OR Apache-2.0; The Rand Project Developers
-rangemap 1.9.0: MIT OR Apache-2.0; Jeff Parsons <jeff@parsons.io>
+rangemap 1.10.0: MIT OR Apache-2.0; Jeff Parsons <jeff@parsons.io>
 raw-window-handle 0.6.2: MIT OR Apache-2.0 OR Zlib; Osspial <osspial@gmail.com>
 read-fonts 0.37.0: MIT OR Apache-2.0
 read-fonts 0.47.0: MIT OR Apache-2.0
@@ -151,7 +151,7 @@ rgb 0.8.53: MIT; Kornel Lesiński <kornel@geekhood.net>, James Forster <james.fo
 roxmltree 0.21.3: MIT OR Apache-2.0; Yevhenii Reizner <razrfalcon@gmail.com>
 rustc-hash 2.1.5: Apache-2.0 OR MIT; The Rust Project Developers
 rustix 0.38.44: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
-rustix 1.1.6: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
+rustix 1.1.7: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 rustversion 1.0.23: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 scoped-tls 1.0.1: MIT OR Apache-2.0; Alex Crichton <alex@alexcrichton.com>
 scopeguard 1.2.0: MIT OR Apache-2.0; bluss
@@ -168,11 +168,11 @@ shlex 2.0.1: MIT OR Apache-2.0; comex <comexk@gmail.com>, Fenhl <fenhl@fenhl.net
 simd-adler32 0.3.10: MIT; Marvin Countryman <me@maar.vin>
 simdutf8 0.1.5: MIT OR Apache-2.0; Hans Kratz <hans@appfour.com>
 simplecss 0.2.2: Apache-2.0 OR MIT
-siphasher 1.0.5: MIT OR Apache-2.0; Frank Denis <github@pureftpd.org>
+siphasher 1.0.6: MIT OR Apache-2.0; Frank Denis <github@pureftpd.org>
 skrifa 0.40.0: MIT OR Apache-2.0
 skrifa 0.50.0: MIT OR Apache-2.0
 slotmap 1.1.1: Zlib; Orson Peters <orsonpeters@gmail.com>
-smallvec 1.16.6: MIT OR Apache-2.0; The Servo Project Developers
+smallvec 1.16.7: MIT OR Apache-2.0; The Servo Project Developers
 smithay 0.7.0: MIT; Victor Berger <victor.berger@m4x.org>, Drakulix (Victoria Brekenfeld)
 smithay-client-toolkit 0.21.1: MIT; Elinor Berger <elinor@safaradeg.net>, i509VCB <mail@i509.me>, Ashley Wulber <ashley@system76.com>
 smithay-drm-extras 0.1.0: MIT; Bartłomiej Maryńczak <marynczakbartlomiej@gmail.com>
@@ -188,8 +188,8 @@ sys-locale 0.3.2: MIT OR Apache-2.0; 1Password
 system-deps 7.0.8: MIT OR Apache-2.0; Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>
 target-lexicon 0.13.5: Apache-2.0 WITH LLVM-exception; Dan Gohman <sunfish@mozilla.com>
 tempfile 3.27.0: MIT OR Apache-2.0; Steven Allen <steven@stebalien.com>, The Rust Project Developers, Ashley Mannix <ashleymannix@live.com.au>, Jason White <me@jasonwhite.io>
-thiserror 2.0.21: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
-thiserror-impl 2.0.21: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
+thiserror 2.0.24: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
+thiserror-impl 2.0.24: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 thread_local 1.1.10: MIT OR Apache-2.0; Amanieu d'Antras <amanieu@gmail.com>
 tiny-skia 0.12.0: BSD-3-Clause; Yevhenii Reizner <razrfalcon@gmail.com>
 tiny-skia-path 0.12.0: BSD-3-Clause; Yevhenii Reizner <razrfalcon@gmail.com>
@@ -211,7 +211,7 @@ unicode-script 0.5.9: MIT OR Apache-2.0; Manish Goregaokar <manishsmail@gmail.co
 unicode-segmentation 1.14.0: MIT OR Apache-2.0; kwantam <kwantam@gmail.com>, Manish Goregaokar <manishsmail@gmail.com>
 unicode-width 0.2.3: MIT OR Apache-2.0; kwantam <kwantam@gmail.com>, Manish Goregaokar <manishsmail@gmail.com>
 usvg 0.51.0: Apache-2.0 OR MIT
-uuid 1.29.3: Apache-2.0 OR MIT
+uuid 1.30.0: Apache-2.0 OR MIT
 version-compare 0.2.2: MIT; Tim Visee <3a4fb3964f@sinenomine.email>
 version_check 0.9.5: MIT OR Apache-2.0; Sergio Benitez <sb@sergio.bz>
 wayland-backend 0.3.17: MIT; Elinor Berger <elinor@safaradeg.net>
@@ -244,15 +244,15 @@ xml-rs 0.8.29: MIT; Vladimir Matveev <vmatveev@citrine.cc>
 yazi 0.2.2: Apache-2.0 OR MIT; Chad Brokaw <cbrokaw@gmail.com>
 yoke 0.8.4: Unicode-3.0; Manish Goregaokar <manishsmail@gmail.com>
 yoke-derive 0.8.4: Unicode-3.0; Manish Goregaokar <manishsmail@gmail.com>
-zbus 6.7.0: MIT; Zeeshan Ali Khan <zeeshanak@gnome.org>
-zbus_macros 6.7.0: MIT; Marc-André Lureau <marcandre.lureau@redhat.com>, Zeeshan Ali Khan <zeeshanak@gnome.org>
+zbus 6.9.0: MIT; Zeeshan Ali Khan <zeenix@z-gala.xyz>
+zbus_macros 6.9.0: MIT; Marc-André Lureau <marcandre.lureau@redhat.com>, Zeeshan Ali Khan <zeenix@z-gala.xyz>
 zbus_utils 6.2.0: MIT; Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja>
 zcheapstr 1.4.0: MIT; Zeeshan Ali Khan <zeeshanak@gnome.org>
 zeno 0.3.3: Apache-2.0 OR MIT; Chad Brokaw <cbrokaw@gmail.com>
 zerofrom 0.1.8: Unicode-3.0; The ICU4X Project Developers
 zerofrom-derive 0.1.8: Unicode-3.0; Manish Goregaokar <manishsmail@gmail.com>
 zmij 1.0.23: MIT; David Tolnay <dtolnay@gmail.com>
-zocket 0.2.1: MIT; Zeeshan Ali Khan <zeenix@gmail.com>
+zocket 0.2.2: MIT; Zeeshan Ali Khan <zeenix@gmail.com>
 zruntime 0.2.5: MIT; Zeeshan Ali Khan <zeeshanak@gnome.org>
 
 
@@ -1718,7 +1718,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  cc 1.14.0
+  cc 1.16.0
   cfg-if 1.0.5
   find-msvc-tools 0.1.18
   pkg-config 0.3.34
@@ -1817,7 +1817,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  uuid 1.29.3
+  uuid 1.30.0
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
 
@@ -2572,7 +2572,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  smallvec 1.16.6
+  smallvec 1.16.7
 Copyright (c) 2018 The Servo Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -3261,8 +3261,8 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  zbus 6.7.0
-  zbus_macros 6.7.0
+  zbus 6.9.0
+  zbus_macros 6.9.0
   zbus_utils 6.2.0
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 
@@ -3323,7 +3323,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  zocket 0.2.1
+  zocket 0.2.2
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 
 Permission is hereby granted, free of charge, to any
@@ -3418,7 +3418,7 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  libc 0.2.191
+  libc 0.2.192
 Copyright (c) The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -3575,7 +3575,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  rangemap 1.9.0
+  rangemap 1.10.0
 Copyright 2019 Jeffrey Parsons
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -4400,13 +4400,13 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
   adler2 2.0.1
-  async-trait 0.1.92
+  async-trait 0.1.95
   drm-ffi 0.9.1
   drm-sys 0.8.1
   drm 0.14.1
   endi 1.1.1
   fastrand 2.5.0
-  glam 0.34.3
+  glam 0.34.4
   io-lifetimes 1.0.11
   itoa 1.0.19
   lazy_static 1.5.1
@@ -4415,15 +4415,15 @@ MIT License (MIT), for:
   linux-raw-sys 0.9.4
   minimal-lexical 0.2.1
   once_cell 1.21.4
-  ordered-stream 0.2.0
+  ordered-stream 0.2.1
   pin-project-lite 0.2.19
   polling 3.12.0
   portable-atomic 1.15.0
-  proc-macro2 1.0.107
+  proc-macro2 1.0.112
   quote 1.0.47
   reis 0.7.1
   rustix 0.38.44
-  rustix 1.1.6
+  rustix 1.1.7
   rustversion 1.0.23
   serde 1.0.230
   serde_core 1.0.230
@@ -4434,8 +4434,8 @@ MIT License (MIT), for:
   syn 2.0.119
   syn 3.0.10
   system-deps 7.0.8
-  thiserror-impl 2.0.21
-  thiserror 2.0.21
+  thiserror-impl 2.0.24
+  thiserror 2.0.24
   unicode-ident 1.0.27
   x11-dl 2.21.0
   zmij 1.0.23
@@ -4489,7 +4489,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  siphasher 1.0.5
+  siphasher 1.0.6
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
