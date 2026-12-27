@@ -775,24 +775,26 @@ impl TestPila {
     }
 }
 
+/// SIGTERM quits pila cleanly (Xwayland stopped, its display's lock and socket
+/// in /tmp removed, a coverage profile written); SIGKILL if it doesn't.
+pub fn stop_pila(child: &mut Child) {
+    // Only while it runs: one already reaped (`wait_exit`, `alive`) gave its
+    // PID back, maybe to another test's process by now.
+    if matches!(child.try_wait(), Ok(None)) {
+        // SAFETY: a signal to our own child, not reaped yet.
+        unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    }
+    let started = Instant::now();
+    while matches!(child.try_wait(), Ok(None)) && started.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl Drop for TestPila {
     fn drop(&mut self) {
-        // SIGTERM quits pila cleanly (Xwayland stopped, a coverage profile
-        // written); SIGKILL if it doesn't.
-        // Only while it runs: one already reaped (`wait_exit`, `alive`) gave
-        // its PID back, maybe to another test's process by now.
-        if matches!(self.child.try_wait(), Ok(None)) {
-            // SAFETY: a signal to our own child, not reaped yet.
-            unsafe { libc::kill(self.child.id() as i32, libc::SIGTERM) };
-        }
-        let started = Instant::now();
-        while matches!(self.child.try_wait(), Ok(None))
-            && started.elapsed() < Duration::from_secs(2)
-        {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        stop_pila(&mut self.child);
         let log = self.log();
         if std::thread::panicking() {
             eprintln!(

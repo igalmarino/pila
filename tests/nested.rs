@@ -9,7 +9,7 @@ use std::{
 };
 
 use common::client::Client;
-use common::TestPila;
+use common::{stop_pila, TestPila};
 use serde_json::Value;
 
 /// How long the nested Pila may take to start, and to quit.
@@ -139,8 +139,7 @@ impl Nested {
 
 impl Drop for Nested {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        stop_pila(&mut self.child);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
