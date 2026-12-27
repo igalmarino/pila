@@ -17,6 +17,33 @@ fn headless_pila_starts_with_one_output() {
     assert_eq!(state["workspace"], 1);
 }
 
+/// Reading pixels of a screen that doesn't change (`wait_pixel`) keeps
+/// nothing: each read's copy of the screen was freed only with the next frame,
+/// and a wait of 10 s took gigabytes.
+#[test]
+fn reading_pixels_of_a_still_screen_doesnt_grow_pila() {
+    let mut pila = TestPila::start();
+    let own_mb = |pila: &TestPila| -> u64 {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", pila.pid())).unwrap();
+        let line = status.lines().find(|l| l.starts_with("RssAnon:")).unwrap();
+        line.split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            / 1024
+    };
+    pila.settle();
+    pila.pixel(10.0, 10.0);
+    let before = own_mb(&pila);
+    // 4 MB each at 1280x800.
+    for _ in 0..50 {
+        pila.pixel(10.0, 10.0);
+    }
+    let after = own_mb(&pila);
+    assert!(after < before + 50, "{before} MB before, {after} MB after");
+}
+
 #[test]
 fn a_window_maps_focused_and_is_drawn() {
     let mut pila = TestPila::start();

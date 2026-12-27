@@ -53,7 +53,7 @@ use smithay::{
         renderer::{
             damage::OutputDamageTracker,
             gles::{GlesRenderer, GlesTexture},
-            Bind, ExportMem, ImportDma, Offscreen, TextureMapping,
+            Bind, ExportMem, ImportDma, Offscreen, Renderer as _, TextureMapping,
         },
     },
     desktop::layer_map_for_output,
@@ -396,6 +396,12 @@ impl HeadlessData {
             let start = src_y * stride + rect.loc.x as usize * 4;
             out.extend_from_slice(&pixels[start..start + row]);
         }
+        // Freed now, not with the next frame: a still screen has none, and
+        // each read (a test waiting for a pixel) would keep a frame's size.
+        drop(mapping);
+        renderer
+            .cleanup_texture_cache()
+            .map_err(|e| format!("{e:?}"))?;
         Ok(out)
     }
 }
