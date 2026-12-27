@@ -12,7 +12,7 @@ autocfg 1.5.2: Apache-2.0 OR MIT; Josh Stone <cuviper@gmail.com>
 bitflags 2.13.2: MIT OR Apache-2.0; The Rust Project Developers
 cairo-rs 0.22.11: MIT; The gtk-rs Project Developers
 cairo-sys-rs 0.22.9: MIT; The gtk-rs Project Developers
-cc 1.14.0: MIT OR Apache-2.0
+cc 1.16.0: MIT OR Apache-2.0
 cfg-expr 0.20.11: MIT OR Apache-2.0; Embark <opensource@embark-studios.com>, Jake Shadle <jake.shadle@embark-studios.com>
 concat-string 1.0.1: Apache-2.0 OR MIT; FaultyRAM <explodingpsu@gmail.com>
 concurrent-queue 2.5.0: Apache-2.0 OR MIT; Stjepan Glavina <stjepang@gmail.com>, Taiki Endo <te316e89@gmail.com>, John Nunley <dev@notgull.net>
@@ -53,7 +53,7 @@ indexmap 2.15.0: Apache-2.0 OR MIT
 itoa 1.0.19: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 libadwaita 0.9.2: MIT; Bilal Elmoussaoui <bil.elmoussaoui@gmail.com>
 libadwaita-sys 0.9.2: MIT; Bilal Elmoussaoui <bil.elmoussaoui@gmail.com>
-libc 0.2.191: MIT OR Apache-2.0
+libc 0.2.192: MIT OR Apache-2.0
 linereader 0.4.0: MIT; Thomas Hurst <tom@hur.st>
 linux-raw-sys 0.12.1: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>
 memchr 2.8.4: Unlicense OR MIT; Andrew Gallant <jamslam@gmail.com>, bluss
@@ -67,17 +67,17 @@ pin-project-lite 0.2.19: Apache-2.0 OR MIT
 pkg-config 0.3.34: MIT OR Apache-2.0; Alex Crichton <alex@alexcrichton.com>
 polib 0.3.0: MIT; Brett Dong <brett.browning.dong@gmail.com>
 proc-macro-crate 3.5.0: MIT OR Apache-2.0; Bastian Köcher <git@kchr.de>
-proc-macro2 1.0.107: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
+proc-macro2 1.0.112: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
 quick-xml 0.41.0: MIT
-quick-xml 0.42.0: MIT
+quick-xml 0.43.0: MIT
 quote 1.0.47: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
-rustix 1.1.6: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
+rustix 1.1.7: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 serde_core 1.0.230: MIT OR Apache-2.0; Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 serde_json 1.0.157: MIT OR Apache-2.0
 serde_spanned 1.1.3: MIT OR Apache-2.0
 shlex 2.0.1: MIT OR Apache-2.0; comex <comexk@gmail.com>, Fenhl <fenhl@fenhl.net>, Adrian Taylor <adetaylor@chromium.org>, Alex Touchet <alextouchet@outlook.com>, Daniel Parks <dp+git@oxidized.org>, Garrett Berg <googberg@gmail.com>
 slab 0.4.12: MIT; Carl Lerche <me@carllerche.com>
-smallvec 1.16.6: MIT OR Apache-2.0; The Servo Project Developers
+smallvec 1.16.7: MIT OR Apache-2.0; The Servo Project Developers
 syn 3.0.10: MIT OR Apache-2.0; David Tolnay <dtolnay@gmail.com>
 system-deps 7.0.8: MIT OR Apache-2.0; Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>
 system-deps 9.0.1: MIT OR Apache-2.0; Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>
@@ -326,7 +326,7 @@ Software.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  cc 1.14.0
+  cc 1.16.0
   find-msvc-tools 0.1.18
   pkg-config 0.3.34
 Copyright (c) 2014 Alex Crichton
@@ -677,7 +677,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  smallvec 1.16.6
+  smallvec 1.16.7
 Copyright (c) 2018 The Servo Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -850,7 +850,7 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  libc 0.2.191
+  libc 0.2.192
 Copyright (c) The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -976,9 +976,9 @@ MIT License (MIT), for:
   parking 2.2.1
   pin-project-lite 0.2.19
   proc-macro-crate 3.5.0
-  proc-macro2 1.0.107
+  proc-macro2 1.0.112
   quote 1.0.47
-  rustix 1.1.6
+  rustix 1.1.7
   serde_core 1.0.230
   serde_json 1.0.157
   syn 3.0.10
@@ -1135,34 +1135,6 @@ THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  quick-xml 0.42.0
-The MIT License (MIT)
-
-Copyright (c) 2016 Johann Tuffe
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
---------------------------------------------------------------------------------
-MIT License (MIT), for:
   crossbeam-utils 0.8.23
 The MIT License (MIT)
 
@@ -1196,6 +1168,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
   quick-xml 0.41.0
+  quick-xml 0.43.0
 The MIT License (MIT)
 
 Copyright (c) 2016 Johann Tuffe

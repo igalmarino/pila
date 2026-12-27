@@ -58,10 +58,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # rustup-init pinned by checksum (as packages.yml's), for each target.
-  RUSTUP_VERSION: 1.29.3
-  RUSTUP_SHA256_GNU: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
-  RUSTUP_SHA256_GNU_ARM: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
-  RUSTUP_SHA256_MUSL: 1552169aba2836777136ccff7a381e95c17233b5d8250cd5e10ae3cb971bfcfc
+  RUSTUP_VERSION: 1.29.4
+  RUSTUP_SHA256_GNU: dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+  RUSTUP_SHA256_GNU_ARM: 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+  RUSTUP_SHA256_MUSL: a397e77f0ad7c5238e11a33ac1b3dfe93afe226fe58eea5193b137046c9e1fce
 
 # Read-only: nothing here writes to the repository.
 permissions:
@@ -77,7 +77,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git rustup gcc clang pkgconf \
             seatd libinput systemd-libs mesa libxkbcommon libpipewire gtk4 libadwaita
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-version
         run: |
           msrv="$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)"
@@ -177,7 +177,7 @@ jobs:
     steps:
       - name: Packages
         run: ${{ matrix.install }}
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust (rustup, stable)
         run: |
           target="$(uname -m)-unknown-linux-${{ matrix.libc || 'gnu' }}"
@@ -223,8 +223,8 @@ jobs:
         # The flake's two systems.
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: nix flake check --no-build
       - run: nix build --print-build-logs
       - name: The package says which commit it is
@@ -303,7 +303,7 @@ jobs:
     steps:
       - name: Packages
         run: pacman -Syu --noconfirm --needed git rust cargo-audit
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo audit
       # pila-settings' own lock file (GTK's bindings and the rest).
       - run: cargo audit --file settings/Cargo.lock
