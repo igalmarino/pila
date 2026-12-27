@@ -8,8 +8,8 @@ runs:
   steps:
     - shell: bash
       env:
-        NFPM_VERSION: 2.48.0
-        NFPM_SHA256: 6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750
+        NFPM_VERSION: 2.49.2
+        NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
       run: |
         curl -sSfL -o "$RUNNER_TEMP/nfpm.tar.gz" \
           "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"

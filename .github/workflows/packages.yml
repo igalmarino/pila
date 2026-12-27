@@ -16,8 +16,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTUP_VERSION: 1.29.3
-  RUSTUP_SHA256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+  RUSTUP_VERSION: 1.29.4
+  RUSTUP_SHA256: dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 
 permissions:
   contents: read
@@ -55,7 +55,7 @@ jobs:
     steps:
       - name: Packages
         run: ${{ matrix.install }}
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -92,7 +92,7 @@ jobs:
         run: |
           nfpm package --config packaging/nfpm-settings.yaml --packager "${{ matrix.packager }}" --target dist/
           ls -l dist
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.packager }}
           path: dist/*
@@ -105,7 +105,7 @@ jobs:
     name: Vendored crates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Vendor
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
@@ -114,7 +114,7 @@ jobs:
           tar -cJf "dist/pila-$version-vendor.tar.xz" vendor .cargo/config.toml
           (cd dist && sha256sum -- * > "pila-$version-vendor.tar.xz.sha256")
           ls -l dist
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor
           path: dist/*
@@ -150,7 +150,7 @@ jobs:
             settings: dnf install -y --setopt=install_weak_deps=False ./dist/pila-settings-*.rpm
             desktop: dnf install -y --setopt=install_weak_deps=False ./dist/pila-desktop-*.rpm
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.packager }}
           path: dist
@@ -207,7 +207,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
