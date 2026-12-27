@@ -14,7 +14,7 @@ libc = "0.2"
 # The user's config edited in place: comments, order and spacing kept.
 toml_edit = "0.25"
 # xkeyboard-config's list of layouts, variants and options (evdev.xml).
-quick-xml = "0.42"
+quick-xml = "0.43"
 # `pila msg`'s socket.
 serde_json = "1"
 # The monitors connected, with their modes (wlr-output-management).
