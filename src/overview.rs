@@ -238,7 +238,8 @@ struct Buffers {
     field_texts: HashMap<(String, i32), MemoryRenderBuffer>,
     /// The windows' titles drawn, by text, buffer scale, whether selected
     /// and width at most, with their width (logical); and the background
-    /// of each, in order.
+    /// of each, by window (`Window::id`): by place in the list, one gone
+    /// (dragged) would change the others', on every output.
     caption_texts: HashMap<CaptionKey, (MemoryRenderBuffer, i32)>,
     caption_backgrounds: HashMap<usize, SolidColorBuffer>,
 }
@@ -259,6 +260,8 @@ pub struct Slot {
 /// A window's title under its place: the band it's drawn in, centered.
 #[derive(Clone)]
 pub struct SceneCaption {
+    /// Its window's `Window::id`.
+    pub window: usize,
     pub rect: Rectangle<i32, Logical>,
     pub title: String,
     /// The selected window's, in the accent color.
@@ -1514,7 +1517,8 @@ impl Pila {
             captions: self
                 .overview_captions()
                 .into_iter()
-                .map(|(_, rect, title, selected)| SceneCaption {
+                .map(|(window, rect, title, selected)| SceneCaption {
+                    window: window.id(),
                     rect,
                     title,
                     selected,
@@ -1808,9 +1812,9 @@ fn caption_elements(
         });
     buffers
         .caption_backgrounds
-        .retain(|i, _| *i < view.captions.len());
+        .retain(|window, _| view.captions.iter().any(|c| c.window == *window));
     let mut elements = Vec::new();
-    for (i, (caption, key)) in view.captions.iter().zip(keys).enumerate() {
+    for (caption, key) in view.captions.iter().zip(keys) {
         if !shows(caption.rect) {
             continue;
         }
@@ -1864,7 +1868,7 @@ fn caption_elements(
         }
         elements.push(crate::panel::keyed_solid(
             &mut buffers.caption_backgrounds,
-            i,
+            caption.window,
             pill,
             background,
             view.shown,
