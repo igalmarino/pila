@@ -112,8 +112,8 @@ pub fn read_cookie(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// Connect to the X display `display` through its socket file with
-/// `cookie` (empty: none). Pila's own connection that asks X for its
-/// clients uses it, since Pila's environment has no `XAUTHORITY`.
+/// `cookie` (empty: none), as an X11 app does. Pila's own X clients connect
+/// with `OwnClient`.
 pub fn connect(display: u32, cookie: &[u8]) -> Result<(RustConnection, usize), String> {
     connect_to(Path::new(&format!("/tmp/.X11-unix/X{display}")), cookie)
 }
@@ -173,9 +173,11 @@ impl OwnClient {
         Ok((conn, root))
     }
 
-    /// Nobody connects anymore: Xwayland is gone.
+    /// Xwayland is gone: nobody listens anymore.
     pub fn remove(&self) {
-        let _ = std::fs::remove_file(&self.socket);
+        if let Err(err) = std::fs::remove_file(&self.socket) {
+            tracing::warn!(?err, path = %self.socket.display(), "can't remove Pila's socket to X");
+        }
     }
 }
 

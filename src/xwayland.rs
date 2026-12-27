@@ -549,16 +549,11 @@ impl Pila {
                 return;
             }
         };
-        // DRAFT: inherited by whatever another thread starts meanwhile.
-        // SAFETY: a flag of a descriptor of ours.
-        unsafe { libc::fcntl(own_socket.as_raw_fd(), libc::F_SETFD, 0) };
         // Only clients with the cookie get in; the window manager's
         // connection (`-wm`) needs none.
         let auth = [
             "-auth".to_string(),
             authority.path().to_string_lossy().into_owned(),
-            "-listenfd".to_string(),
-            own_socket.as_raw_fd().to_string(),
         ];
         // Its stderr says why it fails (a broken install, no GPU driver).
         let stderr = xwayland_stderr();
@@ -566,6 +561,7 @@ impl Pila {
             XWayland::spawn_with_inherited_env_on_display(
                 &self.display_handle,
                 reservation,
+                vec![own_socket.into()],
                 std::iter::empty::<(String, String)>(),
                 auth,
                 Stdio::null(),
@@ -573,8 +569,6 @@ impl Pila {
                 |_| (),
             )
         });
-        // Xwayland's alone from here on: it goes with it.
-        drop(own_socket);
         self.xwayland.own_client = Some(own_client);
         let (xwayland, client) = match spawned {
             Ok(spawned) => spawned,

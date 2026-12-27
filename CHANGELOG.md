@@ -103,6 +103,8 @@
 - **Fixed:** X11 apps:
   - Xwayland crashing just as the primary monitor changed (or as it started) could end the whole
     session, not only the X11 apps.
+  - Xwayland dying just as it started could freeze Pila for good, or be started again with no app
+    asking for it.
   - Two Pilas starting at once could take the same X display after an X server had crashed, and one
     of them refused its X11 apps.
   - LibreOffice's menus, context menus and drop-down lists closed as they opened.
