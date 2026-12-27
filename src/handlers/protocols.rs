@@ -218,6 +218,7 @@ impl SecurityContextHandler for Pila {
             app_id = ?context.app_id,
             "security context created"
         );
+        let source = crate::accept::SparedSource::new(source, "a sandboxed client");
         let inserted = self
             .loop_handle
             .insert_source(source, move |stream, _, state| {

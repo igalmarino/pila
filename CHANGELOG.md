@@ -142,7 +142,8 @@
   6.9).
 
 - **Fixed:** Pila quit, and the session with it, when a sandboxed app (Flatpak) connected while Pila
-  had run out of file descriptors.
+  had run out of file descriptors. The app is now turned away, as any other is.
+
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing

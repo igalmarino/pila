@@ -2231,13 +2231,15 @@ Key flows and invariants:
     for children (protecting `select()` users past 1024; Xwayland keeps the raised limit), clears
     the blocked signal mask (the signal source initializes first in `main` before any threads),
     nulls stdin, and routes stdout to Pila's log. Past the limit, the Wayland and IPC sockets'
-    sources (Pila's own `Generic` sources, not Smithay's `ListeningSocketSource`, whose `accept`
-    error ends the event loop) turn new connections away with a spare descriptor
+    sources (Pila's own `Generic` sources, not Smithay's `ListeningSocketSource`, which
+    tries a failed `accept` again without pause) turn new connections away with a spare descriptor
     (`accept::Spare`): given up to take the pending connection and close it, then reopened, so the
     level-triggered source goes quiet with no timer. Linux fails `accept` with `EMFILE` before it
     looks at the queue, so a second `accept` finding nothing ends the loop. An IPC client taken
     with the last descriptor, leaving none for the copy its source reads, is turned away the same
-    way and counted in the same log (`Spare::turned_away`).
+    way and counted in the same log (`Spare::turned_away`). A sandbox's socket is
+    accepted on by Smithay's own source, which `accept::SparedSource` wraps: the spare is given up
+    while it runs, and a connection that leaves no descriptor for the next is closed.
 - **Activation** (`handlers/xdg_activation.rs`, xdg-activation): a token that activates
   is issued only for a serial newer than the keyboard focus's enter to the client holding it, or
   no older than the last button press (`InputState::last_press`) to the client under the pointer,

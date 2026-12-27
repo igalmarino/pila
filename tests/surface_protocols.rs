@@ -185,19 +185,30 @@ fn sandboxed_clients_dont_see_privileged_globals() {
     sandboxed.window("flatpak").create();
 }
 
-/// Out of file descriptors, a connection to a sandbox's socket doesn't end
-/// the session.
+/// Out of file descriptors, connections to a sandbox's socket are turned
+/// away, without ending the session or spinning on them; it takes them again
+/// once descriptors are free.
 #[test]
-fn running_out_of_file_descriptors_on_a_sandboxs_socket_doesnt_end_pila() {
+fn running_out_of_file_descriptors_turns_sandboxed_clients_away_without_spinning() {
     let mut pila = TestPila::start();
     let client = pila.client();
     let (path, _close) = sandbox(&pila, &client);
-    pila.limit_open_files(4);
-    let _clients: Vec<_> = (0..12)
+    pila.limit_open_files(8);
+    let clients: Vec<_> = (0..40)
         .map(|_| std::os::unix::net::UnixStream::connect(&path).unwrap())
         .collect();
+    pila.wait_log("out of file descriptors: a sandboxed client was turned away");
     std::thread::sleep(std::time::Duration::from_millis(500));
     assert!(pila.alive(), "{}", pila.log_tail());
+    let log = pila.log();
+    let warnings =
+        log.matches("out of file descriptors").count() + log.matches("Failed to accept").count();
+    assert!(warnings < 10, "{warnings} warnings: {}", pila.log_tail());
+    drop(clients);
+    pila.settle();
+    let sandboxed = Client::connect(&path);
+    sandboxed.window("a").create();
+    pila.wait_window("a");
 }
 
 /// Run `scripts/sandbox-socket` for `pila`, making `listen`. `None` without
