@@ -2319,6 +2319,8 @@ Key flows and invariants:
   `run_action` itself, save `runs_while_locked`, a VT switch and `quit`/`confirm-quit` in debug builds, `Action::quits`). `lock` ends grabs before the state changes (ending one sends its focus a motion);
   so does `drop_lock_surface` (an output gone) for a grab on the lock surface it drops (a button
   held there), before it's no longer one of the lock's.
+  A lock its client destroys before it's confirmed (`lock_destroyed`) goes, and the session is
+  back as `unlock` leaves it (`end_lock`); a client that dies instead leaves it locked.
   Pila's own panels (share picker, color picker, app shortcuts, capture permission prompt, quit dialog, window menu) take input before
   the focus types see it, so the focus types don't guard them: `lock` closes them, cancelling
   the portal and capture permission requests waiting first (else cancelling the shown picker would show the next one,

@@ -133,10 +133,9 @@ fn pila_offers_exactly_these_globals() {
     assert_eq!(offered, expected);
 }
 
-#[test]
-fn sandboxed_clients_dont_see_privileged_globals() {
-    let pila = TestPila::start();
-    let client = pila.client();
+/// A sandbox's socket (`Client::connect` takes its path), made by `client`,
+/// and the end that closes it once dropped.
+fn sandbox(pila: &TestPila, client: &Client) -> (std::path::PathBuf, std::os::fd::OwnedFd) {
     let manager: WpSecurityContextManagerV1 = client.bind("wp_security_context_manager_v1", 1);
     let path = pila.dir.join("sandbox");
     let listener = UnixListener::bind(&path).unwrap();
@@ -144,7 +143,7 @@ fn sandboxed_clients_dont_see_privileged_globals() {
     // SAFETY: two new fds, owned below.
     assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
     // SAFETY: pipe2 just made both, and nothing else owns them.
-    let (close_read, _close_write) = unsafe {
+    let (close_read, close_write) = unsafe {
         use std::os::fd::{FromRawFd, OwnedFd};
         (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))
     };
@@ -160,6 +159,14 @@ fn sandboxed_clients_dont_see_privileged_globals() {
     context.commit();
     client.flush();
     client.roundtrip();
+    (path, close_write)
+}
+
+#[test]
+fn sandboxed_clients_dont_see_privileged_globals() {
+    let pila = TestPila::start();
+    let client = pila.client();
+    let (path, _close) = sandbox(&pila, &client);
     let sandboxed = Client::connect(&path);
     let seen = interfaces(&sandboxed);
     for name in PRIVILEGED {
@@ -176,6 +183,21 @@ fn sandboxed_clients_dont_see_privileged_globals() {
     }
     // It works as a normal client otherwise.
     sandboxed.window("flatpak").create();
+}
+
+/// Out of file descriptors, a connection to a sandbox's socket doesn't end
+/// the session.
+#[test]
+fn running_out_of_file_descriptors_on_a_sandboxs_socket_doesnt_end_pila() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let (path, _close) = sandbox(&pila, &client);
+    pila.limit_open_files(4);
+    let _clients: Vec<_> = (0..12)
+        .map(|_| std::os::unix::net::UnixStream::connect(&path).unwrap())
+        .collect();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(pila.alive(), "{}", pila.log_tail());
 }
 
 /// Run `scripts/sandbox-socket` for `pila`, making `listen`. `None` without

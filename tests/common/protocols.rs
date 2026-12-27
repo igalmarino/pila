@@ -1123,10 +1123,15 @@ impl Client {
 
     /// Lock the session; the lock object (its events are tagged "lock").
     pub fn lock_session(&self) -> ExtSessionLockV1 {
-        let manager: ExtSessionLockManagerV1 = self.bind("ext_session_lock_manager_v1", 1);
-        let lock = manager.lock(&self.qh, "lock".to_string());
+        let lock = self.lock_session_unflushed();
         self.flush();
         lock
+    }
+
+    /// `lock_session`, not sent yet: what's asked next goes in the same write.
+    pub fn lock_session_unflushed(&self) -> ExtSessionLockV1 {
+        let manager: ExtSessionLockManagerV1 = self.bind("ext_session_lock_manager_v1", 1);
+        manager.lock(&self.qh, "lock".to_string())
     }
 
     /// A lock surface on the output named `output`.
