@@ -475,8 +475,7 @@ fn invalid_rules_are_refused() {
 
 #[test]
 fn a_window_rule_can_only_set_shadow_on_or_off() {
-    let dir = std::env::temp_dir().join(format!("pila-shadow-rule-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("shadow-rule");
     let path = dir.join("config.toml");
     let check = |config: &str| {
         std::fs::write(&path, config).unwrap();

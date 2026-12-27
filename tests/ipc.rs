@@ -589,9 +589,7 @@ fn the_socket_is_private_given_to_programs_and_gone_at_the_end() {
 fn a_socket_left_by_a_crash_is_replaced() {
     // The Wayland socket's names go in order, so the first pila in a new
     // directory gets wayland-1 (wayland-0 if that's free).
-    let dir = std::env::temp_dir().join(format!("pila-ipc-stale-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("ipc-stale");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     for n in 0..4 {
         std::fs::write(dir.join(format!("pila-wayland-{n}.sock")), "left behind").unwrap();
@@ -636,8 +634,7 @@ fn a_socket_left_by_a_crash_is_replaced() {
 
 #[test]
 fn without_a_pila_it_exits_3_and_says_so() {
-    let dir = std::env::temp_dir().join(format!("pila-msg-none-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("msg-none");
     let run = |envs: &[(&str, &std::ffi::OsStr)]| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_pila"));
         cmd.args(["msg", "windows"])
@@ -666,10 +663,8 @@ fn without_a_pila_it_exits_3_and_says_so() {
 
 #[test]
 fn a_pila_that_doesnt_answer_times_out() {
-    let dir = std::env::temp_dir().join(format!("pila-msg-silent-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("msg-silent");
     let path = dir.join("silent.sock");
-    let _ = std::fs::remove_file(&path);
     let _listener = UnixListener::bind(&path).unwrap();
     let started = Instant::now();
     let out = Command::new(env!("CARGO_BIN_EXE_pila"))

@@ -1,5 +1,8 @@
 //! The command line: --version, --help, bad arguments, --check-config.
 
+mod common;
+
+use common::TempDir;
 use std::process::Command;
 
 fn pila(args: &[&str]) -> std::process::Output {
@@ -11,12 +14,25 @@ fn pila(args: &[&str]) -> std::process::Output {
         .expect("run pila")
 }
 
-fn temp_config(name: &str, text: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("pila-cli-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+/// A config file in a directory of its own, removed with it.
+struct TempConfig {
+    path: std::path::PathBuf,
+    _dir: TempDir,
+}
+
+impl std::ops::Deref for TempConfig {
+    type Target = std::path::Path;
+
+    fn deref(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+fn temp_config(name: &str, text: &str) -> TempConfig {
+    let dir = TempDir::new(&format!("cli-{name}"));
     let path = dir.join("config.toml");
     std::fs::write(&path, text).unwrap();
-    path
+    TempConfig { path, _dir: dir }
 }
 
 #[test]
@@ -173,7 +189,7 @@ fn check_config_refuses_an_include_others_may_write() {
         &format!("include = [{:?}]\n", included.to_str().unwrap()),
     );
     let check = |mode: u32| {
-        std::fs::set_permissions(&included, std::fs::Permissions::from_mode(mode)).unwrap();
+        std::fs::set_permissions(&*included, std::fs::Permissions::from_mode(mode)).unwrap();
         pila(&["--check-config", "--config", path.to_str().unwrap()])
     };
     let out = check(0o666);
@@ -198,12 +214,8 @@ fn check_config_refuses_an_include_others_may_write() {
 /// block until something wrote in it): only a regular file is read.
 #[test]
 fn check_config_refuses_an_include_that_isnt_a_file() {
-    let dir = temp_config("include-fifo", "")
-        .parent()
-        .unwrap()
-        .to_path_buf();
+    let dir = TempDir::new("cli-include-fifo");
     let fifo = dir.join("fifo.toml");
-    let _ = std::fs::remove_file(&fifo);
     let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
     // SAFETY: `name` is a valid C string.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
@@ -276,9 +288,10 @@ fn the_example_config_checks() {
 #[test]
 fn the_udev_backend_without_a_seat_fails_cleanly() {
     // In a container or CI there's no seat: an error, not a crash.
+    let runtime = TempDir::new("no-seat");
     let out = Command::new(env!("CARGO_BIN_EXE_pila"))
         .args(["--backend", "udev"])
-        .env("XDG_RUNTIME_DIR", std::env::temp_dir())
+        .env("XDG_RUNTIME_DIR", &runtime)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .env_remove("XDG_SEAT")
@@ -290,9 +303,8 @@ fn the_udev_backend_without_a_seat_fails_cleanly() {
 }
 
 /// A directory of `pila-report`'s own, as a tester's home.
-fn report_home(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("pila-report-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn report_home(name: &str) -> TempDir {
+    let dir = TempDir::new(&format!("report-{name}"));
     std::fs::create_dir_all(dir.join("state/pila")).unwrap();
     dir
 }
@@ -398,7 +410,6 @@ fn the_report_given_a_directory_is_written_in_it() {
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
-    let _ = std::fs::remove_dir_all(&home);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(names, ["pila-report.txt"], "{out:?}");
 }
@@ -649,8 +660,7 @@ fn the_report_works_with_no_log() {
 #[test]
 fn a_missing_egl_library_is_an_error_not_a_crash() {
     // A broken library found first fails to load just like a missing one.
-    let dir = std::env::temp_dir().join(format!("pila-no-egl-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("no-egl");
     std::fs::write(dir.join("libEGL.so.1"), "not a library").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_pila"))
         .args(["--backend", "headless"])
@@ -666,14 +676,12 @@ fn a_missing_egl_library_is_an_error_not_a_crash() {
     assert_eq!(out.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("libEGL.so.1"), "{stderr}");
     assert!(stderr.contains("LD_LIBRARY_PATH"), "{stderr}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A copy of scripts/check and scripts/tty, which work from where they are and
 /// leave their logs there.
-fn scripts_copy(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("pila-scripts-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn scripts_copy(name: &str) -> TempDir {
+    let dir = TempDir::new(&format!("scripts-{name}"));
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
     for script in ["check", "tty", "stale-build"] {
         let from = format!("{}/scripts/{script}", env!("CARGO_MANIFEST_DIR"));
@@ -772,7 +780,6 @@ fn scripts_check_refuses_a_base_config_pila_refuses() {
     // A config it accepts runs.
     let (out, ran_pila) = run("gaps = 8\n");
     assert!(ran_pila, "{out:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// From a TTY in a checkout, a build older than the sources may refuse a key
@@ -827,7 +834,6 @@ fn scripts_check_names_a_stale_build_that_refuses_the_config() {
     let stderr = run("2100-01-01");
     assert!(stderr.contains("no-such-key"), "{stderr}");
     assert!(!stderr.contains("older than the sources"), "{stderr}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A fake `pila` for `scripts/check`: the real one checks configs; a run
@@ -925,7 +931,6 @@ fn scripts_check_keeps_the_base_configs_includes_without_what_it_leaves_out() {
     }
     assert!(home.contains("button-layout"), "{home}");
     assert!(config.contains("corner-radius = 4"), "{config}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// What the check leaves out goes however TOML spells it: dotted keys
@@ -989,7 +994,6 @@ fn scripts_check_leaves_out_what_it_should_however_it_is_written() {
         "{config}"
     );
     assert!(copy.contains("corner-radius = 3"), "{copy}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Paths given relative to where it's run from: the base config and a log
@@ -1089,7 +1093,6 @@ fn scripts_check_takes_paths_relative_to_where_it_is_run() {
         )),
         "{args}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1216,7 +1219,6 @@ fn scripts_tty_points_the_portal_to_pilas_backend() {
     );
     let portals = std::fs::read_to_string(dir.join("portals")).unwrap();
     assert!(portals.lines().any(|l| l == "gtk.portal"), "{portals}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// scripts/tty's portals directory is its own run's: another run's, on
@@ -1272,7 +1274,6 @@ fn scripts_tty_leaves_another_runs_portal_directory_alone() {
         !std::path::Path::new(&its).exists(),
         "its own was left: {its}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1490,11 +1491,9 @@ fn scripts_check_finds_memory_that_grows_cycle_after_cycle() {
 /// `PREFIX=/usr`, next to a fake `pila` that writes its arguments to `ran` and
 /// a scenario's last line to its log. The built binary is left out: CI runs
 /// the tests before the release build. Returns `root`.
-fn installed_check(name: &str) -> std::path::PathBuf {
+fn installed_check(name: &str) -> TempDir {
     use std::os::unix::fs::PermissionsExt;
-    let root = std::env::temp_dir().join(format!("pila-installed-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let root = TempDir::new(&format!("installed-{name}"));
     let out = Command::new("bash")
         .arg("-c")
         .arg(
@@ -1730,11 +1729,13 @@ fn pila_check_judges_a_log_says_how_to_use_it_and_needs_its_helpers() {
     );
 }
 
+/// Where a `session_copy` logs, in its directory.
+const SESSION_LOG: &str = "state/pila/pila.log";
+
 /// A copy of `pila-session` next to a fake pila running `body`, with no real
-/// system log: (the session script, the directory it logs to).
-fn session_copy(name: &str, body: &str) -> (Command, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("pila-session-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+/// system log: (the session script, its directory, logging to `SESSION_LOG`).
+fn session_copy(name: &str, body: &str) -> (Command, TempDir) {
+    let dir = TempDir::new(&format!("session-{name}"));
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let script = dir.join("pila-session");
@@ -1776,7 +1777,7 @@ fn session_copy(name: &str, body: &str) -> (Command, std::path::PathBuf) {
         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    (command, dir.join("state/pila"))
+    (command, dir)
 }
 
 fn write_executable(path: &std::path::Path, text: &str) {
@@ -1786,10 +1787,10 @@ fn write_executable(path: &std::path::Path, text: &str) {
     wait_until_executable(path);
 }
 
-/// A `systemctl` for `session_copy`'s session (in `dir`, its state
-/// directory's grandparent) with a user manager that has `pila.service`,
-/// running (`active`) or not: it writes each call's arguments to
-/// `dir/systemctl`, and its `--wait start` runs `start` (the service's life).
+/// A `systemctl` for `session_copy`'s session (in `dir`) with a user manager
+/// that has `pila.service`, running (`active`) or not: it writes each call's
+/// arguments to `dir/systemctl`, and its `--wait start` runs `start` (the
+/// service's life).
 fn systemd_stub(dir: &std::path::Path, active: bool, start: &str) {
     let calls = dir.join("systemctl");
     write_executable(
@@ -1828,13 +1829,12 @@ fn the_session_log_is_written_as_it_happens() {
     let mut session = command.spawn().unwrap();
     // While the session runs, or a crash that takes the logger along loses it.
     let written = session_log_has(
-        &dir.join("pila.log"),
+        &dir.join(SESSION_LOG),
         "the first line",
         std::time::Duration::from_secs(5),
     );
     session.kill().unwrap();
     session.wait().unwrap();
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
     assert!(written, "the log is held back in a buffer");
 }
 
@@ -1846,10 +1846,9 @@ fn the_system_log_gets_the_lines_as_they_happen() {
         "journal",
         "echo '2026-01-01T00:00:00Z  WARN pila: careful' >&2\nexec sleep 30",
     );
-    let root = dir.parent().unwrap().parent().unwrap();
-    let journal = root.join("journal");
+    let journal = dir.join("journal");
     write_executable(
-        &root.join("bin/systemd-cat"),
+        &dir.join("bin/systemd-cat"),
         &format!("#!/bin/sh\nexec cat >'{}'\n", journal.display()),
     );
     let mut session = command.spawn().unwrap();
@@ -1860,7 +1859,6 @@ fn the_system_log_gets_the_lines_as_they_happen() {
     );
     session.kill().unwrap();
     session.wait().unwrap();
-    let _ = std::fs::remove_dir_all(root);
     assert!(written, "the system log's lines are held back in a buffer");
 }
 
@@ -1872,14 +1870,13 @@ fn the_session_log_ends_with_the_last_line_logged() {
     command.env("PILA_NO_SYSTEMD", "1");
     let status = command.status().unwrap();
     let written = session_log_has(
-        &dir.join("pila.log"),
+        &dir.join(SESSION_LOG),
         "the last line",
         std::time::Duration::from_secs(5),
     );
     // The note would come after the line, once cat ends.
     std::thread::sleep(std::time::Duration::from_millis(200));
-    let log = std::fs::read_to_string(dir.join("pila.log")).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+    let log = std::fs::read_to_string(dir.join(SESSION_LOG)).unwrap_or_default();
     assert!(status.success(), "{status}");
     assert!(written, "{log:?}");
     assert_eq!(log, "the last line\n");
@@ -1896,27 +1893,24 @@ fn the_session_log_stops_at_its_limit() {
         ),
     );
     assert!(command.status().unwrap().success());
-    let log = dir.join("pila.log");
+    let log = dir.join(SESSION_LOG);
     let said = session_log_has(
         &log,
         "the rest is only in the system log",
         std::time::Duration::from_secs(30),
     );
     let size = std::fs::metadata(&log).unwrap().len();
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
     assert!(said, "no word of the limit in a log of {size} bytes");
     assert!((LIMIT..LIMIT + 4096).contains(&size), "{size} bytes");
 }
 
 #[test]
 fn under_systemd_the_session_runs_as_pila_service_and_cleans_up_after_it() {
-    let (mut command, state) = session_copy("systemd", "touch \"$XDG_STATE_HOME/ran\"");
-    let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+    let (mut command, dir) = session_copy("systemd", "touch \"$XDG_STATE_HOME/ran\"");
     systemd_stub(&dir, false, "exit 0");
     let status = command.env("XDG_SESSION_ID", "7").status().unwrap();
     let calls = std::fs::read_to_string(dir.join("systemctl")).unwrap_or_default();
     let ran = dir.join("state/ran").exists();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(status.success(), "{status}\n{calls}");
     assert!(!ran, "pila ran outside the service");
     let calls: Vec<&str> = calls.lines().collect();
@@ -1957,13 +1951,11 @@ fn under_systemd_the_session_runs_as_pila_service_and_cleans_up_after_it() {
 
 #[test]
 fn a_second_systemd_session_is_refused() {
-    let (mut command, state) = session_copy("second", "touch \"$XDG_STATE_HOME/ran\"");
-    let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+    let (mut command, dir) = session_copy("second", "touch \"$XDG_STATE_HOME/ran\"");
     systemd_stub(&dir, true, "exit 0");
     let status = command.status().unwrap();
     let calls = std::fs::read_to_string(dir.join("systemctl")).unwrap_or_default();
     let ran = dir.join("state/ran").exists();
-    let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(status.code(), Some(1), "{calls}");
     assert!(!ran);
     assert!(!calls.contains("start"), "{calls}");
@@ -1971,8 +1963,7 @@ fn a_second_systemd_session_is_refused() {
 
 #[test]
 fn ending_the_login_session_stops_pila_service() {
-    let (mut command, state) = session_copy("terminate", "exit 0");
-    let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+    let (mut command, dir) = session_copy("terminate", "exit 0");
     // The service runs until `systemctl stop` ends it, as it ends: well.
     let pid = dir.join("service.pid");
     systemd_stub(
@@ -2002,7 +1993,6 @@ fn ending_the_login_session_stops_pila_service() {
     unsafe { libc::kill(session.id() as i32, libc::SIGTERM) };
     let status = session.wait().unwrap();
     let calls = std::fs::read_to_string(dir.join("systemctl")).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&dir);
     let stopped = calls.find("--user stop pila.service");
     let shutdown = calls.find("pila-shutdown.target");
     assert!(stopped.is_some(), "{status}: {calls}");
@@ -2034,9 +2024,8 @@ fn pila_service_and_pila_no_systemd_run_pila_itself() {
         ("service", Some("--service"), None),
         ("no-systemd", None, Some(("PILA_NO_SYSTEMD", "1"))),
     ] {
-        let (mut command, state) =
+        let (mut command, dir) =
             session_copy(name, "echo to the log >&2; touch \"$XDG_STATE_HOME/ran\"");
-        let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
         systemd_stub(&dir, false, "exit 0");
         command.args(arg);
         if let Some((key, value)) = env {
@@ -2045,12 +2034,11 @@ fn pila_service_and_pila_no_systemd_run_pila_itself() {
         let status = command.status().unwrap();
         let ran = dir.join("state/ran").exists();
         let logged = session_log_has(
-            &state.join("pila.log"),
+            &dir.join(SESSION_LOG),
             "to the log",
             std::time::Duration::from_secs(5),
         );
         let calls = std::fs::read_to_string(dir.join("systemctl")).unwrap_or_default();
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(status.success(), "{name}: {status}");
         assert!(ran, "{name}: pila didn't run");
         assert!(logged, "{name}: nothing in pila.log");
@@ -2088,8 +2076,7 @@ fn the_system_log_gets_each_lines_level() {
     ];
     for service in [false, true] {
         let name = if service { "levels-service" } else { "levels" };
-        let (mut command, state) = session_copy(name, &body);
-        let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+        let (mut command, dir) = session_copy(name, &body);
         let journal = dir.join("journal");
         write_executable(
             &dir.join("bin/systemd-cat"),
@@ -2105,11 +2092,11 @@ fn the_system_log_gets_each_lines_level() {
         let out = command.output().unwrap();
         assert!(out.status.success(), "{name}: {out:?}");
         let logged = session_log_has(
-            &state.join("pila.log"),
+            &dir.join(SESSION_LOG),
             "what a client prints",
             std::time::Duration::from_secs(5),
         );
-        let file = std::fs::read_to_string(state.join("pila.log")).unwrap_or_default();
+        let file = std::fs::read_to_string(dir.join(SESSION_LOG)).unwrap_or_default();
         let system = if service {
             String::from_utf8_lossy(&out.stderr).into_owned()
         } else {
@@ -2121,7 +2108,6 @@ fn the_system_log_gets_each_lines_level() {
             }
             std::fs::read_to_string(&journal).unwrap_or_default()
         };
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(logged, "{name}: {file:?}");
         assert_eq!(file.lines().collect::<Vec<_>>(), lines, "{name}: pila.log");
         assert_eq!(
@@ -2148,8 +2134,7 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
         } else {
             "stopped"
         };
-        let (mut command, state) = session_copy(name, body);
-        let dir = state.parent().unwrap().parent().unwrap().to_path_buf();
+        let (mut command, dir) = session_copy(name, body);
         let journal = dir.join("journal");
         write_executable(
             &dir.join("bin/systemd-cat"),
@@ -2166,7 +2151,7 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
         let mut child = command.spawn().unwrap();
         assert!(
             session_log_has(
-                &state.join("pila.log"),
+                &dir.join(SESSION_LOG),
                 "started",
                 std::time::Duration::from_secs(5)
             ),
@@ -2182,7 +2167,7 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
         std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
         let _ = child.wait();
         let logged = session_log_has(
-            &state.join("pila.log"),
+            &dir.join(SESSION_LOG),
             "last words",
             std::time::Duration::from_secs(2),
         );
@@ -2197,8 +2182,7 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
             }
             std::fs::read_to_string(&journal).unwrap_or_default()
         };
-        let file = std::fs::read_to_string(state.join("pila.log")).unwrap_or_default();
-        let _ = std::fs::remove_dir_all(&dir);
+        let file = std::fs::read_to_string(dir.join(SESSION_LOG)).unwrap_or_default();
         assert!(logged, "{name}: pila.log: {file:?}");
         assert!(
             system.contains("last words"),
@@ -2212,8 +2196,7 @@ fn the_last_lines_are_logged_when_the_session_is_stopped() {
 /// installed file that's a dangling link goes too.
 #[test]
 fn scripts_uninstall_works_with_a_posix_rmdir() {
-    let dir = std::env::temp_dir().join(format!("pila-uninstall-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new("uninstall");
     let dest = dir.join("dest");
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -2245,7 +2228,6 @@ fn scripts_uninstall_works_with_a_posix_rmdir() {
     let left_empty = empty.exists();
     let left_kept = kept.join("someone-else.desktop").exists();
     let left_link = pila.symlink_metadata().is_ok();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(out.status.success(), "{out:?}");
     assert!(!left_empty, "an empty directory stayed");
     assert!(left_kept, "another's file went");
@@ -2286,8 +2268,7 @@ fn install_with_build_deps(
     libclang: bool,
 ) -> (std::process::Output, bool) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("pila-build-deps-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TempDir::new(&format!("build-deps-{name}"));
     let bin = dir.join("bin");
     let clang = dir.join("clang");
     std::fs::create_dir_all(&bin).unwrap();
@@ -2352,8 +2333,7 @@ fn install_names_the_missing_build_dependencies() {
 /// says so and how to start it, rather than crashing with a backtrace.
 #[test]
 fn without_a_runtime_dir_pila_says_so() {
-    let dir = std::env::temp_dir().join(format!("pila-no-runtime-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("no-runtime");
     let out = Command::new(env!("CARGO_BIN_EXE_pila"))
         .args(["--backend", "headless"])
         .env_remove("XDG_RUNTIME_DIR")
@@ -2367,5 +2347,4 @@ fn without_a_runtime_dir_pila_says_so() {
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("XDG_RUNTIME_DIR"), "{stderr}");
     assert!(!stderr.contains("panicked"), "a crash: {stderr}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
