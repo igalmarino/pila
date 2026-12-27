@@ -63,11 +63,9 @@ impl Pila {
     /// Tell X the work area, if Xwayland runs and it changed since X was
     /// last told.
     pub(crate) fn update_x11_workarea(&mut self) {
-        let (Some(_), Some(reservation)) = (&self.xwayland.wm, &self.xwayland.reservation) else {
+        let (Some(_), Some(own)) = (&self.xwayland.wm, self.xwayland.own_client.clone()) else {
             return;
         };
-        let display = reservation.display.display_number();
-        let cookie = reservation.authority.cookie();
         let outputs: Vec<_> = self
             .space
             .outputs()
@@ -90,7 +88,7 @@ impl Pila {
         debug!(?area, "telling X11 apps the work area");
         self.off_loop(
             "pila-x11-workarea",
-            move || set_workarea(display, &cookie, area, still_asked),
+            move || set_workarea(&own, area, still_asked),
             |_, result| {
                 if let Err(err) = result {
                     debug!(%err, "couldn't set the work area for X11 apps");
@@ -104,13 +102,12 @@ impl Pila {
 /// `_NET_SUPPORTED` (GTK reads it only then), unless `still_asked` turned
 /// false (a newer area). Blocks: run off the event loop.
 fn set_workarea(
-    display: u32,
-    cookie: &[u8],
+    own: &crate::xauth::OwnClient,
     area: Rect,
     still_asked: impl Fn() -> bool,
 ) -> Result<(), String> {
     let error = |err: &dyn std::fmt::Display| err.to_string();
-    let (conn, root) = crate::xauth::connect_root(display, cookie)?;
+    let (conn, root) = own.connect_root()?;
     let atom = |name: &str| -> Result<u32, String> {
         Ok(conn
             .intern_atom(false, name.as_bytes())

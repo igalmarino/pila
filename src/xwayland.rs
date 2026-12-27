@@ -176,13 +176,13 @@ impl AsFd for ListenSocket {
 /// own). X knows a local client's process from its socket (XRes
 /// `LocalClientPID`); one X can't name counts as someone else's. Blocks: run
 /// off the event loop.
-fn only_pilas_x11_clients(display: u32, cookie: &[u8], xwayland: u32) -> Result<bool, String> {
+fn only_pilas_x11_clients(own: &crate::xauth::OwnClient, xwayland: u32) -> Result<bool, String> {
     use x11rb::{
         connection::RequestConnection,
         protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
     };
     let error = |err: &dyn std::fmt::Display| err.to_string();
-    let (conn, _) = crate::xauth::connect(display, cookie)?;
+    let conn = own.connect()?;
     conn.extension_information(x11rb::protocol::res::X11_EXTENSION_NAME)
         .map_err(|e| error(&e))?
         .ok_or("Xwayland has no X-Resource extension")?;
@@ -282,6 +282,8 @@ pub struct XwaylandState {
     pub wm: Option<X11Wm>,
     pub shell_state: XWaylandShellState,
     pub process: Process,
+    /// How Pila's own X clients reach it, while it runs.
+    pub own_client: Option<crate::xauth::OwnClient>,
     /// When it failed lately (`MAX_RESTARTS`).
     pub failures: Vec<Instant>,
     /// When X's focus was put back lately (`MAX_FOCUS_RESTORES`).
@@ -315,6 +317,7 @@ impl XwaylandState {
             wm: None,
             shell_state,
             process: Process::None,
+            own_client: None,
             failures: Vec::new(),
             focus_restores: Vec::new(),
             clipboard: None,
@@ -538,11 +541,24 @@ impl Pila {
         };
         let reservation = display.clone();
         let number = reservation.display_number();
+        let (own_client, own_socket) = match crate::xauth::OwnClient::create(authority) {
+            Ok(own) => own,
+            Err(err) => {
+                warn!(?err, "can't make Pila's own socket to Xwayland");
+                self.xwayland_failed();
+                return;
+            }
+        };
+        // DRAFT: inherited by whatever another thread starts meanwhile.
+        // SAFETY: a flag of a descriptor of ours.
+        unsafe { libc::fcntl(own_socket.as_raw_fd(), libc::F_SETFD, 0) };
         // Only clients with the cookie get in; the window manager's
         // connection (`-wm`) needs none.
         let auth = [
             "-auth".to_string(),
             authority.path().to_string_lossy().into_owned(),
+            "-listenfd".to_string(),
+            own_socket.as_raw_fd().to_string(),
         ];
         // Its stderr says why it fails (a broken install, no GPU driver).
         let stderr = xwayland_stderr();
@@ -557,6 +573,9 @@ impl Pila {
                 |_| (),
             )
         });
+        // Xwayland's alone from here on: it goes with it.
+        drop(own_socket);
+        self.xwayland.own_client = Some(own_client);
         let (xwayland, client) = match spawned {
             Ok(spawned) => spawned,
             Err(err) => {
@@ -646,6 +665,9 @@ impl Pila {
     fn kill_xwayland(&mut self) {
         self.xwayland.wm = None;
         self.xwayland.user_times = None;
+        if let Some(own) = self.xwayland.own_client.take() {
+            own.remove();
+        }
         // The next Xwayland is told again.
         self.xwayland.primary_output = None;
         self.xwayland.workarea = None;
@@ -781,23 +803,21 @@ impl Pila {
     /// The idle timeout is over with no X11 window: ask X, on a thread (it
     /// blocks), whether only pila's own clients are left.
     fn check_xwayland_idle(&mut self) {
-        let (Some(wm), Some(reservation), Process::Running { pid: Some(pid), .. }) = (
+        let (Some(wm), Some(own), Process::Running { pid: Some(pid), .. }) = (
             &self.xwayland.wm,
-            &self.xwayland.reservation,
+            self.xwayland.own_client.clone(),
             &self.xwayland.process,
         ) else {
             return;
         };
         let pid = *pid;
-        let display = reservation.display.display_number();
-        let cookie = reservation.authority.cookie();
         if self.config.xwayland.idle_timeout.is_none() || self.has_x11_windows() {
             return;
         }
         let id = wm.id();
         self.off_loop(
             "pila-x11-idle",
-            move || only_pilas_x11_clients(display, &cookie, pid),
+            move || only_pilas_x11_clients(&own, pid),
             move |state, result| state.xwayland_idle_checked(id, result),
         );
     }

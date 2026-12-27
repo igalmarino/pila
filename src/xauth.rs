@@ -11,7 +11,7 @@
 
 use std::{
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::{fs::OpenOptionsExt, net::UnixListener},
     path::{Path, PathBuf},
 };
 
@@ -115,9 +115,12 @@ pub fn read_cookie(path: &Path) -> io::Result<Vec<u8>> {
 /// `cookie` (empty: none). Pila's own connection that asks X for its
 /// clients uses it, since Pila's environment has no `XAUTHORITY`.
 pub fn connect(display: u32, cookie: &[u8]) -> Result<(RustConnection, usize), String> {
-    let socket = format!("/tmp/.X11-unix/X{display}");
-    let stream = std::os::unix::net::UnixStream::connect(&socket)
-        .map_err(|err| format!("{socket}: {err}"))?;
+    connect_to(Path::new(&format!("/tmp/.X11-unix/X{display}")), cookie)
+}
+
+fn connect_to(socket: &Path, cookie: &[u8]) -> Result<(RustConnection, usize), String> {
+    let stream = std::os::unix::net::UnixStream::connect(socket)
+        .map_err(|err| format!("{}: {err}", socket.display()))?;
     let (stream, _) = DefaultStream::from_unix_stream(stream).map_err(|err| err.to_string())?;
     let name = if cookie.is_empty() {
         Vec::new()
@@ -129,17 +132,51 @@ pub fn connect(display: u32, cookie: &[u8]) -> Result<(RustConnection, usize), S
     Ok((conn, 0))
 }
 
-/// `connect`, and the root window of its screen: for setting what X tells
-/// its clients (`x11_primary.rs`, `x11_workarea.rs`).
-pub fn connect_root(display: u32, cookie: &[u8]) -> Result<(RustConnection, Window), String> {
-    let (conn, screen) = connect(display, cookie)?;
-    let root = conn
-        .setup()
-        .roots
-        .get(screen)
-        .ok_or("X has no such screen")?
-        .root;
-    Ok((conn, root))
+/// How Pila's own X clients reach the Xwayland that runs: a socket only it
+/// listens on. On the apps' socket, which Pila holds open, a connection that
+/// Xwayland died without taking would wait forever, and start the next one as
+/// an app's does; here it's refused.
+#[derive(Debug, Clone)]
+pub struct OwnClient {
+    socket: PathBuf,
+    cookie: [u8; 16],
+}
+
+impl OwnClient {
+    /// The socket's path goes next to the cookie's file. Its listening end
+    /// is for Xwayland alone (`-listenfd`).
+    pub fn create(authority: &Xauthority) -> io::Result<(Self, UnixListener)> {
+        let socket = authority.path().with_extension("socket");
+        match std::fs::remove_file(&socket) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
+        let listener = UnixListener::bind(&socket)?;
+        let cookie = authority.cookie();
+        Ok((Self { socket, cookie }, listener))
+    }
+
+    pub fn connect(&self) -> Result<RustConnection, String> {
+        Ok(connect_to(&self.socket, &self.cookie)?.0)
+    }
+
+    /// `connect`, and the root window of its screen: for setting what X
+    /// tells its clients (`x11_primary.rs`, `x11_workarea.rs`).
+    pub fn connect_root(&self) -> Result<(RustConnection, Window), String> {
+        let conn = self.connect()?;
+        let root = conn
+            .setup()
+            .roots
+            .first()
+            .ok_or("X has no such screen")?
+            .root;
+        Ok((conn, root))
+    }
+
+    /// Nobody connects anymore: Xwayland is gone.
+    pub fn remove(&self) {
+        let _ = std::fs::remove_file(&self.socket);
+    }
 }
 
 #[cfg(test)]
