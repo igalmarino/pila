@@ -374,16 +374,68 @@ fn unlocking_through_a_refused_lock_is_an_error_and_unlocks_nothing() {
 fn unlocking_before_the_lock_is_confirmed_is_an_error_and_unlocks_nothing() {
     let mut pila = TestPila::start();
     let locker = pila.client();
-    let manager: wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 =
-        locker.bind("ext_session_lock_manager_v1", 1);
     locker.expect_error();
     // Both in one write, so Pila reads them before it can draw the locked
     // frame that confirms the lock.
-    let lock = manager.lock(&locker.qh, "lock".to_string());
+    let lock = locker.lock_session_unflushed();
     lock.unlock_and_destroy();
     locker.flush();
     locker.wait_error();
     assert!(!locker.logged("lock").iter().any(|e| e.contains("Locked")));
+    pila.stays("still locked", std::time::Duration::from_millis(200), |s| {
+        s["locked"] == true
+    });
+}
+
+/// A locker that withdraws its lock (destroys it) before it's confirmed
+/// leaves the session unlocked, the keyboard back on its window: it stayed
+/// locked, with no locker to unlock it. One that dies then does leave it
+/// locked, as a locker that crashes must.
+#[test]
+fn a_lock_withdrawn_before_its_confirmed_unlocks_and_a_locker_dying_then_doesnt() {
+    let mut pila = TestPila::start();
+    let apps = pila.client();
+    apps.window("a").create();
+    pila.wait_focus("a");
+    let mut locker = pila.client();
+    // Both in one write, so Pila reads them before it can draw the locked
+    // frame that confirms the lock; the same below.
+    let lock = locker.lock_session_unflushed();
+    lock.destroy();
+    locker.flush();
+    locker.roundtrip();
+    pila.wait("unlocked, a focused", |s| {
+        s["locked"] == false && s["focused"] == "a"
+    });
+    assert_eq!(locker.logged("lock"), Vec::<String>::new());
+    // It can lock again.
+    let lock = locker.lock_session();
+    pila.wait("locked", |s| s["locked"] == true);
+    locker.wait_logged("lock", "Locked");
+    lock.unlock_and_destroy();
+    locker.flush();
+    pila.wait_focus("a");
+
+    locker.lock_session_unflushed();
+    locker.flush();
+    locker.disconnect();
+    pila.wait("locked", |s| s["locked"] == true);
+    pila.stays("still locked", std::time::Duration::from_millis(200), |s| {
+        s["locked"] == true
+    });
+}
+
+/// Withdrawing a lock that was refused, another being asked for already,
+/// takes nothing from that one.
+#[test]
+fn withdrawing_a_refused_lock_leaves_the_one_asked_for_first() {
+    let mut pila = TestPila::start();
+    let locker = pila.client();
+    let _first = locker.lock_session_unflushed();
+    let second = locker.lock_session_unflushed();
+    second.destroy();
+    locker.flush();
+    locker.wait_logged("lock", "Locked");
     pila.stays("still locked", std::time::Duration::from_millis(200), |s| {
         s["locked"] == true
     });

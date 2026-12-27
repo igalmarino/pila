@@ -7,7 +7,8 @@
 //! past nothing (`Action::runs_while_locked`), spawns with
 //! `allow-when-locked`, and Quit in debug builds, so a nested session can
 //! always be escaped. If the locker dies, the session
-//! stays locked; another locker may then take over the lock, and a spawn
+//! stays locked (one that withdraws its lock before it's confirmed unlocks
+//! it: `lock_destroyed`); another locker may then take over the lock, and a spawn
 //! binding of the program that held it may start one (`restarts_dead_locker`).
 //!
 //! Locking is confirmed to the client (`SessionLocker::lock`) only after a
@@ -234,6 +235,14 @@ impl Pila {
         }
     }
 
+    /// Back to the session as it was: its windows shown, the keyboard on one.
+    fn end_lock(&mut self) {
+        self.session_lock = SessionLock::default();
+        self.queue_redraw();
+        self.focus_recent_window();
+        self.refresh_pointer_focus();
+    }
+
     /// Forget the lock surface of an output that went away. The session stays
     /// locked; the remaining outputs keep theirs.
     pub fn drop_lock_surface(&mut self, output: &Output) {
@@ -399,10 +408,17 @@ impl SessionLockHandler for Pila {
 
     fn unlock(&mut self) {
         info!("session unlocked");
-        self.session_lock = SessionLock::default();
-        self.queue_redraw();
-        self.focus_recent_window();
-        self.refresh_pointer_focus();
+        self.end_lock();
+    }
+
+    /// The locker withdrew its lock before it was confirmed (one that died
+    /// instead leaves the session locked). Smithay doesn't call this for a
+    /// lock that was refused.
+    fn lock_destroyed(&mut self, lock: &ExtSessionLockV1) {
+        if self.lock_pending() && self.session_lock.lock.as_ref() == Some(lock) {
+            info!("lock withdrawn before it was confirmed: session unlocked");
+            self.end_lock();
+        }
     }
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {

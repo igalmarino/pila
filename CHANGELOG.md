@@ -36,6 +36,8 @@
     stayed on all of them. It's now on that one alone, as when it's sent to any other.
   - Escape while dragging a window out of fullscreen forgot the half of the screen it was snapped
     to before.
+  - A lock screen that gave up as it was starting, before the screen was locked, left it locked and
+    black with nothing to unlock it. The session now goes back to unlocked.
   - On the lock screen, a scroll or modifier tap bound with `allow-when-locked = true` did nothing;
     and a lock screen that crashed couldn't be started again by a binding whose command does more
     than run it (`spawn playerctl pause; swaylock`).
@@ -139,6 +141,8 @@
   that ended screen sharing, and apps keeping the screen on, until the next login (fixed in zbus
   6.9).
 
+- **Fixed:** Pila quit, and the session with it, when a sandboxed app (Flatpak) connected while Pila
+  had run out of file descriptors.
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
