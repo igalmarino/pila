@@ -36,7 +36,7 @@ use smithay::{
         EventSource, Interest, Mode, Poll, PostAction, Readiness, RegistrationToken, Token,
         TokenFactory,
     },
-    reexports::wayland_server::{protocol::wl_surface::WlSurface, Resource},
+    reexports::wayland_server::{protocol::wl_surface::WlSurface, Client, Resource},
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
     wayland::{
         compositor::CompositorHandler,
@@ -59,12 +59,13 @@ use smithay::{
             Reorder, ResizeEdge as X11ResizeEdge, SpaceAssignment, WmInputModel, WmWindowProperty,
             WmWindowType, XwmId,
         },
-        X11Surface, X11Wm, XWayland, XWaylandDisplay, XWaylandEvent, XwmHandler,
+        X11Surface, X11Wm, XWayland, XWaylandClientData, XWaylandDisplay, XWaylandEvent,
+        XwmHandler,
     },
 };
 use tracing::{debug, info, warn};
 
-use crate::{focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, Pila};
+use crate::{focus::KeyboardFocus, sync::Locked, x11_focus::OnMap, x11_watchdog::Watchdog, Pila};
 
 /// Which value a thread telling X something sets: only the latest one
 /// asked for; a thread with an older one gives up (`x11_primary.rs`,
@@ -284,6 +285,9 @@ pub struct XwaylandState {
     pub process: Process,
     /// How Pila's own X clients reach it, while it runs.
     pub own_client: Option<crate::xauth::OwnClient>,
+    /// What ends it if it hangs with Pila waiting for it, once it's ready
+    /// (`x11_watchdog.rs`).
+    pub watchdog: Option<RegistrationToken>,
     /// When it failed lately (`MAX_RESTARTS`).
     pub failures: Vec<Instant>,
     /// When X's focus was put back lately (`MAX_FOCUS_RESTORES`).
@@ -318,6 +322,7 @@ impl XwaylandState {
             shell_state,
             process: Process::None,
             own_client: None,
+            watchdog: None,
             failures: Vec::new(),
             focus_restores: Vec::new(),
             clipboard: None,
@@ -588,6 +593,7 @@ impl Pila {
             move |event, _, state| {
                 match event {
                     XWaylandEvent::Ready { x11_socket, .. } => {
+                        state.watch_xwayland(&client);
                         // Nested and on a TTY alike, Xwayland runs at scale 1.
                         state.client_compositor_state(&client).set_client_scale(1.0);
                         match X11Wm::start_wm(
@@ -626,6 +632,27 @@ impl Pila {
                 warn!(error = ?err.error, "failed to watch Xwayland");
                 self.xwayland_failed();
             }
+        }
+    }
+
+    /// End Xwayland (`client`) if it hangs with Pila waiting for it, from now
+    /// on: before the window manager, which waits for it as it starts.
+    fn watch_xwayland(&mut self, client: &Client) {
+        let process = client
+            .get_data::<XWaylandClientData>()
+            .and_then(|data| data.pidfd()?.try_clone_to_owned().ok());
+        let (Some(process), Some(own)) = (process, self.xwayland.own_client.clone()) else {
+            warn!("can't watch Xwayland: Pila hangs if it does");
+            return;
+        };
+        let inserted = Watchdog::start(process, own).and_then(|watchdog| {
+            self.loop_handle
+                .insert_source(watchdog, |_, _, _| {})
+                .map_err(|err| std::io::Error::other(err.error))
+        });
+        match inserted {
+            Ok(token) => self.xwayland.watchdog = Some(token),
+            Err(err) => warn!(?err, "can't watch Xwayland: Pila hangs if it does"),
         }
     }
 
@@ -670,6 +697,9 @@ impl Pila {
             self.loop_handle.remove(token);
         }
         if let Some(token) = self.xwayland.idle_check.take() {
+            self.loop_handle.remove(token);
+        }
+        if let Some(token) = self.xwayland.watchdog.take() {
             self.loop_handle.remove(token);
         }
     }

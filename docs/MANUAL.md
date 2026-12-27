@@ -1384,7 +1384,8 @@ on demand when the first X11 client connects. `DISPLAY` is always exported, but 
 until needed. Access is authenticated with a per-session cookie in `XAUTHORITY` (stored under
 `$XDG_RUNTIME_DIR`, readable only by your user; Flatpak apps with X11 permission receive it through
 Flatpak). Clipboard sharing works both ways between Wayland and X11, and games can lock or confine
-the pointer.
+the pointer. If Xwayland hangs and Pila with it, Pila ends it after a few seconds: the X11 apps open
+are lost, Wayland ones go on, and the next X11 app starts it again.
 
 **X11 apps aren't sandboxed:** X11 has no boundary between apps. Any X11 app, a Flatpak with X11
 permission included, can read the clipboard at any time (whatever app copied it), see the keys typed
