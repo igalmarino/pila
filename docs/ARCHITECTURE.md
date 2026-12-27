@@ -1236,8 +1236,8 @@ Key flows and invariants:
   user-data record (`workspaces::leave_space`/`space_location`). Invariant: a window in the `Space` is on the
   active workspace. `switch_workspace` (refused while locked) ends Mod+Tab and popup grabs,
   swaps the windows (the window the pointer holds, `grabbed_window`: Pila's move or resize, or a window an app's
-  drag carries, comes along with its transient family; other pointer grabs, a plain DnD or a held
-  click, are left alone), focuses the most recent one of its own there
+  drag carries, comes along with its transient family, unless it left the screen meanwhile
+  (`grabs::window_left`); other pointer grabs, a plain DnD or a held click, are left alone), focuses the most recent one of its own there
   (`focus_arriving_window`; without one, what `focus_recent_window` finds, such as one on all
   workspaces; never one that takes no input: else none) and refreshes pointer focus. The workspace it leaves becomes
   `Workspaces::previous`, which `workspace back` (`WorkspaceTarget::Back`, `workspaces::resolve`)

@@ -661,3 +661,43 @@ fn dragging_a_parent_to_another_workspace_brings_its_minimized_child_along() {
     assert_eq!(pila.window("parent")["workspace"], 2);
     assert_eq!(pila.window("child")["workspace"], 2);
 }
+
+/// A window that left the screen while it was dragged (unmapped by its app,
+/// or minimized), its button still held, isn't taken along to another
+/// workspace: the window there gets the keyboard, not the one that's gone.
+#[test]
+fn a_window_gone_mid_drag_doesnt_take_the_focus_on_another_workspace() {
+    for minimized in [true, false] {
+        let mut pila = TestPila::start();
+        let client = pila.client();
+        pila.combo("Super+2");
+        client.window("there").size(400, 300).create();
+        pila.wait_focus("there");
+        pila.combo("Super+1");
+        let dragged = client.window("dragged").size(400, 300).create();
+        pila.wait_focus("dragged");
+        let (x, y, ..) = pila.geometry("dragged");
+        pila.move_to((x + 100) as f64, (y + 100) as f64);
+        pila.key_press("Super_L");
+        pila.press("left");
+        pila.wait("move grab", |s| s["pointer"]["grab"] == "move");
+        if minimized {
+            client.request(dragged, |t| t.set_minimized());
+            pila.wait("minimized", |s| {
+                window_in(s, "dragged").unwrap()["minimized"] == true
+            });
+        } else {
+            client.unmap(dragged);
+            pila.wait("unmapped", |s| window_in(s, "dragged").is_none());
+        }
+        pila.key("2");
+        let state = pila.wait("workspace 2", |s| s["workspace"] == 2);
+        assert_eq!(state["focused"], "there", "minimized: {minimized}");
+        if minimized {
+            assert_eq!(pila.window("dragged")["workspace"], 1);
+        }
+        pila.release("left");
+        pila.key_release("Super_L");
+        pila.wait("grab ended", |s| s["pointer"]["grabbed"] == false);
+    }
+}

@@ -4968,6 +4968,37 @@ fn an_x11_windows_own_opacity_shows_with_rounded_corners() {
     x11_opacity_shows("[[window-rule]]\napp-id = \"Translucent\"\ncorner-radius = 24\n");
 }
 
+/// An X11 window its app unmaps while its title bar is held doesn't come
+/// back into the focus history as the workspace is switched: the keyboard
+/// goes to the window there.
+#[test]
+fn an_x11_window_unmapped_mid_drag_doesnt_take_the_focus_on_another_workspace() {
+    let mut pila = TestPila::start();
+    let Some(x) = X11::connect(&mut pila) else {
+        return;
+    };
+    let client = pila.client();
+    pila.combo("Super+2");
+    client.window("there").size(400, 300).create();
+    pila.wait_focus("there");
+    pila.combo("Super+1");
+    let window = x.window("XApp", (300, 200), 0xff0000);
+    pila.wait_focus("XApp");
+    let (left, top, ..) = rect(&x11_window(&pila.state(), "XApp").unwrap()["geometry"]);
+    pila.move_to((left + 100) as f64, (top + 100) as f64);
+    pila.key_press("Super_L");
+    pila.press("left");
+    pila.wait("move grab", |s| s["pointer"]["grab"] == "move");
+    x.conn.unmap_window(window).unwrap();
+    x.conn.flush().unwrap();
+    pila.wait("unmapped", |s| x11_window(s, "XApp").is_none());
+    pila.key("2");
+    let state = pila.wait("workspace 2", |s| s["workspace"] == 2);
+    assert_eq!(state["focused"], "there");
+    pila.release("left");
+    pila.key_release("Super_L");
+}
+
 /// An X11 app that grabs the keyboard (a VM, a remote desktop: XGrabKeyboard,
 /// which Xwayland turns into xwayland-keyboard-grab) gets Pila's bindings'
 /// keys while it has the focus, as with keyboard-shortcuts-inhibit; ungrabbed,
