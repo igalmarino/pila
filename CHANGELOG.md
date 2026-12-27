@@ -19,6 +19,8 @@
     keyboard on that program's keymap.
   - Two monitors turned off and on again, or unplugged and plugged in together, could swap windows:
     those of the first to go came back on the second. Each now goes back to its own.
+  - Switching workspace with the button still held on a window that had just closed itself or been
+    minimized left the keyboard on no window. It now goes to one on that workspace.
   - A window being resized while another monitor was unplugged, turned off or rearranged could
     jump in size by a monitor's width, and one being moved, put back with Escape, end up off the
     screen. The drag now ends there, the window as it was.

@@ -589,7 +589,9 @@ fn a_window_opening_or_closing_meanwhile_takes_or_leaves_its_place() {
 /// out full size where it is on the desktop, over the others.
 #[test]
 fn a_window_closing_in_it_doesnt_fade_out_at_its_desktop_place() {
-    let mut pila = TestPila::with_config("workspaces = 1\n[animations]\nwindow-close = 3000\n");
+    let mut pila = TestPila::with_config(
+        "workspaces = 1\n[animations]\nslowness = 4.0\nwindow-close = 1000\n",
+    );
     let client = pila.client();
     client
         .window("b")
@@ -608,6 +610,14 @@ fn a_window_closing_in_it_doesnt_fade_out_at_its_desktop_place() {
     let (x, y, w, h) = geometry_in(&state, "a");
     client.destroy(a);
     pila.wait("closing", |s| s["animations"]["ghosts"] == 1);
+    // A pixel is the last frame's: one drawn since `a` left its place, looked
+    // for right of where it is on the desktop.
+    let (px, py, pw, ph) = slot(&state, "a");
+    let beside = (px + pw - 40, py + ph / 2);
+    assert!(beside.0 > x + w, "{beside:?} is on the desktop's a");
+    pila.wait_pixel_is(beside.0 as f64, beside.1 as f64, "without a", |p| {
+        p[0] < 120
+    });
     for (across, down) in [(1, 1), (9, 1), (1, 9), (9, 9), (5, 9)] {
         let (px, py) = (x + w * across / 10, y + h * down / 10);
         let p = pila.pixel(px as f64, py as f64);

@@ -259,7 +259,11 @@ impl Pila {
         // A Mod+Tab in progress ends on the window it's at.
         self.end_switch();
         self.dismiss_popup_grab();
-        let grabbed = self.grabbed_window();
+        // Not one that left the screen meanwhile (unmapped, minimized): its
+        // grab, which ends at the next motion, no longer carries it.
+        let grabbed = self
+            .grabbed_window()
+            .filter(|window| !crate::grabs::window_left(window, self));
         // The window dragged comes along with its family, as one sent there
         // does (`move_window_to_workspace`): no dialog is left behind.
         let family = grabbed
