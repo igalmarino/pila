@@ -744,8 +744,8 @@ impl Pila {
             .to_os_string();
         info!(socket = ?socket_name, "listening for Wayland clients");
 
-        // Pila's own source rather than Smithay's, whose error (out of file
-        // descriptors) would end the event loop: `accept::Spare`.
+        // Pila's own source rather than Smithay's, which would try again
+        // without pause when out of file descriptors: `accept::Spare`.
         let mut spare = crate::accept::Spare::new("a Wayland client");
         let loop_handle = event_loop.handle();
         loop_handle
