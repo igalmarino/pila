@@ -53,7 +53,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "575b8e3c97c6fad8bb7a7919e1a92d311dad86d3", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "4c5a9b3b8c0dd239517ec5f05ae5c44a6ae25f84", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -170,14 +170,19 @@ pipewire = "0.10"
 #   for one behind the lock (`SelectionHandler::allow_selection_after_focus`;
 #   `surface_protocols::a_copy_that_comes_as_its_app_loses_the_keyboard_is_kept`),
 #   and one refused is told
-#   (`surface_protocols::an_unfocused_app_cant_copy_and_is_told`).
+#   (`surface_protocols::an_unfocused_app_cant_copy_and_is_told`);
+# - an Xwayland that dies as it's asked for the primary output, just changed,
+#   isn't a panic
+#   (`x11::xwayland_dying_as_its_primary_output_changes_doesnt_end_pila`);
+# - an X display's lock left by a server that's gone is claimed by one of the
+#   Pilas that find it at once (`x11::a_display_left_locked_goes_to_one_pila`).
 # On a bump: tag the rev `main` pins (`rev-<sha>`: released versions pin older
 # ones, kept by their tags; 0.15.0's a8bee57b by the branch
 # `claude/smithay-rev-a8bee57b`, untagged), rebase that branch on the new rev,
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "575b8e3c97c6fad8bb7a7919e1a92d311dad86d3"
+rev = "4c5a9b3b8c0dd239517ec5f05ae5c44a6ae25f84"
 default-features = false
 features = [
     "backend_winit",

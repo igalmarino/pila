@@ -25,21 +25,23 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
+/// Whether `pid` is an Xwayland that `pila` started, running.
+fn is_xwayland_of(pila: &TestPila, pid: u32) -> bool {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
+    status.is_ok_and(|s| {
+        s.starts_with("Name:\tXwayland\n")
+            && s.contains(&format!("PPid:\t{}\n", pila.pid()))
+            && !s.contains("State:\tZ")
+    })
+}
+
 /// The Xwayland that `pila` started, if one runs.
 fn find_xwayland(pila: &TestPila) -> Option<u32> {
-    let wanted = format!("PPid:\t{}\n", pila.pid());
     std::fs::read_dir("/proc")
         .unwrap()
         .flatten()
         .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
-        .find(|pid| {
-            let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
-            status.is_ok_and(|s| {
-                s.starts_with("Name:\tXwayland\n")
-                    && s.contains(&wanted)
-                    && !s.contains("State:\tZ")
-            })
-        })
+        .find(|pid| is_xwayland_of(pila, *pid))
 }
 
 fn xwayland_pid(pila: &TestPila) -> u32 {
@@ -1477,13 +1479,12 @@ fn xwayland_comes_back_after_a_crash() {
     let pid = xwayland_pid(&pila);
     // SAFETY: only a signal, to a process of this test's.
     assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
-    pila.wait("its windows gone", |s| {
-        x11_window(s, "old").is_none() && s["xwayland_running"] == false
-    });
+    pila.wait("its windows gone", |s| x11_window(s, "old").is_none());
     // Gone: its connection closes as it starts exiting, so the process may
-    // take a moment more under load.
+    // take a moment more under load. Another may run already: a connection of
+    // Pila's own (the primary output, the work area) left waiting starts it.
     let started = Instant::now();
-    while find_xwayland(&pila).is_some() {
+    while is_xwayland_of(&pila, pid) {
         assert!(started.elapsed() < TIMEOUT, "the killed Xwayland stays");
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -1494,6 +1495,141 @@ fn xwayland_comes_back_after_a_crash() {
         x11_window(s, "new").is_some()
     });
     assert_ne!(xwayland_pid(&pila), pid);
+}
+
+/// An Xwayland that dies while its window manager asks it for the primary
+/// output, just changed, ends X11 apps, not Pila; the next app starts it again.
+#[test]
+fn xwayland_dying_as_its_primary_output_changes_doesnt_end_pila() {
+    if !xwayland_installed() || !installed("python3") {
+        return;
+    }
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("Xwayland"))
+        .find(|path| path.is_file())
+        .unwrap();
+    let bin = TempDir::new("xwayland-primary");
+    let xwayland = bin.join("Xwayland");
+    let died = bin.join("died");
+    // The real one, but for its window manager's connection going through
+    // here: the first time it asks for the outputs (RRGetScreenResourcesCurrent,
+    // minor opcode 25 and 8 bytes), which it does only for the primary's name,
+    // the server dies instead.
+    std::fs::write(
+        &xwayland,
+        format!(
+            r#"#!/usr/bin/env python3
+import os, socket, struct, subprocess, sys, threading
+
+args, died = sys.argv[1:], {died:?}
+if os.path.exists(died):
+    os.execv({real:?}, ["Xwayland", *args])
+wm = args.index("-wm") + 1
+pila = socket.socket(fileno=int(args[wm]))
+server, theirs = socket.socketpair()
+theirs.set_inheritable(True)
+args[wm] = str(theirs.fileno())
+xwayland = subprocess.Popen([{real:?}, *args], close_fds=False)
+theirs.close()
+
+def answers():
+    while data := server.recv(65536):
+        pila.sendall(data)
+    os._exit(1)
+
+def exactly(size):
+    data = b""
+    while len(data) < size:
+        more = pila.recv(size - len(data))
+        if not more:
+            xwayland.kill()
+            os._exit(1)
+        data += more
+    return data
+
+threading.Thread(target=answers, daemon=True).start()
+setup = exactly(12)
+name, data = struct.unpack("=HH", setup[6:10])
+server.sendall(setup + exactly((name + 3 & ~3) + (data + 3 & ~3)))
+while True:
+    request = exactly(4)
+    size = struct.unpack("=H", request[2:])[0]
+    if size == 0:
+        request += exactly(4)
+        size = struct.unpack("=I", request[4:])[0]
+    request += exactly(size * 4 - len(request))
+    if request[0] >= 128 and request[1] == 25 and len(request) == 8:
+        open(died, "w").close()
+        xwayland.kill()
+        os._exit(1)
+    server.sendall(request)
+"#
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        &xwayland,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let mut pila = TestPila::start_with(Options {
+        env: vec![("PATH".into(), path)],
+        ..Options::default()
+    });
+    let display = reserved_display(&mut pila);
+    // Starts it; whether it gets in before the server dies doesn't matter.
+    let number = display[1..].parse().unwrap();
+    let cookie = cookie(&pila.state());
+    let _app = pila::xauth::connect(number, &cookie);
+    let started = Instant::now();
+    while !died.exists() {
+        assert!(started.elapsed() < TIMEOUT, "never asked for the outputs");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    pila.wait_log("Xwayland died");
+    let x = X11::connect(&mut pila).unwrap();
+    x.window("after", (200, 200), 0xff0000);
+    pila.wait("a window on the next one", |s| {
+        x11_window(s, "after").is_some()
+    });
+}
+
+/// Two Pilas starting at once never both take the display an X server that's
+/// gone left locked: apps of one would reach the other's Xwayland, which
+/// refuses their cookie.
+#[test]
+fn a_display_left_locked_goes_to_one_pila() {
+    use smithay::xwayland::XWaylandDisplay;
+    // Its own, past the ones Pila looks through (0 to 32).
+    let display = 1000 + std::process::id();
+    let lock = format!("/tmp/.X{display}-lock");
+    // Made by the first Pila that reserves a display.
+    drop(TestPila::start());
+    let mut gone = std::process::Command::new("true").spawn().unwrap();
+    gone.wait().unwrap();
+    for _ in 0..300 {
+        std::fs::write(&lock, format!("{:>10}\n", gone.id())).unwrap();
+        let start = std::sync::Barrier::new(6);
+        let taken: Vec<_> = std::thread::scope(|scope| {
+            let takers: Vec<_> = (0..6)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        XWaylandDisplay::new(Some(display), false)
+                    })
+                })
+                .collect();
+            takers
+                .into_iter()
+                .filter_map(|taker| taker.join().unwrap().ok())
+                .collect()
+        });
+        let count = taken.len();
+        drop(taken);
+        let _ = std::fs::remove_file(&lock);
+        assert_eq!(count, 1, "took the display");
+    }
 }
 
 /// Whether the X socket of `display` (`:n`) is there.
