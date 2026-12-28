@@ -143,7 +143,8 @@ run.
   (`blurred` theme copy). Drives `foot` (writing typed text to a file) or GTK Demo's text field
   (read via clipboard), verifying: `fcitx5` attaches and takes keyboard focus; typing `nihao` shows
   the candidate popup beside the text cursor on screen (including GTK's zero-width cursor rectangle,
-  which Smithay preserves since 54cf9c10) with a blurred backdrop (`blur.entries`); `Space` commits
+  which Smithay preserves since 54cf9c10) with a blurred backdrop (`blur.entries`; skipped if
+  `fcitx5`'s code lacks `ext-background-effect`, as Ubuntu 24.04's 5.1.7 does); `Space` commits
   `你好`; `Super+f` still makes the window fullscreen; and in GTK a context menu opens and closes on `Escape` without
   leaving a grab. Container CJK fonts (`wqy-microhei`, `noto-fonts-cjk`) keep `candidates.png`
   readable. Run after changing `input_method.rs`, keyboard input, grabs, popup rendering/blur, or

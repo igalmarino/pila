@@ -24,7 +24,8 @@ Rime's luna_pinyin isn't installed):
   - fcitx5 becomes Pila's input method and takes the keyboard in the app;
   - "nihao" shows its candidate window next to the text cursor, on the
     screen, blurred behind as fcitx5 asks (blur on in its settings and
-    theme), and a space puts the two characters into the app;
+    theme; skipped with an fcitx5 too old to know ext-background-effect),
+    and a space puts the two characters into the app;
   - a binding of Pila's still runs, and (GTK) a context menu opens and closes
     with Escape while the input method holds the keyboard, leaving no grab.
 
@@ -172,6 +173,16 @@ STEPS = 20
 
 # --- Inside Pila (`--workload`) -------------------------------------------------
 
+def code_has(pid, name):
+    """Whether process `pid`'s program, or a library it loaded, has `name`: a
+    protocol it knows. Not whether it used it, which Pila not offering it
+    would keep it from: that's a failure to see."""
+    with open(f"/proc/{pid}/maps") as maps:
+        paths = {fields[5].rstrip("\n") for fields in (line.split(maxsplit=5) for line in maps)
+                 if len(fields) == 6 and "x" in fields[1] and fields[5].startswith("/")}
+    return any(name in open(path, "rb").read() for path in paths if os.path.isfile(path))
+
+
 class Workload:
     def __init__(self, app, out):
         self.app = app
@@ -186,6 +197,9 @@ class Workload:
     def check(self, label, ok, detail=""):
         self.mark(f"check {'ok' if ok else 'failed'}: {label}{'' if ok else ' (' + detail + ')'}")
         return ok
+
+    def skip(self, label, why):
+        self.mark(f"check skipped: {label} ({why})")
 
     def ctl(self, cmd, **fields):
         """A request to Pila's control socket; its answer (`pila_control`:
@@ -298,7 +312,7 @@ class Workload:
         fcitx5 = subprocess.Popen(["fcitx5"], stdout=open(os.path.join(self.out, "fcitx5.log"), "w"),
                                   stderr=subprocess.STDOUT)
         try:
-            self.ime_steps(command, how, rime)
+            self.ime_steps(command, how, rime, fcitx5.pid)
         finally:
             fcitx5.terminate()
         return self.finish()
@@ -311,7 +325,7 @@ class Workload:
             time.sleep(0.2)
         time.sleep(1.5)
 
-    def ime_steps(self, command, how, rime):
+    def ime_steps(self, command, how, rime, fcitx5):
         present = self.wait(lambda s: s["input_method"]["present"], 20)
         if not self.check("fcitx5 is Pila's input method", present is not None, "none within 20 s"):
             return
@@ -345,9 +359,12 @@ class Workload:
             on_screen = (0 <= px and px + pw <= screen["w"] and 0 <= py and py + ph <= screen["h"])
             self.check("the candidate window is next to the text cursor, on the screen",
                        at_text and on_screen, f"it's at {(px, py, pw, ph)}, the window at {(x, y, w, h)}")
-            blurred = self.wait(lambda s: s["blur"]["entries"] > 0, 3)
-            self.check("the candidate window is blurred behind, as fcitx5 asks", blurred is not None,
-                       "no backdrop within 3 s")
+            label = "the candidate window is blurred behind, as fcitx5 asks"
+            if code_has(fcitx5, b"ext_background_effect_manager_v1"):
+                blurred = self.wait(lambda s: s["blur"]["entries"] > 0, 3)
+                self.check(label, blurred is not None, "no backdrop within 3 s")
+            else:
+                self.skip(label, "this fcitx5 doesn't know ext-background-effect")
             if shutil.which("grim"):
                 subprocess.run(["grim", os.path.join(self.out, "candidates.png")], check=False)
         self.tap("space")
@@ -919,6 +936,8 @@ def judge(app, out):
             print(f"      {line.split('apps: ', 1)[1]}")
         elif "apps: check ok: " in line:
             result(True, line.split("apps: check ok: ", 1)[1])
+        elif "apps: check skipped: " in line:
+            print(f"SKIP  {line.split('apps: check skipped: ', 1)[1]}")
         elif "apps: check failed: " in line:
             result(False, line.split("apps: check failed: ", 1)[1])
     return all(results)
