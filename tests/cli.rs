@@ -1394,6 +1394,134 @@ fn scripts_check_judges_the_cpu_budget_only_on_times_it_has() {
     );
 }
 
+/// Drawn by the CPU (Mesa's software rendering, as in a container), frame
+/// times say nothing of Pila's own work: reported, not judged. On a GPU the
+/// same times fail.
+#[test]
+fn scripts_check_judges_no_frame_times_of_software_rendering() {
+    let dir = scripts_copy("software");
+    let judge = |renderer: &str| {
+        let log = dir.join("run.log");
+        std::fs::write(
+            &log,
+            format!(
+                "INFO smithay::backend::renderer::gles: GL Renderer: \"{renderer}\"\n\
+                 DEBUG pila::frames: frames output=\"winit\" frames=60 cpu_avg_ms=17.5 cpu_max_ms=30.0 missed=3 late=0\n\
+                 DEBUG pila::frames: captures secs=5.0 passes=10 cpu_avg_ms=9.5 cpu_max_ms=12.0\n\
+                 check: done\n"
+            ),
+        )
+        .unwrap();
+        let out = copied_script(&dir, "check")
+            .arg("--judge")
+            .arg(&log)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let budgets = [
+        "no refresh missed",
+        "CPU per frame on average within 4 ms",
+        "captures' CPU per frame on average within 4 ms",
+    ];
+    let software = judge("llvmpipe (LLVM 20.1.2, 256 bits)");
+    let gpu = judge("AMD Radeon Graphics (radeonsi, renoir, ACO)");
+    for budget in budgets {
+        assert!(!software.contains(budget), "{budget}:\n{software}");
+        assert!(gpu.contains(&format!("FAIL  {budget}")), "{budget}:\n{gpu}");
+    }
+    // Its numbers are still there to read.
+    for number in ["software rendering", "3 missed", "17.5 ms", "9.50 ms"] {
+        assert!(software.contains(number), "{number}:\n{software}");
+    }
+}
+
+/// Waybar 0.9 (Ubuntu 24.04's) quits without a session bus: where the session
+/// has none, the layer rule's scenario gives it one. When it quits all the
+/// same, the verdict says so, with its last words, not only that Pila's log
+/// lacks its surfaces.
+#[test]
+fn scripts_check_gives_waybar_a_session_bus_and_says_when_it_quits() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scripts_copy("waybar");
+    // The programs the scenarios find: these alone, not the system's
+    // terminals and tools, and no waiting between steps.
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let script = |path: &std::path::Path, text: &str| {
+        std::fs::write(path, format!("#!/bin/sh\n{text}")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_executable(path);
+    };
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = |tool: &str| {
+        std::env::split_paths(&path)
+            .map(|d| d.join(tool))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| panic!("no {tool}"))
+    };
+    for tool in [
+        "awk", "basename", "bash", "cat", "dirname", "mktemp", "readlink", "tail", "timeout",
+    ] {
+        std::os::unix::fs::symlink(real(tool), tools.join(tool)).unwrap();
+    }
+    script(&tools.join("sleep"), "exit 0\n");
+    // What it makes goes with this test's directory (`TMPDIR`).
+    script(&tools.join("rm"), "exit 0\n");
+    script(
+        &tools.join("dbus-run-session"),
+        "[ \"$1\" = -- ] && shift\nDBUS_SESSION_BUS_ADDRESS=unix:path=/stub exec \"$@\"\n",
+    );
+    // Runs what `-c` gives, its output in the log. Named `pila`: the scenarios
+    // end by quitting the nearest `pila` above them, which must be this one,
+    // never a session the tests run in.
+    let fake = dir.join("pila");
+    script(
+        &fake,
+        &format!(
+            "[ \"$1\" = --config ] || exit 0\n\
+             read -r name </proc/$$/comm; [ \"$name\" = pila ] || exit 1\n\
+             while [ \"$1\" != -c ]; do shift; done\n\
+             TMPDIR={} PATH={} /bin/sh -c \"$2\" >&2\n",
+            dir.display(),
+            tools.display()
+        ),
+    );
+    let run = |waybar: &str| {
+        script(&tools.join("waybar"), waybar);
+        let out = copied_script(&dir, "check")
+            .arg("--nested")
+            .env("PILA_BIN", &fake)
+            .env("XDG_CONFIG_HOME", &dir)
+            .env("XDG_RUNTIME_DIR", &dir)
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .output()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join("pila-check.log")).unwrap();
+        assert!(log.contains("check: layer-rule end"), "{log}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let bus = dir.join("bus-address");
+    let stdout = run(&format!(
+        "[ $# -gt 0 ] || exit 0\necho \"$DBUS_SESSION_BUS_ADDRESS\" > {}\nexec {} 60\n",
+        bus.display(),
+        real("sleep").display()
+    ));
+    let address = std::fs::read_to_string(&bus).expect("waybar didn't run");
+    assert_eq!(address.trim(), "unix:path=/stub", "{stdout}");
+    assert!(!stdout.contains("waybar quit"), "{stdout}");
+
+    let stdout = run("echo starting; echo 'no such module' >&2; exit 1\n");
+    assert!(
+        stdout.contains("waybar quit by itself: no such module"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("FAIL  waybar's surfaces match the waybar rule"),
+        "{stdout}"
+    );
+}
+
 /// The memory scenario's samples: what grows in both halves of the cycles
 /// fails (a leak), what grows once and stays doesn't (a cache warming), and
 /// GPU memory a run couldn't read is said, not judged.

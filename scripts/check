@@ -458,17 +458,28 @@ if [ "${1:-}" = "--workload" ]; then
 
     # A bar's layer surfaces under a [[layer-rule]] that turns Pila's
     # animations off for them. Its own minimal config (a clock), so it
-    # needs no other compositor's modules and no session bus; with no
-    # exclusive zone, as a shell's panels, which Pila would animate.
+    # needs no other compositor's modules; with no exclusive zone, as a
+    # shell's panels, which Pila would animate. Waybar 0.9 (Ubuntu 24.04's)
+    # quits without a session bus: where there's none, one of its own.
     if command -v waybar >/dev/null; then
         mark "layer-rule begin"
         bar_dir=$(mktemp -d)
         printf '{ "layer": "top", "exclusive": false, "modules-right": ["clock"] }\n' >"$bar_dir/config.jsonc"
         printf '* { font-size: 13px; }\n' >"$bar_dir/style.css"
-        waybar -c "$bar_dir/config.jsonc" -s "$bar_dir/style.css" >/dev/null 2>&1 &
-        bar=$!
-        sleep 3
-        stop "$bar"
+        with_bus=()
+        if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ ! -S "${XDG_RUNTIME_DIR:-}/bus" ] &&
+            command -v dbus-run-session >/dev/null; then
+            with_bus=(dbus-run-session --)
+        fi
+        # Ended by `timeout`, so that the bus goes with it.
+        status=0
+        "${with_bus[@]}" timeout 3 waybar -c "$bar_dir/config.jsonc" -s "$bar_dir/style.css" \
+            >"$bar_dir/log" 2>&1 || status=$?
+        # Still running when its time was up (143: BusyBox's timeout).
+        case "$status" in
+            124 | 143) ;;
+            *) mark "waybar quit by itself: $(tail -n 1 "$bar_dir/log")" ;;
+        esac
         rm -rf "$bar_dir"
         sleep 1
         mark "layer-rule end"
@@ -1074,6 +1085,9 @@ if ran memory; then
 fi
 if ran layer-rule; then
     s=$(section layer-rule)
+    # Why its surfaces may be missing below.
+    quit=$(grep -o 'waybar quit by itself.*' <<<"$s" || true)
+    [ -z "$quit" ] || info "$quit"
     has "$s" "waybar's surfaces match the waybar rule" 'layer rules namespace="waybar"'
     has "$s" "the rule turns Pila's animations off for them" 'off by rule what="layer-in" id="waybar"'
     lacks "$s" "Pila doesn't animate any of them" 'starts what="layer-[a-z]*" id="waybar"'
@@ -1137,6 +1151,14 @@ within() {
     [ -n "$1" ] && LC_ALL=C awk -v v="$1" -v max="$2" 'BEGIN { exit !(v + 0 <= max + 0) }'
 }
 
+# Whether Mesa drew on the CPU (no GPU, as in a container): the frames' CPU
+# time is then mostly the drawing a GPU would do, and says nothing of Pila's
+# budget. Reported, not judged.
+software=false
+if grep -qE 'GL Renderer: "(llvmpipe|softpipe)' "$log"; then
+    software=true
+fi
+
 # Frame statistics, over the whole run (the performance pillar).
 stats=$(grep 'pila::frames: frames' "$log" || true)
 if [ -z "$stats" ]; then
@@ -1150,12 +1172,16 @@ else
     frames=$(sum frames)
     worst_avg=$(field cpu_avg_ms <<<"$stats" | largest)
     worst=$(field cpu_max_ms <<<"$stats" | largest)
-    [ "$missed" -eq 0 ] && pass "no refresh missed ($frames frames)" ||
-        fail "no refresh missed ($missed missed in $frames frames; $late frames shown late)"
-    if within "$worst_avg" 4; then
-        pass "CPU per frame on average within 4 ms (worst average ${worst_avg} ms; worst frame ${worst} ms)"
+    if $software; then
+        info "frames not judged: software rendering, on the CPU ($missed missed in $frames frames; CPU per frame: worst average ${worst_avg} ms, worst frame ${worst} ms)"
     else
-        fail "CPU per frame on average within 4 ms (worst average ${worst_avg} ms)"
+        [ "$missed" -eq 0 ] && pass "no refresh missed ($frames frames)" ||
+            fail "no refresh missed ($missed missed in $frames frames; $late frames shown late)"
+        if within "$worst_avg" 4; then
+            pass "CPU per frame on average within 4 ms (worst average ${worst_avg} ms; worst frame ${worst} ms)"
+        else
+            fail "CPU per frame on average within 4 ms (worst average ${worst_avg} ms)"
+        fi
     fi
 fi
 
@@ -1386,7 +1412,9 @@ captures=$(grep 'pila::frames: captures' "$log" || true)
 if [ -n "$captures" ]; then
     read -r passes average _ < <(per_item passes "$captures")
     worst=$(field cpu_max_ms <<<"$captures" | largest)
-    if within "$average" 4; then
+    if $software; then
+        info "captures not judged: software rendering ($passes frames; CPU per frame: ${average} ms on average, worst ${worst} ms)"
+    elif within "$average" 4; then
         pass "captures' CPU per frame on average within 4 ms ($passes frames, ${average} ms; worst frame ${worst} ms)"
     else
         fail "captures' CPU per frame on average within 4 ms ($passes frames, ${average} ms)"

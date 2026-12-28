@@ -21,7 +21,8 @@ each DRM client once).
 - A terminal (`kitty` or `foot`) ran the window scenarios.
 - The `blur` scenario's window rule gave the translucent window a backdrop (`blur: allocated`), and
   the `overview` scenario's overview glided open and closed.
-- `swaybg`'s layer surface mapped, and `waybar`'s surfaces followed their layer rule.
+- `swaybg`'s layer surface mapped, and `waybar`'s surfaces followed their layer rule (given a session
+  bus where there's none; if it quits by itself, an `INFO` line has its last words).
 - When `noctalia` is installed (the `noctalia` scenario: sealed off from a Noctalia of the session
   with its own `HOME` and runtime directory, its bar up, a notification, the control center and
   launcher opened and closed), its surfaces followed the preset's `noctalia-*` layer rule.
@@ -30,7 +31,8 @@ each DRM client once).
   leak does; a cache warming or the allocator keeping freed memory grows once). GPU memory may
   grow by up to 8 MiB a half, under a 1080p window's texture.
 - Bare metal: monitors were identified from EDID.
-- Frame statistics met the performance budget:
+- Frame statistics met the performance budget (on a GPU: under software rendering, llvmpipe, missed
+  refreshes and CPU per frame are only reported, as `INFO`):
   - No missed refreshes (including late-shown frames).
   - Average CPU time per frame within 4 ms for outputs and (averaged overall) for captures.
   - Each client shm commit upload (`uploads`) and each event-loop capture read-back copy (`copies`)
