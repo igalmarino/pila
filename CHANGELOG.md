@@ -273,6 +273,11 @@
   refuses its base config (yours, or the one given; a keymap xkbcommon can't build too), instead of
   running and judging Pila on its defaults.
 
+- **Fixed:** `pila-check` (`scripts/check`) no longer blames Pila for what the system lacks: with
+  no GPU (Mesa's software rendering, as in a container or a virtual machine), missed refreshes and
+  the CPU time per frame are reported, not failed; and waybar 0.9 (Ubuntu 24.04's), which quits
+  without a D-Bus session bus, gets one. If waybar quits all the same, its error is shown.
+
 - **Fixed:** `pila-check` (`scripts/check`) keeps the files the base config includes (by a
   relative path, `include = ["colors.toml"]`, it lost them), without what it leaves out of the base
   (animations, rules, capture permissions, `workspaces`, `render-late`, `autostart`); with `--vrr`,

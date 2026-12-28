@@ -21,7 +21,8 @@ each DRM client once).
 - A terminal (`kitty` or `foot`) ran the window scenarios.
 - The `blur` scenario's window rule gave the translucent window a backdrop (`blur: allocated`), and
   the `overview` scenario's overview glided open and closed.
-- `swaybg`'s layer surface mapped, and `waybar`'s surfaces followed their layer rule.
+- `swaybg`'s layer surface mapped, and `waybar`'s surfaces followed their layer rule (given a session
+  bus where there's none; if it quits by itself, an `INFO` line has its last words).
 - When `noctalia` is installed (the `noctalia` scenario: sealed off from a Noctalia of the session
   with its own `HOME` and runtime directory, its bar up, a notification, the control center and
   launcher opened and closed), its surfaces followed the preset's `noctalia-*` layer rule.
@@ -30,7 +31,8 @@ each DRM client once).
   leak does; a cache warming or the allocator keeping freed memory grows once). GPU memory may
   grow by up to 8 MiB a half, under a 1080p window's texture.
 - Bare metal: monitors were identified from EDID.
-- Frame statistics met the performance budget:
+- Frame statistics met the performance budget (on a GPU: under software rendering, llvmpipe, missed
+  refreshes and CPU per frame are only reported, as `INFO`):
   - No missed refreshes (including late-shown frames).
   - Average CPU time per frame within 4 ms for outputs and (averaged overall) for captures.
   - Each client shm commit upload (`uploads`) and each event-loop capture read-back copy (`copies`)
@@ -143,7 +145,8 @@ run.
   (`blurred` theme copy). Drives `foot` (writing typed text to a file) or GTK Demo's text field
   (read via clipboard), verifying: `fcitx5` attaches and takes keyboard focus; typing `nihao` shows
   the candidate popup beside the text cursor on screen (including GTK's zero-width cursor rectangle,
-  which Smithay preserves since 54cf9c10) with a blurred backdrop (`blur.entries`); `Space` commits
+  which Smithay preserves since 54cf9c10) with a blurred backdrop (`blur.entries`; skipped if
+  `fcitx5`'s code lacks `ext-background-effect`, as Ubuntu 24.04's 5.1.7 does); `Space` commits
   `你好`; `Super+f` still makes the window fullscreen; and in GTK a context menu opens and closes on `Escape` without
   leaving a grab. Container CJK fonts (`wqy-microhei`, `noto-fonts-cjk`) keep `candidates.png`
   readable. Run after changing `input_method.rs`, keyboard input, grabs, popup rendering/blur, or
