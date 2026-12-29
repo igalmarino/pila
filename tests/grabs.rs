@@ -1650,9 +1650,11 @@ fn a_window_snapped_by_key_at_the_edge_stays_snapped_as_its_dropped() {
     pila.wait("snapped", snapped);
     pila.release("left");
     pila.wait("dropped", |s| s["pointer"]["grabbed"] == false);
-    let state = pila.settle();
-    assert!(snapped(&state), "the drop unsnapped it");
-    assert_eq!(geometry_in(&state, "a"), (0, BAR, 640, 800 - BAR));
+    assert!(snapped(&pila.settle()), "the drop unsnapped it");
+    // Its size is the client's to commit, which settling doesn't wait for.
+    pila.wait("its half", |s| {
+        snapped(s) && geometry_in(s, "a") == (0, BAR, 640, 800 - BAR)
+    });
 }
 
 /// A snapped window a drag took off its half is snapped again by Escape,

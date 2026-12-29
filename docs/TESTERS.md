@@ -14,6 +14,7 @@ and asked for what was missing. Thank you.
 | [hjtgh](https://github.com/hjtgh) | Laptop with AMD Radeon Vega (integrated), Fedora 45 | Title-bar buttons that act on release, and only over the button pressed ([#18](https://github.com/igalmarino/pila/issues/18)) |
 | [Arclover524](https://github.com/Arclover524) | Not stated | Title-bar buttons placed at either end of the bar (`button-layout`, [#29](https://github.com/igalmarino/pila/discussions/29)) |
 | [kurenai365](https://github.com/kurenai365) | Intel UHD Graphics 730 (Alder Lake-S), Arch Linux, a 4K monitor at 60 Hz | Copying from Wayland apps to a remote computer through FreeRDP ([#85](https://github.com/igalmarino/pila/issues/85)); `title-bar = false` on GTK apps that drew their own title bar, such as Thunar ([#87](https://github.com/igalmarino/pila/issues/87)); windows moved past the top edge of the screen ([#97](https://github.com/igalmarino/pila/issues/97)); the first `pila-check` run at 4K ([issue #1](https://github.com/igalmarino/pila/issues/1#issuecomment-8141804899)) |
+| [devgkz](https://github.com/devgkz) | Intel HD Graphics 630, NixOS unstable (the flake) with greetd | How to get the minimize and maximize buttons back in GTK apps that draw their own title bar, through GTK's own settings ([#56](https://github.com/igalmarino/pila/issues/56)) |
 
 ## Joining
 
