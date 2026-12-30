@@ -1087,7 +1087,8 @@ Key flows and invariants:
   - *Growth and bounds:* Larger uploads (multi-monitor windows, 8 B/px formats) double buffer size
     (so uploads that get larger one after the other grow each buffer a few times at most, not each
     time) up to a cap of all outputs combined at 8 B/px; anything larger uploads in strips so a malicious
-    client cannot pin giant buffers. `reserve_uploads` runs on connector scans (`scan_connectors`),
+    client cannot pin giant buffers. Damage whose rectangles overlap (foot's) can add up to more than its
+    buffer: the whole buffer is copied then, once, within the room made for it. `reserve_uploads` runs on connector scans (`scan_connectors`),
     output layout/mode/scale changes (`Pila::fit_to_outputs`), and nested resize settle
     (`RESIZE_SETTLE` in `winit.rs`), doing nothing when existing buffers already fit within
     `[room, limit]` (exposed in `state_json` as `upload_room` and `upload_buffers_made`). When no

@@ -76,6 +76,8 @@
     a preview in the switcher or the overview) could leave faint traces where something had just
     changed, such as around a terminal's cursor that moved.
   - With two monitors showing the same, the cursor made bigger by shaking it stayed big on one.
+  - A fullscreen app that draws in shared memory (foot) could make a 4K monitor miss refreshes with
+    one slow copy (16 ms), when the parts it said had changed overlapped.
 
 - **Fixed:** apps that draw in shared memory (foot, some GTK 3 and Qt 5 apps) made a 4K monitor miss
   more refreshes than they had to: the GPU was sent their picture only with the frame that shows it,

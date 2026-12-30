@@ -285,6 +285,34 @@ fn uploads_that_get_larger_grow_the_buffers_by_doubling_not_at_each_one() {
     assert_eq!(upload_room(&state), 4 * ROOM);
 }
 
+/// Damage whose rectangles overlap (foot's, fullscreen) can add up to more
+/// than its buffer: the whole buffer is copied then, once, and fits the room
+/// made for it. Copied rectangle by rectangle it didn't, and an upload buffer
+/// was made anew, twice as large, in the middle of a frame.
+#[test]
+fn overlapping_damage_larger_than_its_buffer_doesnt_grow_the_upload_buffers() {
+    let mut pila = TestPila::start();
+    let client = pila.client();
+    let window = client.window("a").fullscreen().create();
+    pila.wait_focus("a");
+    client.roundtrip();
+    let state = pila.settle();
+    let (made, before) = (buffers_made(&state), early_uploads(&state));
+    assert_eq!(upload_room(&state), 2 * ROOM);
+    // All of the 1280x800 buffer, and its middle again.
+    let damage = [(0, 0, 1280, 800), (100, 200, 1000, 400)];
+    client.draw_damaged(window, &damage, [0x10, 0xe0, 0x10]);
+    client.roundtrip();
+    let state = pila.wait("the buffer uploaded at its commit", |s| {
+        early_uploads(s) > before
+    });
+    assert_eq!(buffers_made(&state), made, "an upload buffer was made anew");
+    assert_eq!(upload_room(&state), 2 * ROOM);
+    for (x, y) in [(0, 0), (1279, 799), (640, 400), (99, 200), (100, 199)] {
+        pila.wait_pixel(x as f64, y as f64, common::client::damaged_pixel(x, y));
+    }
+}
+
 /// Two outputs, and upload buffers grown past one output's size for a
 /// window across both (10.2 MB: within both at 8 bytes a pixel, past one):
 /// the window's client, and the room reserved before it.
