@@ -53,7 +53,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "2d944d5e597adeb42c31f7fa88cbc9def18b8cf3", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "89d3ee1d36b78070f6bf9005313821e5940370d8", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -97,7 +97,7 @@ pipewire = "0.10"
 # - shm buffers uploaded to their textures in strips of at most 64 KiB, and
 #   from 256 KiB through two pixel unpack buffers of the renderer's own,
 #   made ahead, grown by doubling and up to a limit, each waited for 4 ms
-#   at most
+#   at most, and overlapping damage never copied as more than the buffer
 #   (`GlesRenderer::reserve_shm_uploads`, `shm_upload_room`,
 #   `shm_upload_buffers_made`): given client memory, radeonsi copies into a
 #   staging buffer it allocates, whose pages the kernel faults in, 10 to 22 ms
@@ -106,7 +106,9 @@ pipewire = "0.10"
 #   metal; `uploads::a_buffer_larger_than_the_outputs_isnt_kept_for_uploads`
 #   fails without the limit,
 #   `uploads::uploads_that_get_larger_grow_the_buffers_by_doubling_not_at_each_one`
-#   without the doubling; Pila doesn't build without the three functions);
+#   without the doubling,
+#   `uploads::overlapping_damage_larger_than_its_buffer_doesnt_grow_the_upload_buffers`
+#   without the last; Pila doesn't build without the three functions);
 # - `XdgForeignState::exported_surface`: the surface exported as a handle, so
 #   the share picker names an app without an app id by the window it asks
 #   from (`portal::an_app_without_an_app_id_is_named_by_its_window` doesn't
@@ -185,7 +187,7 @@ pipewire = "0.10"
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "2d944d5e597adeb42c31f7fa88cbc9def18b8cf3"
+rev = "89d3ee1d36b78070f6bf9005313821e5940370d8"
 default-features = false
 features = [
     "backend_winit",

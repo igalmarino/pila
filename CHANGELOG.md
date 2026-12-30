@@ -76,6 +76,8 @@
     a preview in the switcher or the overview) could leave faint traces where something had just
     changed, such as around a terminal's cursor that moved.
   - With two monitors showing the same, the cursor made bigger by shaking it stayed big on one.
+  - A fullscreen app that draws in shared memory (foot) could make a 4K monitor miss refreshes with
+    one slow copy (16 ms), when the parts it said had changed overlapped.
 
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an
