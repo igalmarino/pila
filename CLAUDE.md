@@ -173,7 +173,7 @@ mean redrawing when nothing changed. How fast clients draw is up to them.
       (`schedule_hidden_frames`, `commit_pacing.rs`);
     - the wake for a timestamp a client asked for;
     - the frame callbacks a captured hidden window gets at its capture client's rate, and a
-      portal share's frame held back, sent when due (`Pila::retry_cast`);
+      capture's frame held back, sent when due (`Pila::retry_cast`, `retry_captures`);
     - on bare metal, the wait of an output that just redrew with nothing new, until half a
       period before its next vblank (`udev/draw.rs::idle_wait`). A client committing no new
       picture (no buffer, or no damage) in a loop of frame callbacks or fifo barriers would

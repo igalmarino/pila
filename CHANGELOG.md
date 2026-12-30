@@ -108,6 +108,8 @@
     a switch of virtual terminal was tried again without the reset it needs.
   - Each monitor's serial number was written to Pila's log, and so to a log attached to a bug
     report. It no longer is; logs kept from earlier versions still have it.
+  - Quitting Pila on bare metal logged an error, `Failed to restore previous state`, though nothing
+    was wrong.
 
 - **Fixed:** X11 apps:
   - Xwayland crashing just as the primary monitor changed (or as it started) could end the whole
@@ -154,6 +156,8 @@
 
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
+- **Fixed:** the recording of a window minimized right after a frame of it could stop there, its next
+  frame waiting until something else changed on the screen.
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.
