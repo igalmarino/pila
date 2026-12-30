@@ -117,7 +117,9 @@ jobs:
       # again (22 s). Those times count from the startup command's start (a
       # file it makes), not pila's: pila may take seconds to set up (legacy
       # KMS on llvmpipe took 9). It's still running when its time is up:
-      # SIGTERM, which pila quits on, logging its last frame statistics.
+      # SIGTERM, which pila quits on, logging its last frame statistics. To
+      # pila alone (--foreground): timeout signals its whole group otherwise,
+      # and a second SIGTERM could kill pila before it let the GPUs go.
       - name: Run pila on vkms
         env:
           EXTRA_ENV: ${{ inputs.env }}
@@ -162,7 +164,7 @@ jobs:
           sudo bash -c 'ulimit -c unlimited && exec "$@"' bash \
             env XDG_RUNTIME_DIR="$runtime" LIBSEAT_BACKEND=seatd "${extra[@]}" "${kms[@]}" \
             PATH="$PWD/target/release:$PATH" RUST_LOG="$log" \
-            "${launch[@]}" timeout -s TERM 45 \
+            "${launch[@]}" timeout --foreground -s TERM 45 \
             target/release/pila --backend udev --config vkms-config.toml \
             -c 'touch "$XDG_RUNTIME_DIR/started"; weston-simple-egl & sleep 3; gammastep -m wayland -O 4000 & sleep 1
                 first=$(wlr-randr | grep -o "^Virtual-[0-9]*" | head -n 1)
@@ -241,6 +243,11 @@ jobs:
           check "it went away when removed" 'a GPU went away'
           opened=$( (grep -c 'using another GPU for its monitors' pila-vkms.log || true))
           verdict "it was opened again when added ($opened times)" [ "$opened" -ge 2 ]
+          # Smithay's try at the display state it found (`UdevData`'s `Drop`).
+          sed -n '/pila: quitting/,$p' pila-vkms.log >pila-vkms-quit.log
+          verdict "it let the GPUs go as it quit" grep -q 'Dropping device' pila-vkms-quit.log
+          verdict "without trying to put back the state it found" \
+            bash -c '! grep -E "Failed to (restore previous state|reset crtc)" pila-vkms-quit.log'
           if grep -q 'panicked' pila-vkms.log; then echo "FAIL  no panic"; fail=1; else echo "PASS  no panic"; fi
           grep -E 'pila::frames: (frames|gamma)|output (dis)?connected|output powered|GPU' pila-vkms.log || true
           exit "$fail"

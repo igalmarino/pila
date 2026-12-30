@@ -12,6 +12,11 @@
 //! the one `Backend::renderer` lends is the one frames build their elements
 //! with). Its time is counted apart, `uploads` on `pila::frames`.
 //!
+//! The GPU then copies the picture into the texture, and is sent that work at
+//! once (`glFlush`): left queued, it started only as the frame was submitted.
+//! On an Intel UHD 730 at 4K that was some 8 ms later, and a fullscreen foot's
+//! 33 MB, 17 to 18 ms of GPU there, missed one refresh in three.
+//!
 //! Only for what a frame would upload anyway: a surface shown on an output
 //! (not a minimized window, nor one on another workspace; while locked, only
 //! a lock surface), once between frames (a client committing faster than the
@@ -90,6 +95,15 @@ impl Pila {
         if let Err(err) = import_surface_tree(&mut *renderer, surface) {
             // The frame tries again.
             tracing::debug!(%err, "a committed buffer couldn't be uploaded");
+        }
+        // The driver only queues the GPU's part of the copy (its fences don't
+        // submit it): sent now, or it starts with the frame's own work.
+        let flushed = renderer.with_context(|gl| {
+            // SAFETY: a plain flush in the renderer's current context.
+            unsafe { gl.Flush() };
+        });
+        if let Err(err) = flushed {
+            tracing::debug!(%err, "an upload couldn't be sent to the GPU ahead of the frame");
         }
         let cpu = started.elapsed();
         drop(renderer);

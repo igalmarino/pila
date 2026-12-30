@@ -65,7 +65,11 @@ use smithay::{
     desktop::Window,
     output::{Output, WeakOutput},
     reexports::{
-        calloop::{generic::Generic, Interest, Mode, PostAction},
+        calloop::{
+            generic::Generic,
+            timer::{TimeoutAction, Timer},
+            Interest, Mode, PostAction,
+        },
         wayland_protocols::ext::{
             image_capture_source::v1::server::{
                 ext_foreign_toplevel_image_capture_source_manager_v1::{
@@ -232,6 +236,8 @@ pub struct Captures {
     pub screencopies: Vec<ZwlrScreencopyFrameV1>,
     pub screencopy_trackers: HashMap<crate::screencopy::TrackerKey, CaptureTracker>,
     pub screencopy_presented: HashMap<crate::screencopy::PresentedKey, Duration>,
+    /// A timer is set to try frames held back again (`Pila::retry_captures`).
+    retry_armed: bool,
     /// When the frame being processed started to be built (its scene and
     /// elements, then the copy if it changed), for `Pila::record_capture`;
     /// `None` if it went no further than its checks.
@@ -1054,21 +1060,43 @@ impl Pila {
     /// When a frame copied now shows on `output` (`presented_at`), unless
     /// that's when the frame sent `last` showed: one frame per refresh, as
     /// one presented at the same time as the last would stop recorders
-    /// (#17). Then it waits for the output's next frame (asked for here),
-    /// before its damage is taken.
+    /// (#17). Then it waits, before its damage is taken, for the output's
+    /// next frame (asked for here); with none to come (no output, or one
+    /// that's off), until `last` is past (`retry_captures`).
     pub(crate) fn next_presentation(
         &mut self,
         output: Option<&Output>,
         last: Option<Duration>,
     ) -> Option<Duration> {
         let shown: Duration = self.presented_at(output).into();
-        if last.is_some_and(|last| shown <= last) {
-            if let Some(output) = output {
-                self.request_redraw_as(output, crate::redraw::Content::Maybe);
+        if let Some(last) = last.filter(|last| shown <= *last) {
+            match output.filter(|output| !self.output_off(output)) {
+                Some(output) => self.request_redraw_as(output, crate::redraw::Content::Maybe),
+                None => self.retry_captures(last - shown),
             }
             return None;
         }
         Some(shown)
+    }
+
+    /// Try the frames held back again `after` from now (`capture_due`), by
+    /// one timer at a time: what they wait for is at most a refresh away.
+    /// It wakes the captures alone, not an output.
+    fn retry_captures(&mut self, after: Duration) {
+        if self.capture.retry_armed {
+            return;
+        }
+        let inserted =
+            self.loop_handle
+                .insert_source(Timer::from_duration(after), |_, _, state| {
+                    state.capture.retry_armed = false;
+                    state.capture_due = true;
+                    TimeoutAction::Drop
+                });
+        match inserted {
+            Ok(_) => self.capture.retry_armed = true,
+            Err(err) => warn!(%err, "capture: can't time the next frame"),
+        }
     }
 
     /// The output `target` shows on: its own, or the window's.

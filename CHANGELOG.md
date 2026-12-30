@@ -79,6 +79,11 @@
   - A fullscreen app that draws in shared memory (foot) could make a 4K monitor miss refreshes with
     one slow copy (16 ms), when the parts it said had changed overlapped.
 
+- **Fixed:** apps that draw in shared memory (foot, some GTK 3 and Qt 5 apps) made a 4K monitor miss
+  more refreshes than they had to: the GPU was sent their picture only with the frame that shows it,
+  instead of as soon as the app was done. An app that redraws a whole 4K screen all the time can
+  still miss some on an integrated GPU.
+
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an
     app's shortcuts stayed on the screen, taking every key and click, until answered, though the
@@ -105,6 +110,8 @@
     a switch of virtual terminal was tried again without the reset it needs.
   - Each monitor's serial number was written to Pila's log, and so to a log attached to a bug
     report. It no longer is; logs kept from earlier versions still have it.
+  - Quitting Pila on bare metal logged an error, `Failed to restore previous state`, though nothing
+    was wrong.
 
 - **Fixed:** X11 apps:
   - Xwayland crashing just as the primary monitor changed (or as it started) could end the whole
@@ -143,11 +150,16 @@
   that ended screen sharing, and apps keeping the screen on, until the next login (fixed in zbus
   6.9).
 
+- **Security:** zbus 6.11, for a flaw in the D-Bus library Pila uses, by which one message could cut
+  a program off from D-Bus or use up its memory (RUSTSEC-2026-0740).
+
 - **Fixed:** Pila quit, and the session with it, when a sandboxed app (Flatpak) connected while Pila
   had run out of file descriptors. The app is now turned away, as any other is.
 
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
+- **Fixed:** the recording of a window minimized right after a frame of it could stop there, its next
+  frame waiting until something else changed on the screen.
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.

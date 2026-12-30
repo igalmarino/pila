@@ -322,7 +322,9 @@ Key flows and invariants:
   refused, or opens without DRM master (`udev::is_master`, as libdrm's `drmIsMaster`: the fd is
   closed first, as one that never was master can't take it), for up to 5 s, then as it comes
   (`udev::open_device_at_startup`, `open_as_master`: a greeter's session may still hold it),
-  blocking, as nothing else runs yet. Code outside the backends uses `Backend`'s methods (renderer for dmabuf
+  blocking, as nothing else runs yet. As Pila quits, it clears its outputs and pauses the GPUs
+  (`UdevData`'s `Drop`), so Smithay doesn't try to put back the display state it found: by then
+  the seat is closed, and the kernel would refuse the commit anyway. Code outside the backends uses `Backend`'s methods (renderer for dmabuf
   imports, `queue_redraw`/`queue_redraw_output`, `draws_cursor`, `cursor_changed`, LEDs, VT switch) rather than matching. All
   feed the same `scene()`, `render.rs`, `frame.rs` and `post_render`. `Pila::new`
   hard-codes a keyboard and pointer for all. Each renderer, when created, goes through
@@ -1064,6 +1066,10 @@ Key flows and invariants:
     surfaces while locked; sync subsurfaces wait for their parent), and at most once between frames
     (`UploadedAfter` tracked via `Pila::frames_drawn` from `post_render`; faster committers fall
     back to `damage_since` at frame time). Dmabufs require no copy.
+  - *GPU's part sent at once:* the upload ends in a `glFlush`. Drivers queue the copy into the
+    texture, and a fence alone doesn't submit it (Mesa's are deferred), so it would start only with
+    the frame's own work: some 8 ms later on an Intel UHD 730 at 4K, where a fullscreen `foot`'s
+    33 MB (17 to 18 ms of GPU) then missed one refresh in three.
   - *Preallocated pixel unpack buffers:* In Pila's Smithay fork (`shm_upload`), copies ≥ 256 KiB
     alternate across two preallocated GLES 3 pixel unpack buffers, each fenced by its previous
     upload (waiting at most 4 ms before falling back to unfenced 64 KiB strips so a stalled GPU
@@ -1702,7 +1708,9 @@ Key flows and invariants:
     A/V sync (on no output, or one that's off, with no refresh to come: the time of the copy);
     captures emit at most once per refresh (`Session::last_presented`,
     `Captures::screencopy_presented`) so duplicate timestamps don't break recorders like
-    `wf-recorder`.
+    `wf-recorder`. A frame held back for that waits for its output's next frame, asked for; with none
+    to come (a window just minimized), for a one-shot timer that sets `capture_due`
+    (`Pila::retry_captures`), or it would wait until something else drew.
 - **Screencopy** (`screencopy.rs`, `wlr-screencopy` v3): Legacy capture protocol for older clients.
   A frame is as the output scans out (grim turns it back): on a rotated one, its size, its picture and
   its damage are turned (`buffer_size`; the regions stay logical), unlike the other captures', upright.
