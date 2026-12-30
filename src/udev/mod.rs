@@ -320,10 +320,8 @@ fn draw_renderer<'a>(
     lend(render_node, gpus.renderer(primary, render_node, format)).map(OutputRenderer::Secondary)
 }
 
-/// Fields drop in declaration order, which matters here: the outputs go
-/// before the DRM devices, and the DRM devices (which restore the previous
-/// display state when dropped) before the session that grants access to
-/// them.
+/// Dropped as Pila quits: the outputs are cleared and the DRM devices left
+/// alone (its `Drop`).
 pub struct UdevData {
     outputs: HashMap<OutputId, OutputSurface>,
     /// Outputs asked to come on while the session was away, which then
@@ -360,8 +358,26 @@ pub struct UdevData {
     /// When redraws are asked for (`CrtcState::request`).
     clock: smithay::utils::Clock<smithay::utils::Monotonic>,
     loop_handle: LoopHandle<'static, Pila>,
-    /// Last: see the struct docs.
     pub session: LibSeatSession,
+}
+
+impl Drop for UdevData {
+    /// Clear the outputs while the session still grants access to the GPUs,
+    /// then pause those, so Smithay doesn't put back the display state it
+    /// found as each `DrmDevice` goes. It couldn't: the event loop's sources
+    /// keep the devices and the seat (`session` is a weak handle), and drop
+    /// the seat first, DRM master with it; and the atomic commit it makes
+    /// sets every property, the read-only ones too, which the kernel refuses.
+    /// It only logged an error. Whoever takes the VT next sets its own state.
+    fn drop(&mut self) {
+        self.outputs.clear();
+        for device in self.devices.values_mut() {
+            // Paused already with the session away.
+            if device.drm.device().is_active() {
+                device.drm.pause();
+            }
+        }
+    }
 }
 
 struct OutputSurface {

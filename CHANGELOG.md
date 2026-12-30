@@ -103,6 +103,8 @@
     a switch of virtual terminal was tried again without the reset it needs.
   - Each monitor's serial number was written to Pila's log, and so to a log attached to a bug
     report. It no longer is; logs kept from earlier versions still have it.
+  - Quitting Pila on bare metal logged an error, `Failed to restore previous state`, though nothing
+    was wrong.
 
 - **Fixed:** X11 apps:
   - Xwayland crashing just as the primary monitor changed (or as it started) could end the whole
