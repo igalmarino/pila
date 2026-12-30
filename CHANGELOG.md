@@ -77,6 +77,11 @@
     changed, such as around a terminal's cursor that moved.
   - With two monitors showing the same, the cursor made bigger by shaking it stayed big on one.
 
+- **Fixed:** apps that draw in shared memory (foot, some GTK 3 and Qt 5 apps) made a 4K monitor miss
+  more refreshes than they had to: the GPU was sent their picture only with the frame that shows it,
+  instead of as soon as the app was done. An app that redraws a whole 4K screen all the time can
+  still miss some on an integrated GPU.
+
 - **Fixed:** apps, through the portal:
   - The question to share the screen or take a screenshot, the color picker and the panel for an
     app's shortcuts stayed on the screen, taking every key and click, until answered, though the

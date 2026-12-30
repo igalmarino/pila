@@ -1064,6 +1064,10 @@ Key flows and invariants:
     surfaces while locked; sync subsurfaces wait for their parent), and at most once between frames
     (`UploadedAfter` tracked via `Pila::frames_drawn` from `post_render`; faster committers fall
     back to `damage_since` at frame time). Dmabufs require no copy.
+  - *GPU's part sent at once:* the upload ends in a `glFlush`. Drivers queue the copy into the
+    texture, and a fence alone doesn't submit it (Mesa's are deferred), so it would start only with
+    the frame's own work: some 8 ms later on an Intel UHD 730 at 4K, where a fullscreen `foot`'s
+    33 MB (17 to 18 ms of GPU) then missed one refresh in three.
   - *Preallocated pixel unpack buffers:* In Pila's Smithay fork (`shm_upload`), copies ≥ 256 KiB
     alternate across two preallocated GLES 3 pixel unpack buffers, each fenced by its previous
     upload (waiting at most 4 ms before falling back to unfenced 64 KiB strips so a stalled GPU
