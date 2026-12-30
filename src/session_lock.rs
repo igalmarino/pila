@@ -415,7 +415,11 @@ impl SessionLockHandler for Pila {
     /// instead leaves the session locked). Smithay doesn't call this for a
     /// lock that was refused.
     fn lock_destroyed(&mut self, lock: &ExtSessionLockV1) {
-        if self.lock_pending() && self.session_lock.lock.as_ref() == Some(lock) {
+        let pending = match &self.session_lock.state {
+            LockState::Locking(locker) => Some(locker.ext_session_lock()),
+            LockState::Unlocked | LockState::Locked => None,
+        };
+        if pending == Some(lock) {
             info!("lock withdrawn before it was confirmed: session unlocked");
             self.end_lock();
         }
