@@ -1703,7 +1703,9 @@ Key flows and invariants:
     A/V sync (on no output, or one that's off, with no refresh to come: the time of the copy);
     captures emit at most once per refresh (`Session::last_presented`,
     `Captures::screencopy_presented`) so duplicate timestamps don't break recorders like
-    `wf-recorder`.
+    `wf-recorder`. A frame held back for that waits for its output's next frame, asked for; with none
+    to come (a window just minimized), for a one-shot timer that sets `capture_due`
+    (`Pila::retry_captures`), or it would wait until something else drew.
 - **Screencopy** (`screencopy.rs`, `wlr-screencopy` v3): Legacy capture protocol for older clients.
   A frame is as the output scans out (grim turns it back): on a rotated one, its size, its picture and
   its damage are turned (`buffer_size`; the regions stay logical), unlike the other captures', upright.

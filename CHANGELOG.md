@@ -148,6 +148,8 @@
 
 - **Fixed:** a screen locker that died with the pointer over it filled the log with an error.
 
+- **Fixed:** the recording of a window minimized right after a frame of it could stop there, its next
+  frame waiting until something else changed on the screen.
 - **Fixed:** a screen recorder that gave up a frame while Pila was copying it (paused, or changing
   its buffers) could get no other until something moved on the screen, or miss what had changed;
   and one that ended a capture with a frame still waiting was never told that none would come.

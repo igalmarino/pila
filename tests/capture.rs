@@ -499,24 +499,39 @@ fn a_minimized_window_being_captured_is_not_suspended() {
 }
 
 /// A window minimized right after a frame of it was captured on screen
-/// still gets its next frame: off every output, the frame isn't held for a
-/// refresh of none (the last was timed at the screen's next refresh).
+/// still gets its next frame: off every output, nothing draws once that
+/// refresh (the last frame's time) is past, so the frame can't wait for a
+/// redraw to be tried again.
 #[test]
 fn a_window_minimized_right_after_a_frame_gets_the_next() {
-    let mut pila = TestPila::start();
+    // Slow, to minimize it well before the refresh the first frame is for.
+    let mut pila = TestPila::start_with(Options {
+        outputs: Some("SLOW:640x480@1".into()),
+        ..Default::default()
+    });
     let client = pila.client();
-    let window = client.window("a").size(400, 300).create();
+    let window = client.window("a").size(200, 150).create();
     pila.wait_focus("a");
+    let source = window_source(&client, "a");
+    let (session, size) = session(&client, &source, "session");
     pila.settle();
-    let (session, size) = shared_window(&client, "a");
+    // Still for longer than a refresh: minimizing it is drawn at once, the
+    // last thing drawn.
+    std::thread::sleep(Duration::from_millis(1200));
+    let (first, _) = capture(&client, &session, size, "first");
+    client.wait_logged("first", "Ready");
+    first.destroy();
     client.request(window, |t| t.set_minimized());
     client.draw(window, None);
     let (_frame, _) = capture(&client, &session, size, "hidden");
     pila.wait("minimized", |s| {
         window_in(s, "a").unwrap()["minimized"] == true
     });
-    pila.settle();
     client.wait_logged("hidden", "Ready");
+    assert!(
+        presentation_time(&client, "hidden") > presentation_time(&client, "first"),
+        "not presented after the frame before"
+    );
 }
 
 #[test]
