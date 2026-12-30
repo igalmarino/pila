@@ -143,9 +143,6 @@
   that ended screen sharing, and apps keeping the screen on, until the next login (fixed in zbus
   6.9).
 
-- **Security:** zbus 6.11, for a flaw in the D-Bus library Pila uses, by which one message could cut
-  a program off from D-Bus or use up its memory (RUSTSEC-2026-0740).
-
 - **Fixed:** Pila quit, and the session with it, when a sandboxed app (Flatpak) connected while Pila
   had run out of file descriptors. The app is now turned away, as any other is.
 
