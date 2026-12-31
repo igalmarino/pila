@@ -422,6 +422,45 @@ impl TestPila {
         self.request(json!({ "cmd": "state" }))
     }
 
+    /// Stop the process `pid`, one Pila may wait for (its Xwayland), at a
+    /// moment it doesn't: Pila goes on answering without it. Stopped with
+    /// Pila waiting, it's let go on, to be stopped a moment later.
+    #[track_caller]
+    pub fn stop_not_waited_for(&mut self, pid: i32) {
+        // SAFETY: only signals, to a process of the caller's test.
+        let signal = |signal| assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
+        let started = Instant::now();
+        while started.elapsed() < TIMEOUT {
+            signal(libc::SIGSTOP);
+            // What it sent before is Pila's to read yet, and to ask about.
+            let stopped = Instant::now();
+            while self.answers_within(Duration::from_secs(1)) {
+                if stopped.elapsed() > Duration::from_millis(500) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            signal(libc::SIGCONT);
+            self.read_response(&json!({ "cmd": "state" }));
+        }
+        panic!("Pila always waits for process {pid}\n{}", self.log_tail());
+    }
+
+    /// Whether Pila answers a `state` request within `time`; if not, its
+    /// answer is still to be read.
+    fn answers_within(&mut self, time: Duration) -> bool {
+        let request = json!({ "cmd": "state" });
+        self.send_requests(std::slice::from_ref(&request));
+        let timeout = self.control.get_ref().read_timeout().unwrap();
+        self.control.get_ref().set_read_timeout(Some(time)).unwrap();
+        let answers = self.control.fill_buf().is_ok();
+        self.control.get_ref().set_read_timeout(timeout).unwrap();
+        if answers {
+            self.read_response(&request);
+        }
+        answers
+    }
+
     /// Wait until `cond` holds for the state; returns that state. Fails the
     /// test after `TIMEOUT`, showing the state and the log.
     #[track_caller]
