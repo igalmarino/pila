@@ -4,7 +4,7 @@ This is Pila's roadmap: what's planned next, what is waiting on hardware testers
 projects, and what is explicitly out of scope. It is updated with each release; see
 [CHANGELOG.md](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md) for completed work.
 
-Last updated for **0.15.0** (2026-12-09). Pila is currently alpha and usable day to day on its
+Last updated for **1.0.0-beta.1** (2027-01-01). Pila is in beta and usable day to day on its
 development machine (covering window management, Xwayland, workspaces, snapping, rules, input
 methods, screen capture, browser tabs dragged out into windows, desktop shells and tools like
 waybar, its own text in Spanish and Simplified Chinese, and bare-metal rendering with direct
@@ -13,15 +13,11 @@ remains is mostly hardware testing and protocols Pila doesn't implement yet.
 
 ## Now: the next release
 
-0.13.0 brought **Pila Settings** (`pila-settings`), the [settings app](MANUAL.md#the-settings-app),
-with its packages and `pila-desktop` pulling it in, and a security pass (programs' keys ignored on
-the lock screen, included config files and the IPC socket kept to their owner, no X11 display in an
-unsafe `/tmp/.X11-unix`); 0.14.0 gave the app a search, and a pass of tests over both; 0.15.0 was
-mostly fixes, to the settings app's saves and the login session's logging among them. The next
-release renames what read ambiguously (config keys and the snapping action, whose old names are
-still read, with a warning, and an IPC field, whose old name is gone) and has packages for the
-latest release of each distro alone
-([CHANGELOG](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md)). Pila Settings is still a
+1.0.0-beta.1 is the first beta of 1.0: mostly fixes, along with app icons in title bars, opacity for
+bars and panels, the color picker and the region to share worked from the keyboard, and clearer names
+for what read ambiguously ([CHANGELOG](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md)). From here to
+1.0.0 the work is on what testers find, on more hardware above all. Config keys, actions and
+`pila msg` can still change before it, each change noted with how to adapt. Pila Settings is still a
 preview: Pila checks everything it writes, and its pages are tested as a person uses them. Its
 Spanish and Simplified Chinese are first drafts: a native speaker's review of the Chinese is
 welcome, as Pila's own had ([discussion #19](https://github.com/igalmarino/pila/discussions/19)).

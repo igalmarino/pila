@@ -60,14 +60,17 @@ require systemd; logind, elogind, and seatd all work.
 
 ## Status
 
-Pila is currently **alpha**. It's usable day to day, though development happens on a single
+Pila is in **beta**, on the way to 1.0. It's usable day to day, though development happens on a single
 machine: an AMD laptop with an external monitor running Arch Linux. Testers have also reported it
 working on Intel GPUs, Debian, Fedora, NixOS, and one NVIDIA card (a GTX 1060). On a rented cloud NVIDIA
 Tesla T4 (Turing), the test suite passes with both NVIDIA's driver and nouveau with Mesa's NVK.
 
 Known gaps include touchscreens and drawing tablets. Multi-GPU output support (monitors wired to a
 second GPU) is disabled by default and has only been tested with a virtual display (`vkms`) fed by
-the cloud T4, not on a real dual-GPU machine yet. See the
+the cloud T4, not on a real dual-GPU machine yet. On a 4K monitor with an integrated GPU, a
+fullscreen app that draws in shared memory (`foot`) can make it miss some refreshes. Config keys and
+`pila msg` can still change before 1.0, each change noted in the
+[changelog](https://github.com/igalmarino/pila/blob/main/CHANGELOG.md) with how to adapt. See the
 [roadmap](https://github.com/igalmarino/pila/blob/main/docs/ROADMAP.md) for what's planned next.
 
 ## Help test Pila

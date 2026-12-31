@@ -291,7 +291,7 @@ Ubuntu, Fedora, and Nix, and CI builds across all of them, on openSUSE Tumblewee
 
 ## Not there yet
 
-Pila is still alpha. Missing features include touchscreens and drawing tablets (`tablet-v2`).
+Pila is in beta. Missing features include touchscreens and drawing tablets (`tablet-v2`).
 NVIDIA has been tested by a tester on one GTX 1060 with the proprietary driver, and on a rented
 cloud Tesla T4 (Turing) with both the proprietary driver and nouveau with Mesa's NVK (test suite,
 real apps, and the DRM backend rendering for a virtual `vkms` display). Secondary-GPU outputs remain

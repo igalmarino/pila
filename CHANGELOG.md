@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+The first beta of 1.0: mostly fixes, to windows and input, monitors, X11 apps, screen sharing and
+Pila Settings. New: app icons in title bars, opacity for bars and panels, the color picker and the
+region to share worked from the keyboard, and `pila msg layers`.
+
+To adapt when updating (each is a `(breaking)` entry below, with the details):
+
+- `[animations] speed` is now `slowness`, and `[cursor] hide-after-inactive-ms` is
+  `hide-after-inactive`. The old names are still read, with a warning.
+- In `[[window-rule]]`, `size`, `position`, `always-on-top` and `all-workspaces` are now
+  `open-size`, `open-position`, `open-always-on-top` and `open-on-all-workspaces`. The old names are
+  still read, with a warning.
+- The action `snap left` (and `right`, `up`, `down`) is now `snap-toward left`. The old one is still
+  read, with a warning.
+- Scripts reading `.shares` from `pila msg --json screen-shares` read `.target` instead.
+- `pila -c CMD` runs `CMD` after the config file's own `autostart`, no longer instead of it.
+- The packages need Ubuntu 26.04, Debian 13 or Fedora 45.
+
+Known: on a 4K monitor with an integrated GPU, a fullscreen app that draws in shared memory (`foot`)
+can still make it miss some refreshes. Touchscreens, drawing tablets and monitors on a second GPU
+are still to come or to be tested on real hardware.
+
 - **Fixed:** windows and input:
   - A popover opened from a menu's item could be refused, when its app asked for it just after the
     menu closed: Rename in Nautilus's context menu did nothing the first time, and left Nautilus
