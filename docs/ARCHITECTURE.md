@@ -2607,7 +2607,9 @@ Key flows and invariants:
   in between drops the stash.
   `MoveSurfaceGrab` previews the edge snap target (`snap::edge_target`: a side edge's half, or
   its quarter within a quarter of the output's height of either end; the bottom edge's half;
-  the top edge's maximize; a quarter within `CORNER` of a corner along the top or bottom;
+  the top edge's maximize; a quarter within `CORNER` of a corner along the top or bottom; an edge
+  counts from further away, `EDGE_SHARED`, where another output goes on past it, as nothing stops
+  the pointer there;
   `Pila::snap_preview`, a solid element
   drawn just above the windows) and applies it on release, both on the output under the pointer
   (`MoveSurfaceGrab::snap`), not the one the window is mostly on (none, hanging below a bottom

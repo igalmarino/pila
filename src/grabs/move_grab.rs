@@ -229,7 +229,8 @@ impl PointerGrab<Pila> for MoveSurfaceGrab {
             .output_at(event.location)
             .and_then(|output| {
                 let geometry = data.space.output_geometry(&output)?;
-                Some((edge_target(geometry, event.location)?, output))
+                let on_output = |pos| data.space.output_under(pos).next().is_some();
+                Some((edge_target(geometry, event.location, on_output)?, output))
             })
             .filter(|_| crate::fill::resizable(&self.window));
         if target != self.snap {

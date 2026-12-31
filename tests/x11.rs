@@ -5394,14 +5394,17 @@ fn an_x11_window_dropping_its_title_bar_redraws_it_on_another_output() {
     let geometry =
         |pila: &mut TestPila| rect(&x11_window(&pila.state(), "XApp").unwrap()["geometry"]);
     let (wx, wy, _, _) = geometry(&mut pila);
-    // Dragged by its title bar to A's bottom: the bar's top on A, the
-    // window on B, 10 px below A.
-    pila.move_to((wx + 50) as f64, (wy - BAR / 2) as f64);
+    // Its bar's top on A, the window on B, 10 px below A. Dragged with Mod,
+    // by its middle: by its bar, it would be dropped at the edge A and B
+    // share, and snap.
+    pila.move_to((wx + 50) as f64, (wy + 100) as f64);
+    pila.key_press("Super");
     pila.press("left");
     pila.move_by(20.0, 0.0);
     pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
-    pila.move_to((wx + 70) as f64, (810 - BAR / 2) as f64);
+    pila.move_to((wx + 70) as f64, 910.0);
     pila.release("left");
+    pila.key_release("Super");
     pila.wait("the window on B, its bar on A", |s| {
         x11_window(s, "XApp").is_some_and(|w| rect(&w["geometry"]).1 == 810)
     });

@@ -37,6 +37,9 @@ const EDGE: f64 = 2.0;
 /// title bar right above the output, and a button released over it never
 /// reaches pila, so the preview must show before the pointer gets there.
 const EDGE_TOP: f64 = 10.0;
+/// The same for any edge where another output goes on: the pointer isn't
+/// stopped there, so a thinner strip is all but impossible to drop on.
+const EDGE_SHARED: f64 = 24.0;
 /// How near a corner, along the top or bottom edge, a drag asks for a
 /// quarter. Along a side, a quarter of the output's height does
 /// (`edge_target`).
@@ -385,16 +388,27 @@ fn at_least(
 }
 
 /// Which snap the pointer at `pos` asks for, given the output it's on.
+/// `on_output` tells whether any output is at a point: past an edge, that
+/// it's shared there (`EDGE_SHARED`).
 pub fn edge_target(
     output: Rectangle<i32, Logical>,
     pos: Point<f64, Logical>,
+    on_output: impl Fn(Point<f64, Logical>) -> bool,
 ) -> Option<SnapTarget> {
     let geo = output.to_f64();
     let (right, bottom) = (geo.loc.x + geo.size.w - 1.0, geo.loc.y + geo.size.h - 1.0);
-    let at_left = pos.x <= geo.loc.x + EDGE;
-    let at_right = pos.x >= right - EDGE;
-    let at_top = pos.y <= geo.loc.y + EDGE_TOP;
-    let at_bottom = pos.y >= bottom - EDGE;
+    // How near an edge counts, given the point just past it.
+    let reach = |x: f64, y: f64, outer: f64| {
+        if on_output((x, y).into()) {
+            EDGE_SHARED
+        } else {
+            outer
+        }
+    };
+    let at_left = pos.x <= geo.loc.x + reach(geo.loc.x - 1.0, pos.y, EDGE);
+    let at_right = pos.x >= right - reach(right + 1.0, pos.y, EDGE);
+    let at_top = pos.y <= geo.loc.y + reach(pos.x, geo.loc.y - 1.0, EDGE_TOP);
+    let at_bottom = pos.y >= bottom - reach(pos.x, bottom + 1.0, EDGE);
     let near_left = pos.x <= geo.loc.x + CORNER;
     let near_right = pos.x >= right - CORNER;
     let near_top = pos.y <= geo.loc.y + CORNER;
@@ -816,7 +830,7 @@ mod tests {
     #[test]
     fn edges_pick_the_snap_target() {
         let output = Rectangle::new((1920, 0).into(), (2560, 1440).into());
-        let at = |x, y| edge_target(output, (x, y).into());
+        let at = |x, y| edge_target(output, (x, y).into(), |_| false);
         assert_eq!(at(1920.0, 700.0), Some(SnapTarget::Side(Side::Left)));
         assert_eq!(at(4479.0, 700.0), Some(SnapTarget::Side(Side::Right)));
         assert_eq!(at(3000.0, 0.0), Some(SnapTarget::Maximize));
@@ -845,6 +859,32 @@ mod tests {
         assert_eq!(at(3000.0, 1439.0), corner(Side::Bottom));
         assert_eq!(at(3000.0, 1437.0), corner(Side::Bottom));
         assert_eq!(at(3000.0, 1436.0), None);
+    }
+
+    #[test]
+    fn an_edge_is_wider_only_where_another_output_goes_on() {
+        let output = Rectangle::new((1920, 0).into(), (2560, 1440).into());
+        // Shorter, on the left; and one below, under the left part.
+        let others = [
+            Rectangle::<i32, Logical>::new((0, 0).into(), (1920, 1080).into()),
+            Rectangle::new((1920, 1440).into(), (1280, 800).into()),
+        ]
+        .map(|r| r.to_f64());
+        let at = |x, y| {
+            edge_target(output, (x, y).into(), |p| {
+                others.iter().any(|o| o.contains(p))
+            })
+        };
+        let side = |side| Some(SnapTarget::Side(side));
+        assert_eq!(at(1944.0, 700.0), side(Side::Left));
+        assert_eq!(at(1945.0, 700.0), None);
+        assert_eq!(at(2500.0, 1415.0), side(Side::Bottom));
+        assert_eq!(at(2500.0, 1414.0), None);
+        // Past where the others end, and on the outer edges, as thin as ever.
+        assert_eq!(at(1940.0, 1100.0), None);
+        assert_eq!(at(3500.0, 1420.0), None);
+        assert_eq!(at(4460.0, 700.0), None);
+        assert_eq!(at(3000.0, 20.0), None);
     }
 
     #[test]

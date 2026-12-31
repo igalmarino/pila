@@ -44,6 +44,8 @@
   - A binding to a digit of the keypad (`Mod+KP_1`) never ran with Num Lock on.
   - A click on the border of a snapped window, or a resize given up with Escape, left it no longer
     snapped, so restoring it didn't bring it back to its size.
+  - Dragged to the edge between two monitors, a window hardly ever snapped: the pointer had to be
+    dropped within 2 pixels of it, with nothing to stop it there. It's now 24 on either side.
   - A window that can't be as small as half the screen, snapped to the right or bottom, went off
     the screen's edge. It now stays on it, over the other half.
   - A dialog minimized with the desktop (`Mod+H`) didn't come back with its window when that one

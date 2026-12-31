@@ -171,7 +171,8 @@ into a window under it; a window dragged by its only tab moves the same way.
 edges, the top or bottom quarter of the screen's height snaps it to that quarter instead. Drag it to
 the bottom edge to snap it to the bottom half (so it never ends up under a bottom bar), to the top
 edge to maximize it, or near a corner along either of them for that corner's quarter. A translucent preview highlights the
-target area before you release the button.
+target area before you release the button. At an edge between two monitors, where the pointer isn't
+stopped, a window snaps from a little further away, on the pointer's side.
 
 With the keyboard, `Mod` + arrow keys (`snap-toward <left|right|up|down>`) step smoothly between states:
 - `Mod+Left` snaps to the left half; pressing `Mod+Up` or `Mod+Down` then narrows it to the top or

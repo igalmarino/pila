@@ -1748,6 +1748,37 @@ fn a_window_dragged_to_an_edge_snaps_on_the_pointers_output() {
     }
 }
 
+/// At the edge two outputs share nothing stops the pointer, so a window
+/// snaps there from further away than at an outer edge, on the pointer's
+/// side of it; dropped past that, it floats.
+#[test]
+fn a_window_dropped_near_the_edge_between_two_outputs_snaps() {
+    for (x, preview, side) in [
+        (1260.0, (640, 0, 640, 800), "right"),
+        (1300.0, (1280, 0, 512, 768), "left"),
+    ] {
+        let (mut pila, _client, _window) = one_window_on_a_of_two();
+        let (left, top, _, _) = pila.geometry("a");
+        pila.move_to((left + 100) as f64, (top - BAR / 2) as f64);
+        pila.press("left");
+        pila.move_by(20.0, 0.0);
+        pila.wait("a move grab", |s| s["pointer"]["grab"] == "move");
+        pila.move_to(x, 400.0);
+        let state = pila.wait("a preview", |s| !s["snap_preview"].is_null());
+        assert_eq!(rect(&state["snap_preview"]), preview, "at {x}");
+        pila.move_to(1340.0, 400.0);
+        pila.wait("no preview", |s| s["snap_preview"].is_null());
+        pila.move_to(x, 400.0);
+        pila.wait("the preview again", |s| !s["snap_preview"].is_null());
+        pila.release("left");
+        let (px, py, pw, ph) = preview;
+        pila.wait(&format!("snapped {side}"), |s| {
+            let a = window_in(s, "a").unwrap();
+            a["snapped"] == side && rect(&a["geometry"]) == (px, py + BAR, pw, ph - BAR)
+        });
+    }
+}
+
 /// Escape after a maximized window was dragged out of maximized onto the
 /// other output maximizes it again on the output it was on, not the one the
 /// drag took it to.
