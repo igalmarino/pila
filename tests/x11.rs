@@ -6934,10 +6934,17 @@ fn net_close_window_asks_an_x11_window_to_close() {
 /// An X11 window made as large as X allows (`wmctrl -e` with a negative
 /// height, a menu 60000 px tall): kept within the size Pila draws, or not
 /// drawn. Its buffer past the limit disconnected Xwayland, and with it
-/// every X11 app.
+/// every X11 app. In software: a GPU whose textures are smaller than 32768 px
+/// (16384 on AMD's Renoir) has Xwayland refuse the size itself (BadAlloc).
 #[test]
 fn an_x11_window_of_an_extreme_size_doesnt_take_the_others_down() {
-    let mut pila = TestPila::start();
+    let mut pila = TestPila::start_with(Options {
+        env: vec![
+            ("PILA_HEADLESS_DEVICE".into(), "software".into()),
+            ("LIBGL_ALWAYS_SOFTWARE".into(), "1".into()),
+        ],
+        ..Options::default()
+    });
     let Some(x) = X11::connect(&mut pila) else {
         return;
     };
