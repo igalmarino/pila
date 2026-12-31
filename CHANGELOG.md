@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0-beta.1 (2027-01-01)
+
 The first beta of 1.0: mostly fixes, to windows and input, monitors, X11 apps, screen sharing and
 Pila Settings. New: app icons in title bars, opacity for bars and panels, the color picker and the
 region to share worked from the keyboard, and `pila msg layers`.
