@@ -1577,12 +1577,13 @@ fn xwayland_hanging_with_nothing_waiting_for_it_is_left_alone() {
     pila.wait("the window", |s| x11_window(s, "app").is_some());
     pila.settle();
     let pid = xwayland_pid(&pila);
-    // SAFETY: only signals, to a process of this test's.
-    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGSTOP) }, 0);
+    // As it starts, X tells Pila of its outputs, maybe after the window, and
+    // Pila asks it which is the primary one.
+    pila.stop_not_waited_for(pid as i32);
     pila.stays("the X11 window there", Duration::from_secs(7), |s| {
         x11_window(s, "app").is_some()
     });
-    // SAFETY: as above.
+    // SAFETY: only signals, to a process of this test's.
     assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGCONT) }, 0);
     x.window("another", (200, 200), 0xff0000);
     pila.wait("its app going on", |s| x11_window(s, "another").is_some());
