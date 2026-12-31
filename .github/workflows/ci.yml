@@ -64,7 +64,7 @@ jobs:
         run: |
           cp -r "$RUNNER_TEMP/stage" stage
           install -Dm644 -t stage/usr/share/doc/pila README.md config.example.toml resources/noctalia.toml docs/MANUAL.md docs/IPC.md
-          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          VERSION="$(scripts/package-version)"
           export VERSION
           for packager in deb rpm; do
             for config in packaging/nfpm.yaml packaging/nfpm-desktop.yaml; do
@@ -131,7 +131,7 @@ jobs:
       - uses: ./.github/actions/nfpm
       - name: Packages build
         run: |
-          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          VERSION="$(scripts/package-version)"
           export VERSION
           for packager in deb rpm; do
             nfpm package --config packaging/nfpm-settings.yaml --packager "$packager" --target "$RUNNER_TEMP/"
@@ -233,9 +233,9 @@ jobs:
         run: |
           shellcheck --severity=warning --external-sources \
             scripts/check scripts/coverage scripts/dev scripts/install scripts/layer-namespaces \
-            scripts/link-wayland scripts/report scripts/stale-build scripts/tty scripts/demo-video \
-            scripts/third-party-licenses scripts/uninstall resources/session/pila-session \
-            .devcontainer/post-start.sh
+            scripts/link-wayland scripts/package-version scripts/report scripts/stale-build \
+            scripts/tty scripts/demo-video scripts/third-party-licenses scripts/uninstall \
+            resources/session/pila-session .devcontainer/post-start.sh
       - name: Python scripts
         run: |
           python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' \

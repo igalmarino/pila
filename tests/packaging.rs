@@ -2,7 +2,8 @@
 //! the AUR's `PKGBUILD`, nfpm's `.deb` and `.rpm`, `flake.nix` and the
 //! commands of `docs/INSTALL.md` (the `release` skill: "update all four
 //! places together"); `pila-settings`' files are `scripts/install`'s in each
-//! of its packages, and its version is Pila's; the AUR packages share one;
+//! of its packages, and its version is Pila's; the AUR packages share one, and
+//! a pre-release's is spelled for each package manager;
 //! the third-party license files they install list the crates built in.
 
 use std::collections::BTreeSet;
@@ -299,6 +300,55 @@ fn the_aur_packages_have_one_version() {
     assert_eq!(version("pila-settings-git"), pila, "pila-settings-git");
     assert_eq!(version("pila-desktop"), pila, "pila-desktop");
     assert!(pila.starts_with("1:"), "epoch 1: {pila}");
+}
+
+/// A pre-release (`1.0.0-beta.1`) is spelled as each package manager sorts it
+/// before the release: with `~` in the .deb and .rpm (`scripts/package-version`,
+/// also what `pila-settings` depends on `pila` by), without the hyphen, which a
+/// `pkgver` can't have, in the AUR's. A release's version stays as it is.
+#[test]
+fn a_pre_release_is_spelled_as_each_package_manager_sorts_it() {
+    let bash = |script: &str, dir: &std::path::Path| {
+        let output = std::process::Command::new("bash")
+            .args(["-euc", script])
+            .env("REPO", env!("CARGO_MANIFEST_DIR"))
+            .current_dir(dir)
+            .output()
+            .expect("bash");
+        assert!(output.status.success(), "{script}: {output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let dir = std::env::temp_dir().join(format!("pila-versions-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("pila")).unwrap();
+    for (version, packages, aur) in [
+        ("1.0.0-beta.1", "1.0.0~beta.1", "1.0.0beta.1"),
+        ("1.0.0", "1.0.0", "1.0.0"),
+    ] {
+        let spelled = bash(
+            &format!("\"$REPO/scripts/package-version\" {version}"),
+            &dir,
+        );
+        assert_eq!(spelled, packages);
+        std::fs::write(
+            dir.join("pila/Cargo.toml"),
+            format!("[package]\nversion = \"{version}\"\n"),
+        )
+        .unwrap();
+        for package in ["pila-git", "pila-settings-git"] {
+            // `git` stands in for the repository's: 7 commits, or the hash.
+            let script = format!(
+                "source \"$REPO/packaging/aur/{package}/PKGBUILD\"
+                 git() {{ if [ \"$1\" = rev-list ]; then echo 7; else echo abcdef0; fi; }}
+                 pkgver"
+            );
+            assert_eq!(
+                bash(&script, &dir),
+                format!("{aur}.r7.gabcdef0"),
+                "{package}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The dev container installs the cargo-about `scripts/third-party-licenses`

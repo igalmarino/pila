@@ -21,6 +21,10 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    `settings/Cargo.toml`), since `cargo update -p pila` may bump other crates too. Run
    `scripts/third-party-licenses` if a lock's other crates changed ("Third-party licenses" below). Have the user push `main`, then verify the
    commit SHA on GitHub (`gh api repos/igalmarino/pila/commits/main --jq .sha`).
+   A pre-release is `1.0.0-beta.1` in every manifest and in the tag; `scripts/package-version` spells
+   it for the .deb and .rpm (`1.0.0~beta.1`), and the `pkgver`s drop the hyphen (`1.0.0beta.1`), so
+   each package manager sorts it before 1.0.0. Published as a normal GitHub release it reaches the
+   APT and DNF repositories; marked as a pre-release there, `repos.yml` leaves it out: the user's call.
 2. **Annotated tag `vX`:** Create an annotated tag pointing to `<sha>` with message `pila X` (the
    tag must match `v` + `Cargo.toml`'s version, which `packages.yml` checks):
    - `gh api repos/igalmarino/pila/git/tags -f tag=vX -f message="pila X" -f object=<sha> -f type=commit --jq .sha`
@@ -37,7 +41,7 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
 4. **AUR `pkgver` bump (`pila-git: pkgver for vX`):** Update `PKGBUILD` and `.SRCINFO` of
    `pila-git`, `pila-settings-git` and `pila-desktop` (the same `pkgver`, `pkgrel=1`;
    all three keep `epoch=1`: `packaging::the_aur_packages_have_one_version`). Compute
-   `pkgver` as `X.r<commits>.g<7-char-hash>` using the commit (`vX^{commit}`), **not** the
+   `pkgver` as `X.r<commits>.g<7-char-hash>` (`X` without a pre-release's hyphen) using the commit (`vX^{commit}`), **not** the
    annotated tag object (`git rev-list --count <sha>`).
 5. **AUR publish approval:** Pushing the `pkgver` commit starts `aur.yml`, which pauses for manual
    approval in the `aur` GitHub environment.

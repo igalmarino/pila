@@ -73,7 +73,8 @@ jobs:
       - name: Version
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # What nfpm's files take: a pre-release's is 1.0.0~beta.1 there.
+          echo "VERSION=$(scripts/package-version)" >> "$GITHUB_ENV"
           if [ "$GITHUB_EVENT_NAME" = release ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "The tag $GITHUB_REF_NAME isn't Cargo.toml's version $version" >&2
             exit 1
@@ -211,6 +212,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # GitHub renames an asset with a `~` (a pre-release's), and SHA256SUMS
+      # would name a file that isn't there.
+      - run: for file in dist/*~*; do [ ! -e "$file" ] || mv "$file" "${file//\~/.}"; done
+        shell: bash
       # The packages' (repos.yml checks them); the vendored crates have their own.
       - run: (cd dist && sha256sum -- *.deb *.rpm > SHA256SUMS)
       # --clobber: a run again (a job that failed after uploading) replaces them.

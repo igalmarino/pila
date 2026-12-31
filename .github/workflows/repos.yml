@@ -80,7 +80,7 @@ jobs:
             echo "$tag" >> tags
           done < all-tags
           test -s tags
-          echo "version=$(head -n 1 tags | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+          echo "version=$(scripts/package-version "$(head -n 1 tags | sed 's/^v//')")" >> "$GITHUB_OUTPUT"
       - name: APT repository
         run: |
           mkdir -p site/deb/pool/main site/deb/dists/stable/main/binary-amd64
@@ -181,7 +181,9 @@ jobs:
       - name: What's installed
         run: |
           pila --version
-          pila --version | grep -F "pila $VERSION"
+          # The programs say a pre-release's with its hyphen, not the packages' `~`.
+          version="$(printf %s "$VERSION" | tr '~' -)"
+          pila --version | grep -F "pila $version"
           test -x /usr/bin/pila-session
-          pila-settings --version | grep -F "$VERSION"
+          pila-settings --version | grep -F "$version"
           command -v waybar && command -v fuzzel && command -v mako

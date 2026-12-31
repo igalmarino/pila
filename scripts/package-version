@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Print a version as the .deb and .rpm have it: Cargo.toml's, or the one given
+# (repos.yml's, from a tag). A pre-release's hyphen becomes `~`
+# (1.0.0-beta.1 is 1.0.0~beta.1), which apt and dnf sort before the release.
+# packages.yml, repos.yml and ci.yml run it; the AUR's PKGBUILDs drop the
+# hyphen instead, which pacman's versions can't have.
+set -euo pipefail
+
+version="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$(dirname "$0")/../Cargo.toml" | head -n 1)}"
+printf '%s\n' "${version/-/\~}"
