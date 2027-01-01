@@ -1297,8 +1297,8 @@ Log out and back in, or run `systemctl --user restart xdg-desktop-portal`.
 
 **Polkit agent.** Apps requiring privilege elevation (`pkexec`, disk utilities, software managers)
 need a running polkit agent; `pila-desktop` doesn't install one, so without one `pkexec` fails
-immediately. Add an agent to `autostart` (remember that defining `autostart` replaces the default
-list, so keep the default tools you want):
+immediately. Install one, such as `mate-polkit`, and add it to `autostart` (remember that defining
+`autostart` replaces the default list, so keep the default tools you want):
 
 ```toml
 autostart = [
@@ -1306,12 +1306,13 @@ autostart = [
     "waybar",
     "mako",
     "swayidle -w timeout 900 'swaylock -f' timeout 1200 'pila msg action power-off-monitors' before-sleep 'swaylock -f'",
-    "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
+    "/usr/libexec/polkit-mate-authentication-agent-1",
 ]
 ```
 
-The binary path varies by distro (the example above is Arch's `polkit-gnome`). `lxqt-policykit-agent`
-and `mate-polkit` work too, though you should only run one agent at a time.
+That's its path on Debian, Ubuntu, and Fedora; on Arch, it's
+`/usr/lib/mate-polkit/polkit-mate-authentication-agent-1`. `lxqt-policykit-agent` and `polkit-gnome`
+work too, though you should only run one agent at a time.
 
 **Keyring.** Apps that store passwords over `libsecret` (browsers, mail clients, Git) use a Secret
 Service provider such as GNOME Keyring or KeePassXC (with Secret Service enabled). To unlock GNOME
