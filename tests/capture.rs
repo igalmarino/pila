@@ -29,6 +29,7 @@ use wayland_protocols::ext::{
         ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
     },
 };
+use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
@@ -2767,27 +2768,29 @@ fn assert_no_red_in_a_capture(client: &Client, what: &str) -> Vec<u8> {
     pixels
 }
 
-/// Every way Pila draws a window, swept with one blocked out of captures
-/// (with a popup, and a client-side shadow as GTK draws, so its geometry
-/// doesn't start at its surface's corner): opening, steady, maximizing,
-/// minimizing, its tile in the switcher, the overview opening, open and
-/// closing, going fullscreen, a workspace slide each way, and closing. A
-/// translucent window with a blurred backdrop stays over part of it all
-/// along: what's blurred behind it in a capture must be the capture's own.
-/// No capture taken meanwhile shows any of its red. First, a slide with
-/// nothing blocked is captured as it shows. A new way to draw a window goes
-/// in here too, with what `block_out::mark` does about it.
-#[test]
-fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
-    let mut pila = TestPila::with_config(&format!(
+// Every way Pila draws a window, swept with one blocked out of captures, a
+// test per kind of effect so they run side by side: the
+// `a_blocked_window_is_in_no_capture_*` ones. A translucent window with a
+// blurred backdrop stays over part of it all along: what's blurred behind it
+// in a capture must be the capture's own. No capture taken meanwhile shows
+// any of its red. A new way to draw a window goes in here too, with what
+// `block_out::mark` does about it.
+
+/// The sweep's windows' rules: "secret" is the one blocked.
+fn sweep_rules() -> String {
+    format!(
         "{SECRET_RULE}open-position = [100, 100]\n\
          [[window-rule]]\napp-id = \"other\"\nopen-position = [800, 400]\n\
          [[window-rule]]\napp-id = \"glass\"\nblur = true\ntitle-bar = false\n\
-         open-size = [200, 200]\nopen-position = [250, 200]\nopen-always-on-top = true\n\
-         [animations]\nenabled = true\nslowness = 4.0\nwindow-open = 1000\n\
-         window-close = 1000\nminimize = 1000\nmaximize = 1000\nworkspace = 1000\n\
-         overview = 1000\n"
-    ));
+         open-size = [200, 200]\nopen-position = [250, 200]\nopen-always-on-top = true\n"
+    )
+}
+
+/// A Pila with the sweep's other windows open: a plain one and the glass.
+/// Animations are off, so that opening windows takes no time, until
+/// `animate_slowly`.
+fn sweep() -> (TestPila, Client) {
+    let mut pila = TestPila::with_config(&sweep_rules());
     let client = pila.client();
     // Away from the hot corner and the title bars' buttons.
     pila.move_to(1200.0, 780.0);
@@ -2797,58 +2800,29 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
         .color([255, 0, 0, 255])
         .create();
     pila.wait_focus("other");
-    pila.settle();
-    // Each effect lasts 4 s: one capture fits well within it, and the state
-    // after it says it did.
-    let still = |pila: &mut TestPila, what: &str| {
-        assert_eq!(
-            pila.state()["animations"]["running"],
-            true,
-            "{what} was over before its capture"
-        );
-    };
-
-    // A slide with nothing blocked: captured as it shows, its pictures.
-    pila.combo("Super+2");
-    pila.wait("sliding, nothing blocked", |s| {
-        s["animations"]["slide"] == true
-    });
-    let pixels = assert_no_red_in_a_capture(&client, "sliding, nothing blocked");
-    still(&mut pila, "sliding, nothing blocked");
-    assert!(
-        pixels.as_chunks::<4>().0.iter().any(|px| {
-            let (b, g, r) = (px[0] as i32, px[1] as i32, px[2] as i32);
-            b > r + 40 && b > g + 40
-        }),
-        "the slide's pictures (the other window) in a capture with nothing blocked"
-    );
-    pila.settle();
-    pila.combo("Super+1");
-    pila.wait_focus("other");
-    pila.settle();
-
     client.window("glass").color([0, 0, 0, 0]).create();
     pila.wait_focus("glass");
     pila.settle();
+    (pila, client)
+}
 
-    let secret = client
+/// The blocked window, with a client-side shadow as GTK draws, so its
+/// geometry doesn't start at its surface's corner.
+fn open_secret(client: &Client) -> Window {
+    client
         .window("secret")
         .size(400, 300)
         .csd_shadow(20)
         .color(RED)
-        .create();
-    // Captured once it's red enough on the screen to be seen in a capture.
-    // Where the glass isn't over it.
-    pila.wait_pixel_is(200.0, 250.0, "it opening, reddish", |px| {
-        i32::from(px[0]) > i32::from(px[1]) + 80
-    });
-    assert_no_red_in_a_capture(&client, "opening");
-    still(&mut pila, "opening");
+        .create()
+}
+
+/// A popup of `secret`, open and steady, past its bottom-right corner, where
+/// nothing else is red.
+fn secret_popup(pila: &mut TestPila, client: &Client, secret: Window) -> XdgPopup {
     pila.wait_focus("secret");
     pila.settle();
-
     let (x, y, ..) = pila.geometry("secret");
-    // A popup past its bottom-right corner, where nothing else is red.
     let placement = common::protocols::Placement {
         anchor_rect: (390, 290, 1, 1),
         ..Default::default()
@@ -2861,6 +2835,69 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
         "it on the screen"
     );
     pila.settle();
+    popup
+}
+
+/// Turn on animations that last 4 s each: one capture fits well within one,
+/// and `assert_no_red_during` checks it did.
+fn animate_slowly(pila: &mut TestPila) {
+    pila.wait_log("watching the config for changes");
+    pila.write_config(&format!(
+        "{}[animations]\nenabled = true\nslowness = 4.0\nwindow-open = 1000\n\
+         window-close = 1000\nminimize = 1000\nmaximize = 1000\nworkspace = 1000\n\
+         overview = 1000\n",
+        sweep_rules()
+    ));
+    pila.wait_log("summary=\"Config reloaded\"");
+    pila.settle();
+}
+
+/// `assert_no_red_in_a_capture` during an animation: `what` is still going
+/// on after it.
+fn assert_no_red_during(pila: &mut TestPila, client: &Client, what: &str) -> Vec<u8> {
+    let pixels = assert_no_red_in_a_capture(client, what);
+    assert_eq!(
+        pila.state()["animations"]["running"],
+        true,
+        "{what} was over before its capture"
+    );
+    pixels
+}
+
+/// What the sweep's slides are compared with: with nothing blocked, one is
+/// captured as it shows, its pictures.
+#[test]
+fn a_slide_with_nothing_blocked_is_captured_as_it_shows() {
+    let (mut pila, client) = sweep();
+    animate_slowly(&mut pila);
+    pila.combo("Super+2");
+    pila.wait("sliding", |s| s["animations"]["slide"] == true);
+    let pixels = assert_no_red_during(&mut pila, &client, "sliding, nothing blocked");
+    assert!(
+        pixels.as_chunks::<4>().0.iter().any(|px| {
+            let (b, g, r) = (px[0] as i32, px[1] as i32, px[2] as i32);
+            b > r + 40 && b > g + 40
+        }),
+        "the slide's pictures (the other window) in a capture with nothing blocked"
+    );
+}
+
+/// Opening, steady (its popup too), closing, and a slide away from it while
+/// it closes.
+#[test]
+fn a_blocked_window_is_in_no_capture_opening_or_closing() {
+    let (mut pila, client) = sweep();
+    animate_slowly(&mut pila);
+    let secret = open_secret(&client);
+    // Captured once it's red enough on the screen to be seen in a capture.
+    // Where the glass isn't over it.
+    pila.wait_pixel_is(200.0, 250.0, "it opening, reddish", |px| {
+        i32::from(px[0]) > i32::from(px[1]) + 80
+    });
+    assert_no_red_during(&mut pila, &client, "opening");
+
+    let popup = secret_popup(&mut pila, &client, secret);
+    let (x, y, ..) = pila.geometry("secret");
     let pixels = assert_no_red_in_a_capture(&client, "steady, with a popup");
     assert_eq!(pixel_at(&pixels, x as i32 + 50, y as i32 + 50), [0, 0, 0]);
     assert_eq!(
@@ -2869,18 +2906,51 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
         "its popup"
     );
 
+    popup.destroy();
+    client.destroy(secret);
+    pila.wait("it closing", |s| s["animations"]["ghosts"] == 1);
+    assert_no_red_during(&mut pila, &client, "closing");
+    // Its ghost alone is blocked too: no slide's pictures with it.
+    pila.combo("Super+2");
+    pila.wait("sliding away from it closing", |s| {
+        s["animations"]["slide"] == true && s["animations"]["ghosts"] == 1
+    });
+    assert_no_red_during(&mut pila, &client, "sliding away from it closing");
+}
+
+/// Maximizing and going fullscreen.
+#[test]
+fn a_blocked_window_is_in_no_capture_changing_size() {
+    let (mut pila, client) = sweep();
+    let secret = open_secret(&client);
+    secret_popup(&mut pila, &client, secret);
+    animate_slowly(&mut pila);
+
     pila.combo("Super+m");
     pila.wait("it maximizing", |s| s["animations"]["running"] == true);
-    assert_no_red_in_a_capture(&client, "maximizing");
-    still(&mut pila, "maximizing");
+    assert_no_red_during(&mut pila, &client, "maximizing");
     pila.settle();
     pila.combo("Super+m");
     pila.settle();
 
+    pila.combo("Super+f");
+    pila.wait("it going fullscreen", |s| {
+        s["animations"]["running"] == true
+    });
+    assert_no_red_during(&mut pila, &client, "going fullscreen");
+}
+
+/// Minimizing, and its tile in the switcher.
+#[test]
+fn a_blocked_window_is_in_no_capture_minimizing_or_in_the_switcher() {
+    let (mut pila, client) = sweep();
+    let secret = open_secret(&client);
+    secret_popup(&mut pila, &client, secret);
+    animate_slowly(&mut pila);
+
     pila.combo("Super+n");
     pila.wait("it minimizing", |s| s["animations"]["running"] == true);
-    assert_no_red_in_a_capture(&client, "minimizing");
-    still(&mut pila, "minimizing");
+    assert_no_red_during(&mut pila, &client, "minimizing");
     pila.settle();
 
     pila.key_press("Super");
@@ -2924,67 +2994,46 @@ fn a_blocked_window_is_in_no_capture_whatever_draws_it() {
         [0, 0, 0],
         "its tile's preview, another window picked"
     );
-    // Back to it, to be restored.
-    pila.key_press("Shift");
-    pila.key("Tab");
-    pila.key_release("Shift");
-    pila.wait("it picked again", |s| {
-        s["switch"]["order"][s["switch"]["index"].as_u64().unwrap() as usize] == "secret"
-    });
     pila.key_release("Super");
-    pila.wait_focus("secret");
-    pila.settle();
+}
+
+/// The overview opening, open and closing.
+#[test]
+fn a_blocked_window_is_in_no_capture_in_the_overview() {
+    let (mut pila, client) = sweep();
+    let secret = open_secret(&client);
+    secret_popup(&mut pila, &client, secret);
+    animate_slowly(&mut pila);
 
     pila.combo("Super+w");
     pila.wait("the overview opening", |s| {
         s["overview"]["open"] == true && s["animations"]["running"] == true
     });
-    assert_no_red_in_a_capture(&client, "the overview opening");
-    still(&mut pila, "the overview opening");
+    assert_no_red_during(&mut pila, &client, "the overview opening");
     pila.settle();
     assert_no_red_in_a_capture(&client, "the overview");
     pila.combo("Super+w");
     pila.wait("the overview closing", |s| {
         s["animations"]["running"] == true
     });
-    assert_no_red_in_a_capture(&client, "the overview closing");
-    still(&mut pila, "the overview closing");
-    pila.settle();
+    assert_no_red_during(&mut pila, &client, "the overview closing");
+}
 
-    pila.combo("Super+f");
-    pila.wait("it going fullscreen", |s| {
-        s["animations"]["running"] == true
-    });
-    assert_no_red_in_a_capture(&client, "going fullscreen");
-    still(&mut pila, "going fullscreen");
-    pila.settle();
-    pila.combo("Super+f");
-    pila.settle();
+/// A workspace slide each way.
+#[test]
+fn a_blocked_window_is_in_no_capture_as_its_workspace_slides() {
+    let (mut pila, client) = sweep();
+    let secret = open_secret(&client);
+    secret_popup(&mut pila, &client, secret);
+    animate_slowly(&mut pila);
 
     pila.combo("Super+2");
     pila.wait("sliding away", |s| s["animations"]["slide"] == true);
-    assert_no_red_in_a_capture(&client, "sliding away");
-    still(&mut pila, "sliding away");
+    assert_no_red_during(&mut pila, &client, "sliding away");
     pila.settle();
     pila.combo("Super+1");
     pila.wait("sliding back", |s| s["animations"]["slide"] == true);
-    assert_no_red_in_a_capture(&client, "sliding back");
-    still(&mut pila, "sliding back");
-    pila.wait_focus("secret");
-    pila.settle();
-
-    popup.destroy();
-    client.destroy(secret);
-    pila.wait("it closing", |s| s["animations"]["ghosts"] == 1);
-    assert_no_red_in_a_capture(&client, "closing");
-    still(&mut pila, "closing");
-    // Its ghost alone is blocked too: no slide's pictures with it.
-    pila.combo("Super+2");
-    pila.wait("sliding away from it closing", |s| {
-        s["animations"]["slide"] == true && s["animations"]["ghosts"] == 1
-    });
-    assert_no_red_in_a_capture(&client, "sliding away from it closing");
-    still(&mut pila, "sliding away from it closing");
+    assert_no_red_during(&mut pila, &client, "sliding back");
 }
 
 // --- Capture indicator -------------------------------------------------------

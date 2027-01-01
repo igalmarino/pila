@@ -49,7 +49,7 @@ fn pilas_text_is_in_the_locales_language() {
 
 #[test]
 fn english_first_in_language_or_a_c_locale_keeps_english() {
-    let mut pila = TestPila::start_with(Options {
+    let mut english_first = TestPila::start_with(Options {
         config: "[[window-rule]]\nno-such-field = 1\n".into(),
         env: vec![
             ("LANG".into(), "es_AR.UTF-8".into()),
@@ -57,9 +57,7 @@ fn english_first_in_language_or_a_c_locale_keeps_english() {
         ],
         ..Options::default()
     });
-    pila.wait_log("summary=\"Invalid config, using the defaults\"");
-
-    let mut pila = TestPila::start_with(Options {
+    let mut c_locale = TestPila::start_with(Options {
         config: "[[window-rule]]\nno-such-field = 1\n".into(),
         env: vec![
             ("LANG".into(), "es_AR.UTF-8".into()),
@@ -67,7 +65,11 @@ fn english_first_in_language_or_a_c_locale_keeps_english() {
         ],
         ..Options::default()
     });
-    pila.wait_log("summary=\"Invalid config, using the defaults\"");
+    // Started before waiting for either: the notification gives a daemon a few
+    // seconds to start.
+    for pila in [&mut english_first, &mut c_locale] {
+        pila.wait_log("summary=\"Invalid config, using the defaults\"");
+    }
 }
 
 #[test]
