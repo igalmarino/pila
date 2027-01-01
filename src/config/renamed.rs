@@ -7,6 +7,8 @@
 /// Each renamed key: the table or array of tables it's in, its name, its
 /// old name.
 pub const RENAMED: &[(&str, &str, &str)] = &[
+    ("colors", "text", "icon"),
+    ("colors", "text-inactive", "icon-inactive"),
     ("animations", "slowness", "speed"),
     ("cursor", "hide-after-inactive", "hide-after-inactive-ms"),
     ("window-rule", "open-size", "size"),

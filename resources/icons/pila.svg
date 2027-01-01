@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <!-- Pila: three stacked windows, the focused one in front. Colors are Pila's
-       default [colors]: bar, hover, icon and the snap preview's blue. -->
+       default [colors]: bar, hover, text and the snap preview's blue. -->
   <g id="back">
     <rect x="47.5" y="13" width="72" height="58" rx="9" fill="#000" fill-opacity="0.28"/>
     <rect x="46" y="10" width="72" height="58" rx="9" fill="#4a4d55"/>

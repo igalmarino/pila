@@ -5,7 +5,7 @@
 
 font=sans-serif 14px
 background-color=#@bar-inactive@
-text-color=#@icon@
+text-color=#@text@
 border-color=#@hover@
 border-size=1
 border-radius=8

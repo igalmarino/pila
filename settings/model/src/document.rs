@@ -968,7 +968,7 @@ mod tests {
         let path = dir.join("config.toml");
         let config = Config::from_text(
             &path,
-            "include = [\"a.toml\", \"b.toml\", \"missing.toml\"]\n[colors]\nicon = \"#020202\"\n",
+            "include = [\"a.toml\", \"b.toml\", \"missing.toml\"]\n[colors]\ntext = \"#020202\"\n",
         )
         .unwrap();
         let (gaps, source) = config.value(&["gaps"]);
@@ -977,7 +977,7 @@ mod tests {
         // Tables merge key by key.
         let (_, source) = config.value(&["colors", "bar"]);
         assert_eq!(source, Source::Include(dir.join("a.toml")));
-        let (_, source) = config.value(&["colors", "icon"]);
+        let (_, source) = config.value(&["colors", "text"]);
         assert_eq!(source, Source::File);
         std::fs::remove_dir_all(&dir).unwrap();
     }

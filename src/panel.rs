@@ -671,7 +671,7 @@ pub struct TextKey {
 /// The keycaps' palette: their label, fill, edge and the "+" between them.
 pub fn key_caps(colors: &Colors) -> [[f32; 3]; 4] {
     let [r, g, b, _] = opaque(colors.bar);
-    [colors.icon, [r, g, b], colors.hover, colors.icon_inactive]
+    [colors.text, [r, g, b], colors.hover, colors.text_inactive]
 }
 
 /// A rounded rect (physical pixels) filled with `color`, anti-aliased, over
@@ -729,7 +729,7 @@ fn blit_text(pixels: &mut [u8], width: i32, text: &crate::text::Title, x: i32, y
 /// The texts' colors: text, dimmed text and the accent.
 pub fn text_colors(colors: &Colors) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let [r, g, b, _] = accent(colors);
-    (colors.icon, colors.icon_inactive, [r, g, b])
+    (colors.text, colors.text_inactive, [r, g, b])
 }
 
 /// A titled panel's title, at its place, within `width` (the panel's).

@@ -315,12 +315,12 @@ Everything Pila renders itself (title bars, shadows, rounded corners, and animat
 in `config.toml` and updates live when you save.
 
 **Title bars and colors.** The `[colors]` section styles Pila's title bars: focused (`bar`),
-unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`icon`, also
-an urgent window's, and `icon-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
+unfocused (`bar-inactive`), and urgent (`bar-urgent`); title text and button icons (`text`, also
+an urgent window's, and `text-inactive`); button hover states (`hover`, `hover-icon`, `close-hover`, `close-hover-icon`);
 the fallback desktop `background`; and the drag-snap highlight (`snap-preview`, which supports
 alpha as `#rrggbbaa`). Client-side decorated apps keep their own colors. Pila's window switcher,
 overview, and portal panels automatically inherit `[colors]`, and external tools can read them via
-`pila msg colors`. In the panels, `icon-inactive` is the dimmed text and `snap-preview`, opaque,
+`pila msg colors`. In the panels, `text-inactive` is the dimmed text and `snap-preview`, opaque,
 the accent that marks what's selected; what's written on the accent is `hover-icon`, or dark on a
 light accent, whichever reads better.
 
@@ -666,6 +666,7 @@ still reads them, with a warning to rename them:
 | Old name | New name |
 |---|---|
 | `[animations] speed` | `slowness` |
+| `[colors] icon`, `icon-inactive` | `text`, `text-inactive` |
 | `[cursor] hide-after-inactive-ms` | `hide-after-inactive` |
 | `[[window-rule]] size` | `open-size` |
 | `[[window-rule]] position` | `open-position` |

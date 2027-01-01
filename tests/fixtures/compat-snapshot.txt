@@ -68,9 +68,9 @@ config colors.close-hover
 config colors.close-hover-icon
 config colors.hover
 config colors.hover-icon
-config colors.icon
-config colors.icon-inactive
 config colors.snap-preview
+config colors.text
+config colors.text-inactive
 config corner-radius
 config cursor.hide-after-inactive
 config cursor.hide-when-typing
@@ -207,9 +207,9 @@ ipc colors close_hover
 ipc colors close_hover_icon
 ipc colors hover
 ipc colors hover_icon
-ipc colors icon
-ipc colors icon_inactive
 ipc colors snap_preview
+ipc colors text
+ipc colors text_inactive
 ipc config error
 ipc config warnings
 ipc layer exclusive_zone

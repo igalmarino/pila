@@ -196,9 +196,9 @@ pub const COLORS: Table = Table {
             "Title bar, window asking for attention",
             Looks,
         ),
-        key("icon", COLOR, "Title and buttons", Looks),
+        key("text", COLOR, "Title and buttons", Looks),
         key(
-            "icon-inactive",
+            "text-inactive",
             COLOR,
             "Title and buttons, inactive window",
             Looks,

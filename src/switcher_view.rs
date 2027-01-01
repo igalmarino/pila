@@ -414,7 +414,7 @@ fn tile_elements(
     let color = if tile.selected {
         crate::panel::on_accent(colors)
     } else {
-        colors.icon
+        colors.text
     };
     let at = tile.rect.loc + Point::from((TILE_PADDING, TILE_PADDING + PREVIEW.1 + CAPTION_GAP));
     let buffer_scale = crate::scale::buffer_scale(scale);

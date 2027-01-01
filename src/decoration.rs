@@ -728,9 +728,9 @@ const SUNKEN: f32 = 0.8;
 /// the focused one's), or another's, dimmed.
 fn title_bar_colors(colors: &Colors, focused: bool, urgent: bool) -> ([f32; 4], [f32; 3]) {
     match (focused, urgent) {
-        (true, _) => (colors.bar, colors.icon),
-        (false, true) => (colors.bar_urgent, colors.icon),
-        (false, false) => (colors.bar_inactive, colors.icon_inactive),
+        (true, _) => (colors.bar, colors.text),
+        (false, true) => (colors.bar_urgent, colors.text),
+        (false, false) => (colors.bar_inactive, colors.text_inactive),
     }
 }
 
@@ -1247,13 +1247,13 @@ mod tests {
             let up = rasterize_button(
                 Icon::Maximize,
                 None,
-                colors.icon,
+                colors.text,
                 scale,
                 Corner::None,
                 false,
             );
             let down =
-                rasterize_button(Icon::Maximize, None, colors.icon, scale, Corner::None, true);
+                rasterize_button(Icon::Maximize, None, colors.text, scale, Corner::None, true);
             let row = (BUTTON_WIDTH * scale * 4) as usize;
             let lower = &down[row * scale as usize..];
             assert_eq!(&up[..lower.len()], lower, "scale {scale}");
@@ -1270,7 +1270,7 @@ mod tests {
         let px = rasterize_button(
             Icon::Maximize,
             None,
-            crate::config::Config::default().colors.icon,
+            crate::config::Config::default().colors.text,
             1,
             Corner::None,
             false,
@@ -1285,7 +1285,7 @@ mod tests {
         let px = rasterize_button(
             Icon::Close,
             None,
-            crate::config::Config::default().colors.icon,
+            crate::config::Config::default().colors.text,
             1,
             Corner::None,
             false,
@@ -1311,7 +1311,7 @@ mod tests {
         let px = rasterize_button(
             Icon::Maximize,
             None,
-            crate::config::Config::default().colors.icon,
+            crate::config::Config::default().colors.text,
             2,
             Corner::None,
             false,

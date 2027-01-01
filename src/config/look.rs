@@ -227,9 +227,9 @@ pub struct Colors {
     pub bar_inactive: [f32; 4],
     /// The title bar of an unfocused window asking for attention (`urgency.rs`).
     pub bar_urgent: [f32; 4],
-    /// Title and buttons of the focused window.
-    pub icon: [f32; 3],
-    pub icon_inactive: [f32; 3],
+    /// Title and buttons of the focused window, and the panels' text.
+    pub text: [f32; 3],
+    pub text_inactive: [f32; 3],
     /// A title bar button under the pointer.
     pub hover: [f32; 3],
     pub hover_icon: [f32; 3],
@@ -250,8 +250,8 @@ impl Colors {
             ("bar", self.bar),
             ("bar-inactive", self.bar_inactive),
             ("bar-urgent", self.bar_urgent),
-            ("icon", opaque(self.icon)),
-            ("icon-inactive", opaque(self.icon_inactive)),
+            ("text", opaque(self.text)),
+            ("text-inactive", opaque(self.text_inactive)),
             ("hover", opaque(self.hover)),
             ("hover-icon", opaque(self.hover_icon)),
             ("close-hover", opaque(self.close_hover)),
@@ -269,8 +269,11 @@ pub(super) struct ColorsFile {
     pub(super) bar: Option<String>,
     pub(super) bar_inactive: Option<String>,
     pub(super) bar_urgent: Option<String>,
-    pub(super) icon: Option<String>,
-    pub(super) icon_inactive: Option<String>,
+    /// `icon` and `icon-inactive` in 1.0.0-beta.1, their old names.
+    #[serde(alias = "icon")]
+    pub(super) text: Option<String>,
+    #[serde(alias = "icon-inactive")]
+    pub(super) text_inactive: Option<String>,
     pub(super) hover: Option<String>,
     pub(super) hover_icon: Option<String>,
     pub(super) close_hover: Option<String>,
@@ -288,8 +291,8 @@ impl ColorsFile {
                 bar,
                 bar_inactive,
                 bar_urgent,
-                icon,
-                icon_inactive,
+                text,
+                text_inactive,
                 hover,
                 hover_icon,
                 close_hover,
@@ -312,8 +315,8 @@ impl ColorsFile {
             bar: rgba("bar", self.bar, false)?,
             bar_inactive: rgba("bar-inactive", self.bar_inactive, false)?,
             bar_urgent: rgba("bar-urgent", self.bar_urgent, false)?,
-            icon: rgb("icon", self.icon)?,
-            icon_inactive: rgb("icon-inactive", self.icon_inactive)?,
+            text: rgb("text", self.text)?,
+            text_inactive: rgb("text-inactive", self.text_inactive)?,
             hover: rgb("hover", self.hover)?,
             hover_icon: rgb("hover-icon", self.hover_icon)?,
             close_hover: rgb("close-hover", self.close_hover)?,

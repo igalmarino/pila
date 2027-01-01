@@ -377,7 +377,7 @@ fn a_reload_applies_shadows() {
 }
 
 const COLORS: &str = "[colors]\nbar = \"#102030\"\nbar-inactive = \"#203040\"\n\
-    icon = \"#c0c000\"\nicon-inactive = \"#00c0c0\"\nhover = \"#405060\"\n\
+    text = \"#c0c000\"\ntext-inactive = \"#00c0c0\"\nhover = \"#405060\"\n\
     hover-icon = \"#e000e0\"\nclose-hover = \"#607080\"\n\
     close-hover-icon = \"#00e000\"\nbackground = \"#804020\"\n\
     snap-preview = \"#ff000080\"\n";

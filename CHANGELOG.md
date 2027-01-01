@@ -9,6 +9,12 @@
   - A workspace's `windows`, a number, is now `window_count`: everywhere else `windows` is a list.
 
   A script reading `.captures[].protocol` or `.workspaces[].windows` reads the new names instead.
+- **Changed (breaking):** in `[colors]`, `icon` and `icon-inactive` are now `text` and
+  `text-inactive`: they color titles and the panels' text as well as the buttons, and `icon` in
+  `button-layout` is an app's icon. Pila still reads the old names, with a warning to rename them;
+  Pila Settings writes the new name in the old one's place. `pila msg --json colors` gives `text`
+  and `text_inactive`, no longer `icon` and `icon_inactive`. Noctalia's template has the new names: a colors file it wrote before keeps
+  working, and is written with them at its next palette change.
 - **Arch:** `pila-desktop` now also installs Xwayland, the desktop portals, PipeWire, and `xdg-utils`,
   so X11 apps, screen sharing, file choosers, and links work without adding packages by hand, as
   they already did on Debian and Fedora.

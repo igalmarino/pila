@@ -71,7 +71,7 @@ that leave more than 1 MiB of unread responses buffered are disconnected.
 
 Query responses include a `protocol` integer (currently `4`). New requests and fields may be added
 at any time, so clients should ignore unknown fields. Removing a request or a field, or changing its
-meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`; 3 renamed `screen-shares`' `shares` to `target`, as in `captures`; 4 renamed a capture's `protocol` to `source`, as in `idle-inhibitors`, and a workspace's `windows` to `window_count`. Available actions match those documented in `config.example.toml`.
+meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`; 3 renamed `screen-shares`' `shares` to `target`, as in `captures`; 4 renamed a capture's `protocol` to `source`, as in `idle-inhibitors`, a workspace's `windows` to `window_count`, and the colors `icon` and `icon_inactive` to `text` and `text_inactive`. Available actions match those documented in `config.example.toml`.
 
 ## Requests
 
@@ -167,7 +167,7 @@ active layout.
 
 **Colors:**
 An object containing every `[colors]` key with underscores instead of hyphens (`bar`,
-`bar_inactive`, `bar_urgent`, `icon`, `icon_inactive`, `hover`, `hover_icon`, `close_hover`,
+`bar_inactive`, `bar_urgent`, `text`, `text_inactive`, `hover`, `hover_icon`, `close_hover`,
 `close_hover_icon`, `background`, `snap_preview`), formatted as `#rrggbb` (or `#rrggbbaa` when
 translucent). Values reflect the active config, falling back to defaults for omitted keys. Useful
 for bars or launchers that want to match Pila's theme.

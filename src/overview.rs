@@ -1708,7 +1708,7 @@ pub fn overview_elements(
             &mut buffers.field_texts,
             (view.filter.clone(), buffer_scale),
             &view.filter,
-            colors.icon,
+            colors.text,
             (rect.size.w - 2 * FIELD_PADDING, rect.size.h),
             rect.loc + text,
             canvas,
@@ -1824,7 +1824,7 @@ fn caption_elements(
                 crate::panel::accent(colors),
             )
         } else {
-            (colors.icon, crate::panel::opaque(colors.bar_inactive))
+            (colors.text, crate::panel::opaque(colors.bar_inactive))
         };
         let (max_width, height) = (key.3, CAPTION_HEIGHT);
         let text = match buffers.caption_texts.entry(key) {
@@ -1896,7 +1896,7 @@ pub fn overview_front_elements(
         (colors.close_hover, colors.close_hover_icon)
     } else {
         let bar = crate::panel::opaque(colors.bar);
-        ([bar[0], bar[1], bar[2]], colors.icon)
+        ([bar[0], bar[1], bar[2]], colors.text)
     };
     let buffer_scale = scale.x.ceil().max(1.0) as i32;
     let mut buffers = view.buffers.borrow_mut();

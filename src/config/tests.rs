@@ -999,7 +999,7 @@ fn colors_are_premultiplied_and_keep_their_defaults() {
     let alpha = 128.0 / 255.0;
     assert_eq!(config.colors.snap_preview, [alpha, 0.0, 0.0, alpha]);
     // The others are the example's.
-    assert_eq!(config.colors.icon, Config::default().colors.icon);
+    assert_eq!(config.colors.text, Config::default().colors.text);
 }
 
 #[test]
@@ -1007,7 +1007,7 @@ fn a_bad_color_says_which_and_why() {
     for (text, wanted) in [
         ("[colors]\nbar = \"red\"", "colors.bar"),
         ("[colors]\nbar = \"#ff0000aa\"", "#rrggbb"),
-        ("[colors]\nicon = \"#ggg000\"", "colors.icon"),
+        ("[colors]\ntext = \"#ggg000\"", "colors.text"),
         ("[colors]\nhover = \"#ñ00000\"", "colors.hover"),
         ("[shadow]\ncolor = \"#12\"", "shadow.color"),
     ] {
@@ -2285,7 +2285,7 @@ fn included_tables_merge_and_the_config_file_wins() {
         "include = [\"colors.toml\"]\nterminal = \"foot\"\n[colors]\nbar = \"#00ff00\"\n",
         &[(
             "colors.toml",
-            "terminal = \"xterm\"\n[colors]\nbar = \"#ff0000\"\nicon = \"#0000ff\"\n",
+            "terminal = \"xterm\"\n[colors]\nbar = \"#ff0000\"\ntext = \"#0000ff\"\n",
         )],
     )
     .unwrap();
@@ -2295,7 +2295,7 @@ fn included_tables_merge_and_the_config_file_wins() {
         "the config file's"
     );
     assert_eq!(config.colors.bar, [0.0, 1.0, 0.0, 1.0], "the config file's");
-    assert_eq!(config.colors.icon, [0.0, 0.0, 1.0], "the included file's");
+    assert_eq!(config.colors.text, [0.0, 0.0, 1.0], "the included file's");
     // The rest of [colors] is the example's.
     assert_eq!(config.colors.hover, Config::default().colors.hover);
 }
@@ -2473,7 +2473,7 @@ fn an_include_the_config_file_overrides_whole_is_a_warning() {
         &config,
         &[(
             "colors.toml",
-            "[colors]\nbar = \"#102030\"\nicon = \"#ffffff\"\n",
+            "[colors]\nbar = \"#102030\"\ntext = \"#ffffff\"\n",
         )],
     )
     .unwrap();
@@ -2498,7 +2498,7 @@ fn an_include_the_config_file_overrides_in_part_is_no_warning() {
         "include = [\"colors.toml\"]\nterminal = \"foot\"\n[colors]\nbar = \"#00ff00\"\n",
         &[(
             "colors.toml",
-            "launcher = \"wofi\"\n[colors]\nbar = \"#102030\"\nicon = \"#ffffff\"\n",
+            "launcher = \"wofi\"\n[colors]\nbar = \"#102030\"\ntext = \"#ffffff\"\n",
         )],
     )
     .unwrap();

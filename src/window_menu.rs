@@ -695,7 +695,7 @@ pub fn elements(
         let color = if lit {
             crate::panel::on_accent(colors)
         } else {
-            colors.icon
+            colors.text
         };
         // The label and the mark where they'd be without the padding.
         let left = menu.rect.loc.x + TEXT_INSET;
