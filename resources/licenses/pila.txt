@@ -244,9 +244,9 @@ xml-rs 0.8.29: MIT; Vladimir Matveev <vmatveev@citrine.cc>
 yazi 0.2.2: Apache-2.0 OR MIT; Chad Brokaw <cbrokaw@gmail.com>
 yoke 0.8.4: Unicode-3.0; Manish Goregaokar <manishsmail@gmail.com>
 yoke-derive 0.8.4: Unicode-3.0; Manish Goregaokar <manishsmail@gmail.com>
-zbus 6.11.0: MIT; Zeeshan Ali Khan <zeenix@z-gala.xyz>
-zbus_macros 6.11.0: MIT; Marc-André Lureau <marcandre.lureau@redhat.com>, Zeeshan Ali Khan <zeenix@z-gala.xyz>
-zbus_utils 6.2.1: MIT; Zeeshan Ali Khan <zeenix@z-gala.xyz>, turbocooler <turbocooler@cocaine.ninja>
+zbus 6.12.0: MIT; Zeeshan Ali Khan <zeenix@z-gala.xyz>
+zbus_macros 6.12.0: MIT; Marc-André Lureau <marcandre.lureau@redhat.com>, Zeeshan Ali Khan <zeenix@z-gala.xyz>
+zbus_utils 6.3.0: MIT; Zeeshan Ali Khan <zeenix@z-gala.xyz>, turbocooler <turbocooler@cocaine.ninja>
 zcheapstr 1.4.0: MIT; Zeeshan Ali Khan <zeeshanak@gnome.org>
 zeno 0.3.3: Apache-2.0 OR MIT; Chad Brokaw <cbrokaw@gmail.com>
 zerofrom 0.1.8: Unicode-3.0; The ICU4X Project Developers
@@ -3261,9 +3261,9 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  zbus 6.11.0
-  zbus_macros 6.11.0
-  zbus_utils 6.2.1
+  zbus 6.12.0
+  zbus_macros 6.12.0
+  zbus_utils 6.3.0
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 
 Permission is hereby granted, free of charge, to any
