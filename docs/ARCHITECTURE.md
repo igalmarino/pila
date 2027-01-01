@@ -1745,8 +1745,8 @@ Key flows and invariants:
   (`WorkspaceSlide::holds_blocked`: a blocked ghost drawn into them outlasts its window), the
   workspace slide (drawn from the screen's textures).
   `block_out::mark` names every field of `Scene` without `..`, so a new one doesn't build until
-  it's decided there, and `capture::a_blocked_window_is_in_no_capture_whatever_draws_it` sweeps
-  every way a window is drawn. The boxes' `SolidColorBuffer`s live in the surface's user
+  it's decided there, and the `a_blocked_window_is_in_no_capture_*` tests (`tests/capture.rs`)
+  sweep every way a window is drawn. The boxes' `SolidColorBuffer`s live in the surface's user
   data, so a capture's damage tracker sees the same elements frame to frame. A scene marked
   so (`Scene::blocked_out`) keeps its blurred backdrops under another name than the output's
   (`blur::capture_key`) and draws the overview's thumbnails into textures of its own
