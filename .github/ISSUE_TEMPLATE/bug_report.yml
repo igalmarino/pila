@@ -14,7 +14,7 @@ body:
     attributes:
       label: Pila version
       description: Output of `pila --version` (or the git commit for a source build).
-      placeholder: pila 0.9.4 (v0.9.4)
+      placeholder: pila 1.0.0-beta.1 (v1.0.0-beta.1)
     validations:
       required: true
   - type: dropdown

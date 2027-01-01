@@ -106,6 +106,9 @@ live previews, built-in background blur, and `pila msg`, an IPC socket for query
 subscribing to events, and running actions from scripts. More in
 [What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md#where-it-fits).
 
+If you use labwc now, [Coming from labwc](https://github.com/igalmarino/pila/blob/main/docs/FROM-LABWC.md)
+has where each setting, shortcut, and window rule goes, and what has no equivalent.
+
 ## Status
 
 Pila is in **beta**, on the way to 1.0. It's usable day to day, though development happens on a single
