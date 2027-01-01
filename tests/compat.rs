@@ -95,8 +95,6 @@ fn the_config_with_every_key_has_every_key() {
         ("colors", "[colors]"),
         ("animations", "[animations]"),
         ("cursor", "[cursor]"),
-        ("idle", "[idle]"),
-        ("wallpaper", "[wallpaper]"),
         ("keyboard", "[keyboard]"),
         ("input", "[input]"),
         ("input.touchpad", "[input.touchpad]"),

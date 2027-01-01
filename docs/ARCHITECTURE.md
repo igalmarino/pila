@@ -2381,8 +2381,7 @@ Key flows and invariants:
   must go through `process_input_event` (or set `input_activity`) to count as activity.
   Pila has no idle action of its own: locking and turning the monitors off are swayidle's
   (the example's `autostart`), through `power-off-monitors` (`power_off_monitors`: the next
-  input wakes them, swallowed, `wake_monitors`). An old file's `[idle] monitors-off` is read
-  for a warning only (`IdleFile`).
+  input wakes them, swallowed, `wake_monitors`).
 - **Pointer constraints** (`pointer_constraints.rs`): a lock/confine activates only while
   the pointer is over its surface (inside its region) and that window has keyboard focus;
   `SeatHandler::focus_changed` (`release_constraint_for_focus`), `open_overview`, and

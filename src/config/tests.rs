@@ -1123,59 +1123,6 @@ fn shake_to_find_is_on_by_default_and_bounded() {
 }
 
 #[test]
-fn idle_monitors_off_is_left_to_swayidle_with_a_warning() {
-    // Not in the example: no warning for a file without it.
-    assert!(Config::from_toml("", &no_env).unwrap().warnings.is_empty());
-    let idle = |text: &str| Config::from_toml(&format!("[idle]\n{text}"), &no_env);
-    // `false` asked for what Pila does now: nothing to say.
-    assert!(idle("monitors-off = false").unwrap().warnings.is_empty());
-    for text in [
-        "monitors-off = 600",
-        "monitors-off = 0",
-        "monitors-off = true",
-    ] {
-        let config = idle(text).unwrap();
-        assert_eq!(config.warnings.len(), 1, "{text}: {:?}", config.warnings);
-        let warning = &config.warnings[0];
-        assert!(
-            warning.contains("idle.monitors-off") && warning.contains("swayidle"),
-            "{text}: {warning}"
-        );
-    }
-    assert!(idle("monitors-off = \"soon\"").is_err());
-    assert!(idle("lock = 300").is_err());
-}
-
-#[test]
-fn the_wallpaper_is_left_to_swaybg_with_a_warning() {
-    let wallpaper = |text: &str| Config::from_toml(&format!("[wallpaper]\n{text}"), &no_env);
-    // No image, nothing lost: nothing to say.
-    for text in ["", "image = \"\"", "fit = \"fit\""] {
-        let config = wallpaper(text).unwrap();
-        assert!(config.warnings.is_empty(), "{text}: {:?}", config.warnings);
-    }
-    // The swaybg line that draws it, quoted for the shell (~ still
-    // expands), in swaybg's mode of the same name.
-    for (text, line) in [
-        (
-            "image = \"~/Pictures/a b.jpg\"\nfit = \"center\"",
-            "swaybg -i ~/'Pictures/a b.jpg' -m center",
-        ),
-        (
-            "image = \"/srv/it's.png\"",
-            r#"swaybg -i '/srv/it'\''s.png' -m fill"#,
-        ),
-    ] {
-        let config = wallpaper(text).unwrap();
-        assert_eq!(config.warnings.len(), 1, "{text}: {:?}", config.warnings);
-        let warning = &config.warnings[0];
-        assert!(warning.contains("[wallpaper]"), "{warning}");
-        assert!(warning.contains(line), "{text}: {warning}");
-    }
-    assert!(wallpaper("picture = \"/a.png\"").is_err());
-}
-
-#[test]
 fn xwayland_idle_timeout_is_unset_by_default_and_bounded() {
     let config = Config::from_toml("", &no_env).unwrap();
     assert_eq!(config.xwayland.idle_timeout, None);

@@ -349,8 +349,6 @@ struct ConfigFile {
     cursor: CursorFile,
     xwayland: XwaylandFile,
     overview: OverviewFile,
-    idle: IdleFile,
-    wallpaper: WallpaperFile,
     environment: BTreeMap<String, EnvFile>,
     /// `[permissions]` and `[[permission]]` in 1.0.0-beta.1, their old names.
     #[serde(alias = "permissions")]
@@ -602,71 +600,6 @@ impl CaptureRuleFile {
             .access
             .ok_or_else(|| format!("capture-rule {index}: no access (allow, ask or deny)"))?;
         Ok(CaptureRule { executable, access })
-    }
-}
-
-/// A time in seconds as written, or `false` for never.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(
-    untagged,
-    expecting = "a time in seconds (e.g. 600), or false for never"
-)]
-enum SecondsFile {
-    Never(bool),
-    Seconds(u32),
-}
-
-/// `[idle]` as written: an old file's. Turning the monitors off after a
-/// while is swayidle's job (the example's `autostart`); the key is still
-/// read, so such a file keeps working, and a time in it gets a warning.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-struct IdleFile {
-    monitors_off: Option<SecondsFile>,
-}
-
-impl IdleFile {
-    /// The warning for a time Pila no longer acts on, with the swayidle
-    /// command that does it.
-    fn warning(&self) -> Option<String> {
-        let seconds = match self.monitors_off? {
-            SecondsFile::Never(false) => return None,
-            SecondsFile::Never(true) => 600,
-            SecondsFile::Seconds(seconds) => seconds,
-        };
-        Some(format!(
-            "idle.monitors-off: Pila no longer turns the monitors off itself, swayidle does: \
-             remove [idle] and put \"swayidle -w timeout {seconds} 'pila msg action \
-             power-off-monitors'\" in `autostart` (the example's also locks the screen)"
-        ))
-    }
-}
-
-/// `[wallpaper]` as written: an old file's. The wallpaper is swaybg's job
-/// (`autostart`); the section is still read, so such a file keeps working,
-/// and an image in it gets a warning with the swaybg line that draws it.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-struct WallpaperFile {
-    image: Option<String>,
-    fit: Option<String>,
-}
-
-impl WallpaperFile {
-    fn warning(&self) -> Option<String> {
-        let image = self.image.as_deref().filter(|image| !image.is_empty())?;
-        // `~/` outside the quotes, for the shell to expand.
-        let (tilde, path) = match image.strip_prefix("~/") {
-            Some(rest) => ("~/", rest),
-            None => ("", image),
-        };
-        let quoted = format!("{tilde}'{}'", path.replace('\'', r"'\''"));
-        // swaybg's modes have the names `fit` took.
-        let mode = self.fit.as_deref().unwrap_or("fill");
-        Some(format!(
-            "[wallpaper]: Pila no longer draws the wallpaper, swaybg does: remove [wallpaper] \
-             and put \"swaybg -i {quoted} -m {mode}\" in `autostart`"
-        ))
     }
 }
 
@@ -1315,8 +1248,6 @@ impl Config {
             .enumerate()
             .map(|(i, rule)| rule.validate(i + 1))
             .collect::<Result<Vec<_>, _>>()?;
-        let idle_warning = file.idle.warning();
-        let wallpaper_warning = file.wallpaper.warning();
         let window_rules = file
             .window_rules
             .into_iter()
@@ -1447,8 +1378,6 @@ impl Config {
         let mut entries = example.environment;
         entries.extend(file.environment);
         let environment = environment(entries, &cursor, &mut warnings)?;
-        warnings.extend(wallpaper_warning);
-        warnings.extend(idle_warning);
         for (i, output) in outputs.iter().enumerate() {
             // Once a name, at its second section.
             let before = outputs[..i].iter().filter(|o| o.name == output.name);

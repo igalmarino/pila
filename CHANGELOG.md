@@ -20,6 +20,12 @@
   Pila Settings writes the new name in the old one's place. `pila msg --json colors` gives `text`
   and `text_inactive`, no longer `icon` and `icon_inactive`. Noctalia's template has the new names: a colors file it wrote before keeps
   working, and is written with them at its next palette change.
+- **Removed (breaking):** `[idle]` (`monitors-off`) and `[wallpaper]` (`image` and `fit`), which did
+  nothing but warn. A config with either is now an error, as with any unknown name: Pila starts with
+  the defaults until it's taken out. `pila --check-config` names it. swayidle turns the monitors off
+  and swaybg draws the wallpaper, both from `autostart`:
+  `"swayidle -w timeout 900 'pila msg action power-off-monitors'"` and
+  `"swaybg -i ~/Pictures/wallpaper.jpg -m fill"`.
 - **Changed (breaking):** an action and its argument are separated by a space alone. A dash also
   worked for some of them, without being documented: write `focus-output next`, `move-to-output prev`,
   `workspace 3`, `workspace back`, `move-to-workspace 2` and `snap-toward left` instead of

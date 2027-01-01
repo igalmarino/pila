@@ -88,7 +88,6 @@ config direct-scanout
 config environment
 config gaps
 config icon-theme
-config idle.monitors-off
 config include
 config input.mouse.accel-profile
 config input.mouse.accel-speed
@@ -169,8 +168,6 @@ config shadow.size
 config tearing
 config terminal
 config tool-configs
-config wallpaper.fit
-config wallpaper.image
 config window-rule.animations
 config window-rule.animations.close
 config window-rule.animations.maximize

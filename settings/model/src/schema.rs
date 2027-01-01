@@ -178,8 +178,6 @@ pub const TOP: Table = Table {
         ("capture-rule", "a table of its own"),
         ("window-rule", "a table of its own"),
         ("layer-rule", "a table of its own"),
-        ("idle", "removed from Pila, still read"),
-        ("wallpaper", "removed from Pila, still read"),
     ],
 };
 
@@ -643,15 +641,8 @@ pub const TABLES: &[Table] = &[
 
 /// The tables the app shows no list of keys for: those whose keys are the
 /// user's own (variables, key combos and gestures, which have pages of their
-/// own), Xwayland's, and the removed ones Pila still reads.
-pub const UNLISTED_TABLES: &[&str] = &[
-    "environment",
-    "bindings",
-    "gestures",
-    "xwayland",
-    "idle",
-    "wallpaper",
-];
+/// own), and Xwayland's.
+pub const UNLISTED_TABLES: &[&str] = &["environment", "bindings", "gestures", "xwayland"];
 
 /// A table by its name.
 pub fn table(name: &str) -> Option<&'static Table> {

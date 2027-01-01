@@ -362,8 +362,7 @@ autostart = [
 
 Because `autostart` only runs at login, apply a new wallpaper immediately by running `pkill swaybg`
 and starting it again (`swaybg -i FILE -m fill &`). Without `swaybg`, Pila displays `[colors]
-background`. Legacy configs containing `[wallpaper]` still load with a warning showing the
-equivalent `swaybg` command.
+background`.
 
 **Rounded corners.** By default, Pila rounds the top two corners by 8 logical pixels and leaves the
 bottom corners square, matching GTK windows. Set `corner-radius` from `0` (square) to `64` (clamped
@@ -1369,8 +1368,7 @@ See `man swayidle` for additional hooks (`idlehint`, logind `lock`/`unlock`). `b
 requires logind (systemd or elogind), while inactivity timeouts work anywhere. If your desktop
 shell manages idle and locking itself, simply omit `swayidle` from `autostart`. You can also use
 `wlopm --off '*'` with a matching `resume 'wlopm --on "*"'` hook instead of
-`pila msg action power-off-monitors`. Legacy configs containing `[idle] monitors-off` still load
-with a warning pointing to the equivalent `swayidle` line.
+`pila msg action power-off-monitors`.
 
 **If the lock screen crashes:** For security, the session remains locked, black. Press the binding
 that starts that locker (`Mod+L` for `swaylock`): a binding whose command runs the program that

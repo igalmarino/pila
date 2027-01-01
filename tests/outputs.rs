@@ -2249,23 +2249,6 @@ fn moving_the_pointer_wakes_the_monitors() {
     pila.wait("every monitor on", |s| powered(s) == [true, true]);
 }
 
-// --- [idle] monitors-off -----------------------------------------------------
-
-/// `[idle] monitors-off` is swayidle's job now: an old file's setting turns
-/// nothing off, and says so.
-#[test]
-fn idle_monitors_off_no_longer_turns_the_monitors_off() {
-    let mut pila = TestPila::start_with(Options {
-        outputs: Some("A:1280x800,B:1024x768".into()),
-        config: "[idle]\nmonitors-off = 1\n".into(),
-        ..Options::default()
-    });
-    pila.wait_log("swayidle");
-    pila.stays("on", Duration::from_millis(2500), |s| {
-        powered(s) == [true, true]
-    });
-}
-
 /// A monitor a client turned off (wlopm, a shell's idle handling) stays off
 /// on input: that client turns it back on.
 #[test]
