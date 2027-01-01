@@ -950,6 +950,12 @@ EOF
     else
         scripts/tty "$config" -- -c "$workload" || true
     fi
+    # A log older than the config made for this run is another run's: Pila
+    # wasn't started, and why is said above.
+    if [ ! -f "$log" ] || [ "$config" -nt "$log" ]; then
+        echo "$name: Pila didn't start; nothing to judge" >&2
+        exit 1
+    fi
 fi
 
 # --- Judging -------------------------------------------------------------

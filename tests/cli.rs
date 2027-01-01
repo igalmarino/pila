@@ -737,6 +737,33 @@ fn scripts_check_runs_the_binary_it_is_given() {
     assert!(args.contains("--config"), "{args}");
 }
 
+/// scripts/tty won't start Pila from a graphical session: the check stops
+/// there, rather than judge the log an earlier run left as this one's.
+#[test]
+fn scripts_check_judges_no_older_log_when_pila_doesnt_start() {
+    let dir = scripts_copy("older-log");
+    let log = dir.join("pila-tty.log");
+    std::fs::write(&log, "check: done\n").unwrap();
+    let touched = Command::new("touch")
+        .args(["-d", "2000-01-01"])
+        .arg(&log)
+        .status()
+        .unwrap();
+    assert!(touched.success());
+    let out = copied_script(&dir, "check")
+        .env("PILA_BIN", env!("CARGO_BIN_EXE_pila"))
+        .env("WAYLAND_DISPLAY", "wayland-none")
+        .env("XDG_CONFIG_HOME", &dir)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("graphical session"), "{stderr}");
+    assert!(stderr.contains("Pila didn't start"), "{stderr}");
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(!stdout.contains("== Checks"), "{stdout}");
+}
+
 /// A base config Pila refuses stops the check before it runs Pila, with
 /// Pila's error for that file: Pila would run on its defaults (the example's
 /// autostart among them) and the run would judge those.
