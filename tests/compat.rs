@@ -231,7 +231,7 @@ const OUTPUT: &[&str] = &[
     "focused",
     "power",
 ];
-const WORKSPACE: &[&str] = &["index", "active", "windows"];
+const WORKSPACE: &[&str] = &["index", "active", "window_count"];
 const LAYER: &[&str] = &[
     "namespace",
     "layer",
@@ -300,9 +300,8 @@ impl Ipc {
         serde_json::from_str(&line).unwrap_or_else(|_| panic!("bad line: {line:?}"))
     }
 
-    /// The answer to `request`, which must succeed with `protocol` 3 (2
-    /// since `capture-permissions` and `forget-capture-permission` went, 3
-    /// since `screen-shares`' `shares` is `target`).
+    /// The answer to `request`, which must succeed with `protocol` 4
+    /// (`docs/IPC.md` says what each number changed).
     #[track_caller]
     fn ask(&mut self, request: Value) -> Value {
         let mut text = request.to_string();
@@ -310,7 +309,7 @@ impl Ipc {
         self.writer.write_all(text.as_bytes()).unwrap();
         let answer = self.line();
         assert_eq!(answer["ok"], true, "{request}: {answer}");
-        assert_eq!(answer["protocol"], 3, "{request}: {answer}");
+        assert_eq!(answer["protocol"], 4, "{request}: {answer}");
         answer
     }
 }

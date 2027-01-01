@@ -55,7 +55,7 @@ use crate::{
 };
 
 /// Raised when a field is removed or changes meaning; adding one doesn't.
-const PROTOCOL: u32 = 3;
+const PROTOCOL: u32 = 4;
 /// The longest request. Longer means a client that's wrong.
 const MAX_REQUEST: usize = 64 * 1024;
 /// How much a client may leave unread before it's disconnected.
@@ -1159,7 +1159,7 @@ impl Pila {
                 json!({
                     "index": index + 1,
                     "active": index == self.workspaces.active,
-                    "windows": managed.iter().filter(|w| **w == index).count(),
+                    "window_count": managed.iter().filter(|w| **w == index).count(),
                 })
             })
             .collect()

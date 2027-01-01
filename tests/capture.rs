@@ -3081,7 +3081,7 @@ fn an_output_being_captured_is_listed_and_lit_on_the_screen_alone() {
         captures(&state),
         vec![serde_json::json!({
             "app": name,
-            "protocol": "ext-image-copy-capture",
+            "source": "ext-image-copy-capture",
             "target": { "kind": "output", "output": "HEADLESS-1" },
         })]
     );
@@ -3126,7 +3126,7 @@ fn a_screenshot_is_listed_for_a_moment() {
     let state = pila.state();
     let listed = captures(&state);
     assert_eq!(listed.len(), 1, "{listed:?}");
-    assert_eq!(listed[0]["protocol"], "wlr-screencopy");
+    assert_eq!(listed[0]["source"], "wlr-screencopy");
     assert_eq!(listed[0]["target"]["kind"], "output");
     pila.wait("unlisted", |s| captures(s).is_empty());
 }
@@ -3158,7 +3158,7 @@ fn the_last_capture_is_named_after_it_ends() {
     assert_eq!(answer["captures"], serde_json::json!([]));
     let last = &answer["last"];
     assert_eq!(last["app"], own_name().as_str(), "{last}");
-    assert_eq!(last["protocol"], "wlr-screencopy");
+    assert_eq!(last["source"], "wlr-screencopy");
     assert_eq!(last["target"]["kind"], "output");
     assert_eq!(last["target"]["output"], "HEADLESS-1");
     let ended = last["ended"].as_u64().expect("ended, in Unix seconds");

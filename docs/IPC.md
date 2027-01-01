@@ -69,9 +69,9 @@ that leave more than 1 MiB of unread responses buffered are disconnected.
 
 ## Stability guarantees
 
-Query responses include a `protocol` integer (currently `3`). New requests and fields may be added
+Query responses include a `protocol` integer (currently `4`). New requests and fields may be added
 at any time, so clients should ignore unknown fields. Removing a request or a field, or changing its
-meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`; 3 renamed `screen-shares`' `shares` to `target`, as in `captures`. Available actions match those documented in `config.example.toml`.
+meaning, will increment `protocol` (each in `CHANGELOG.md`, with how to adapt). `protocol` 2 removed `capture-permissions` and `forget-capture-permission`; 3 renamed `screen-shares`' `shares` to `target`, as in `captures`; 4 renamed a capture's `protocol` to `source`, as in `idle-inhibitors`, and a workspace's `windows` to `window_count`. Available actions match those documented in `config.example.toml`.
 
 ## Requests
 
@@ -153,8 +153,8 @@ management are omitted). Powered-off monitors remain listed with `"power": false
 **Workspace:**
 - `index`: 1-based index
 - `active`: boolean
-- `windows`: window count, including minimized windows (a window on all workspaces counts toward
-  the active workspace)
+- `window_count`: how many windows it has, including minimized windows (a window on all
+  workspaces counts toward the active workspace)
 
 **Keyboard layout:**
 - `index`: 1-based index matching the order in `[keyboard]` `layout`
@@ -223,7 +223,7 @@ screenshots still show up briefly. Active captures come first (portal shares, th
 then those that ended less than a second ago; a program capturing multiple targets appears once per target.
 - `app`: picker display name for `"portal"`, or executable name for direct captures (shown as
   `process <pid>` until Pila finishes reading `/proc/<pid>/exe`)
-- `protocol`: `"portal"`, `"ext-image-copy-capture"`, or `"wlr-screencopy"`
+- `source`: how it captures: `"portal"`, `"ext-image-copy-capture"`, or `"wlr-screencopy"`
 - `target`: target object with `kind` set to:
   - `"output"`, with `output` (monitor name)
   - `"region"`, with `output`, `x`, `y`, `width`, `height` (logical pixels relative to the
@@ -247,8 +247,8 @@ category, followed by a new event whenever that category changes:
 
 ```
 → {"request": "subscribe", "events": ["workspaces"]}
-← {"ok": true, "protocol": 3}
-← {"event": "workspaces", "workspaces": [{"index": 1, "active": true, "windows": 0}, ...]}
+← {"ok": true, "protocol": 4}
+← {"event": "workspaces", "workspaces": [{"index": 1, "active": true, "window_count": 0}, ...]}
 ← {"event": "workspaces", "workspaces": [{"index": 1, "active": false, ...}, {"index": 2, "active": true, ...}, ...]}
 ```
 

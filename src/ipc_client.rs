@@ -261,7 +261,7 @@ fn capture_line(capture: &Value) -> String {
     format!(
         "{}  {what}  ({})",
         plain(&capture["app"]),
-        plain(&capture["protocol"])
+        plain(&capture["source"])
     )
 }
 
@@ -375,8 +375,8 @@ fn text_of(name: &str, answer: &Value) -> Vec<String> {
                 format!(
                     "{}: {} {}{}",
                     w["index"],
-                    w["windows"],
-                    if w["windows"] == 1 {
+                    w["window_count"],
+                    if w["window_count"] == 1 {
                         "window"
                     } else {
                         "windows"
@@ -708,8 +708,8 @@ mod tests {
             line(json!([])),
             json!({ "text": "", "tooltip": "", "class": "idle" })
         );
-        let screen = json!({ "app": "grim", "protocol": "wlr-screencopy", "target": { "kind": "output", "output": "DP-1" } });
-        let window = json!({ "app": "Web\u{1b}Browser", "protocol": "portal", "target": { "kind": "window", "id": "1", "app_id": "kitty", "output": "DP-1" } });
+        let screen = json!({ "app": "grim", "source": "wlr-screencopy", "target": { "kind": "output", "output": "DP-1" } });
+        let window = json!({ "app": "Web\u{1b}Browser", "source": "portal", "target": { "kind": "window", "id": "1", "app_id": "kitty", "output": "DP-1" } });
         assert_eq!(
             line(json!([screen])),
             json!({ "text": "● grim", "tooltip": "grim  screen DP-1  (wlr-screencopy)", "class": "capturing" })

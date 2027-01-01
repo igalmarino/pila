@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Changed (breaking):** two fields of `pila msg --json` have a name of their own, and the IPC
+  `protocol` is now 4:
+  - A capture's `protocol` (in `captures`, its events and `last`) is now `source`, as in
+    `idle-inhibitors`: `protocol` is the IPC's version, in the same answer.
+  - A workspace's `windows`, a number, is now `window_count`: everywhere else `windows` is a list.
+
+  A script reading `.captures[].protocol` or `.workspaces[].windows` reads the new names instead.
 - **Arch:** `pila-desktop` now also installs Xwayland, the desktop portals, PipeWire, and `xdg-utils`,
   so X11 apps, screen sharing, file choosers, and links work without adding packages by hand, as
   they already did on Debian and Fedora.

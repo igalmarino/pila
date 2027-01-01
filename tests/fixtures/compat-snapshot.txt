@@ -261,4 +261,4 @@ ipc window x11
 ipc window y
 ipc workspace active
 ipc workspace index
-ipc workspace windows
+ipc workspace window_count

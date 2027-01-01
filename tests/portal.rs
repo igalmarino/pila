@@ -712,7 +712,7 @@ fn a_share_is_listed_as_the_apps_capture_while_it_lasts() {
         json!([{
             // As the picker names it: its desktop entry's name.
             "app": "Web Browser",
-            "protocol": "portal",
+            "source": "portal",
             "target": { "kind": "output", "output": "HEADLESS-1" },
         }])
     );

@@ -166,7 +166,7 @@ impl Capturer {
                 "output": output,
             }),
         };
-        json!({ "app": self.app, "protocol": self.protocol.name(), "target": target })
+        json!({ "app": self.app, "source": self.protocol.name(), "target": target })
     }
 }
 
@@ -575,7 +575,7 @@ mod tests {
             capturer.json(),
             json!({
                 "app": "grim",
-                "protocol": "wlr-screencopy",
+                "source": "wlr-screencopy",
                 "target": { "kind": "region", "output": "DP-1", "x": 10, "y": 20, "width": 300, "height": 200 },
             })
         );
