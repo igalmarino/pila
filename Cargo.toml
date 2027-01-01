@@ -53,7 +53,7 @@ input = { version = "0.10", default-features = false, features = ["libinput_1_21
 # connector gone from the device's list (a dock's MST connectors, unplugged)
 # and keeps its CRTC. Its EDID support (`display-info`) is off: it would link
 # libdisplay-info, and `edid.rs` reads what pila needs.
-smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "89d3ee1d36b78070f6bf9005313821e5940370d8", default-features = false }
+smithay-drm-extras = { git = "https://github.com/igalmarino/smithay.git", rev = "8a4a682341b95ab182c0fe45c08cad0ef0d61917", default-features = false }
 # Named cursors on bare metal (the nested host draws its own).
 xcursor = "0.3"
 tracing = "0.1"
@@ -187,7 +187,7 @@ pipewire = "0.10"
 # or go back to `https://github.com/Smithay/smithay.git` once it has them.
 [dependencies.smithay]
 git = "https://github.com/igalmarino/smithay.git"
-rev = "89d3ee1d36b78070f6bf9005313821e5940370d8"
+rev = "8a4a682341b95ab182c0fe45c08cad0ef0d61917"
 default-features = false
 features = [
     "backend_winit",
