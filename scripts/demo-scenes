@@ -429,7 +429,7 @@ def scenes():
         typed("<Return>")
         pause(4.0)
 
-    with Scene("performance", PERF, short=True):
+    with Scene("performance", PERF):
         combo("Super+h")
         wait("the desktop", lambda s: all(w["minimized"] and not w["animating"]
                                           for w in s["windows"]
@@ -536,7 +536,7 @@ def caption_filters(items, height):
 
 
 WEBP_WIDTH = 1280
-WEBP_FPS = 30
+WEBP_FPS = 24
 
 
 def encode_webp(frames, width, height, path, psnr):
@@ -681,8 +681,8 @@ def encode(out_dir):
             break
 
     # The README's: the short one as an animated WebP, which plays by itself
-    # and loops, as a video there doesn't. 30 fps: some browsers slow down
-    # images whose frames last 16 ms.
+    # and loops, as a video there doesn't. 24 fps: at 30, a recording can be
+    # over the 5 MB below at the lowest quality.
     # GitHub shows the README's images through its proxy, which refuses
     # anything over 5 MB: the best quality that fits.
     animated = os.path.join(out_dir, "docs", "demo.webp")
