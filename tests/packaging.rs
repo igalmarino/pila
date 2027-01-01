@@ -108,6 +108,50 @@ fn the_desktop_packages_pull_in_the_same_tools() {
     }
 }
 
+/// The commands of a Markdown text's `bash` blocks, one line each, without
+/// their comments.
+fn commands(markdown: &str) -> BTreeSet<String> {
+    markdown
+        .split("```bash\n")
+        .skip(1)
+        .flat_map(|block| block.split("```").next().unwrap().lines())
+        .map(|line| line.split("  #").next().unwrap().trim().to_string())
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The README's commands to install the packages are `docs/INSTALL.md`'s, and
+/// the release both pin the Nix flake to is this one.
+#[test]
+fn the_readme_installs_as_the_install_guide_does() {
+    let readme = read("README.md");
+    let guide = read("docs/INSTALL.md");
+    let started = readme
+        .split("\n## Get started\n")
+        .nth(1)
+        .and_then(|after| after.split("\n### From source\n").next())
+        .expect("README.md's Get started");
+    let listed = commands(started);
+    assert!(listed.len() >= 8, "{listed:?}");
+    let missing: Vec<_> = listed.difference(&commands(&guide)).cloned().collect();
+    assert!(missing.is_empty(), "not in docs/INSTALL.md: {missing:?}");
+
+    let tag = concat!("v", env!("CARGO_PKG_VERSION"));
+    for (name, text) in [("README.md", &readme), ("docs/INSTALL.md", &guide)] {
+        let pinned: Vec<&str> = text
+            .split("github:igalmarino/pila/")
+            .skip(1)
+            .map(|after| after.split(['#', '"', ' ', '`', '\n']).next().unwrap())
+            .collect();
+        assert!(!pinned.is_empty(), "{name} pins no release");
+        assert!(
+            pinned.iter().all(|p| *p == tag),
+            "{name}: {pinned:?}, not {tag}"
+        );
+    }
+    assert!(guide.contains(&format!("`{tag}` is the tag")), "{tag}");
+}
+
 /// `scripts/install-paths`' `settings_files`: each one's source in the tree
 /// and where it goes, with `PREFIX=/usr`.
 fn settings_files() -> Vec<(String, String)> {

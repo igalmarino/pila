@@ -16,7 +16,8 @@ tags and GitHub releases are created with the authenticated `gh` CLI.
    running `scripts/apps`), and obtain bare-metal `scripts/check` numbers from the user on a TTY.
 1. **Version bump commit (`Release X`):** Update `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`,
    `fuzz/Cargo.lock`, `settings/Cargo.toml` and `settings/Cargo.lock` (pila-settings has Pila's
-   version: `tests/packaging.rs` checks). Refresh only Pila's crates in the other locks with
+   version: `tests/packaging.rs` checks), and the tag the Nix commands pin in `README.md` and
+   `docs/INSTALL.md` (checked there too). Refresh only Pila's crates in the other locks with
    `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null` (and
    `settings/Cargo.toml`), since `cargo update -p pila` may bump other crates too. Run
    `scripts/third-party-licenses` if a lock's other crates changed ("Third-party licenses" below). Have the user push `main`, then verify the

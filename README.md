@@ -18,45 +18,93 @@ over tiling. Pila handles windows, title bars, the window switcher, and the over
 the bar, launcher, notifications, wallpaper, and lock screen to standard Wayland tools. Everything
 is configured in a single TOML file that reloads on save.
 
-**Compared to labwc,** the other floating compositor built around these tools: labwc follows
-Openbox closely, with XML configuration applied by `labwc --reconfigure`. Pila applies its TOML on
-save and refuses a broken edit, keeping the running configuration. It adds an overview of every
-window with live previews, built-in background blur, and `pila msg`, an IPC socket for querying
-state, subscribing to events, and running actions from scripts. More in
-[What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md#where-it-fits).
-
 ![Pila in about a minute: snapping to halves and quarters, blur behind a translucent terminal, the overview with live window previews, pila msg events and scripting, a configuration applied on save and a broken one refused, the protocols a sandboxed app can't see, and bare-metal frame figures](https://raw.githubusercontent.com/igalmarino/pila/main/docs/demo.webp)
 
-## Try it
+## Get started
 
-The safest way to try Pila is nested inside a window on your current desktop. It won't touch your
-existing setup:
+**1. Install `pila-desktop`:** Pila, its settings app, and a terminal, bar, launcher, and the other
+tools of a desktop. (`pila` installs only the compositor.)
+
+**Debian 13 and Ubuntu 26.04** (x86_64; if `curl` is missing, `sudo apt install curl` first):
 
 ```bash
-cargo run --release
+sudo curl --create-dirs -fsSLo /etc/apt/keyrings/pila.asc https://igalmarino.github.io/pila/pila.asc
+printf 'Types: deb\nURIs: https://igalmarino.github.io/pila/deb\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/pila.asc\n' \
+  | sudo tee /etc/apt/sources.list.d/pila.sources
+sudo apt update && sudo apt install pila-desktop
 ```
 
-When running nested, the Mod key is **Alt**: `Mod+Return` opens a terminal and `Mod+Shift+E` quits
-(after a confirmation prompt). On a TTY or in a login session, Mod is **Super**. See
-[Getting out](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#getting-out) if you
-ever need to exit from a TTY session.
+**Fedora 45** (x86_64; `dnf` asks to import the signing key, whose fingerprint is in the
+[install guide](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#debian-ubuntu-and-fedora)):
 
-## Install
+```bash
+sudo curl -fsSLo /etc/yum.repos.d/pila.repo https://igalmarino.github.io/pila/rpm/pila.repo
+sudo dnf install pila-desktop
+```
 
-`pila-desktop` installs Pila together with its settings app and the default desktop tools. `pila`
-installs only the compositor.
+**Arch Linux**, from the AUR (`yay` or another helper;
+[without one](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#arch-linux-aur)):
 
-- **Debian, Ubuntu, Fedora:** Signed APT and DNF repositories
-  ([setup](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#debian-ubuntu-and-fedora)).
-- **Arch Linux:** [`pila-git`](https://aur.archlinux.org/packages/pila-git),
-  [`pila-settings-git`](https://aur.archlinux.org/packages/pila-settings-git) and
-  [`pila-desktop`](https://aur.archlinux.org/packages/pila-desktop) in the AUR.
-- **Nix and NixOS:** `nix run github:igalmarino/pila`, or configure it as a login session.
-- **From source:** `scripts/install`.
+```bash
+yay -S pila-git pila-settings-git pila-desktop
+```
 
-Full installation instructions are in
-[docs/INSTALL.md](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md). Pila does not
-require systemd; logind, elogind, and seatd all work.
+**Nix**, with flakes enabled (on NixOS, the login session goes in the
+[system configuration](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#nix-and-nixos)):
+
+```bash
+nix profile install github:igalmarino/pila/v1.0.0-beta.1#pila-desktop
+```
+
+Any other distro: [from source](#from-source).
+
+**2. Try it without risk.** Run `pila` in a terminal on your current desktop. It opens in a window
+and leaves your desktop as it is. There, Mod is **Alt**:
+
+| Keys | Action |
+| - | - |
+| `Mod+Return` | Terminal |
+| `Mod+D` | Launcher |
+| `Mod+Shift+/` | The other shortcuts |
+| `Mod+Shift+E`, then Enter | Quit |
+
+**3. Use it for real.** Log out and pick *Pila* at the login screen (on GDM, with the gear icon on
+the password screen). Now Mod is **Super**. Your other desktops stay there to go back to. Pila does not
+require systemd; logind, elogind, and seatd all work. More in
+[Logging in](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#logging-in).
+
+**4. Leave, or remove it.** `Super+Shift+E`, then Enter, goes back to the login screen. If the
+screen stops responding, press `Ctrl+Alt+F3`, log in, and run `pkill pila`
+([Getting out](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#getting-out)).
+To remove Pila, see [Uninstalling](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#uninstalling).
+
+Next: the [user manual](https://github.com/igalmarino/pila/blob/main/docs/MANUAL.md). Your settings
+are in `~/.config/pila/config.toml`, applied as you save it.
+
+### From source
+
+With the [build requirements](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#building-from-source)
+installed (Rust 1.89 or newer and a few libraries):
+
+```bash
+git clone https://github.com/igalmarino/pila.git
+cd pila
+cargo run --release    # builds Pila and opens it in a window
+```
+
+This runs the compositor alone; the tools it starts are
+[your distro's packages](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#packages-for-a-full-session).
+To log in to it, install it with
+[`scripts/install`](https://github.com/igalmarino/pila/blob/main/docs/INSTALL.md#installing-with-scriptsinstall).
+
+## Compared to labwc
+
+labwc is the other floating compositor built around these tools. It follows Openbox
+closely, with XML configuration applied by `labwc --reconfigure`. Pila applies its TOML on save and
+refuses a broken edit, keeping the running configuration. It adds an overview of every window with
+live previews, built-in background blur, and `pila msg`, an IPC socket for querying state,
+subscribing to events, and running actions from scripts. More in
+[What sets Pila apart](https://github.com/igalmarino/pila/blob/main/docs/WHY-PILA.md#where-it-fits).
 
 ## Status
 
@@ -78,7 +126,7 @@ fullscreen app that draws in shared memory (`foot`) can make it miss some refres
 The biggest unknown right now is hardware diversity; the hardware Pila hasn't met yet is listed in
 [TESTERS.md](https://github.com/igalmarino/pila/blob/main/docs/TESTERS.md#joining).
 
-1. [Try it nested](#try-it) first.
+1. [Install it and try it in a window](#get-started) first.
 2. On bare metal, switch to a spare TTY (`Ctrl+Alt+F3`), log in, and run `pila-check`. It drives
    real programs for about two minutes and prints `PASS` or `FAIL` for each check along with frame
    times.
