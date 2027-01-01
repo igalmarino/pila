@@ -15,6 +15,13 @@
   Pila Settings writes the new name in the old one's place. `pila msg --json colors` gives `text`
   and `text_inactive`, no longer `icon` and `icon_inactive`. Noctalia's template has the new names: a colors file it wrote before keeps
   working, and is written with them at its next palette change.
+- **Changed (breaking):** an action and its argument are separated by a space alone. A dash also
+  worked for some of them, without being documented: write `focus-output next`, `move-to-output prev`,
+  `workspace 3`, `workspace back`, `move-to-workspace 2` and `snap-toward left` instead of
+  `focus-output-next`, `move-to-output-prev`, `workspace-3`, `workspace-back`, `move-to-workspace-2`
+  and `snap-toward-left`, which are now errors. `workspace-next`, `workspace-prev`,
+  `move-to-workspace-next` and `move-to-workspace-prev`, which the configs Pila wrote have, are still
+  read; new configs have them with a space.
 - **Arch:** `pila-desktop` now also installs Xwayland, the desktop portals, PipeWire, and `xdg-utils`,
   so X11 apps, screen sharing, file choosers, and links work without adding packages by hand, as
   they already did on Debian and Fedora.

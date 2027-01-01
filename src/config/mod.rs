@@ -54,7 +54,7 @@ pub use look::*;
 pub use mode::ModeSpec;
 pub use outputs::*;
 pub use paths::home;
-pub use renamed::{renamed_action, RENAMED};
+pub use renamed::{renamed_action, spaced_action, RENAMED};
 
 use paths::{absolute_dir, config_dir, resolve_include};
 

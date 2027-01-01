@@ -172,6 +172,41 @@ fn renamed_actions_are_read_by_their_old_names() {
     assert!(config.warnings[1].contains("gesture \"swipe-3-up\""));
 }
 
+/// An action and its argument are apart by a space; a dash is read only
+/// where Pila's own configs had it, with no warning. `snap-toward-left`,
+/// one word from `snap-left`, isn't.
+#[test]
+fn only_the_dashed_actions_of_older_configs_are_read() {
+    for (dashed, spaced) in [
+        ("workspace-next", "workspace next"),
+        ("workspace-prev", "workspace prev"),
+        ("move-to-workspace-next", "move-to-workspace next"),
+        (
+            "move-to-workspace-prev follow",
+            "move-to-workspace prev follow",
+        ),
+    ] {
+        assert_eq!(Action::parse(dashed), Action::parse(spaced), "{dashed}");
+        assert!(Action::parse(dashed).is_ok(), "{dashed}");
+        let config =
+            Config::from_toml(&format!("[bindings]\n\"Mod+F1\" = \"{dashed}\"\n"), &no_env)
+                .unwrap();
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    }
+    for dashed in [
+        "workspace-3",
+        "workspace-back",
+        "move-to-workspace-2",
+        "focus-output-next",
+        "move-to-output-prev",
+        "snap-toward-left",
+        "switch-layout-next",
+        "overview-open",
+    ] {
+        assert!(Action::parse(dashed).is_err(), "{dashed}");
+    }
+}
+
 #[test]
 fn the_examples_are_one_of_each_kind_of_action() {
     let kinds: std::collections::HashSet<_> = Action::examples()

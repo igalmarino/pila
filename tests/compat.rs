@@ -182,11 +182,9 @@ fn the_config_with_every_key_binds_every_action() {
         .collect();
     assert!(names.len() > 30, "{names:?}");
     for name in names {
-        let is_bound = bound.iter().any(|action| {
-            *action == name
-                || action.starts_with(&format!("{name} "))
-                || action.starts_with(&format!("{name}-"))
-        });
+        let is_bound = bound
+            .iter()
+            .any(|action| *action == name || action.starts_with(&format!("{name} ")));
         assert!(
             is_bound,
             "tests/fixtures/every-key.toml binds no {name:?}: add it under [bindings]"

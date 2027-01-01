@@ -342,10 +342,9 @@ tap = true                       # tap to click
 #   overview, overview <open|close>,
 #   focus-output <next|prev>, move-to-output <next|prev>,
 #   workspace <n|next|prev|back>, move-to-workspace <n|next|prev|back> [follow]
-#   ("workspace-next", "workspace-prev", "move-to-workspace-next", and
-#   "move-to-workspace-prev" also work; next/prev stop at the ends; back is
-#   the workspace shown before, so twice comes back; follow goes along with
-#   the window, as in "move-to-workspace 2 follow"),
+#   (next/prev stop at the ends; back is the workspace shown before, so twice
+#   comes back; follow goes along with the window, as in
+#   "move-to-workspace 2 follow"),
 #   switch-layout <n|next|prev> (wraps around),
 #   power-off-monitors, power-on-monitors,
 #   confirm-quit (asks first), quit (at once), none.
@@ -416,14 +415,14 @@ tap = true                       # tap to click
 "XF86AudioNext" = { action = "spawn playerctl next", allow-when-locked = true }
 "XF86AudioPrev" = { action = "spawn playerctl previous", allow-when-locked = true }
 "XF86AudioStop" = { action = "spawn playerctl stop", allow-when-locked = true }
-"Mod+Page_Down" = "workspace-next"
-"Mod+Page_Up" = "workspace-prev"
-"Mod+Shift+Page_Down" = "move-to-workspace-next"
-"Mod+Shift+Page_Up" = "move-to-workspace-prev"
-"Mod+WheelScrollDown" = "workspace-next"
-"Mod+WheelScrollUp" = "workspace-prev"
-"Mod+Shift+WheelScrollDown" = "move-to-workspace-next"
-"Mod+Shift+WheelScrollUp" = "move-to-workspace-prev"
+"Mod+Page_Down" = "workspace next"
+"Mod+Page_Up" = "workspace prev"
+"Mod+Shift+Page_Down" = "move-to-workspace next"
+"Mod+Shift+Page_Up" = "move-to-workspace prev"
+"Mod+WheelScrollDown" = "workspace next"
+"Mod+WheelScrollUp" = "workspace prev"
+"Mod+Shift+WheelScrollDown" = "move-to-workspace next"
+"Mod+Shift+WheelScrollUp" = "move-to-workspace prev"
 "Mod+Shift+Q" = "close"
 "Alt+F4" = "close"                 # works regardless of `mod`
 "Alt+space" = "window-menu"        # focused window menu; works regardless of `mod`
@@ -469,8 +468,8 @@ tray = true
 "swipe-3-right" = "cycle-focus-back"
 "swipe-3-up" = "snap-toward up"
 "swipe-3-down" = "restore"
-"swipe-4-left" = "workspace-next"
-"swipe-4-right" = "workspace-prev"
+"swipe-4-left" = "workspace next"
+"swipe-4-right" = "workspace prev"
 "swipe-4-up" = "overview open"
 "swipe-4-down" = "overview close"
 

@@ -5,7 +5,6 @@ action confirm-quit
 action cycle-focus
 action cycle-focus-back
 action focus-output
-action focus-output-next
 action force-close
 action fullscreen
 action grow-height
@@ -17,7 +16,6 @@ action move-down
 action move-left
 action move-right
 action move-to-output
-action move-to-output-prev
 action move-to-workspace
 action move-to-workspace-next
 action move-up
@@ -32,10 +30,12 @@ action show-desktop
 action show-shortcuts
 action shrink-height
 action shrink-width
+action snap-bottom
 action snap-bottom-left
 action snap-bottom-right
 action snap-left
 action snap-right
+action snap-top
 action snap-top-left
 action snap-top-right
 action snap-toward

@@ -692,7 +692,7 @@ fn a_window_moves_to_the_next_output_and_back_around() {
 #[test]
 fn a_bound_action_moves_a_window_to_the_previous_output() {
     let mut pila = two_outputs(
-        "[bindings]\n\"Mod+Y\" = \"move-to-output prev\"\n\"Mod+U\" = \"focus-output-prev\"\n",
+        "[bindings]\n\"Mod+Y\" = \"move-to-output prev\"\n\"Mod+U\" = \"focus-output prev\"\n",
     );
     let client = pila.client();
     client.window("a").create();

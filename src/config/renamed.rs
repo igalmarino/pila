@@ -20,6 +20,28 @@ pub const RENAMED: &[(&str, &str, &str)] = &[
 /// Each renamed action that takes an argument: its name, its old name.
 const RENAMED_ACTIONS: &[(&str, &str)] = &[("snap-toward", "snap")];
 
+/// The actions Pila's own configs wrote with a dash before the argument up to
+/// 1.0.0-beta.1. Every config Pila made then has them, so they're read with
+/// no warning; no other action takes a dash there.
+const DASHED_ACTIONS: [&str; 4] = [
+    "workspace-next",
+    "workspace-prev",
+    "move-to-workspace-next",
+    "move-to-workspace-prev",
+];
+
+/// `action` (`"workspace-next"`) with a space before its argument
+/// (`"workspace next"`), if it's one of `DASHED_ACTIONS`.
+pub fn spaced_action(action: &str) -> Option<String> {
+    let action = action.trim();
+    let word = action.split_whitespace().next()?;
+    let (name, target) = DASHED_ACTIONS
+        .iter()
+        .find(|dashed| **dashed == word)?
+        .rsplit_once('-')?;
+    Some(format!("{name} {target}{}", &action[word.len()..]))
+}
+
 /// `action` (`"snap left"`) by its new name (`"snap-toward left"`), if it's
 /// written by an old one.
 pub fn renamed_action(action: &str) -> Option<String> {

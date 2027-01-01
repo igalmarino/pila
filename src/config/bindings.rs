@@ -418,11 +418,14 @@ impl Action {
         if let Some(text) = super::renamed_action(text) {
             return Self::parse(&text);
         }
-        // "workspace 2", "workspace-next", "move-to-workspace-prev",
-        // "move-to-workspace 3 follow", ...
+        // "workspace-next", as Pila's configs had it.
+        if let Some(text) = super::spaced_action(text) {
+            return Self::parse(&text);
+        }
+        // "workspace 2", "move-to-workspace 3 follow", ...
         let after = |prefix: &str| {
             text.strip_prefix(prefix)
-                .and_then(|rest| rest.strip_prefix(' ').or_else(|| rest.strip_prefix('-')))
+                .and_then(|rest| rest.strip_prefix(' '))
         };
         if let Some(target) = after("move-to-workspace") {
             let (target, follow) = match target.trim().strip_suffix(" follow") {
@@ -460,7 +463,7 @@ impl Action {
                 )),
             };
         }
-        // "focus-output next", "move-to-output-prev".
+        // "focus-output next", "move-to-output prev".
         for (prefix, make) in [
             ("move-to-output", Action::MoveToOutput as fn(_) -> _),
             ("focus-output", Action::FocusOutput),

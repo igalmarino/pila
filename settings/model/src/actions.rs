@@ -3,6 +3,8 @@
 //! `ACTIONS_WITH_ARGUMENT`). `tests/contract.rs` checks the lists against
 //! the ones `pila --check-config` gives in its "unknown action" error.
 
+use crate::document::spaced_action;
+
 /// The actions a word alone names, in Pila's order.
 pub const NAMED: &[&str] = &[
     "terminal",
@@ -187,19 +189,9 @@ pub const CHOICES: &[(&str, &str)] = &[
     ("quit", "Quit Pila at once"),
 ];
 
-/// The actions whose argument Pila also takes after a dash
-/// (`workspace-3`, `focus-output-next`, `snap-toward-left`: `Action::parse`'s
-/// `after`).
-const DASHED: [&str; 5] = [
-    "move-to-workspace",
-    "workspace",
-    "snap-toward",
-    "move-to-output",
-    "focus-output",
-];
-
 /// `action` as `CHOICES` writes it: its words separated by one space, the
-/// argument after a space where Pila also takes a dash. `spawn` commands keep
+/// argument after a space where Pila's older configs have a dash
+/// (`document::spaced_action`). `spawn` commands keep
 /// their internal whitespace intact, matching `Action::parse`.
 pub fn normal(action: &str) -> String {
     let trimmed = action.trim();
@@ -212,12 +204,7 @@ pub fn normal(action: &str) -> String {
         };
     }
     let words = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
-    for name in DASHED {
-        if let Some(rest) = words.strip_prefix(name).and_then(|r| r.strip_prefix('-')) {
-            return format!("{name} {rest}");
-        }
-    }
-    words
+    spaced_action(&words).unwrap_or(words)
 }
 
 /// The sentences `describe` fills in, for the app's translations.
@@ -281,20 +268,19 @@ mod tests {
             assert_eq!(normal(action), *action);
         }
         assert_eq!(describe("workspace-next"), describe("workspace  next"));
-        // Every form Pila's Action::parse takes with a dash for the space.
+        // The forms with a dash Pila's Action::parse takes, and no other.
         for (dashed, spaced) in [
-            ("workspace-3", "workspace 3"),
-            ("workspace-back", "workspace back"),
-            ("move-to-workspace-2 follow", "move-to-workspace 2 follow"),
+            ("workspace-prev", "workspace prev"),
             ("move-to-workspace-next", "move-to-workspace next"),
-            ("focus-output-next", "focus-output next"),
-            ("move-to-output-prev", "move-to-output prev"),
-            ("snap-toward-left", "snap-toward left"),
-            ("snap-toward-right", "snap-toward right"),
+            (
+                "move-to-workspace-prev follow",
+                "move-to-workspace prev follow",
+            ),
+            ("focus-output-next", "focus-output-next"),
         ] {
             assert_eq!(normal(dashed), spaced, "{dashed}");
         }
-        assert_eq!(normal("spawn workspace-3"), "spawn workspace-3");
+        assert_eq!(normal("spawn workspace-next"), "spawn workspace-next");
         assert_eq!(normal("spawn  echo \"a  b\"  "), "spawn echo \"a  b\"");
         assert_eq!(
             describe("spawn echo \"a  b\""),

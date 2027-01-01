@@ -90,7 +90,8 @@ Key flows and invariants:
     the files names by its old name (`config::old_names`: serde's `alias` reads it; each file's
     renamed keys take their new names before the merge, `config::new_names`, so an include's old
     name and the config file's new one are one key, the later file's), and an action
-    written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`). Noctalia's template
+    written by its old name (`config::old_action`; `Action::parse` reads it, `renamed_action`; the four
+    with a dash for the space that Pila's own configs had, with no warning: `config::spaced_action`). Noctalia's template
     (`resources/noctalia-template.toml`, installed in `/usr/share/pila`) writes `[colors]` for
     the Noctalia preset's `include`.
   - *Live reload and notifications:* `config_reload.rs` watches the config directory via `inotify`
