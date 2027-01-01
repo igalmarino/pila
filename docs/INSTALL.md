@@ -283,8 +283,9 @@ Default tools (package names are similar across most distros):
 - `grim`, `slurp`, `wl-clipboard`: screenshot keybindings
 - `swaybg`: wallpaper rendering (without it, Pila displays the solid `[colors] background`)
 
-Recommended session packages (pulled in as Recommends on Debian/Fedora and optional dependencies on
-Arch by the `pila` package itself):
+Recommended session packages. On Debian and Fedora, the `pila` package itself recommends them, so they
+come with it. On Arch, `pila-desktop` installs them, and they're optional dependencies of `pila-git`.
+On NixOS, the [system configuration](#nix-and-nixos) brings them:
 
 - `xdg-desktop-portal` and `pipewire`: screen sharing, app screenshots, and global shortcuts
 - `xdg-desktop-portal-gtk`: file chooser and general desktop portal dialogs
@@ -295,16 +296,14 @@ To install all of these manually without `pila-desktop`:
 
 ```bash
 # Arch
-sudo pacman -S swaybg kitty waybar fuzzel mako otf-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
+sudo pacman -S swaybg kitty waybar fuzzel mako otf-font-awesome swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xorg-xwayland xdg-desktop-portal xdg-desktop-portal-gtk pipewire xdg-utils
 
 # Debian, Ubuntu
-sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
+sudo apt install swaybg kitty waybar fuzzel mako-notifier fonts-font-awesome swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xwayland xdg-desktop-portal xdg-desktop-portal-gtk pipewire xdg-utils
 
 # Fedora
-sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts xdg-desktop-portal-gtk xdg-utils swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard
+sudo dnf install swaybg kitty waybar fuzzel mako fontawesome-6-free-fonts swayidle swaylock wireplumber brightnessctl playerctl grim slurp wl-clipboard xorg-x11-server-Xwayland xdg-desktop-portal xdg-desktop-portal-gtk pipewire xdg-utils
 ```
-
-For X11 apps, add your distro's Xwayland package (named in the build table above).
 
 **Ubuntu 24.04 (from source):** its `fuzzel` (1.9.2) exits at options it doesn't know, and the config
 Pila generates for it has some, so `Mod+D` opens nothing. With a config of your own, even an empty

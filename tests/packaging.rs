@@ -30,12 +30,25 @@ fn arch_name(name: &str) -> &str {
     match name {
         "mako-notifier" => "mako",
         "fonts-font-awesome" | "fontawesome-6-free-fonts" | "font-awesome" => "otf-font-awesome",
+        "xwayland" | "xorg-x11-server-Xwayland" => "xorg-xwayland",
         other => other,
     }
 }
 
 /// Pila's own packages, which no distro has: the desktop's tools are the rest.
 const OWN: [&str; 2] = ["pila", "pila-settings"];
+
+/// What apps expect of a session, no tool of Pila's defaults: X11, portals and
+/// xdg-open. Arch's `pila-desktop` depends on them, as pacman installs no
+/// optional dependency; elsewhere `pila` recommends them, and apt and dnf
+/// install what's recommended.
+const SESSION: [&str; 5] = [
+    "pipewire",
+    "xdg-desktop-portal",
+    "xdg-desktop-portal-gtk",
+    "xdg-utils",
+    "xorg-xwayland",
+];
 
 /// The tools of a list, by their Arch names, without Pila's own packages.
 fn tools<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
@@ -46,28 +59,42 @@ fn tools<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .collect()
 }
 
+/// A list of a package's `overrides` in an nfpm file: `section` is `deb` or
+/// `rpm`, `list` `depends`, `recommends`, ...
+fn nfpm_names<'a>(nfpm: &'a str, section: &str, list: &str) -> Vec<&'a str> {
+    let overrides = nfpm.split(&format!("\n  {section}:\n")).nth(1);
+    let overrides = overrides.unwrap_or_else(|| panic!("no {section} overrides"));
+    // Up to the next section, whose lists have the same names.
+    let mut lines = overrides
+        .lines()
+        .take_while(|l| l.is_empty() || l.starts_with("    ") || l.trim().starts_with('#'))
+        .map(str::trim);
+    let start = format!("{list}:");
+    assert!(lines.any(|l| l == start), "no {section} {list}");
+    lines
+        .filter(|l| !l.starts_with('#'))
+        .map_while(|l| l.strip_prefix("- "))
+        .collect()
+}
+
 /// `pila-desktop` pulls in the same tools in every package, and
-/// `docs/INSTALL.md`'s commands install them, plus the recommended
-/// session packages it names alongside.
+/// `docs/INSTALL.md`'s commands install them. The session's packages
+/// (`SESSION`) come with them on Arch, and with `pila` itself in the .deb and
+/// .rpm.
 #[test]
 fn the_desktop_packages_pull_in_the_same_tools() {
     let pkgbuild = read("packaging/aur/pila-desktop/PKGBUILD");
     let depends = lines_after(&pkgbuild, "depends=(", |l| l == ")");
     assert!(depends.contains(&"pila-settings"), "{depends:?}");
-    let arch = tools(depends);
+    let arch_all = tools(depends);
+    let (session, arch): (Vec<String>, Vec<String>) = arch_all
+        .iter()
+        .cloned()
+        .partition(|name| SESSION.contains(&name.as_str()));
 
     let nfpm = read("packaging/nfpm-desktop.yaml");
     let nfpm_list = |section: &str| {
-        let after = nfpm
-            .split(&format!("\n  {section}:\n    depends:\n"))
-            .nth(1);
-        let after = after.unwrap_or_else(|| panic!("no {section} depends in nfpm-desktop.yaml"));
-        let names: Vec<&str> = after
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.starts_with('#'))
-            .map_while(|l| l.strip_prefix("- "))
-            .collect();
+        let names = nfpm_names(&nfpm, section, "depends");
         assert!(names.contains(&"pila-settings"), "{section}: {names:?}");
         tools(names)
     };
@@ -85,7 +112,25 @@ fn the_desktop_packages_pull_in_the_same_tools() {
     );
 
     let sorted = |list: &[String]| list.iter().cloned().collect::<BTreeSet<_>>();
-    assert_eq!(arch.len(), sorted(&arch).len(), "a tool twice: {arch:?}");
+    assert_eq!(
+        arch_all.len(),
+        sorted(&arch_all).len(),
+        "a package twice: {arch_all:?}"
+    );
+    let expected = BTreeSet::from(SESSION.map(String::from));
+    assert_eq!(sorted(&session), expected, "pila-desktop's PKGBUILD");
+    let pila = read("packaging/nfpm.yaml");
+    for section in ["deb", "rpm"] {
+        let recommends = tools(nfpm_names(&pila, section, "recommends"));
+        assert_eq!(sorted(&recommends), expected, "nfpm.yaml's {section}");
+    }
+    let optional = read("packaging/aur/pila-git/PKGBUILD");
+    for name in SESSION {
+        assert!(
+            optional.contains(&format!("\n    '{name}: ")),
+            "pila-git's optdepends lack {name}"
+        );
+    }
     for (name, list) in [("deb", &deb), ("rpm", &rpm), ("flake.nix", &flake)] {
         assert_eq!(sorted(list), sorted(&arch), "{name} against the PKGBUILD");
     }
@@ -95,16 +140,13 @@ fn the_desktop_packages_pull_in_the_same_tools() {
         .split("To install all of these manually without `pila-desktop`:")
         .nth(1)
         .expect("docs/INSTALL.md's manual install");
-    let recommended = ["xdg-desktop-portal-gtk", "xdg-utils"];
     for command in ["sudo pacman -S ", "sudo apt install ", "sudo dnf install "] {
         let line = install
             .lines()
             .find_map(|l| l.strip_prefix(command))
             .unwrap_or_else(|| panic!("no {command:?} in docs/INSTALL.md"));
         let listed: BTreeSet<String> = tools(line.split_whitespace()).into_iter().collect();
-        let mut expected = sorted(&arch);
-        expected.extend(recommended.map(String::from));
-        assert_eq!(listed, expected, "docs/INSTALL.md's {command:?}");
+        assert_eq!(listed, sorted(&arch_all), "docs/INSTALL.md's {command:?}");
     }
 }
 

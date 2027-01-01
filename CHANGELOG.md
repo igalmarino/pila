@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Arch:** `pila-desktop` now also installs Xwayland, the desktop portals, PipeWire, and `xdg-utils`,
+  so X11 apps, screen sharing, file choosers, and links work without adding packages by hand, as
+  they already did on Debian and Fedora.
+
 ## 1.0.0-beta.1 (2027-01-01)
 
 The first beta of 1.0: mostly fixes, to windows and input, monitors, X11 apps, screen sharing and

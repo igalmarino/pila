@@ -24,6 +24,8 @@
           # Pila, its settings app and the standard tools its default configuration runs (the
           # same list as packaging/nfpm-desktop.yaml's): `pila` alone is the
           # compositor alone, whose defaults that aren't installed are skipped.
+          # Xwayland comes with `pila`; the portals, PipeWire and xdg-utils are
+          # NixOS's own options (docs/INSTALL.md).
           # swaylock needs `security.pam.services.swaylock = { };` on NixOS.
           pila-desktop = pkgs.buildEnv {
             name = "pila-desktop-${pila.version}";

@@ -92,6 +92,11 @@ together:
 3. `flake.nix`'s `pila-desktop` package (built by `compat.yml`)
 4. `docs/INSTALL.md` (*Packages for a full session*)
 
+What apps expect of a session (Xwayland, the portals, PipeWire, xdg-utils: `SESSION` in
+`tests/packaging.rs`) is in the PKGBUILD's `depends` and `docs/INSTALL.md`'s commands alone: pacman
+installs no optional dependency, while apt and dnf install what `pila` recommends
+(`packaging/nfpm.yaml`), and NixOS has its own options.
+
 `tests/packaging.rs` checks the four agree (by Arch name: a tool another distro names differently
 goes in its `arch_name`).
 

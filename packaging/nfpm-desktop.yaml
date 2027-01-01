@@ -2,8 +2,10 @@
 # configuration runs (config.example.toml), so that installing it gives a whole
 # desktop, and installing `pila` alone the compositor alone. Built with the .deb
 # and .rpm of a release (.github/workflows/packages.yml) and installed on clean
-# systems there with what it depends on. The same list is in
-# packaging/aur/pila-desktop, flake.nix and docs/INSTALL.md.
+# systems there with what it depends on. The same tools are in
+# packaging/aur/pila-desktop, flake.nix and docs/INSTALL.md. Xwayland, the
+# portals, PipeWire and xdg-utils are only in the AUR's: here `pila` recommends
+# them (nfpm.yaml), which apt and dnf install.
 name: pila-desktop
 version: ${VERSION}
 release: "1"
