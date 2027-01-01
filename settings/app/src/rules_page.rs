@@ -74,12 +74,12 @@ pub fn page(store: &Rc<Store>) -> adw::PreferencesPage {
         shown: Shown::new(&page),
         store: store.clone(),
     });
-    // Its lists: the rules and the programs' permissions (`[permissions]`'
+    // Its lists: the rules and the programs' permissions (`[capture]`'
     // switches are rows that follow their own changes).
     const LISTS: [&str; 3] = [
         WINDOWS.table.name,
         LAYERS.table.name,
-        schema::PERMISSION.name,
+        schema::CAPTURE_RULE.name,
     ];
     rebuilt::follow(view, store, &LISTS);
     page
@@ -366,8 +366,8 @@ impl View {
             "Sandboxed apps, such as Flatpaks, can't capture directly: sharing and \
              screenshots through the portal always show Pila's picker.",
         )));
-        for key in schema::PERMISSIONS.keys {
-            group.add(&rows::key_row(&self.store, &schema::PERMISSIONS, key));
+        for key in schema::CAPTURE.keys {
+            group.add(&rows::key_row(&self.store, &schema::CAPTURE, key));
         }
         group
     }
@@ -385,9 +385,10 @@ impl View {
             add.connect_clicked(move |_| view.add_program());
         }
         group.set_header_suffix(Some(&add));
-        let name = schema::PERMISSION.name;
+        let name = schema::CAPTURE_RULE.name;
         let count = self.store.read(|c| c.array(name).0.len());
-        let Some(schema::Kind::Choice(accesses)) = schema::PERMISSION.key("access").map(|k| k.kind)
+        let Some(schema::Kind::Choice(accesses)) =
+            schema::CAPTURE_RULE.key("access").map(|k| k.kind)
         else {
             return group;
         };
@@ -472,7 +473,7 @@ impl View {
             if !matches!(response, "allow" | "deny") {
                 return;
             }
-            let name = schema::PERMISSION.name;
+            let name = schema::CAPTURE_RULE.name;
             let index = store.read(|c| c.array(name).0.len());
             let place = at(index);
             store.set(

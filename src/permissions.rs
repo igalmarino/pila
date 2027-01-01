@@ -1,12 +1,12 @@
 //! Screen capture permissions for direct Wayland protocols
 //! (`wlr-screencopy` and `ext-image-copy-capture`).
 //!
-//! Off by default (`[permissions] enforce = false`): any unsandboxed client
+//! Off by default (`[capture] enforce = false`): any unsandboxed client
 //! may capture the screen (sandboxed apps never see these protocols,
 //! `clients::is_privileged`). With `enforce = true`, capture requests from
 //! clients are checked against:
 //!
-//! 1. `[[permission]]` rules in `config.toml`, matched against the client's
+//! 1. `[[capture-rule]]` rules in `config.toml`, matched against the client's
 //!    executable path (`/proc/<pid>/exe`, read off the event loop) with `*`
 //!    wildcards (`rules::wildcard_match`), last match winning (`allow`, `ask`,
 //!    `deny`). The config is the only place a permission outlives Pila.
@@ -48,7 +48,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     clients::ClientState,
-    config::{Colors, PermissionAccess, PermissionRule},
+    config::{CaptureAccess, CaptureRule, Colors},
     panel::{self, Item, ModalBuffers, ModalText},
     render::PilaRenderElement,
     rules::wildcard_match,
@@ -252,7 +252,7 @@ pub enum Decision {
 /// the rules and grants say for its executable (`evaluate`). The one rule a
 /// new capture and one going on (`stop_denied_captures`) are held to.
 fn decision(
-    rules: &[PermissionRule],
+    rules: &[CaptureRule],
     grants: &BTreeSet<String>,
     client_grants: &HashSet<ClientId>,
     client: &ClientId,
@@ -264,10 +264,10 @@ fn decision(
     evaluate(rules, grants, executable)
 }
 
-/// Evaluate `[[permission]]` rules (last match wins), falling back to the
+/// Evaluate `[[capture-rule]]` rules (last match wins), falling back to the
 /// prompt's grants, then `Ask`.
 pub fn evaluate(
-    rules: &[PermissionRule],
+    rules: &[CaptureRule],
     grants: &BTreeSet<String>,
     executable: Option<&str>,
 ) -> Decision {
@@ -280,9 +280,9 @@ pub fn evaluate(
         .find(|rule| wildcard_match(&rule.executable, exe))
         .map(|rule| rule.access);
     match rule {
-        Some(PermissionAccess::Allow) => Decision::Allow,
-        Some(PermissionAccess::Deny) => Decision::Deny,
-        Some(PermissionAccess::Ask) | None => {
+        Some(CaptureAccess::Allow) => Decision::Allow,
+        Some(CaptureAccess::Deny) => Decision::Deny,
+        Some(CaptureAccess::Ask) | None => {
             if grants.contains(exe) {
                 Decision::Allow
             } else {
@@ -353,9 +353,9 @@ pub(crate) fn read_executable(pid: i32) -> Option<String> {
 impl Pila {
     /// Check whether `client` is allowed to carry out `request`.
     ///
-    /// When `[permissions] enforce` is off, allows immediately with no I/O.
+    /// When `[capture] enforce` is off, allows immediately with no I/O.
     /// Otherwise resolves `/proc/<pid>/exe` off the event loop (cached on
-    /// `ClientState`), evaluates `[[permission]]` rules and grants, and either
+    /// `ClientState`), evaluates `[[capture-rule]]` rules and grants, and either
     /// executes `request`, denies it, or opens the modal prompt.
     pub(crate) fn authorize_capture(&mut self, client: &Client, request: PendingCapture) {
         // Stopped by the user (the tray's Stop, `stop_client_captures`),
@@ -367,7 +367,7 @@ impl Pila {
             self.deny_capture(request);
             return;
         }
-        if !self.config.permissions.enforce {
+        if !self.config.capture.enforce {
             self.approve_capture(request);
             return;
         }
@@ -427,7 +427,7 @@ impl Pila {
             if !request.is_alive() {
                 continue;
             }
-            if !self.config.permissions.enforce {
+            if !self.config.capture.enforce {
                 self.approve_capture(request);
             } else {
                 self.decide_capture(client_id.clone(), executable.clone(), request);
@@ -445,7 +445,7 @@ impl Pila {
     ) {
         let exe = executable.as_deref();
         match decision(
-            &self.config.permission_rules,
+            &self.config.capture_rules,
             &self.capture_permissions.grants,
             &self.capture_permissions.client_grants,
             &client_id,
@@ -588,7 +588,7 @@ impl Pila {
     /// What the rules and grants say now about the program `key` names.
     fn capture_decision(&self, key: &PromptKey) -> Decision {
         evaluate(
-            &self.config.permission_rules,
+            &self.config.capture_rules,
             &self.capture_permissions.grants,
             key.executable(),
         )
@@ -804,10 +804,10 @@ impl Pila {
         self.capture_permissions.grants.insert(executable);
     }
 
-    /// Re-evaluate open/queued prompts and active captures when `[permissions]`
-    /// or `[[permission]]` changed on config reload.
+    /// Re-evaluate open/queued prompts and active captures when `[capture]`
+    /// or `[[capture-rule]]` changed on config reload.
     pub(crate) fn permissions_config_changed(&mut self) {
-        if !self.config.permissions.enforce {
+        if !self.config.capture.enforce {
             let waiting = std::mem::take(&mut self.capture_permissions.waiting);
             for queued in waiting {
                 self.resolve_captures(queued.requests, true);
@@ -859,10 +859,10 @@ impl Pila {
     /// Stop active capture sessions / pending screencopies whose client is no
     /// longer allowed (after forgetting a grant or adding a `deny` rule).
     fn stop_denied_captures(&mut self) {
-        if !self.config.permissions.enforce {
+        if !self.config.capture.enforce {
             return;
         }
-        let rules = &self.config.permission_rules;
+        let rules = &self.config.capture_rules;
         let grants = &self.capture_permissions.grants;
         let client_grants = &self.capture_permissions.client_grants;
         // Whether the client of `id` may capture: `None` while its
@@ -1058,7 +1058,7 @@ impl Pila {
                 })
             });
         json!({
-            "enforce": self.config.permissions.enforce,
+            "enforce": self.config.capture.enforce,
             "shown": shown,
             "waiting": self.capture_permissions.waiting.len(),
             "grants": self.grants_json(),
@@ -1077,7 +1077,7 @@ fn items(shown: &Shown, layout: &Layout, colors: &Colors) -> Vec<Item> {
     // A program allowed may capture anything, whatever it asked for first.
     let detail = tr("It will be able to see everything on your screen, and any window.");
     // Only the config keeps a permission past the session.
-    let lasts = tr("Allowed until you log out. To always allow it, add a [[permission]] rule.");
+    let lasts = tr("Allowed until you log out. To always allow it, add a [[capture-rule]] rule.");
     let mut items = vec![
         panel::title(&title, width, colors),
         panel::note(&path_line, PATH_AT, width, colors),
@@ -1135,8 +1135,8 @@ pub fn elements(
 mod tests {
     use super::*;
 
-    fn rule(executable: &str, access: PermissionAccess) -> PermissionRule {
-        PermissionRule {
+    fn rule(executable: &str, access: CaptureAccess) -> CaptureRule {
+        CaptureRule {
             executable: executable.to_string(),
             access,
         }
@@ -1145,9 +1145,9 @@ mod tests {
     #[test]
     fn rules_apply_in_order_and_override_grants() {
         let rules = [
-            rule("*", PermissionAccess::Deny),
-            rule("/usr/bin/grim", PermissionAccess::Allow),
-            rule("/usr/bin/wf-*", PermissionAccess::Ask),
+            rule("*", CaptureAccess::Deny),
+            rule("/usr/bin/grim", CaptureAccess::Allow),
+            rule("/usr/bin/wf-*", CaptureAccess::Ask),
         ];
         let grants = BTreeSet::from(["/usr/bin/wf-recorder".into(), "/usr/bin/secret".into()]);
         // Explicitly allowed by rule.

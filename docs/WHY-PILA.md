@@ -71,7 +71,7 @@ invariants, see [ARCHITECTURE.md](ARCHITECTURE.md).
   - *Global shortcuts* (such as push-to-talk or recording hotkeys), confirmed and persisted per app.
   Nothing is shared through the portal without your approval, shared windows pause updates while
   locked, and global shortcuts are disabled on the lock screen.
-- **Capture permissions and indicator:** Optional rules (`[permissions]`, `[[permission]]`) allow,
+- **Capture permissions and indicator:** Optional rules (`[capture]`, `[[capture-rule]]`) allow,
   deny, or prompt for programs capturing the screen directly (`grim`, `wf-recorder`). Any active
   capture—whether through the portal or direct—lights a small accent square on the captured monitor
   (never visible in the capture itself) and displays a tray icon with a menu to stop it;

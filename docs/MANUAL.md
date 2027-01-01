@@ -660,12 +660,13 @@ two `[[output]]` blocks with the same `name`, where only the first applies, or t
 twice under different spellings, such as `"Mod+L"` and `"Super+L"` with `mod = "Super"`, where only
 one applies) load with a warning notification.
 
-**Renamed keys:** a config written for an older Pila may use names that have changed since. Pila
+**Renamed keys and sections:** a config written for an older Pila may use names that have changed since. Pila
 still reads them, with a warning to rename them:
 
 | Old name | New name |
 |---|---|
 | `[animations] speed` | `slowness` |
+| `[permissions]`, `[[permission]]` | `[capture]`, `[[capture-rule]]` |
 | `[colors] icon`, `icon-inactive` | `text`, `text-inactive` |
 | `[cursor] hide-after-inactive-ms` | `hide-after-inactive` |
 | `[[window-rule]] size` | `open-size` |
@@ -843,7 +844,7 @@ says so; changing it writes your config file's own value, which wins.
   is written as `"none"`. The touchpad's swipes are at the end.
 - **Rules:** [window rules](#window-and-layer-rules) (a new one starts from the app id of an open
   window), rules for bars, launchers and notifications, which programs may capture the screen
-  (`[permissions]`, `[[permission]]`), and the [screen shares apps remembered](#screenshots-and-screen-sharing),
+  (`[capture]`, `[[capture-rule]]`), and the [screen shares apps remembered](#screenshots-and-screen-sharing),
   each with a button that forgets it (those are Pila's, not the config's).
 
 The window opens at the size it had when you last closed it (maximized, if it was), made smaller
@@ -970,7 +971,7 @@ comes from Pila's defaults, and your own settings go below it. It:
 - turns Pila's layer animations off for `noctalia-*` (Noctalia animates its own panels);
 - gives Noctalia's settings window (`dev.noctalia.Noctalia`) Pila's title bar with `title-bar =
   true`, for its resize edges and maximize button (it draws a header of its own without them);
-- lets `/usr/bin/noctalia` (and Nix's, `/nix/store/*/bin/noctalia`) capture without asking when `[permissions] enforce = true`: its lock
+- lets `/usr/bin/noctalia` (and Nix's, `/nix/store/*/bin/noctalia`) capture without asking when `[capture] enforce = true`: its lock
   screen takes a picture of the desktop each time the session locks, and a prompt would come up
   just then. Without that rule, a Noctalia screenshot reports that it failed while Pila's prompt
   waits for your answer; once you allow it, take the screenshot again (see Prompts, under
@@ -1174,22 +1175,22 @@ screen lockers that blur a screenshot capture the screen directly via `wlr-scree
 `ext-image-copy-capture` without going through the desktop portal. (Sandboxed apps, such as
 Flatpaks, never see these protocols, but [X11 apps aren't sandboxed](#games-and-x11-apps).) By
 default, any unsandboxed program is allowed. To require confirmation before an unlisted program
-captures the screen, enable `[permissions]` and add `[[permission]]` rules for tools you trust:
+captures the screen, enable `[capture]` and add `[[capture-rule]]` rules for tools you trust:
 
 ```toml
-[permissions]
+[capture]
 enforce = true
 
-[[permission]]
+[[capture-rule]]
 executable = "/usr/bin/grim"
 access = "allow"
 
-[[permission]]
+[[capture-rule]]
 executable = "/usr/bin/wf-recorder"
 access = "allow"
 ```
 
-- **Rules:** Each `[[permission]]` rule matches a client's executable path using `*` wildcards.
+- **Rules:** Each `[[capture-rule]]` rule matches a client's executable path using `*` wildcards.
   Rules are evaluated in order and the last matching rule wins (`access` is `"allow"`, `"ask"`, or
   `"deny"`). Your config file is the only place permissions persist across sessions; saving edits
   reloads and re-evaluates rules immediately, including for programs previously allowed via the
@@ -1226,20 +1227,20 @@ first captures). Note also that interpreters share one executable path across al
 such as `/nix/store/*-grim-*/bin/grim`). A program upgraded while running retains its original path.
 
 **Capture indicator:** Whenever anything captures the screen—through the portal (browsers, OBS,
-Kooha) or directly (`grim`, `wf-recorder`), regardless of whether `[permissions] enforce` is
+Kooha) or directly (`grim`, `wf-recorder`), regardless of whether `[capture] enforce` is
 enabled—Pila makes it visible in three ways:
 
 - **Screen indicator:** A small accent-colored square appears at the top-center edge of each
   captured monitor (for a captured window, the monitor it is on). It is rendered only on screen and
   never appears in the capture itself. One-shot screenshots light the indicator for about a second.
-  Disable it with `indicator = false` under `[permissions]`. Note that while it shows, a fullscreen
+  Disable it with `indicator = false` under `[capture]`. Note that while it shows, a fullscreen
   game or video on that monitor is composited: no direct scanout, no tearing.
 - **System tray icon:** An accent-colored square appears in the system tray (waybar's `tray` module
   or any bar hosting `StatusNotifierItem`s) only while a capture is active. Hover to see which
   program is capturing what, and open its menu to **Stop** any capture. Stopping a portal share
   notifies the app as if the monitor were unplugged; stopping a direct capture terminates it and
   blocks that client from capturing again until it restarts (so a recorder won't immediately retry).
-  Disable it with `tray = false` under `[permissions]` (requires a session D-Bus bus).
+  Disable it with `tray = false` under `[capture]` (requires a session D-Bus bus).
 - **IPC and custom Waybar module:** `pila msg captures` lists all active captures (program, target,
   and protocol) along with the most recently ended capture and how long ago it finished, so even a
   brief screenshot can still be identified afterward. To show active captures in a custom Waybar

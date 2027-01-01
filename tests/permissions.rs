@@ -1,4 +1,4 @@
-//! Direct Wayland screen capture permissions (`[permissions]`, `[[permission]]`,
+//! Direct Wayland screen capture permissions (`[capture]`, `[[capture-rule]]`,
 //! modal prompt, and `pila msg` management).
 
 mod common;
@@ -71,9 +71,9 @@ fn allow_and_deny_rules_control_screencopy_and_ext_capture() {
     let exe = current_exe();
     // Wildcard rule denying everything, overridden by a later allow rule matching us.
     let allow_cfg = format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = \"*\"\naccess = \"deny\"\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = \"*\"\naccess = \"deny\"\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
     );
     let mut pila = TestPila::with_config(&allow_cfg);
     let client = pila.client();
@@ -87,9 +87,9 @@ fn allow_and_deny_rules_control_screencopy_and_ext_capture() {
 
     // Last matching rule wins: wildcard deny after allow denies both protocols without prompting.
     let deny_cfg = format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n\
-         [[permission]]\nexecutable = \"*permissions*\"\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n\
+         [[capture-rule]]\nexecutable = \"*permissions*\"\naccess = \"deny\"\n"
     );
     let mut pila = TestPila::with_config(&deny_cfg);
     let client = pila.client();
@@ -105,7 +105,7 @@ fn allow_and_deny_rules_control_screencopy_and_ext_capture() {
 #[test]
 fn prompt_allows_and_denies_capture_and_blocks_app_input() {
     let mut pila = TestPila::with_config(
-        "[permissions]\nenforce = true\n\
+        "[capture]\nenforce = true\n\
          [[window-rule]]\napp-id = \"app\"\ntitle-bar = false\n\
          open-size = [400, 300]\nopen-position = [440, 250]\n",
     );
@@ -200,7 +200,7 @@ fn a_permission_lasts_until_pila_restarts() {
         state_dir.to_string_lossy().into_owned(),
     )];
     let options = || Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         env: state_env.clone(),
         ..Default::default()
     };
@@ -223,8 +223,8 @@ fn a_permission_lasts_until_pila_restarts() {
 
         // A deny rule takes it back at once, stopping its captures.
         pila.write_config(&format!(
-            "[permissions]\nenforce = true\n\
-             [[permission]]\nexecutable = {:?}\naccess = \"deny\"\n",
+            "[capture]\nenforce = true\n\
+             [[capture-rule]]\nexecutable = {:?}\naccess = \"deny\"\n",
             current_exe()
         ));
         again.wait_logged("again", "Stopped");
@@ -273,7 +273,7 @@ fn a_saved_permissions_file_grants_nothing() {
     )
     .unwrap();
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         env: vec![(
             "XDG_STATE_HOME".to_string(),
             state_dir.to_string_lossy().into_owned(),
@@ -296,7 +296,7 @@ fn a_saved_permissions_file_grants_nothing() {
 
 #[test]
 fn locking_screen_cancels_open_permission_prompt() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
 
@@ -324,7 +324,7 @@ fn locking_screen_cancels_open_permission_prompt() {
 #[test]
 fn config_reload_updates_capture_permissions() {
     let exe = current_exe();
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
 
@@ -334,8 +334,8 @@ fn config_reload_updates_capture_permissions() {
         s["capture_permission"]["shown"]["text"] == true
     });
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
     ));
     client.wait_logged("reloaded", "Done");
     pila.wait("prompt closed by reload", |s| {
@@ -344,8 +344,8 @@ fn config_reload_updates_capture_permissions() {
 
     // Reloading with a deny rule stops the active capture session immediately.
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
     ));
     client.wait_logged("reloaded", "Stopped");
 }
@@ -353,7 +353,7 @@ fn config_reload_updates_capture_permissions() {
 #[test]
 fn permission_prompt_opened_before_fonts_load_gets_its_text() {
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         hold_fonts: true,
         ..Default::default()
     });
@@ -376,7 +376,7 @@ fn permission_prompt_opened_before_fonts_load_gets_its_text() {
 /// prompt shows, by key or click; Deny works at once.
 #[test]
 fn allow_waits_a_moment_after_the_prompt_shows() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
 
@@ -430,7 +430,7 @@ fn allow_waits_a_moment_after_the_prompt_shows() {
 #[test]
 fn one_prompt_for_a_programs_captures_of_several_outputs() {
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         outputs: Some("A:1280x800,B:1024x768".into()),
         ..Default::default()
     });
@@ -456,7 +456,7 @@ fn one_prompt_for_a_programs_captures_of_several_outputs() {
 /// connection that asked is gone, the prompt goes.
 #[test]
 fn a_request_given_up_leaves_its_prompt_while_its_program_is_connected() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let first = pila.client();
     let second = pila.client();
     pila.settle();
@@ -516,7 +516,7 @@ fn a_request_given_up_leaves_its_prompt_while_its_program_is_connected() {
 /// away: its request ends with it.
 #[test]
 fn a_program_gone_with_its_request_waiting_takes_its_prompt_away() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     let _session = start_ext_session(&client, "HEADLESS-1", "asked");
@@ -534,7 +534,7 @@ fn a_program_gone_with_its_request_waiting_takes_its_prompt_away() {
 #[test]
 fn the_prompt_fits_a_narrow_output() {
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         outputs: Some("NARROW:480x800".into()),
         ..Default::default()
     });
@@ -563,8 +563,8 @@ fn the_prompt_fits_a_narrow_output() {
 fn an_allowed_program_captures_while_locked() {
     let exe = current_exe();
     let mut pila = TestPila::with_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
     ));
     let locker = pila.client();
     let lock = locker.lock_session();
@@ -590,7 +590,7 @@ fn a_window_capture_asks_about_the_screen() {
         },
         image_capture_source::v1::client::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1,
     };
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     client.window("shared").color(RED).create();
     pila.wait_focus("shared");
@@ -626,8 +626,8 @@ fn a_window_capture_asks_about_the_screen() {
 fn a_deny_rule_reloaded_fails_a_waiting_screencopy() {
     let exe = current_exe();
     let mut pila = TestPila::with_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
     ));
     let client = pila.client();
     pila.settle();
@@ -647,8 +647,8 @@ fn a_deny_rule_reloaded_fails_a_waiting_screencopy() {
     client.roundtrip();
     assert!(!client.has_logged("second", "Ready"));
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
     ));
     client.wait_logged("second", "Failed");
 }
@@ -664,7 +664,7 @@ fn a_deny_rule_reloaded_takes_away_the_prompt_waiting_too() {
         return;
     };
     let exe = current_exe();
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     let _session = start_ext_session(&client, "HEADLESS-1", "asked");
@@ -683,9 +683,9 @@ fn a_deny_rule_reloaded_takes_away_the_prompt_waiting_too() {
     pila.wait("grim waiting", |s| s["capture_permission"]["waiting"] == 1);
 
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"deny\"\n\
-         [[permission]]\nexecutable = {grim:?}\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"deny\"\n\
+         [[capture-rule]]\nexecutable = {grim:?}\naccess = \"deny\"\n"
     ));
     client.wait_logged("asked", "Stopped");
     pila.stays("no prompt, none waiting", Duration::from_millis(300), |s| {
@@ -706,7 +706,7 @@ fn a_deny_rule_reloaded_takes_away_the_prompt_waiting_too() {
 #[test]
 fn a_deny_rule_reloaded_is_forgotten_with_the_rule() {
     let exe = current_exe();
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     let _session = start_ext_session(&client, "HEADLESS-1", "asked");
@@ -714,11 +714,11 @@ fn a_deny_rule_reloaded_is_forgotten_with_the_rule() {
         !s["capture_permission"]["shown"].is_null()
     });
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
     ));
     client.wait_logged("asked", "Stopped");
-    pila.write_config("[permissions]\nenforce = true\n");
+    pila.write_config("[capture]\nenforce = true\n");
     let started = std::time::Instant::now();
     while pila.log().matches("config reloaded").count() < 2 {
         assert!(
@@ -751,14 +751,14 @@ fn which(program: &str) -> Result<String, ()> {
 #[test]
 fn enforce_turned_on_keeps_an_allowed_capture() {
     let exe = current_exe();
-    let mut pila = TestPila::with_config("[permissions]\nenforce = false\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = false\n");
     let client = pila.client();
     pila.settle();
     let _session = start_ext_session(&client, "HEADLESS-1", "running");
     client.wait_logged("running", "Done");
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"allow\"\n"
     ));
     pila.wait("reloaded", |s| s["capture_permission"]["enforce"] == true);
     // The executable is read on a thread.
@@ -775,14 +775,14 @@ fn enforce_turned_on_keeps_an_allowed_capture() {
 #[test]
 fn enforce_turned_on_stops_a_denied_capture() {
     let exe = current_exe();
-    let mut pila = TestPila::with_config("[permissions]\nenforce = false\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = false\n");
     let client = pila.client();
     pila.settle();
     let _session = start_ext_session(&client, "HEADLESS-1", "running");
     client.wait_logged("running", "Done");
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\
-         [[permission]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
+        "[capture]\nenforce = true\n\
+         [[capture-rule]]\nexecutable = {exe:?}\naccess = \"deny\"\n"
     ));
     client.wait_logged("running", "Stopped");
 }
@@ -792,7 +792,7 @@ fn enforce_turned_on_stops_a_denied_capture() {
 #[test]
 fn a_virtual_keyboard_cant_answer_the_prompt() {
     use common::protocols::{keymap_of, virtual_keyboard};
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     client.window("app").create();
     pila.wait_focus("app");
@@ -819,7 +819,7 @@ fn a_virtual_keyboard_cant_answer_the_prompt() {
 #[test]
 fn the_prompt_on_a_monitor_unplugged_moves_to_another() {
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         outputs: Some("A:640x480,B:640x480".into()),
         ..Default::default()
     });
@@ -846,7 +846,7 @@ fn the_prompt_on_a_monitor_unplugged_moves_to_another() {
 /// the overview would open behind it.
 #[test]
 fn the_hot_corner_does_nothing_while_the_prompt_is_shown() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     pila.move_to(100.0, 100.0);
@@ -862,7 +862,7 @@ fn the_hot_corner_does_nothing_while_the_prompt_is_shown() {
 
 #[test]
 fn the_quit_dialog_and_a_capture_prompt_wait_for_each_other() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
 
@@ -901,7 +901,7 @@ fn quit_dialog_shown(pila: &mut TestPila) {
 /// dialog wait in that one prompt: once allowed, both go on.
 #[test]
 fn captures_asked_for_behind_the_quit_dialog_share_one_prompt() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     quit_dialog_shown(&mut pila);
@@ -925,7 +925,7 @@ fn captures_asked_for_behind_the_quit_dialog_share_one_prompt() {
 /// the session locks: no prompt over the lock screen, nor after it.
 #[test]
 fn locking_denies_a_capture_waiting_behind_the_quit_dialog() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     quit_dialog_shown(&mut pila);
@@ -945,42 +945,42 @@ fn locking_denies_a_capture_waiting_behind_the_quit_dialog() {
 /// shown and one waiting behind the quit dialog.
 #[test]
 fn enforce_turned_off_allows_what_its_prompts_asked() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     let _shown = start_ext_session(&client, "HEADLESS-1", "shown");
     pila.wait("the prompt", |s| {
         s["capture_permission"]["shown"]["text"] == true
     });
-    pila.write_config("[permissions]\nenforce = false\n");
+    pila.write_config("[capture]\nenforce = false\n");
     client.wait_logged("shown", "Done");
     pila.wait("the prompt closed", |s| {
         s["capture_permission"]["shown"].is_null()
     });
 
-    pila.write_config("[permissions]\nenforce = true\n");
+    pila.write_config("[capture]\nenforce = true\n");
     pila.wait("enforced", |s| s["capture_permission"]["enforce"] == true);
     let other = pila.client();
     quit_dialog_shown(&mut pila);
     let _queued = start_ext_session(&other, "HEADLESS-1", "queued");
     other.roundtrip();
-    pila.write_config("[permissions]\nenforce = false\n");
+    pila.write_config("[capture]\nenforce = false\n");
     other.wait_logged("queued", "Done");
     assert!(!other.has_logged("queued", "Stopped"));
 }
 
-/// A `[[permission]]` allow rule added at a reload lets a capture waiting
+/// A `[[capture-rule]]` allow rule added at a reload lets a capture waiting
 /// behind the quit dialog through, without a prompt.
 #[test]
 fn an_allow_rule_reloaded_lets_a_queued_capture_through() {
-    let mut pila = TestPila::with_config("[permissions]\nenforce = true\n");
+    let mut pila = TestPila::with_config("[capture]\nenforce = true\n");
     let client = pila.client();
     pila.settle();
     quit_dialog_shown(&mut pila);
     let _session = start_ext_session(&client, "HEADLESS-1", "queued");
     client.roundtrip();
     pila.write_config(&format!(
-        "[permissions]\nenforce = true\n\n[[permission]]\nexecutable = {:?}\naccess = \"allow\"\n",
+        "[capture]\nenforce = true\n\n[[capture-rule]]\nexecutable = {:?}\naccess = \"allow\"\n",
         current_exe()
     ));
     client.wait_logged("queued", "Done");

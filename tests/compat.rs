@@ -103,10 +103,10 @@ fn the_config_with_every_key_has_every_key() {
         ("input.mouse", "[input.mouse]"),
         ("input.trackpoint", "[input.trackpoint]"),
         ("output", "[[output]]\nname = \"X\""),
-        ("permissions", "[permissions]"),
+        ("capture", "[capture]"),
         (
-            "permission",
-            "[[permission]]\nexecutable = \"/usr/bin/grim\"\naccess = \"allow\"",
+            "capture-rule",
+            "[[capture-rule]]\nexecutable = \"/usr/bin/grim\"\naccess = \"allow\"",
         ),
         ("window-rule", "[[window-rule]]"),
         ("layer-rule", "[[layer-rule]]"),

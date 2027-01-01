@@ -35,8 +35,8 @@ msgid "Allow {program} to capture your screen?"
 msgstr "允许 {program} 捕获你的屏幕？"
 
 #: src/permissions.rs
-msgid "Allowed until you log out. To always allow it, add a [[permission]] rule."
-msgstr "在你注销前一直允许。若要始终允许，请添加一条 [[permission]] 规则。"
+msgid "Allowed until you log out. To always allow it, add a [[capture-rule]] rule."
+msgstr "在你注销前一直允许。若要始终允许，请添加一条 [[capture-rule]] 规则。"
 
 #: src/window_menu.rs
 msgid "Always on top"

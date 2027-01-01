@@ -174,8 +174,8 @@ pub const TOP: Table = Table {
         ("output", "a table of its own"),
         ("bindings", "a table of its own"),
         ("gestures", "a table of its own"),
-        ("permissions", "a table of its own"),
-        ("permission", "a table of its own"),
+        ("capture", "a table of its own"),
+        ("capture-rule", "a table of its own"),
         ("window-rule", "a table of its own"),
         ("layer-rule", "a table of its own"),
         ("idle", "removed from Pila, still read"),
@@ -513,8 +513,8 @@ pub const OUTPUT: Table = Table {
     hidden: &[],
 };
 
-pub const PERMISSIONS: Table = Table {
-    name: "permissions",
+pub const CAPTURE: Table = Table {
+    name: "capture",
     array: false,
     keys: &[
         key(
@@ -539,8 +539,8 @@ pub const PERMISSIONS: Table = Table {
     hidden: &[],
 };
 
-pub const PERMISSION: Table = Table {
-    name: "permission",
+pub const CAPTURE_RULE: Table = Table {
+    name: "capture-rule",
     array: true,
     keys: &[
         key("executable", TEXT, "Program", Rules),
@@ -635,8 +635,8 @@ pub const TABLES: &[Table] = &[
     MOUSE,
     TRACKPOINT,
     OUTPUT,
-    PERMISSIONS,
-    PERMISSION,
+    CAPTURE,
+    CAPTURE_RULE,
     WINDOW_RULE,
     LAYER_RULE,
 ];

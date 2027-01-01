@@ -352,9 +352,11 @@ struct ConfigFile {
     idle: IdleFile,
     wallpaper: WallpaperFile,
     environment: BTreeMap<String, EnvFile>,
-    permissions: PermissionsFile,
-    #[serde(rename = "permission")]
-    permission_rules: Vec<PermissionRuleFile>,
+    /// `[permissions]` and `[[permission]]` in 1.0.0-beta.1, their old names.
+    #[serde(alias = "permissions")]
+    capture: CaptureFile,
+    #[serde(rename = "capture-rule", alias = "permission")]
+    capture_rules: Vec<CaptureRuleFile>,
     #[serde(rename = "window-rule")]
     window_rules: Vec<crate::rules::WindowRuleFile>,
     #[serde(rename = "layer-rule")]
@@ -521,9 +523,9 @@ impl OverviewFile {
     }
 }
 
-/// `[permissions]`, validated (`permissions.rs`).
+/// `[capture]`, validated (`permissions.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PermissionsConfig {
+pub struct CaptureConfig {
     /// Enforce screen capture permissions for direct Wayland capture protocols.
     pub enforce: bool,
     /// Light a monitor's top edge while it's captured (`capture_indicator.rs`).
@@ -532,21 +534,21 @@ pub struct PermissionsConfig {
     pub tray: bool,
 }
 
-/// `[permissions]` as written.
+/// `[capture]` as written.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-struct PermissionsFile {
+struct CaptureFile {
     enforce: Option<bool>,
     indicator: Option<bool>,
     tray: Option<bool>,
 }
 
-impl PermissionsFile {
+impl CaptureFile {
     fn or_example(self, example: Self) -> Self {
         or_example!(
             self,
             example,
-            PermissionsFile {
+            CaptureFile {
                 enforce,
                 indicator,
                 tray
@@ -554,52 +556,52 @@ impl PermissionsFile {
         )
     }
 
-    fn validate(self) -> Result<PermissionsConfig, String> {
-        Ok(PermissionsConfig {
-            enforce: need(self.enforce, "permissions.enforce")?,
-            indicator: need(self.indicator, "permissions.indicator")?,
-            tray: need(self.tray, "permissions.tray")?,
+    fn validate(self) -> Result<CaptureConfig, String> {
+        Ok(CaptureConfig {
+            enforce: need(self.enforce, "capture.enforce")?,
+            indicator: need(self.indicator, "capture.indicator")?,
+            tray: need(self.tray, "capture.tray")?,
         })
     }
 }
 
-/// What a `[[permission]]` rule decides for matching executables.
+/// What a `[[capture-rule]]` decides for matching executables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum PermissionAccess {
+pub enum CaptureAccess {
     Allow,
     Ask,
     Deny,
 }
 
-/// A validated `[[permission]]` rule (`permissions.rs`).
+/// A validated `[[capture-rule]]` (`permissions.rs`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PermissionRule {
+pub struct CaptureRule {
     /// Executable path pattern (`*` wildcards).
     pub executable: String,
-    pub access: PermissionAccess,
+    pub access: CaptureAccess,
 }
 
-/// `[[permission]]` as written.
+/// `[[capture-rule]]` as written.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-struct PermissionRuleFile {
+struct CaptureRuleFile {
     executable: Option<String>,
-    access: Option<PermissionAccess>,
+    access: Option<CaptureAccess>,
 }
 
-impl PermissionRuleFile {
-    fn validate(self, index: usize) -> Result<PermissionRule, String> {
+impl CaptureRuleFile {
+    fn validate(self, index: usize) -> Result<CaptureRule, String> {
         let executable = self
             .executable
             .filter(|e| !e.trim().is_empty())
             .ok_or_else(|| {
-                format!("permission {index}: no executable (e.g. executable = \"/usr/bin/grim\")")
+                format!("capture-rule {index}: no executable (e.g. executable = \"/usr/bin/grim\")")
             })?;
         let access = self
             .access
-            .ok_or_else(|| format!("permission {index}: no access (allow, ask or deny)"))?;
-        Ok(PermissionRule { executable, access })
+            .ok_or_else(|| format!("capture-rule {index}: no access (allow, ask or deny)"))?;
+        Ok(CaptureRule { executable, access })
     }
 }
 
@@ -740,10 +742,10 @@ pub struct Config {
     pub xwayland: XwaylandConfig,
     /// `[overview]`: how it opens besides its binding (`overview.rs`).
     pub overview: OverviewConfig,
-    /// `[permissions]` and `[[permission]]`: screen capture permissions
+    /// `[capture]` and `[[capture-rule]]`: screen capture permissions
     /// (`permissions.rs`).
-    pub permissions: PermissionsConfig,
-    pub permission_rules: Vec<PermissionRule>,
+    pub capture: CaptureConfig,
+    pub capture_rules: Vec<CaptureRule>,
     /// `[[window-rule]]` and `[[layer-rule]]`, in order (`rules.rs`).
     pub window_rules: Vec<crate::rules::WindowRule>,
     pub layer_rules: Vec<crate::rules::LayerRule>,
@@ -955,39 +957,54 @@ fn with_includes(text: &str, path: Option<&Path>) -> Result<WithIncludes, String
     Ok(WithIncludes { file, warnings })
 }
 
-/// A warning for each key `table` (a file's, `shown` before what's said)
-/// names by its old name (`renamed.rs`).
+/// A warning for each key or table `table` (a file's, `shown` before what's
+/// said) names by its old name (`renamed.rs`).
 fn old_names(table: &toml::Table, shown: &str) -> Vec<String> {
+    let has = |value: &toml::Value, key: &str| match value {
+        toml::Value::Table(table) => table.contains_key(key),
+        toml::Value::Array(items) => items
+            .iter()
+            .any(|item| item.as_table().is_some_and(|t| t.contains_key(key))),
+        _ => false,
+    };
     renamed::RENAMED
         .iter()
-        .filter(|(at, _, old)| match table.get(*at) {
-            Some(toml::Value::Table(table)) => table.contains_key(*old),
-            Some(toml::Value::Array(items)) => items
-                .iter()
-                .any(|item| item.as_table().is_some_and(|t| t.contains_key(*old))),
-            _ => false,
-        })
-        .map(|(at, name, old)| {
-            format!(
-                "{shown}[{at}] {old} is now called {name}: rename it, as the old name may stop \
+        .filter_map(|(at, name, old)| {
+            let (old, name) = if at.is_empty() {
+                // A table of the file's own, as its header has it.
+                match table.get(*old)? {
+                    toml::Value::Array(_) => (format!("[[{old}]]"), format!("[[{name}]]")),
+                    _ => (format!("[{old}]"), format!("[{name}]")),
+                }
+            } else {
+                table.get(*at).filter(|value| has(value, old))?;
+                (format!("[{at}] {old}"), name.to_string())
+            };
+            Some(format!(
+                "{shown}{old} is now called {name}: rename it, as the old name may stop \
                  working in a later release"
-            )
+            ))
         })
         .collect()
 }
 
-/// `table`'s renamed keys (`renamed.rs`) by their new names, before files
-/// merge: an include that names one by its old name and the config file
-/// by its new (Pila Settings writes it so) set one key, the later file's,
-/// not two that serde takes for one field twice. Each file alone was
-/// checked not to name both. Only tables: an array of tables is one
-/// file's whole.
+/// `table`'s renamed keys and tables (`renamed.rs`) by their new names,
+/// before files merge: an include that names one by its old name and the
+/// config file by its new (Pila Settings writes it so) set one key, the
+/// later file's, not two that serde takes for one field twice. Each file
+/// alone was checked not to name both. Not those in an array of tables,
+/// which is one file's whole.
 fn new_names(table: &mut toml::Table) {
+    let rename = |table: &mut toml::Table, old: &str, name: &str| {
+        if let Some(value) = table.remove(old) {
+            table.insert(name.to_owned(), value);
+        }
+    };
     for (at, name, old) in renamed::RENAMED {
-        if let Some(toml::Value::Table(table)) = table.get_mut(*at) {
-            if let Some(value) = table.remove(*old) {
-                table.insert((*name).to_owned(), value);
-            }
+        if at.is_empty() {
+            rename(table, old, name);
+        } else if let Some(toml::Value::Table(table)) = table.get_mut(*at) {
+            rename(table, old, name);
         }
     }
 }
@@ -1291,12 +1308,9 @@ impl Config {
         let cursor = file.cursor.or_example(example.cursor).validate()?;
         let xwayland = file.xwayland.or_example(example.xwayland).validate()?;
         let overview = file.overview.or_example(example.overview).validate()?;
-        let permissions = file
-            .permissions
-            .or_example(example.permissions)
-            .validate()?;
-        let permission_rules = file
-            .permission_rules
+        let capture = file.capture.or_example(example.capture).validate()?;
+        let capture_rules = file
+            .capture_rules
             .into_iter()
             .enumerate()
             .map(|(i, rule)| rule.validate(i + 1))
@@ -1505,8 +1519,8 @@ impl Config {
             cursor,
             xwayland,
             overview,
-            permissions,
-            permission_rules,
+            capture,
+            capture_rules,
             window_rules,
             layer_rules,
             warnings,

@@ -5,8 +5,10 @@
 //! with `#[path]`: it reads an old name and writes the new one in its place.
 
 /// Each renamed key: the table or array of tables it's in, its name, its
-/// old name.
+/// old name. In `""`, the file's top, a table renamed whole.
 pub const RENAMED: &[(&str, &str, &str)] = &[
+    ("", "capture", "permissions"),
+    ("", "capture-rule", "permission"),
     ("colors", "text", "icon"),
     ("colors", "text-inactive", "icon-inactive"),
     ("animations", "slowness", "speed"),

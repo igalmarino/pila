@@ -3482,13 +3482,13 @@ fn a_stop_in_the_tray_fails_the_screencopy_its_app_waits_for() {
     client.wait_logged("waiting", "Failed");
 }
 
-/// `[permissions] tray = false`: no icon in the tray.
+/// `[capture] tray = false`: no icon in the tray.
 #[test]
 fn the_tray_icon_can_be_turned_off() {
     let bus = notifications::Bus::start();
     let watcher = bus.tray_watcher();
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\ntray = false\n".into(),
+        config: "[capture]\ntray = false\n".into(),
         env: vec![bus.env()],
         ..Default::default()
     });
@@ -3588,10 +3588,10 @@ fn a_captured_window_moved_to_another_monitor_is_still_one_capture() {
     assert!(answer["last"].is_null(), "ended: {}", answer["last"]);
 }
 
-/// `[permissions] indicator = false`: listed, but no light.
+/// `[capture] indicator = false`: listed, but no light.
 #[test]
 fn the_light_can_be_turned_off() {
-    let mut pila = TestPila::with_config("[permissions]\nindicator = false\n");
+    let mut pila = TestPila::with_config("[capture]\nindicator = false\n");
     let client = pila.client();
     let corner = (640.0, 0.0);
     pila.settle();

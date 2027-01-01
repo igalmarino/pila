@@ -9,6 +9,11 @@
   - A workspace's `windows`, a number, is now `window_count`: everywhere else `windows` is a list.
 
   A script reading `.captures[].protocol` or `.workspaces[].windows` reads the new names instead.
+- **Changed (breaking):** `[permissions]` is now `[capture]` and `[[permission]]` is
+  `[[capture-rule]]`, as `[[window-rule]]` and `[[layer-rule]]`: they're about screen capture alone.
+  The keys in them (`enforce`, `indicator` and `tray`; `executable` and `access`) are the same. Pila
+  still reads the old names, with a warning to rename them, but not both in one file; Pila Settings
+  writes the new name in the old one's place.
 - **Changed (breaking):** in `[colors]`, `icon` and `icon-inactive` are now `text` and
   `text-inactive`: they color titles and the panels' text as well as the buttons, and `icon` in
   `button-layout` is an app's icon. Pila still reads the old names, with a warning to rename them;

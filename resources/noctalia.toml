@@ -75,14 +75,14 @@ animations = false
 app-id = "dev.noctalia.Noctalia"
 title-bar = true
 
-# With `[permissions] enforce = true`, Noctalia captures without a prompt: its
+# With `[capture] enforce = true`, Noctalia captures without a prompt: its
 # screenshots, and the picture of the desktop its lock screen takes each time
 # the session locks (a prompt would come up just then).
 # Where packages put it; Nix's in its store. Installed somewhere else, add
 # a rule of the same kind with its path (`command -v noctalia`).
-[[permission]]
+[[capture-rule]]
 executable = "/usr/bin/noctalia"
 access = "allow"
-[[permission]]
+[[capture-rule]]
 executable = "/nix/store/*/bin/noctalia"
 access = "allow"

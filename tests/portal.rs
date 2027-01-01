@@ -4069,7 +4069,7 @@ fn the_region_guide_shown_before_the_fonts_gets_its_text_when_they_come() {
     assert_eq!(answered_with(started), 1);
 }
 
-/// The share picker and a capture permission prompt (`[permissions]
+/// The share picker and a capture permission prompt (`[capture]
 /// enforce`) are both modal: whichever comes second waits for the first to
 /// be answered, then shows.
 #[test]
@@ -4080,7 +4080,7 @@ fn the_share_picker_and_a_capture_prompt_wait_for_each_other() {
         },
     };
     let (mut pila, bus, _pipewire) = start();
-    pila.write_config("[permissions]\nenforce = true\n");
+    pila.write_config("[capture]\nenforce = true\n");
     pila.wait("enforced", |s| s["capture_permission"]["enforce"] == true);
     let mut portal = Portal::connect(&bus.address);
     let started = portal.request("first", "org.example.Browser", 1);

@@ -2,7 +2,7 @@
 //! (`capture_indicator.rs`), an item in the tray waybar and most bars host
 //! (StatusNotifierItem), a square in the accent as the light is, its tooltip
 //! naming who captures what, and its menu a Stop for each capture.
-//! `[permissions] tray` turns it off.
+//! `[capture] tray` turns it off.
 //!
 //! The event loop never waits for the bus: `Pila::update_tray` hands the item
 //! to a thread of its own, started with the first capture, connected to the
@@ -77,7 +77,7 @@ impl Pila {
     /// on a reload that turns it on or off or changes the accent.
     pub(crate) fn update_tray(&mut self) {
         let shown = &self.capture_indicator.shown;
-        if !self.config.permissions.tray || shown.is_empty() {
+        if !self.config.capture.tray || shown.is_empty() {
             self.tray.stops.clear();
             if self.tray.sent.take().is_some() {
                 self.send_tray(Message::Hide);

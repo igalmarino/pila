@@ -130,7 +130,7 @@ fn dejavu_sans_fontconfig() -> std::path::PathBuf {
 fn panel_widths(lang: &str, wider: [i64; 3]) -> [i64; 3] {
     let fonts = dejavu_sans_fontconfig();
     let mut pila = TestPila::start_with(Options {
-        config: "[permissions]\nenforce = true\n".into(),
+        config: "[capture]\nenforce = true\n".into(),
         env: vec![
             ("LANG".into(), lang.into()),
             ("FONTCONFIG_FILE".into(), fonts.display().to_string()),

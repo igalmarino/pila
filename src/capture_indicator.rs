@@ -3,7 +3,7 @@
 //! frames), for `pila msg captures` and its event, and a light on each
 //! monitor being captured: a small square in the accent in the middle of
 //! its top edge, where the eye passes often, drawn on the screen alone (`render::screen_elements`), never in a
-//! capture. `[permissions] indicator` turns the light off; the list stays.
+//! capture. `[capture] indicator` turns the light off; the list stays.
 //!
 //! A capture is listed while it runs and for `HOLD` after it ends, so a
 //! one-shot screenshot (grim: one frame, then gone) shows too; the one that
@@ -362,9 +362,9 @@ impl Pila {
     }
 
     /// The lights: one per output something listed captures, in the middle
-    /// of its top edge. None when `[permissions] indicator` is off.
+    /// of its top edge. None when `[capture] indicator` is off.
     fn capture_lights(&self) -> Vec<(String, Rectangle<i32, Logical>)> {
-        if !self.config.permissions.indicator {
+        if !self.config.capture.indicator {
             return Vec::new();
         }
         let mut names: Vec<&str> = self

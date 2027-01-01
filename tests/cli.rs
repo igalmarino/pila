@@ -909,7 +909,7 @@ fn scripts_check_keeps_the_base_configs_includes_without_what_it_leaves_out() {
     .unwrap();
     std::fs::write(
         conf.join("more]/keys.toml"),
-        "workspaces = 9\nrender-late = false\ncorner-radius = 6\n\n[permissions]\nenforce = true\n",
+        "workspaces = 9\nrender-late = false\ncorner-radius = 6\n\n[capture]\nenforce = true\n",
     )
     .unwrap();
     std::fs::write(dir.join("home-colors.toml"), "button-layout = \"close\"\n").unwrap();
@@ -953,7 +953,7 @@ fn scripts_check_keeps_the_base_configs_includes_without_what_it_leaves_out() {
     assert!(colors.contains("gaps = 23"), "{colors}");
     assert!(!colors.contains("animations"), "{colors}");
     assert!(keys.contains("corner-radius = 6"), "{keys}");
-    for left_out in ["workspaces", "render-late", "permissions", "enforce"] {
+    for left_out in ["workspaces", "render-late", "capture", "enforce"] {
         assert!(!keys.contains(left_out), "{left_out} in {keys}");
     }
     assert!(home.contains("button-layout"), "{home}");

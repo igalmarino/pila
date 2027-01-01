@@ -60,6 +60,11 @@ config animations.window-open
 config animations.workspace
 config autostart
 config button-layout
+config capture-rule.access
+config capture-rule.executable
+config capture.enforce
+config capture.indicator
+config capture.tray
 config colors.background
 config colors.bar
 config colors.bar-inactive
@@ -153,11 +158,6 @@ config overview.hot-corner
 config overview.hot-corner-delay
 config overview.hot-corner-position
 config overview.hot-corner-pressure
-config permission.access
-config permission.executable
-config permissions.enforce
-config permissions.indicator
-config permissions.tray
 config render-gpu
 config render-late
 config rounded-corners

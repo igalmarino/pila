@@ -434,10 +434,10 @@ tap = true                       # tap to click
 # Off by default: any unsandboxed program may capture the screen (sandboxed
 # apps, such as Flatpaks, never see these protocols). Set `enforce = true` to
 # prompt before an unlisted program captures the screen (Allow lasts until you
-# log out), and add `[[permission]]` rules below for tools you want to allow
+# log out), and add `[[capture-rule]]` rules below for tools you want to allow
 # or deny permanently.
 # Portal screen sharing and screenshots always use Pila's own picker.
-[permissions]
+[capture]
 # enforce = true
 enforce = false
 # Show a small accent square at the top-center edge of any monitor being
@@ -581,14 +581,14 @@ tray = true
 # namespace = "notifications"
 # block-out-from = "capture"       # keep notifications out of screen shares
 #
-# # Direct screen-capture permission rules (used when `[permissions] enforce = true`).
+# # Direct screen-capture permission rules (used when `[capture] enforce = true`).
 # # Matches a client's executable path with `*` wildcards; rules apply in order,
 # # and the last match wins. `access` is "allow", "ask", or "deny".
 #
-# [[permission]]
+# [[capture-rule]]
 # executable = "/usr/bin/grim"
 # access = "allow"
 #
-# [[permission]]
+# [[capture-rule]]
 # executable = "/usr/bin/wf-recorder"
 # access = "allow"

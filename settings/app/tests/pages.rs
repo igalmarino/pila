@@ -828,8 +828,11 @@ fn rules_programs() {
     type_in(ask.upcast_ref(), "Program", "/usr/bin/grim");
     press(ask.upcast_ref(), "Allow");
     page.wait_file("grim allowed", |d| {
-        says(d, &["permission", "[0]", "executable"], "\"/usr/bin/grim\"")
-            && says(d, &["permission", "[0]", "access"], "\"allow\"")
+        says(
+            d,
+            &["capture-rule", "[0]", "executable"],
+            "\"/usr/bin/grim\"",
+        ) && says(d, &["capture-rule", "[0]", "access"], "\"allow\"")
     });
     no_dialog(&root);
 
@@ -838,12 +841,12 @@ fn rules_programs() {
     assert_eq!(shown(&grim), "Allow");
     pick(&grim, "Refuse");
     page.wait_file("grim refused", |d| {
-        says(d, &["permission", "[0]", "access"], "\"deny\"")
+        says(d, &["capture-rule", "[0]", "access"], "\"deny\"")
     });
     let programs = group(&root, "Programs");
     let grim: adw::ComboRow = row(&programs, "/usr/bin/grim");
     press(grim.upcast_ref(), "Remove");
-    page.wait_file("no program", |d| lacks(d, &["permission"]));
+    page.wait_file("no program", |d| lacks(d, &["capture-rule"]));
 }
 
 /// A remembered share is found by the search before its page is shown.
@@ -1879,8 +1882,8 @@ fn pages_rebuilt_only_for_their_own_changes() {
 fn rules_permission_removed_once() {
     let page = Shown::page(
         "rules",
-        "[[permission]]\nexecutable = \"/usr/bin/first\"\naccess = \"allow\"\n\n\
-         [[permission]]\nexecutable = \"/usr/bin/second\"\naccess = \"deny\"\n",
+        "[[capture-rule]]\nexecutable = \"/usr/bin/first\"\naccess = \"allow\"\n\n\
+         [[capture-rule]]\nexecutable = \"/usr/bin/second\"\naccess = \"deny\"\n",
     );
     let root = page.root();
     let first: adw::ActionRow = row(&root, "/usr/bin/first");
@@ -1892,7 +1895,7 @@ fn rules_permission_removed_once() {
         }
     }
     page.wait_file("the first gone", |d| {
-        d.get("permission")
+        d.get("capture-rule")
             .and_then(|p| p.as_array_of_tables())
             .is_some_and(|p| p.len() == 1)
     });

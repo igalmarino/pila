@@ -35,10 +35,10 @@ msgstr "¿Permitir que {program} capture tu pantalla?"
 
 #: src/permissions.rs
 msgid ""
-"Allowed until you log out. To always allow it, add a [[permission]] rule."
+"Allowed until you log out. To always allow it, add a [[capture-rule]] rule."
 msgstr ""
 "Permitido hasta que cierres la sesión. Para permitirlo siempre, añade una "
-"regla [[permission]]."
+"regla [[capture-rule]]."
 
 #: src/window_menu.rs
 msgid "Always on top"

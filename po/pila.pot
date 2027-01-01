@@ -33,7 +33,7 @@ msgid "Allow {program} to capture your screen?"
 msgstr ""
 
 #: src/permissions.rs
-msgid "Allowed until you log out. To always allow it, add a [[permission]] rule."
+msgid "Allowed until you log out. To always allow it, add a [[capture-rule]] rule."
 msgstr ""
 
 #: src/window_menu.rs

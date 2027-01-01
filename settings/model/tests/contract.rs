@@ -63,8 +63,8 @@ fn header(table: &Table) -> String {
     match table.name {
         "" => String::new(),
         "output" => "[[output]]\nname = \"X\"\n".into(),
-        "permission" => {
-            "[[permission]]\nexecutable = \"/usr/bin/grim\"\naccess = \"allow\"\n".into()
+        "capture-rule" => {
+            "[[capture-rule]]\nexecutable = \"/usr/bin/grim\"\naccess = \"allow\"\n".into()
         }
         name if table.array => format!("[[{name}]]\n"),
         name => format!("[{name}]\n"),
@@ -142,6 +142,10 @@ fn renamed_keys_are_read_by_their_old_names_and_changed_to_the_new() {
     .unwrap();
     let every_key = Config::from_text(Path::new("/x/config.toml"), &every_key).unwrap();
     for (name, key, old) in document::RENAMED {
+        // A table renamed whole: the test below.
+        if name.is_empty() {
+            continue;
+        }
         let table = schema::TABLES.iter().find(|t| t.name == *name).unwrap();
         // In an array, the first of its tables that sets it.
         let places: Vec<String> = (0..50).map(at).collect();
@@ -172,6 +176,34 @@ fn renamed_keys_are_read_by_their_old_names_and_changed_to_the_new() {
         assert!(check(&config.text()).0, "{name}: {}", config.text());
         config.reset(&path);
         assert!(!has_key(&config.text(), old), "{}", config.text());
+    }
+}
+
+/// Each table Pila renamed: it takes the old name, and the app, which reads
+/// it, writes the new one in its place once something in it changes.
+#[test]
+fn renamed_tables_are_read_by_their_old_names_and_changed_to_the_new() {
+    for (_, name, old) in document::RENAMED.iter().filter(|r| r.0.is_empty()) {
+        let table = schema::TABLES.iter().find(|t| t.name == *name).unwrap();
+        let (key, value) = match table.array {
+            true => ("executable", "\"/usr/bin/a\""),
+            false => ("enforce", "true"),
+        };
+        let text = with_value(table, key, value).replace(*name, old);
+        assert!(text.contains(&format!("[{old}]")), "{text}");
+        assert!(check(&text).0, "Pila refuses the old {old}: {text}");
+        let mut config = Config::from_text(Path::new("/x/config.toml"), &text).unwrap();
+        let first = at(0);
+        let path: Vec<&str> = match table.array {
+            true => vec![name, &first, key],
+            false => vec![name, key],
+        };
+        let read = config.value(&path).0.map(Value::to_string);
+        assert_eq!(read.as_deref().map(str::trim), Some(value));
+        assert_eq!(config.text(), text, "only read");
+        config.set(&path, value.parse::<Value>().unwrap());
+        assert_eq!(config.text(), with_value(table, key, value));
+        assert!(check(&config.text()).0, "{}", config.text());
     }
 }
 
@@ -208,7 +240,7 @@ fn text_sample(table: &str, key: &str) -> &'static str {
         ("cursor", "theme") => "\"Adwaita\"",
         ("output", "name") => "\"DP-1\"",
         ("output", "mode") => "\"1920x1080@60\"",
-        ("permission", "executable") => "\"/usr/bin/*\"",
+        ("capture-rule", "executable") => "\"/usr/bin/*\"",
         ("window-rule", "open-on-output") => "\"DP-1\"",
         _ => "\"some-*\"",
     }

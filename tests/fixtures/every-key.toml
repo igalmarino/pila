@@ -79,7 +79,7 @@ hot-corner-pressure = 100
 hot-corner-delay = 250
 close-button-position = "top-center"
 
-[permissions]
+[capture]
 enforce = false
 indicator = true
 tray = true
@@ -287,6 +287,6 @@ blur = true
 opacity = 0.9
 block-out-from = "capture"
 
-[[permission]]
+[[capture-rule]]
 executable = "/usr/bin/grim"
 access = "allow"

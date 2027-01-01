@@ -152,7 +152,7 @@ run.
   readable. Run after changing `input_method.rs`, keyboard input, grabs, popup rendering/blur, or
   the Smithay rev.
 - **`noctalia` (`run_noctalia`):** skipped if `noctalia` is missing. Runs Noctalia on two outputs
-  with `resources/noctalia.toml` plus `[permissions] enforce = true` (and an allow rule for `grim`,
+  with `resources/noctalia.toml` plus `[capture] enforce = true` (and an allow rule for `grim`,
   which takes the screenshots), with its template for Pila's colors enabled in its config
   (`resources/noctalia-template.toml`, written next to the config for the preset's `include`), and
   checks, mostly through the preset's bindings: `pila msg colors` leaves the example's colors for

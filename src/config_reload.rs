@@ -224,13 +224,11 @@ impl Pila {
         {
             self.refresh_rule_props();
         }
-        if old.permissions != self.config.permissions
-            || old.permission_rules != self.config.permission_rules
-        {
+        if old.capture != self.config.capture || old.capture_rules != self.config.capture_rules {
             self.permissions_config_changed();
         }
         // Turned on or off, or a new accent for its icon, or another bus.
-        if old.permissions.tray != self.config.permissions.tray
+        if old.capture.tray != self.config.capture.tray
             || old.colors.snap_preview != self.config.colors.snap_preview
             || old.environment != self.config.environment
         {

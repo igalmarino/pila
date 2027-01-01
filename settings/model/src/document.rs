@@ -33,6 +33,26 @@ mod renamed;
 /// Pila refuses.
 pub use renamed::{renamed_action, spaced_action, RENAMED};
 
+/// The old name of the file's own table `name`, if it was renamed.
+fn old_table(name: &str) -> Option<&'static str> {
+    RENAMED
+        .iter()
+        .find(|(at, new, _)| at.is_empty() && *new == name)
+        .map(|(_, _, old)| *old)
+}
+
+/// `path` as `table`, a file, has it: through the old name of a renamed
+/// table it still uses.
+fn path_in<'a>(table: &Table, path: &[&'a str]) -> Vec<&'a str> {
+    let mut path = path.to_vec();
+    if let Some(first) = path.first_mut() {
+        if let Some(old) = old_table(first).filter(|old| table.contains_key(old)) {
+            *first = old;
+        }
+    }
+    path
+}
+
 /// The old name of the key at `path`, if it was renamed.
 fn old_name(path: &[&str]) -> Option<&'static str> {
     let (first, last) = (path.first()?, path.last()?);
@@ -54,7 +74,9 @@ fn with_last<'a>(path: &[&'a str], name: &'a str) -> Vec<&'a str> {
 /// The item at `path` in `table`, or at its key's old name: `full` is the
 /// whole path, whose first part names the table a key was renamed in.
 fn lookup_renamed<'a>(table: &'a Table, path: &[&str], full: &[&str]) -> Option<&'a Item> {
-    lookup(table, path).or_else(|| lookup(table, &with_last(path, old_name(full)?)))
+    lookup(table, path)
+        .or_else(|| lookup(table, &path_in(table, path)))
+        .or_else(|| lookup(table, &with_last(path, old_name(full)?)))
 }
 
 /// Where a value comes from.
@@ -269,6 +291,7 @@ impl Config {
     /// (made from where it comes from now, if the file has none), one past
     /// its last table adding one.
     pub fn set(&mut self, path: &[&str], value: impl Into<Value>) {
+        self.rename_table(path);
         let Some((name, tables)) = path.split_last() else {
             return;
         };
@@ -315,11 +338,30 @@ impl Config {
         }
     }
 
+    /// Before a change at `path`: the table it's in by its new name in the
+    /// config file, in the old one's place, if the file has it by its old.
+    fn rename_table(&mut self, path: &[&str]) {
+        let Some((name, old)) = path.first().and_then(|n| Some((*n, old_table(n)?))) else {
+            return;
+        };
+        if let Some(tables) = self.inline.remove(old) {
+            self.inline.insert(name.to_string(), tables);
+        }
+        let Some((key, item)) = self.doc.remove_entry(old) else {
+            return;
+        };
+        let key = Key::new(name)
+            .with_leaf_decor(key.leaf_decor().clone())
+            .with_dotted_decor(key.dotted_decor().clone());
+        self.doc.entry_format(&key).or_insert(item);
+    }
+
     /// Take the value at `path` out of the config file, so the included
     /// file's or the default applies again; a table left empty goes too,
     /// unless it has a comment of its own (`own_comment`). The comments
     /// above a table that goes stay, above what came next.
     pub fn reset(&mut self, path: &[&str]) {
+        self.rename_table(path);
         if let Some(old) = old_name(path) {
             self.reset_key(&with_last(path, old));
         }
@@ -471,7 +513,10 @@ impl Config {
         let (item, source) = self.get(&[name]);
         let array = match item {
             Some(Item::ArrayOfTables(array)) => Some(array),
-            Some(_) if source == Source::File => self.inline.get(name),
+            Some(_) if source == Source::File => self
+                .inline
+                .get(name)
+                .or_else(|| self.inline.get(old_table(name)?)),
             _ => None,
         };
         (array.into_iter().flatten().collect(), source)
@@ -484,6 +529,7 @@ impl Config {
     /// the file has `name` as something else than an array of tables,
     /// which Pila wouldn't take either.
     pub fn array_mut(&mut self, name: &str) -> Option<&mut ArrayOfTables> {
+        self.rename_table(&[name]);
         if self.doc.get(name).is_none() {
             let (current, _) = self.array(name);
             let mut array = ArrayOfTables::new();
@@ -530,7 +576,7 @@ impl Config {
             .chain(includes)
             .chain([(Source::File, self.doc.as_table())])
             .filter_map(|(source, file)| {
-                lookup(file, path)
+                lookup(file, &path_in(file, path))
                     .and_then(Item::as_table_like)
                     .map(|table| (source, table))
             })
@@ -834,6 +880,42 @@ mod tests {
         let mut c = config("[animations]\nspeed = 2.0\nenabled = true\n");
         c.reset(&path);
         assert_eq!(c.text(), "[animations]\nenabled = true\n");
+    }
+
+    /// A renamed table keeps its place, its comments and its other keys; an
+    /// array of them, and one written inline, too.
+    #[test]
+    fn a_table_by_its_old_name_is_read_and_changed_to_the_new_one() {
+        let text = "gaps = 1\n\n# Mine.\n[permissions] # ask\nenforce = true\ntray = false\n\n\
+                    # Grim.\n[[permission]]\nexecutable = \"/a\"\naccess = \"allow\"\n\n\
+                    [[permission]]\nexecutable = \"/b\"\naccess = \"deny\"\n\n\
+                    [colors]\nbar = \"#000000\"\n";
+        let mut c = config(text);
+        assert_eq!(c.value(&["capture", "enforce"]).1, Source::File);
+        assert_eq!(c.array("capture-rule").0.len(), 2);
+        assert_eq!(c.text(), text, "only read");
+        c.set(&["capture", "enforce"], false);
+        let text = text.replace("[permissions]", "[capture]");
+        assert_eq!(c.text(), text.replace("enforce = true", "enforce = false"));
+        c.reset(&["capture", "enforce"]);
+        c.remove_from_array("capture-rule", 1);
+        assert_eq!(
+            c.text(),
+            "gaps = 1\n\n# Mine.\n[capture] # ask\ntray = false\n\n\
+             # Grim.\n[[capture-rule]]\nexecutable = \"/a\"\naccess = \"allow\"\n\n\
+             [colors]\nbar = \"#000000\"\n"
+        );
+        let mut c = config("permission = [{ executable = \"/a\", access = \"allow\" }]\n");
+        assert_eq!(c.array("capture-rule").0.len(), 1);
+        c.set(&["capture-rule", &at(0), "access"], "deny");
+        assert_eq!(
+            c.text().trim_start(),
+            "[[capture-rule]]\nexecutable = \"/a\"\naccess = \"deny\"\n"
+        );
+        // Dotted keys.
+        let mut c = config("permissions.tray = false\n");
+        c.set(&["capture", "tray"], true);
+        assert_eq!(c.text(), "capture.tray = true\n");
     }
 
     #[test]

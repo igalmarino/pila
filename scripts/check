@@ -773,7 +773,7 @@ if ! $judge_only; then
     leave_out() {
         awk "$toml_functions"'
              BEGIN {
-                 tables = "animations permissions permission window-rule layer-rule"
+                 tables = "animations capture capture-rule permissions permission window-rule layer-rule"
                  top = tables " autostart include workspaces render-late"
              }
              # Inside a value that goes on: as the line it began on.

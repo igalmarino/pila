@@ -2753,7 +2753,7 @@ Key flows and invariants:
   one, so that they come back with it), and remembers those it took (`Windows::desktop_shown`); again, `show_minimized` in their
   order (each alone, without the parent `show_window` would bring back), the focus back on the one that had it if it's still on the space (else the most recent).
   `show_window` and `place_new_window` forget them, so the next press starts over.
-- **Screen capture permissions** (`permissions.rs`): Opt-in (`[permissions] enforce = false`)
+- **Screen capture permissions** (`permissions.rs`): Opt-in (`[capture] enforce = false`)
   gating of direct Wayland capture protocols (`ext-image-copy-capture` at `CreateSession`,
   `wlr-screencopy` at `Copy`/`CopyWithDamage`; portal sharing/screenshots keep using
   `share_picker.rs` and `screen_grants.rs`). When `enforce` is off, `Pila::authorize_capture`
@@ -2762,7 +2762,7 @@ Key flows and invariants:
   `/memfd:` with any name it chose, or a target that isn't a path, has none, so it's always
   asked as an unknown program and never restarts a locker), cached in
   `ClientState::executable` (`OnceLock`), and evaluated via `permissions::evaluate` against
-  `[[permission]]` rules (`rules::wildcard_match`, last match wins: `allow`, `ask`, `deny`); only
+  `[[capture-rule]]` rules (`rules::wildcard_match`, last match wins: `allow`, `ask`, `deny`); only
   when no rule matches or the match is `ask` do the in-memory session grants count (config is
   the sole persistent store), and a connection whose executable couldn't be read has its own
   (`client_grants`, through `permissions::decision`). A capture that would need the prompt while locked is
@@ -2799,12 +2799,12 @@ Key flows and invariants:
   `CaptureIndicator::last` for `captures` queries/events. `Pila::update_capture_indicator` runs in
   `after_frames` only when `dirty` or non-empty, emitting `captures` IPC events, updating
   `Pila::update_tray`, and redrawing (`defer_redraws`) outputs whose accent indicator light changed
-  (`[permissions] indicator`: `LIGHT` = 8 logical px in `Scene::capture_lights`, drawn by
+  (`[capture] indicator`: `LIGHT` = 8 logical px in `Scene::capture_lights`, drawn by
   `render::screen_elements` even while locked, excluded from captures, and blocking `Scene::tears`;
   window captures light `window_output` or `output_for_new_window`). `pila msg --waybar captures`
   (`ipc_client.rs`) formats `captures` events as Waybar custom-module JSON.
 - **Capture tray icon** (`tray.rs`): Exposes a `StatusNotifierItem` (`org.kde.StatusNotifierItem`,
-  with menu via `com.canonical.dbusmenu`) while any capture is listed (`[permissions] tray`
+  with menu via `com.canonical.dbusmenu`) while any capture is listed (`[capture] tray`
   disables it). `Pila::update_tray` sends snapshots of `CaptureIndicator::shown` to the `pila-tray`
   thread (started on first capture, using `Pila::session_bus_address`), which claims
   `org.kde.StatusNotifierItem-<pid>-1`, registers with `org.kde.StatusNotifierWatcher` (re-registering

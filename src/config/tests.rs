@@ -1380,6 +1380,11 @@ fn renamed_keys_are_read_by_their_old_names() {
     let no_env = |_: &str| None;
     let read = |text: &str| format!("{:?}", Config::from_toml(text, &no_env).unwrap());
     for (at, name, old) in renamed::RENAMED {
+        // A table renamed whole:
+        // `renamed_tables_are_read_by_their_old_names`.
+        if at.is_empty() {
+            continue;
+        }
         // The first line setting it, under its table's header.
         let mut header = "";
         let value = every_key
@@ -1408,6 +1413,45 @@ fn renamed_keys_are_read_by_their_old_names() {
         let config = read_with_includes("renamed", &text(name), &[]).unwrap();
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     }
+}
+
+/// A table renamed is still read by its old name, with a warning; by its
+/// old name in an include and its new one in the config file, it's one
+/// table, merged key by key. What it enforces must not be lost.
+#[test]
+fn renamed_tables_are_read_by_their_old_names() {
+    let old = "[permissions]\nenforce = true\ntray = false\n\
+               [[permission]]\nexecutable = \"/usr/bin/grim\"\naccess = \"deny\"\n";
+    let new = old
+        .replace("[permissions]", "[capture]")
+        .replace("[[permission]]", "[[capture-rule]]");
+    let by_new = read_with_includes("renamed-tables", &new, &[]).unwrap();
+    assert!(by_new.warnings.is_empty(), "{:?}", by_new.warnings);
+    assert!(by_new.capture.enforce && !by_new.capture.tray);
+    assert_eq!(by_new.capture_rules.len(), 1);
+    let include = "include = [\"old.toml\"]\n";
+    for (main, included) in [(old, vec![]), (include, vec![("old.toml", old)])] {
+        let config = read_with_includes("renamed-tables", main, &included).unwrap();
+        assert_eq!(config.capture, by_new.capture);
+        assert_eq!(config.capture_rules, by_new.capture_rules);
+        let warnings = config.warnings.join("\n");
+        assert_eq!(config.warnings.len(), 2, "{warnings}");
+        assert!(
+            warnings.contains("[permissions] is now called [capture]")
+                && warnings.contains("[[permission]] is now called [[capture-rule]]"),
+            "{warnings}"
+        );
+    }
+    let config = read_with_includes(
+        "renamed-tables",
+        &format!("{include}[capture]\ntray = true\n"),
+        &[("old.toml", old)],
+    )
+    .unwrap();
+    assert!(config.capture.enforce && config.capture.tray);
+    assert_eq!(config.capture_rules, by_new.capture_rules);
+    // One file with both is refused, as for a key.
+    assert!(read_with_includes("renamed-tables", &format!("{old}{new}"), &[]).is_err());
 }
 
 /// A key by its old name in one file and its new name in another (an
@@ -1844,7 +1888,7 @@ fn the_noctalia_preset_puts_noctalia_in_the_default_tools_place() {
     assert_eq!(settings.title_bar, Some(true));
     assert_eq!(
         crate::permissions::evaluate(
-            &config.permission_rules,
+            &config.capture_rules,
             &Default::default(),
             Some("/usr/bin/noctalia"),
         ),
@@ -1852,9 +1896,8 @@ fn the_noctalia_preset_puts_noctalia_in_the_default_tools_place() {
     );
     // Nix's package, in the store, root's; not any `noctalia` the user can
     // write.
-    let decide = |exe| {
-        crate::permissions::evaluate(&config.permission_rules, &Default::default(), Some(exe))
-    };
+    let decide =
+        |exe| crate::permissions::evaluate(&config.capture_rules, &Default::default(), Some(exe));
     assert_eq!(
         decide("/nix/store/0123abcd-noctalia-4.1/bin/noctalia"),
         crate::permissions::Decision::Allow
@@ -2184,50 +2227,50 @@ fn example_rules_are_valid() {
     };
     assert!(config.window_rules.len() >= 3);
     assert!(config.layer_rules.len() >= 2);
-    assert!(config.permission_rules.len() >= 2);
+    assert!(config.capture_rules.len() >= 2);
 }
 
 #[test]
 fn permissions_config_and_rules_are_parsed_and_validated() {
     let defaults = Config::default();
-    assert!(!defaults.permissions.enforce);
-    assert!(defaults.permission_rules.is_empty());
+    assert!(!defaults.capture.enforce);
+    assert!(defaults.capture_rules.is_empty());
 
     let config = Config::from_toml(
         r#"
-        [permissions]
+        [capture]
         enforce = true
 
-        [[permission]]
+        [[capture-rule]]
         executable = "/usr/bin/grim"
         access = "allow"
 
-        [[permission]]
+        [[capture-rule]]
         executable = "/usr/bin/wf-*"
         access = "ask"
 
-        [[permission]]
+        [[capture-rule]]
         executable = "*"
         access = "deny"
         "#,
         &no_env,
     )
     .unwrap();
-    assert!(config.permissions.enforce);
-    assert_eq!(config.permission_rules.len(), 3);
-    assert_eq!(config.permission_rules[0].executable, "/usr/bin/grim");
-    assert_eq!(config.permission_rules[0].access, PermissionAccess::Allow);
-    assert_eq!(config.permission_rules[1].access, PermissionAccess::Ask);
-    assert_eq!(config.permission_rules[2].access, PermissionAccess::Deny);
+    assert!(config.capture.enforce);
+    assert_eq!(config.capture_rules.len(), 3);
+    assert_eq!(config.capture_rules[0].executable, "/usr/bin/grim");
+    assert_eq!(config.capture_rules[0].access, CaptureAccess::Allow);
+    assert_eq!(config.capture_rules[1].access, CaptureAccess::Ask);
+    assert_eq!(config.capture_rules[2].access, CaptureAccess::Deny);
 
     let err = |text| Config::from_toml(text, &no_env).unwrap_err();
-    assert!(err("[[permission]]\naccess = \"allow\"").contains("no executable"));
+    assert!(err("[[capture-rule]]\naccess = \"allow\"").contains("no executable"));
     assert!(
-        err("[[permission]]\nexecutable = \"  \"\naccess = \"allow\"").contains("no executable")
+        err("[[capture-rule]]\nexecutable = \"  \"\naccess = \"allow\"").contains("no executable")
     );
-    assert!(err("[[permission]]\nexecutable = \"/usr/bin/grim\"").contains("no access"));
+    assert!(err("[[capture-rule]]\nexecutable = \"/usr/bin/grim\"").contains("no access"));
     assert!(
-        err("[[permission]]\nexecutable = \"/usr/bin/grim\"\naccess = \"maybe\"")
+        err("[[capture-rule]]\nexecutable = \"/usr/bin/grim\"\naccess = \"maybe\"")
             .contains("unknown variant")
     );
 }

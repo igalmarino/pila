@@ -53,7 +53,7 @@ widget factory (if installed):
 
 And Noctalia as the desktop shell (noctalia, skipped where it isn't
 installed), on two outputs, with resources/noctalia.toml and
-`[permissions] enforce = true`:
+`[capture] enforce = true`:
 
   - its bar and wallpaper on every output; Pila's layer animation off for its
     surfaces (the preset's layer rule);
@@ -1030,7 +1030,7 @@ def main(argv):
                 if found != 1:
                     sys.exit("scripts/apps: no autostart = [...] in resources/noctalia.toml to leave out")
                 f.write(preset)
-                f.write("\n[permissions]\nenforce = true\n")
+                f.write("\n[capture]\nenforce = true\n")
                 # Its template for Pila's colors, enabled as the preset says,
                 # written where the preset's `include` looks: next to the config.
                 os.makedirs(os.path.join(home, ".config/noctalia"))
@@ -1040,7 +1040,7 @@ def main(argv):
                             f'input_path = {json.dumps(os.path.join(repo, "resources/noctalia-template.toml"))}\n'
                             f'output_path = {json.dumps(os.path.join(sealed, "noctalia-colors.toml"))}\n')
                 if shutil.which("grim"):
-                    f.write(f'\n[[permission]]\nexecutable = {json.dumps(os.path.realpath(shutil.which("grim")))}\n'
+                    f.write(f'\n[[capture-rule]]\nexecutable = {json.dumps(os.path.realpath(shutil.which("grim")))}\n'
                             'access = "allow"\n')
         # scripts/demo-video leaves out the same (keep the two lists alike).
         env = {k: v for k, v in os.environ.items()

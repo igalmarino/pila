@@ -67,7 +67,7 @@ fn strs(path: &[String]) -> Vec<&str> {
 fn in_rule(path: &[&str]) -> bool {
     matches!(
         path.first(),
-        Some(&("window-rule" | "layer-rule" | "permission"))
+        Some(&("window-rule" | "layer-rule" | "capture-rule"))
     )
 }
 
