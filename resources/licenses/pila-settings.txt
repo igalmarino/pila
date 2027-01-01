@@ -21,7 +21,7 @@ downcast-rs 1.2.1: MIT OR Apache-2.0; Ashish Myles <marcianx@gmail.com>, Runji W
 equivalent 1.0.3: Apache-2.0 OR MIT
 event-listener 5.4.2: Apache-2.0 OR MIT; Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 event-listener-strategy 0.5.4: Apache-2.0 OR MIT; John Nunley <dev@notgull.net>
-field-offset 0.3.7: MIT OR Apache-2.0; Diggory Blake <diggsey@googlemail.com>
+field-offset 0.3.8: MIT OR Apache-2.0; Diggory Blake <diggsey@googlemail.com>
 find-msvc-tools 0.1.18: MIT OR Apache-2.0
 futures-channel 0.3.34: MIT OR Apache-2.0
 futures-core 0.3.34: MIT OR Apache-2.0
@@ -941,7 +941,7 @@ The above is the version of the MIT "Expat" License used by X.org:
 
 --------------------------------------------------------------------------------
 MIT License (MIT), for:
-  field-offset 0.3.7
+  field-offset 0.3.8
 MIT License
 
 Copyright (c) 2016-2021 Diggory Blake, and other contributors.
