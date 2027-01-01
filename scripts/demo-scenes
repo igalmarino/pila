@@ -288,7 +288,7 @@ def scenes():
         settled("GTK Demo")
         pause(0.5)
         spawn(KITTY + ["--class", "pila-config", "--title", "config.toml", "sh", "-c",
-                       "cd ~/.config/pila && exec vim -u NONE -N --cmd 'set shortmess+=IF' "
+                       "cd ~/.config/pila && exec vim -u NONE -N --cmd 'set shortmess+=IF background=dark' "
                        "-c 'syntax on' -c 'set laststatus=0 noshowmode' config.toml"])
         settled("pila-config")
         pause(0.5)
