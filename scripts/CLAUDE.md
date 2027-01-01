@@ -177,7 +177,8 @@ time, then closes so it doesn't weigh on the WebP), `pila msg` (a translucent te
 `subscribe` from the start; a shell queries and scripts), a config saved and applied then a broken
 one refused with Pila's notification, `pila --check-config`, the globals a sandboxed client doesn't
 see (`wayland-info` through a `scripts/sandbox-socket` socket, `wayland-flatpak`), and a card of
-bare-metal frame figures (`PERF`, from a `scripts/check` TTY run: update it with new figures).
+bare-metal frame figures (`PERF`, from a `scripts/check` TTY run: update it with new figures), in the
+full video only: the README's would go on showing them after newer runs.
 
 - `scripts/demo-scenes` plays scripted scenes using control-socket input and `wtype`, waiting on
   Pila's state rather than fixed sleeps. (Add helpers in `demo-scenes` when a new wait or input kind
@@ -190,7 +191,7 @@ bare-metal frame figures (`PERF`, from a `scripts/check` TTY run: update it with
   attachments and check links while logged out, since unlinked attachments stay private).
 - `docs/demo.webp` (committed; kept under 5 MB so GitHub's image proxy accepts it: the encoder
   lowers its target PSNR from 40 dB in 2 dB steps, down to 32, until it fits) is an animated
-  1280 px, 30 fps WebP of the short cut, used because GitHub READMEs don't autoplay or loop videos.
+  1280 px, 24 fps WebP of the short cut, used because GitHub READMEs don't autoplay or loop videos.
   It is encoded directly with `libwebp`'s animation encoder via `ctypes` (`encode_webp`) rather than
   ffmpeg's `libwebp_anim`, because `libwebp` 1.6 skips blocks that changed less than a
   quality-derived threshold from the previous source frame, leaving stale artifacts during slow

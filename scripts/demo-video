@@ -6,8 +6,8 @@
 # overview and Mod+Tab with live previews, `pila msg` (events, queries, a
 # script), the config applied as it's saved and a broken one refused,
 # `pila --check-config`, the protocols a sandboxed app doesn't see, and a card
-# with bare-metal frame figures; recorded by scripts/demo-record and captioned
-# by ffmpeg.
+# with bare-metal frame figures (in the full video only); recorded by
+# scripts/demo-record and captioned by ffmpeg.
 #
 #   scripts/demo-video           records, then writes pila-demo.mp4 (every
 #                                scene, 1080p60), pila-demo-short.mp4 (the

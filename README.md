@@ -18,7 +18,7 @@ over tiling. Pila handles windows, title bars, the window switcher, and the over
 the bar, launcher, notifications, wallpaper, and lock screen to standard Wayland tools. Everything
 is configured in a single TOML file that reloads on save.
 
-![Pila in about a minute: snapping to halves and quarters, blur behind a translucent terminal, the overview with live window previews, pila msg events and scripting, a configuration applied on save and a broken one refused, the protocols a sandboxed app can't see, and bare-metal frame figures](https://raw.githubusercontent.com/igalmarino/pila/main/docs/demo.webp)
+![Pila in about a minute: snapping to halves and quarters, blur behind a translucent terminal, the overview with live window previews, pila msg events and scripting, a configuration applied on save and a broken one refused, and the protocols a sandboxed app can't see](https://raw.githubusercontent.com/igalmarino/pila/main/docs/demo.webp)
 
 ## Get started
 
