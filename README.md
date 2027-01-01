@@ -126,8 +126,15 @@ fullscreen app that draws in shared memory (`foot`) can make it miss some refres
 
 ## Help test Pila
 
-The biggest unknown right now is hardware diversity; the hardware Pila hasn't met yet is listed in
-[TESTERS.md](https://github.com/igalmarino/pila/blob/main/docs/TESTERS.md#joining).
+The biggest unknown right now is hardware diversity. Most wanted:
+
+- **NVIDIA** cards from Turing (GTX 16, RTX 20) on, driving a real monitor.
+- **Laptops with two GPUs,** and monitors wired to the second one.
+- **Systems without systemd** (Void, Alpine; elogind or seatd).
+- **Monitors above 60 Hz,** or with different scales.
+
+What has been tested so far, and the rest of the list, is in
+[issue #1](https://github.com/igalmarino/pila/issues/1).
 
 1. [Install it and try it in a window](#get-started) first.
 2. On bare metal, switch to a spare TTY (`Ctrl+Alt+F3`), log in, and run `pila-check`. It drives
