@@ -52,6 +52,7 @@ smithay::backend::renderer::element::render_elements! {
     Solid=SolidColorRenderElement,
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
     Texture=Resampled<TextureRenderElement<GlesTexture>>,
+    Backdrop=crate::blur::BackdropElement,
     RoundedSurface=RoundedSurface,
     RoundedSolid=RoundedSolid,
     ShapeDamage=ShapeDamage,

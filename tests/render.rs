@@ -1202,18 +1202,19 @@ fn rounded_corners_reach_a_windows_last_row_at_a_fractional_scale() {
 
 /// And its backdrop: blurred to the window's last row, no further.
 #[test]
-#[ignore = "bug: the backdrop's height is rounded apart from the window's"]
 fn a_blurred_window_is_blurred_to_its_last_row_at_a_fractional_scale() {
-    let (mut pila, _client, rows) = windows_at_thirds(121, "", "blur = true", [0, 0, 0, 0]);
-    // By the red half's edge: sharp, it's plain red.
-    for (first, last) in rows {
-        for (row, blurred) in [(first, true), (last, true), (last + 1, false)] {
-            let px = at_row(&mut pila, 478.0, row);
-            assert_eq!(
-                !near(px, CLEAR, 2),
-                blurred,
-                "the physical row {row} of a window from {first} to {last}: {px:?}"
-            );
+    for rule in ["blur = true", "blur = true\ntitle-bar = false"] {
+        let (mut pila, _client, rows) = windows_at_thirds(121, "", rule, [0, 0, 0, 0]);
+        // By the red half's edge: sharp, it's plain red.
+        for (first, last) in rows {
+            for (row, blurred) in [(first, true), (last, true), (last + 1, false)] {
+                let px = at_row(&mut pila, 478.0, row);
+                assert_eq!(
+                    !near(px, CLEAR, 2),
+                    blurred,
+                    "{rule}: the physical row {row} of a window from {first} to {last}: {px:?}"
+                );
+            }
         }
     }
 }

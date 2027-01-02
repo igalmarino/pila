@@ -42,12 +42,13 @@ use smithay::{
             damage::OutputDamageTracker,
             element::{
                 texture::{TextureRenderBuffer, TextureRenderElement},
-                Kind,
+                Element, Id, Kind, RenderElement,
             },
             gles::{
-                ffi, GlesError, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName,
-                UniformType,
+                ffi, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
+                UniformName, UniformType,
             },
+            utils::{CommitCounter, DamageSet, OpaqueRegions},
             Bind, Color32F, Frame, Offscreen, Renderer, Texture,
         },
     },
@@ -65,7 +66,9 @@ use smithay::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
         },
     },
-    utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{
+        user_data::UserDataMap, Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform,
+    },
     wayland::alpha_modifier::AlphaModifierSurfaceCachedState,
     wayland::compositor::{
         get_region_attributes, with_states, Cacheable, RectangleKind, RegionAttributes,
@@ -77,8 +80,7 @@ use tracing::{debug, warn};
 
 use crate::{
     render::{self, Behind, PilaRenderElement, PopupBlur, Scene},
-    resampled::Resampled,
-    rounded::{Corners, Rounding},
+    rounded::{physical_frame, Corners, Rounding},
     Pila,
 };
 
@@ -523,12 +525,47 @@ struct Shape {
     radii: [f32; 4],
 }
 
+/// What a backdrop goes behind, past the output's edges too.
+#[derive(Debug, Clone, Copy)]
+struct Covered {
+    /// In the global space.
+    rect: Rectangle<i32, Logical>,
+    /// Whether its top is pila's title bar.
+    title_bar: bool,
+}
+
+impl Covered {
+    /// Where `area`, the part of it on an output (global too), is drawn
+    /// relative to `origin`: by its edges, but its own right and bottom
+    /// ones, which are where what's drawn in front of it ends.
+    fn physical(
+        &self,
+        area: Rectangle<i32, Logical>,
+        Canvas { origin, scale }: Canvas,
+    ) -> Rectangle<i32, Physical> {
+        let relative = |r: Rectangle<i32, Logical>| Rectangle::new(r.loc - origin, r.size);
+        let end = |r: Rectangle<i32, Logical>| r.loc + r.size.to_point();
+        let whole = physical_frame(relative(self.rect), self.title_bar, scale);
+        let whole_end = whole.loc + whole.size.to_point();
+        let start: Point<i32, Physical> = relative(area).loc.to_physical_precise_round(scale);
+        let mut stop: Point<i32, Physical> = end(relative(area)).to_physical_precise_round(scale);
+        if end(area).x == end(self.rect).x {
+            stop.x = whole_end.x;
+        }
+        if end(area).y == end(self.rect).y {
+            stop.y = whole_end.y;
+        }
+        Rectangle::from_extremities(start, stop)
+    }
+}
+
 /// The blurred backdrop of one surface on one output.
 struct Entry {
     /// The blurred area, output-local.
     rect: Rectangle<i32, Logical>,
     /// Where it is in the global space.
     global: Point<i32, Logical>,
+    covered: Covered,
     scale: Scale<f64>,
     /// The region, output-local, as `inside` and `mask` were worked out from.
     rects: Vec<Rectangle<i32, Logical>>,
@@ -804,6 +841,10 @@ impl BlurCache {
                             Behind::Window(index),
                             &window.blur,
                             window.backdrop_rounding.as_ref(),
+                            // A rule's covers the bar, a client's region doesn't.
+                            window.title_bar.as_ref().is_some_and(|bar| {
+                                window.blur.iter().any(|rect| rect.loc == bar.rect.loc)
+                            }),
                         );
                     }
                 }
@@ -817,6 +858,7 @@ impl BlurCache {
                             Behind::WindowPopup(index, popup.index),
                             &popup.rects,
                             popup.rounding.as_ref(),
+                            false,
                         );
                     }
                 }
@@ -834,6 +876,7 @@ impl BlurCache {
                         Behind::Layer(index),
                         &rects,
                         None,
+                        false,
                     );
                 }
                 for popup in layer.popup_blur.iter().rev() {
@@ -843,6 +886,7 @@ impl BlurCache {
                         Behind::LayerPopup(index, popup.index),
                         &popup.rects,
                         popup.rounding.as_ref(),
+                        false,
                     );
                 }
             }
@@ -864,18 +908,23 @@ impl BlurCache {
         behind: Behind,
         rects: &[Rectangle<i32, Logical>],
         rounding: Option<&Rounding>,
+        title_bar: bool,
     ) {
+        let bounds = rects.iter().copied().reduce(|a, b| a.merge(b));
         let rects: Vec<Rectangle<i32, Logical>> = rects
             .iter()
             .map(|r| Rectangle::new(r.loc - target.output_location, r.size))
             .collect();
-        let rect = rects
-            .iter()
-            .copied()
-            .reduce(|a, b| a.merge(b))
-            .and_then(|r| r.intersection(Rectangle::from_size(target.output_size)));
-        let Some(rect) = rect else {
+        let Some(bounds) = bounds else {
             return;
+        };
+        let local = Rectangle::new(bounds.loc - target.output_location, bounds.size);
+        let Some(rect) = local.intersection(Rectangle::from_size(target.output_size)) else {
+            return;
+        };
+        let covered = Covered {
+            rect: bounds,
+            title_bar,
         };
         let size: Size<i32, Physical> = rect.size.to_f64().to_physical(target.scale).to_i32_round();
         if size.w <= 0 || size.h <= 0 {
@@ -883,7 +932,8 @@ impl BlurCache {
         }
         let key = (surface.id(), target.output_name.to_string());
         let shape = rounding.map(|rounding| {
-            // The backdrop's own size, whole: no title bar apart.
+            // In the texture, which is stretched to where it's drawn
+            // (`Covered::physical`): no title bar apart.
             let whole = Rounding {
                 title_bar: false,
                 ..*rounding
@@ -895,7 +945,9 @@ impl BlurCache {
                 radii: shape.radii,
             }
         });
-        if let Err(err) = self.prepare_entry(target, behind, &key, rect, size, rects, shape) {
+        if let Err(err) =
+            self.prepare_entry(target, behind, &key, rect, covered, size, rects, shape)
+        {
             warn!(err, "blur failed");
             self.entries.remove(&key);
         }
@@ -936,6 +988,7 @@ impl BlurCache {
         surface: Behind,
         key: &(ObjectId, String),
         rect: Rectangle<i32, Logical>,
+        covered: Covered,
         size: Size<i32, Physical>,
         rects: Vec<Rectangle<i32, Logical>>,
         shape: Option<Shape>,
@@ -1007,6 +1060,7 @@ impl BlurCache {
                 Entry {
                     rect,
                     global: origin,
+                    covered,
                     scale,
                     size,
                     rects: Vec::new(),
@@ -1045,6 +1099,7 @@ impl BlurCache {
         }
         entry.rect = rect;
         entry.global = origin;
+        entry.covered = covered;
 
         // Only what can show in the region counts.
         let changed = match entry.tracker.damage_output(1, &behind) {
@@ -1145,24 +1200,104 @@ impl BlurCache {
         canvas: Canvas,
         alpha: f32,
     ) -> Option<PilaRenderElement> {
-        let Canvas { origin, scale } = canvas;
         let entry = self.entries.get(&(surface.id(), output_name.to_string()))?;
         if !entry.drawn {
             return None;
         }
-        let location: Point<f64, Physical> = (entry.global - origin).to_f64().to_physical(scale);
+        let area = Rectangle::new(entry.global, entry.rect.size);
+        let geometry = entry.covered.physical(area, canvas);
         let in_use: Size<i32, Buffer> = (entry.size.w, entry.size.h).into();
         let src = Rectangle::from_size(in_use.to_logical(1, Transform::Normal).to_f64());
-        Some(PilaRenderElement::Texture(Resampled(
-            TextureRenderElement::from_texture_render_buffer(
-                location,
+        Some(PilaRenderElement::Backdrop(BackdropElement {
+            inner: TextureRenderElement::from_texture_render_buffer(
+                geometry.loc.to_f64(),
                 &entry.result,
                 (alpha < 1.0).then_some(alpha),
                 Some(src),
                 Some(entry.rect.size),
                 Kind::Unspecified,
             ),
-        )))
+            geometry,
+        }))
+    }
+}
+
+/// A backdrop as drawn: its texture stretched over `geometry`, at most a pixel
+/// or so off its own size (`Covered::physical`).
+pub struct BackdropElement {
+    inner: TextureRenderElement<GlesTexture>,
+    geometry: Rectangle<i32, Physical>,
+}
+
+impl Element for BackdropElement {
+    fn id(&self) -> &Id {
+        self.inner.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.inner.current_commit()
+    }
+
+    fn src(&self) -> Rectangle<f64, Buffer> {
+        self.inner.src()
+    }
+
+    fn transform(&self) -> Transform {
+        self.inner.transform()
+    }
+
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.geometry
+    }
+
+    // Blurred anew, all of it changes.
+    fn damage_since(
+        &self,
+        scale: Scale<f64>,
+        commit: Option<CommitCounter>,
+    ) -> DamageSet<i32, Physical> {
+        if self.inner.damage_since(scale, commit).is_empty() {
+            return DamageSet::default();
+        }
+        DamageSet::from_slice(&[Rectangle::from_size(self.geometry.size)])
+    }
+
+    // All of it or none (`prepare_entry`).
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.inner.opaque_regions(scale).is_empty() {
+            return OpaqueRegions::default();
+        }
+        OpaqueRegions::from_slice(&[Rectangle::from_size(self.geometry.size)])
+    }
+
+    fn alpha(&self) -> f32 {
+        self.inner.alpha()
+    }
+
+    fn kind(&self) -> Kind {
+        self.inner.kind()
+    }
+}
+
+impl RenderElement<GlesRenderer> for BackdropElement {
+    fn draw(
+        &self,
+        frame: &mut GlesFrame<'_, '_>,
+        src: Rectangle<f64, Buffer>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&UserDataMap>,
+    ) -> Result<(), GlesError> {
+        RenderElement::<GlesRenderer>::draw(
+            &self.inner,
+            frame,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            cache,
+        )
     }
 }
 
@@ -1259,11 +1394,31 @@ impl Dispatch<ExtBackgroundEffectSurfaceV1, WlSurface> for Pila {
 
 #[cfg(test)]
 mod tests {
-    use super::{region_rects, MAX_REGION_RECTS};
+    use super::{region_rects, Canvas, Covered, Physical, Scale, MAX_REGION_RECTS};
     use smithay::{
         utils::Rectangle,
         wayland::compositor::{RectangleKind, RegionAttributes},
     };
+
+    #[test]
+    fn a_backdrop_ends_with_its_window_or_at_the_outputs_edge() {
+        let canvas = Canvas {
+            origin: (0, 0).into(),
+            scale: Scale::from(4.0 / 3.0),
+        };
+        // 100: round(133.33); 121 tall: round(161.33) under a bar from 133 to 171.
+        let rect = Rectangle::new((0, 100).into(), (200, 149).into());
+        let covered = |title_bar| Covered { rect, title_bar };
+        let bottom = |covered: Covered, area| {
+            let drawn: Rectangle<i32, Physical> = covered.physical(area, canvas);
+            drawn.loc.y + drawn.size.h
+        };
+        assert_eq!(bottom(covered(true), rect), 171 + 161);
+        assert_eq!(bottom(covered(false), rect), 133 + 199);
+        // Cut by the output, it reaches its last row.
+        let cut = Rectangle::new(rect.loc, (200, 110).into());
+        assert_eq!(bottom(covered(true), cut), 280);
+    }
 
     /// A client's region is decomposed on every frame: however many
     /// rectangles it sends, what comes out stays few, covering at least what

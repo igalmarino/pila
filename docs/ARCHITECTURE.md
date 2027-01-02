@@ -2161,9 +2161,12 @@ Key flows and invariants:
     Only unmasked layer backdrops are opaque; window backdrops are never opaque so covered clients
     aren't throttled to 1 fps (`frame.rs`).
   - *Lifecycle:* Entries are keyed per `(surface, output)` (`forget_output` cleans removed/off
-    outputs; scale changes reallocate). `BlurCache::element` returns the `Texture`
+    outputs; scale changes reallocate). `BlurCache::element` returns the `Backdrop`
     `PilaRenderElement` inside `single_window_elements` (included in animations and slides, fading
-    with effects but not `opacity`). Covered (`SceneWindow::covers`) and off-space
+    with effects but not `opacity`). It's drawn to the pixel where its window or surface ends
+    (`Covered::physical`, `rounded::physical_frame`), or the output does, its texture stretched by
+    the odd pixel: that end moves with the window's position at a fractional scale, and a texture
+    resized for it would be made again in a drag. Covered (`SceneWindow::covers`) and off-space
     (`Scene::hidden_windows`) windows skip preparation but retain cached entries so switching
     workspaces back doesn't reallocate (preventing dropped refreshes on battery). Shaders compile
     in `render::warm_up`; compilation failure disables blur.
@@ -2914,9 +2917,9 @@ Key flows and invariants:
   neither (weston's) draw their own, and get Pila's bar too only by a `title-bar = true` rule. A decorated window's
   `Space` location is still its geometry origin; the title bar (`TITLE_BAR_HEIGHT`) sits
   above it and an invisible resize border surrounds both. At a fractional scale the bar is drawn down
-  to the pixel its window starts at (`decoration::physical_bar_height`, which `Rounding::physical`
-  takes too): its height rounded by itself leaves a row of what's behind between them at some
-  positions. Such a window (by the pending mode,
+  to the pixel its window starts at (`decoration::physical_bar_height`, which
+  `rounded::physical_frame` takes too, for the rounded shape and the blur): its height rounded by
+  itself leaves a row of what's behind between them at some positions. Such a window (by the pending mode,
   `layout_offset`) is resized no narrower than the bar's buttons and the title's padding, nor
   lower than the bar (`decoration::min_size`, in `fill::within_limits`, which every resize goes
   through): the buttons would be drawn left of it, and minimize couldn't be clicked.

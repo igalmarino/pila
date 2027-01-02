@@ -93,20 +93,30 @@ impl Rounding {
     }
 
     /// `rect` relative to an output at `origin`, in physical pixels, and the
-    /// corners' radii scaled to match. It ends where the window does: under a
-    /// title bar, both heights rounded as they're drawn.
+    /// corners' radii scaled to match.
     pub(crate) fn physical(&self, origin: Point<i32, Logical>, scale: Scale<f64>) -> PhysicalShape {
         let relative = Rectangle::new(self.rect.loc - origin, self.rect.size);
-        let mut rect: Rectangle<i32, Physical> = relative.to_physical_precise_round(scale);
-        if self.title_bar {
-            let window = f64::from(relative.size.h - TITLE_BAR_HEIGHT) * scale.y;
-            rect.size.h = physical_bar_height(relative.loc.y, scale) + window.round() as i32;
-        }
         PhysicalShape {
-            rect,
+            rect: physical_frame(relative, self.title_bar, scale),
             radii: self.corners.radii((self.radius * scale.x) as f32),
         }
     }
+}
+
+/// `frame` (a surface, or a window with pila's title bar on top if `title_bar`;
+/// relative to the output) in physical pixels. It ends where what's drawn there
+/// does: under a title bar, both heights rounded as they're drawn.
+pub(crate) fn physical_frame(
+    frame: Rectangle<i32, Logical>,
+    title_bar: bool,
+    scale: Scale<f64>,
+) -> Rectangle<i32, Physical> {
+    let mut rect: Rectangle<i32, Physical> = frame.to_physical_precise_round(scale);
+    if title_bar {
+        let window = f64::from(frame.size.h - TITLE_BAR_HEIGHT) * scale.y;
+        rect.size.h = physical_bar_height(frame.loc.y, scale) + window.round() as i32;
+    }
+    rect
 }
 
 /// A rounded rect in an output's physical coordinates.
