@@ -883,7 +883,12 @@ impl BlurCache {
         }
         let key = (surface.id(), target.output_name.to_string());
         let shape = rounding.map(|rounding| {
-            let shape = rounding.physical(target.output_location + rect.loc, target.scale);
+            // The backdrop's own size, whole: no title bar apart.
+            let whole = Rounding {
+                title_bar: false,
+                ..*rounding
+            };
+            let shape = whole.physical(target.output_location + rect.loc, target.scale);
             Shape {
                 loc: shape.rect.loc,
                 size: shape.rect.size,

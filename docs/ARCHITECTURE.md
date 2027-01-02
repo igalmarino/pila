@@ -2913,7 +2913,10 @@ Key flows and invariants:
   any other, so it gets the bar, as on KDE's own compositor; a rule takes it off. Clients that bind
   neither (weston's) draw their own, and get Pila's bar too only by a `title-bar = true` rule. A decorated window's
   `Space` location is still its geometry origin; the title bar (`TITLE_BAR_HEIGHT`) sits
-  above it and an invisible resize border surrounds both. Such a window (by the pending mode,
+  above it and an invisible resize border surrounds both. At a fractional scale the bar is drawn down
+  to the pixel its window starts at (`decoration::physical_bar_height`, which `Rounding::physical`
+  takes too): its height rounded by itself leaves a row of what's behind between them at some
+  positions. Such a window (by the pending mode,
   `layout_offset`) is resized no narrower than the bar's buttons and the title's padding, nor
   lower than the bar (`decoration::min_size`, in `fill::within_limits`, which every resize goes
   through): the buttons would be drawn left of it, and minimize couldn't be clicked.

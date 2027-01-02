@@ -21,6 +21,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 const BAR_FOCUSED: [u8; 4] = [47, 49, 54, 255];
 const BAR_UNFOCUSED: [u8; 4] = [38, 39, 43, 255];
 const RED: [u8; 4] = [255, 255, 0, 0];
+const GREEN: [u8; 4] = [255, 0, 255, 0];
 
 #[test]
 fn the_title_bar_shows_focus() {
@@ -1102,6 +1103,119 @@ fn a_blurred_windows_backdrop_is_kept_while_it_is_hidden() {
     });
     wait_mixed(&mut pila, 636.0, 400.0);
     assert_eq!(allocated(&mut pila), before, "restored");
+}
+
+/// 4/3: a title bar is 37.33 physical pixels tall, so the rows its edges
+/// round to depend on where the window is.
+const THIRDS: f64 = 4.0 / 3.0;
+
+/// Windows `w0`, `w1` and `w2` of `color`, one below another on an output at
+/// scale 4/3, each a logical row further from a whole physical pixel: every way
+/// the edges of a title bar round there. Over the edge, at 480, between a red
+/// half and the background. `height` tall; `top` goes at the top of the config, `rule` in each
+/// one's window rule. With their first and last physical rows (without the bar).
+fn windows_at_thirds(
+    height: i32,
+    top: &str,
+    rule: &str,
+    color: [u8; 4],
+) -> (TestPila, Client, [(i32, i32); 3]) {
+    let rules: String = (0..3)
+        .map(|i| {
+            format!(
+                "[[window-rule]]\napp-id = \"w{i}\"\nopen-size = [200, {height}]\n\
+                 open-position = [380, {}]\n{rule}\n",
+                40 + 181 * i
+            )
+        })
+        .collect();
+    let mut pila = TestPila::with_config(&format!(
+        "{top}[[output]]\nname = \"HEADLESS-1\"\nscale = {THIRDS}\n{rules}"
+    ));
+    let client = pila.client();
+    let (half, _) = client.layer_surface(
+        "half",
+        &LayerSpec {
+            layer: Layer::Bottom,
+            anchor: Anchor::Top | Anchor::Bottom | Anchor::Left,
+            size: (480, 0),
+            ..LayerSpec::default()
+        },
+        RED,
+    );
+    client.wait_surface_configured(half);
+    let rows = [0, 1, 2].map(|i| {
+        let app = format!("w{i}");
+        client.window(&app).color(color).create();
+        pila.wait_focus(&app);
+        let (x, y, w, h) = pila.geometry(&app);
+        assert_eq!((x, w, h), (380, 200, height.into()));
+        let first = (y as f64 * THIRDS).round() as i32;
+        (first, first + (h as f64 * THIRDS).round() as i32 - 1)
+    });
+    pila.settle();
+    (pila, client, rows)
+}
+
+/// The physical pixel `row` at the logical `x`.
+fn at_row(pila: &mut TestPila, x: f64, row: i32) -> [u8; 4] {
+    pila.pixel(x, f64::from(row) / THIRDS)
+}
+
+/// Seen in a screenshot at scale 1.3333: a bright line between a title bar and a
+/// translucent terminal, at some heights only. The bar's height was rounded
+/// rather than its bottom edge, which could fall a row short of the window.
+#[test]
+fn a_title_bar_reaches_its_window_at_a_fractional_scale() {
+    let (mut pila, _client, rows) = windows_at_thirds(120, "", "", GREEN);
+    for (first, _) in rows {
+        for row in first - 4..first + 4 {
+            let px = at_row(&mut pila, 440.0, row);
+            let bar = near(px, BAR_FOCUSED, 2) || near(px, BAR_UNFOCUSED, 2);
+            let window = near(px, [0, 255, 0, 255], 2);
+            assert!(
+                if row < first { bar } else { window },
+                "the physical row {row} of the window that starts at {first}: {px:?}"
+            );
+        }
+    }
+}
+
+/// The same at the other end: the rounded shape ended a row before the window,
+/// whose last row was left with square corners.
+#[test]
+fn rounded_corners_reach_a_windows_last_row_at_a_fractional_scale() {
+    // 120: where the shape's own height, rounded, could end a row short.
+    let (mut pila, _client, rows) = windows_at_thirds(
+        120,
+        "corner-radius = 12\nrounded-corners = \"all\"\n",
+        "",
+        GREEN,
+    );
+    for (_, last) in rows {
+        let middle = at_row(&mut pila, 440.0, last);
+        assert!(near(middle, [0, 255, 0, 255], 2), "row {last}: {middle:?}");
+        let corner = at_row(&mut pila, 381.0, last);
+        assert_eq!(corner, CLEAR, "the corner at row {last}");
+    }
+}
+
+/// And its backdrop: blurred to the window's last row, no further.
+#[test]
+#[ignore = "bug: the backdrop's height is rounded apart from the window's"]
+fn a_blurred_window_is_blurred_to_its_last_row_at_a_fractional_scale() {
+    let (mut pila, _client, rows) = windows_at_thirds(121, "", "blur = true", [0, 0, 0, 0]);
+    // By the red half's edge: sharp, it's plain red.
+    for (first, last) in rows {
+        for (row, blurred) in [(first, true), (last, true), (last + 1, false)] {
+            let px = at_row(&mut pila, 478.0, row);
+            assert_eq!(
+                !near(px, CLEAR, 2),
+                blurred,
+                "the physical row {row} of a window from {first} to {last}: {px:?}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -36,6 +36,9 @@
 - **Arch:** `pila-desktop` now also installs Xwayland, the desktop portals, PipeWire, and `xdg-utils`,
   so X11 apps, screen sharing, file choosers, and links work without adding packages by hand, as
   they already did on Debian and Fedora.
+- **Fixed:** On a monitor with a fractional scale, a bright line a pixel tall could show between a
+  title bar and its window, depending on where the window was; with
+  `rounded-corners = "all"`, the bottom corners' last row could stay square.
 - **Fixed:** `scripts/check`, when Pila didn't start (run from a graphical session, for one), judged
   the log an earlier run had left as if it were the new one's. It now says so and stops.
 

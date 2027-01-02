@@ -48,7 +48,7 @@ use smithay::{
 };
 use tracing::warn;
 
-use crate::decoration::TITLE_BAR_HEIGHT;
+use crate::decoration::{physical_bar_height, TITLE_BAR_HEIGHT};
 use crate::render::Canvas;
 
 /// A window's rounded shape, in space coordinates (logical).
@@ -93,11 +93,17 @@ impl Rounding {
     }
 
     /// `rect` relative to an output at `origin`, in physical pixels, and the
-    /// corners' radii scaled to match.
+    /// corners' radii scaled to match. It ends where the window does: under a
+    /// title bar, both heights rounded as they're drawn.
     pub(crate) fn physical(&self, origin: Point<i32, Logical>, scale: Scale<f64>) -> PhysicalShape {
+        let relative = Rectangle::new(self.rect.loc - origin, self.rect.size);
+        let mut rect: Rectangle<i32, Physical> = relative.to_physical_precise_round(scale);
+        if self.title_bar {
+            let window = f64::from(relative.size.h - TITLE_BAR_HEIGHT) * scale.y;
+            rect.size.h = physical_bar_height(relative.loc.y, scale) + window.round() as i32;
+        }
         PhysicalShape {
-            rect: Rectangle::new(self.rect.loc - origin, self.rect.size)
-                .to_physical_precise_round(scale),
+            rect,
             radii: self.corners.radii((self.radius * scale.x) as f32),
         }
     }

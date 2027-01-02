@@ -19,7 +19,7 @@ use smithay::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 solid::{SolidColorBuffer, SolidColorRenderElement},
-                Kind,
+                Element, Kind,
             },
             gles::GlesRenderer,
         },
@@ -42,6 +42,15 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: i32 = 28;
+
+/// The height in physical pixels of a title bar whose top is at `top` (relative
+/// to the output): down to where the window below it starts. Its height
+/// rounded by itself can be a pixel off at a fractional scale.
+pub(crate) fn physical_bar_height(top: i32, scale: Scale<f64>) -> i32 {
+    let edge = |y: i32| (f64::from(y) * scale.y).round() as i32;
+    edge(top + TITLE_BAR_HEIGHT) - edge(top)
+}
+
 /// Width of each button cell (clickable and hover-highlighted), at either
 /// end of the bar (`ButtonLayout`). Cells are the full bar height.
 const BUTTON_WIDTH: i32 = 36;
@@ -701,8 +710,17 @@ pub fn title_bar_elements(
     }
 
     bar.update(rect.size, bar_color);
-    let loc: Point<i32, Physical> = rect.loc.to_physical_precise_round(scale);
-    let bar = SolidColorRenderElement::from_buffer(bar, loc, scale, alpha, Kind::Unspecified);
+    let mut physical: Rectangle<i32, Physical> = rect.to_physical_precise_round(scale);
+    physical.size.h = physical_bar_height(rect.loc.y, scale);
+    let bar =
+        SolidColorRenderElement::from_buffer(bar, physical.loc, scale, alpha, Kind::Unspecified);
+    let bar = SolidColorRenderElement::new(
+        bar.id().clone(),
+        physical,
+        bar.current_commit(),
+        bar.color(),
+        Kind::Unspecified,
+    );
     elements.push(match (radius, &shaders) {
         (Some(radius), Some(shaders)) => {
             RoundedSolid::new(bar, shaders, radius, Corners::Top, scale).into()
